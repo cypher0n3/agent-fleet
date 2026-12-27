@@ -18,10 +18,11 @@ import re
 from pathlib import Path
 
 from agent_fleet_lib import envelope, ndjson, schema_lite
-from agent_fleet_lib.errors import FleetError
+from agent_fleet_lib.errors import FleetError, remedy
 from agent_fleet_lib.fileio import write_text_atomic
 from agent_fleet_lib.locked_file import locked
 from agent_fleet_lib.machine_tables import SAVED_MESSAGE
+from agent_fleet_lib.records import note
 from agent_fleet_lib.time_forms import unique_compact
 
 from .stamps import instant, moment, seconds_of
@@ -95,9 +96,29 @@ class Store:
             if error.code == "file_missing":
                 return []
             raise
+        for record in records:
+            if "ended_at" not in record:
+                record["ended_at"] = self._derived_end(record, found)
         # A repair is noted once, however often the file is read (OQ-05: repair first, with a note).
         self.notes.extend(item for item in found if item not in self.notes)
         return records
+
+    @staticmethod
+    def _derived_end(record: dict, notes: list[dict]) -> str | None:
+        """Return the `ended_at` a record without one has: null while it is live, its `sent_at` when it was sent.
+
+        A dropped or dead message has no other time that says when it ended, so it is refused, not guessed.
+        """
+        if record["state"] in ("waiting", "claimed"):
+            notes.append(note("defaulted", switch="ended_at", new=None, step="default_filled"))
+            return None
+        if record["state"] == "sent" and record.get("sent_at"):
+            notes.append(note("repaired", switch="ended_at", old=None, new=record["sent_at"], step="derived_from_sent_at"))
+            return record["sent_at"]
+        raise FleetError("invalid_input", f"the saved message {record['id']} is {record['state']} and has no "
+                         "ended_at, which cannot be derived", subject=record["id"],
+                         remedies=[remedy("add the time the message ended as ended_at to its line in "
+                                          "saved-messages.ndjson, or remove the line")])
 
     def _everyone(self) -> list[dict]:
         """Read every record; a file that cannot be read is a warning and no records."""
@@ -143,6 +164,9 @@ class Store:
 
     def save(self, record: dict) -> None:
         """Append a new waiting message (the entry `save` of the machine)."""
+        if "ended_at" not in record:
+            raise FleetError("validation_failed", "a new saved message carries ended_at, null until it ends",
+                             subject=record["id"])
         record["state"] = SAVED_MESSAGE.enter("save", record["id"])
         self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
         with locked(self.file):

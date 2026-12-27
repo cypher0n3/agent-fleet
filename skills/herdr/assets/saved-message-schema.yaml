@@ -93,7 +93,6 @@ properties:
       - string
       - "null"
     x-format: instant
-    default: null
 required:
   - schema
   - kind
@@ -112,23 +111,50 @@ required:
   - last_refusal
   - reported_at
   - tier
-  - ended_at
 additionalProperties: false
-# The dead reason belongs to the state: none in a live or settled state, one of the unsent list for `dead_unsent`,
-# one of the possibly delivered list for `dead_possibly_delivered`, and the refusal reason only with a dead reason.
+# The end fields belong to the state. A live message has no dead reason, no refusal reason, and a null `ended_at`.
+# A sent or dropped message has a time in `ended_at`. A dead message has a time and a dead reason of its own list, and
+# `refusal_reason` exactly when the reason is `failed`. `ended_at` is not required here: a record without it is
+# repaired by the store when it can be derived (OQ-05), and refused when it cannot. The enum under `dead_unsent`
+# without `failed` is the list `dead_unsent_reasons` minus `failed`, which a test keeps equal.
 oneOf:
   - properties:
       state:
-        enum: [waiting, claimed, sent, dropped]
+        enum: [waiting, claimed]
       dead_reason:
         enum: []
       refusal_reason:
         enum: []
+      ended_at:
+        enum: [null]
+  - properties:
+      state:
+        enum: [sent, dropped]
+      dead_reason:
+        enum: []
+      refusal_reason:
+        enum: []
+      ended_at:
+        type: string
   - properties:
       state:
         const: dead_unsent
       dead_reason:
-        $ref: closed-lists#/dead_unsent_reasons
+        const: failed
+      ended_at:
+        type: string
+    required:
+      - dead_reason
+      - refusal_reason
+  - properties:
+      state:
+        const: dead_unsent
+      dead_reason:
+        enum: [expired, target_gone, sender_name_cutover]
+      refusal_reason:
+        enum: []
+      ended_at:
+        type: string
     required:
       - dead_reason
   - properties:
@@ -138,5 +164,7 @@ oneOf:
         $ref: closed-lists#/dead_possibly_delivered_reasons
       refusal_reason:
         enum: []
+      ended_at:
+        type: string
     required:
       - dead_reason
