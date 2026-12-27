@@ -13,13 +13,17 @@ from dataclasses import dataclass
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
-from .closed_lists import ADDRESS_TYPES, RESERVED_NAMES
+from .closed_lists import BUILTIN_TYPES, RESERVED_NAMES
 from .errors import FleetError, UsageError
 from .input_repair import fold
 
 NAME_PATTERN = re.compile(r"[a-z][a-z0-9_-]{0,31}")
-RECORD_KEYS = ("name", "fleet", "type", "kind")
-KIND_PATTERN = re.compile(r"[a-z][a-z0-9_-]{0,31}")
+RECORD_KEYS = ("name", "fleet", "type", "tui")
+TUI_PATTERN = re.compile(r"[a-z][a-z0-9_-]{0,31}")
+# The schema of a stored identity record; a stored `kind` is a synonym of `tui` (owner ruling Q-KIND).
+RECORD_SCHEMA = {"type": "object", "required": ["name", "fleet", "type"], "additionalProperties": False,
+                 "properties": {"name": {"type": "string"}, "fleet": {"type": "string"}, "type": {"type": "string"},
+                                "tui": {"type": "string"}}, "x-key-aliases": {"kind": "tui"}}
 DEFAULT_SOURCE_FOLDER = "agent_sources"
 
 TypeSource = Callable[[], Iterable[str]]
@@ -44,11 +48,12 @@ def definitions_source(folder: Path) -> TypeSource:
 
 
 def agent_types(source: TypeSource) -> frozenset[str]:
-    """Return the closed list of types an identity may hold: the agent types from `source`, `human`, and `lane`.
+    """Return the closed list of types an identity may hold: the agent types from `source` and the built-in
+    types `human`, `lane`, `captain`, `admiral`, and `watcher`.
 
     Tests pass a fake source; tools pass `definitions_source(definitions_folder(...))`.
     """
-    return frozenset(source()) | ADDRESS_TYPES
+    return frozenset(source()) | BUILTIN_TYPES
 
 
 def check_name(name: object, what: str = "name") -> str:
@@ -99,12 +104,12 @@ def resolve(text: str, fleet: str | None) -> str:
 
 @dataclass(frozen=True)
 class Identity:
-    """One agent: its name, fleet, agent type, and, when known, the TUI kind."""
+    """One agent: its name, fleet, agent type, and, when known, the TUI name."""
 
     name: str
     fleet: str
     type: str
-    kind: str | None = None
+    tui: str | None = None
 
     @property
     def address(self) -> str:
@@ -112,28 +117,28 @@ class Identity:
         return format_address(self.name, self.fleet)
 
     def record(self) -> dict:
-        """Return the stored record: name, fleet, type, and kind when known."""
+        """Return the stored record: name, fleet, type, and tui when known."""
         result = {"name": self.name, "fleet": self.fleet, "type": self.type}
-        if self.kind is not None:
-            result["kind"] = self.kind
+        if self.tui is not None:
+            result["tui"] = self.tui
         return result
 
 
-def make_identity(name: str, fleet: str, agent_type: str, types: frozenset[str], kind: str | None = None) -> Identity:
-    """Build an identity, refusing a type outside `types` (from `agent_types`) and a malformed name or kind."""
+def make_identity(name: str, fleet: str, agent_type: str, types: frozenset[str], tui: str | None = None) -> Identity:
+    """Build an identity, refusing a type outside `types` (from `agent_types`) and a malformed name or tui."""
     check_name(name)
     check_name(fleet, "fleet")
     if agent_type not in types:
         raise FleetError("agent_type_unknown", f"{agent_type!r} is not an agent type", subject=agent_type,
                          candidates=sorted(types))
-    if kind is not None and not KIND_PATTERN.fullmatch(kind):
-        raise FleetError("identity_invalid", f"kind {kind!r} must match {KIND_PATTERN.pattern}", subject=kind)
-    return Identity(name, fleet, agent_type, kind)
+    if tui is not None and not TUI_PATTERN.fullmatch(tui):
+        raise FleetError("identity_invalid", f"tui {tui!r} must match {TUI_PATTERN.pattern}", subject=tui)
+    return Identity(name, fleet, agent_type, tui)
 
 
 def from_record(record: object, types: frozenset[str]) -> Identity:
     """Read a stored identity record, refusing a missing, extra, or invalid field."""
     if not isinstance(record, dict) or not {"name", "fleet", "type"} <= record.keys() <= set(RECORD_KEYS):
-        raise FleetError("identity_invalid", f"an identity record holds name, fleet, type, optional kind: {record!r}",
+        raise FleetError("identity_invalid", f"an identity record holds name, fleet, type, optional tui: {record!r}",
                          subject=record)
-    return make_identity(record["name"], record["fleet"], record["type"], types, record.get("kind"))
+    return make_identity(record["name"], record["fleet"], record["type"], types, record.get("tui"))
