@@ -179,6 +179,7 @@ The [Meter Reader](agent-fleet.md#meter-reader) changes in these ways.
 
 - `used_percent` may be any number from 0 to 1000, so a meter may report above 100.
 - An amount pool's meter prints `used_amount`, a number of at least 0, in place of `used_percent`, or `balance_amount`, a number of at least 0, from which the watch takes the amount spent as the pool's first balance of the window minus the current balance.
+  The reading's `type` is the key the meter printed, one of the closed list `used_percent`, `used_amount`, and `balance_amount`, and its `used` is that key's value; a `balance_amount` reading keeps its type, and the watch converts it to the amount spent when it reports an amount pool.
   The `meter` event carries whichever value applies in `data.used`.
 - The reader accepts `used_percent` that is lower than the previous one, and a meter whose vendor interface returns alternating windows is made reliable by its own command, which samples more than once and prints the highest reading of the window it reports.
 - A meter whose vendor reports no reset for a window that has not started prints the read time as `window_start` and the read time plus the window's length as `resets_at`.

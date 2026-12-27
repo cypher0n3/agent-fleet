@@ -70,7 +70,7 @@ The captain record holds the state of one captain the monitor wakes (R-STATE-013
 - `stuck`: `state`, `draft_hash`, `ticks`, and `card_key`.
 
 The reading record of a pool holds `latest`, the newest reading, `latest_ok`, the newest readable reading, `latest_live`, the newest reading that was not a dry run, `latest_settled`, the newest readable reading of a window that was not pending, `last_no_drift`, the newest reading whose window drift was `none`, `day_start`, the first reading of the local day, and `recent`, a list of the readings whose value changed in the last 24 hours, oldest first.
-A reading is a record of `read_at`, `result` (`ok` or `unreadable`), `dry_run`, and, for `ok`, `used`, `start`, `resets`, `drift`, `early_reset`, and the optional `free_resets`, `applicable`, and `free_expires`, or, for `unreadable`, `error`.
+A reading is a record of `read_at`, `result` (`ok` or `unreadable`), `dry_run`, and, for `ok`, `type`, the value type from the closed list `used_percent`, `used_amount`, and `balance_amount`, as [Windows and Readings](fleet-budget.md#windows-and-readings) defines, `used`, `start`, `resets`, `drift`, `early_reset`, and the optional `free_resets`, `applicable`, and `free_expires`, or, for `unreadable`, `error`.
 Each field holds a reading or null, and nothing in the log is read to find any of them.
 
 The notional gate's record of a pool holds `seats`, a map from a seat name to `kind`, `model`, `effort`, `started_at`, `used`, and `resets`, written when the gate allows the seat and removed when the seat's task leaves `in_progress`, `burn_check`, null or a record of `started_at`, `used`, and `resets`, and `burn`, a map from a model to a map from an effort to a list of the last ten measured points per hour, oldest first.
@@ -259,7 +259,7 @@ The budget watch file, kind `agent-fleet-budget-watch`, holds `pools`, a map fro
 - `amount_markers`: a list of marker records, kept for today and yesterday only.
 
 A window is the record `{start, resets, read_at, drift, early_reset}` wherever one is stored, in place of the string `<start>|<resets_at>` (P-09).
-`start` and `resets` are times, `read_at` is the time of the reading that showed the window, and `drift` is the closed-list state of the window's drift, one of `none`, `moved`, `early_reset`, and `mismatch`.
+`start` and `resets` are times, `read_at` is the time of the reading that showed the window, and `drift` is the closed-list state of the window's drift, one of `none`, `moved`, and `mismatch`, with `early_reset` as its own field of the window and not a drift state.
 A degraded key is `degraded: {component, condition}`, two fields, in place of `<component>: <what>` (P-09).
 
 An alert record holds `day`, `type`, `pool`, `window`, `scope`, `line`, `values`, `text`, `recipients`, `workers`, `worker_text`, `outcomes`, and `state`.
