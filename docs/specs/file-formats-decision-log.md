@@ -46,7 +46,7 @@ A timestamp is in the stored time form, so `created`, `recorded_at`, `answer.at`
 Traces To: R-FMT-029, R-FMT-018
 
 An answer's `evidence.where` is a record of `type` and `ref`, in place of text (P-07).
-The `type` is one of `session`, `pane`, `channel`, `file`, and `url`, and the `ref` is the identifier within that type, such as a pane id.
+The `type` is one of the closed list `evidence_types`, `session`, `pane`, `channel`, `file`, and `url`, and the `ref` is the identifier within that type, such as a pane id.
 The tool's `--evidence-where` switch takes the pair `TYPE:REF`, and a bare text is a usage error that lists the types.
 `recorded_by` always holds `pane`, the value of `HERDR_PANE_ID` or null when the recorder is outside herdr, and holds `agent`, a `name@fleet` address, only when the recorder's folder identifies an agent; otherwise `agent` is left out.
 

@@ -208,7 +208,7 @@ Unknown switch candidates are chosen the same way from the command's declared sw
 A value is applied by the `close_match` step only when all of these hold:
 
 1. The value is at least five characters long.
-2. Exactly one of the candidates is one edit away from the value, an edit being one inserted, deleted, or substituted character, and case already folded as in step 2.
+2. Exactly one of the candidates is one edit away from the value, an edit being one inserted, deleted, or substituted character or one swap of two adjacent characters (Damerau distance 1, so `in_porgress` becomes `in_progress`), and case already folded as in step 2.
 3. The field is not a destructive field.
 
 The step adds a `normalized` note whose `step` is `close_match`, with `from` the given value and `to` the choice, and it applies on any command.
