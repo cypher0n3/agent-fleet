@@ -84,6 +84,12 @@ class ExitCodeTests(unittest.TestCase):
                 self.assertIsInstance(entry["retryable"], bool)
                 self.assertEqual(set(entry), {"code", "retryable", "exit"})
 
+    def test_a_field_conflict_is_retryable_and_a_note_and_dry_runs_have_outcomes(self):
+        self.assertEqual(closed_lists.ERROR_TABLE["field_conflict"], {"code": "field_conflict", "retryable": True,
+                                                                      "exit": "refused_retryable"})
+        self.assertIn("field_conflict", closed_lists.NOTE_CODES)
+        self.assertLessEqual({"would_create", "would_update", "would_remove", "would_repair"}, closed_lists.OUTCOMES)
+
     def test_permanent_codes_are_integrity_or_operator_conditions(self):
         permanent = {c for c, e in closed_lists.ERROR_TABLE.items() if not e["retryable"]}
         expected = {"agent_types_unavailable", "config_conflict", "config_invalid", "file_invalid", "file_unreadable",
