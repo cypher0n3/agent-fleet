@@ -13,6 +13,7 @@ from collections.abc import Iterable
 
 from agent_fleet_lib.closed_lists import ALL
 from agent_fleet_lib.errors import FleetError, remedy
+from agent_fleet_lib.input_repair import DICTIONARY, Field, repair_value
 
 from .session import Session
 
@@ -43,16 +44,12 @@ def text(session: Session, switch: str, value: str) -> str:
 
 
 def choice(session: Session, switch: str, value: str, choices: Iterable[str]) -> str:
-    """Return the one choice that equals `value`, ignoring case; a value that is none is refused with the list."""
-    options = list(choices)
-    if value in options:
-        return value
-    folded = [name for name in options if name.casefold() == value.strip().casefold()]
-    if len(folded) != 1:
-        raise refuse(f"{switch} {value!r} is not one of {', '.join(options)}", value, switch=switch,
-                     candidates=options)
-    session.note("repaired", switch, value, folded[0], "case_fold")
-    return folded[0]
+    """Return `value` as one of `choices` by the shared value repair (case, separators, aliases, one close match)."""
+    notes: list[dict] = []
+    field = Field(switch.removeprefix("--").replace("-", "_"), tuple(choices))
+    found = repair_value(field, value, DICTIONARY, notes)
+    session.notes.extend(notes)
+    return found
 
 
 def letter(session: Session, switch: str, value: str) -> str:

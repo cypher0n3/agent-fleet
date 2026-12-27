@@ -65,6 +65,9 @@ SYNONYMS = {
 SHORT = {"e": "search", "F": "fixed_strings", "i": "ignore_case", "s": "case_sensitive", "S": "smart_case",
          "w": "word_regexp", "x": "line_regexp", "v": "invert_match", "U": "multiline"}
 CASES = {"ignore_case": "ignore", "case_sensitive": "sensitive", "smart_case": "smart"}
+# Closed lists the shared repair applies to a switch's value: case, separators, aliases, a close match (Q-DYM-2).
+ALLOWED = {"type": ("decision", "question", "note"), "note_level": opening.NOTE_LEVELS,
+           "interim_result": ("confirms", "overrides")}
 # Card letters used as targets and agent names: a close match is never applied to them (Q-DYM).
 EXACT = frozenset({"letter", "supersedes", "superseded_by", "duplicate_of", "parent", "follows", "by", "owner",
                    "requester"})
@@ -88,7 +91,7 @@ def _command(name: str) -> Command:
     """Return the `tolerant_cli` command of `name`."""
     strings, flags, lists, positionals = _groups(name)
     names = dict.fromkeys((*strings, *flags, *lists, *positionals))
-    fields = tuple(Field(item, exact=item in EXACT) for item in names)
+    fields = tuple(Field(item, ALLOWED.get(item), exact=item in EXACT) for item in names)
     synonyms = {**SYNONYMS["tool"], **SYNONYMS.get(name, {})}
     spec = CommandSpec(name, fields, synonyms, changes=name in CHANGING)
     return Command(spec, frozenset(flags), frozenset(lists), positionals, SHORT if name == "list" else {},

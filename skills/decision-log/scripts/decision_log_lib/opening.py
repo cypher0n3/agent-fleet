@@ -91,7 +91,7 @@ def _note(session: Session, args: argparse.Namespace) -> dict | None:
     if args.type != "note":
         return None
     _needs(args.note_level is not None, "a note card needs --note-level urgent or fyi", "--note-level")
-    record = {"level": fixes.choice(session, "--note-level", args.note_level, NOTE_LEVELS)}
+    record = {"level": args.note_level}
     if args.note_link:
         record["link"] = args.note_link
     if args.note_captain:
@@ -163,7 +163,6 @@ def _backdate(session: Session, given: str | None) -> str | None:
 
 def add(session: Session, args: argparse.Namespace) -> dict:
     """Open a card, or report the open card that already holds the same key or the same request."""
-    args.type = fixes.choice(session, "--type", args.type, ("decision", "question", "note"))
     request = Request(fixes.text(session, "QUESTION", args.question),
                       options.clean_texts(session, args.option or []), _backdate(session, args.at))
     made: dict = {}

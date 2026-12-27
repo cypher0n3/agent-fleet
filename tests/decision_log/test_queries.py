@@ -44,7 +44,7 @@ class ListTests(LogCase):
         self.assertEqual(self.letters("--status", "Answered"), ["A"])
         self.assertEqual(self.letters("--status", "answered", "--status", "open"), ["A", "B", "C"])
         self.assertEqual(self.letters("--status", "all"), ["A", "B", "C"])
-        self.assertEqual(self.run_log("list", "--status", "gone").error["code"], "input_invalid")
+        self.assertEqual(self.run_log("list", "--status", "gone").error["code"], "input_unrecognized")
 
     def test_filters(self):
         self.answer("A", "--option", "A", "--operator")

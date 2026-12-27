@@ -88,7 +88,7 @@ def _filters(session: Session, args: argparse.Namespace) -> list[Callable[[dict]
     since = when.parse_past(args.since, now) if args.since else None
     until = when.parse_past(args.until, now, end_of_day=True) if args.until else None
     ruling = fixes.ruling(session, args.ruling) if args.ruling else None
-    kind = fixes.choice(session, "--type", args.type, ("decision", "question", "note")) if args.type else None
+    kind = args.type
     return [
         _status_test(session, args),
         lambda card: not args.due or is_due(card, now),

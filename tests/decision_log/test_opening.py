@@ -104,11 +104,19 @@ class AddTests(LogCase):
         self.assertEqual(self.run_log("add", "Q?", "--type", "question", "--owner", "o", "--context", "c",
                                       "--option", "only").error["code"], "input_invalid")
 
+    def test_a_one_letter_slip_in_a_closed_value_is_repaired_with_a_close_match_note(self):
+        run = self.ok("add", "Q?", "--type", "questoin", "--owner", "operator", "--context", "c")
+        self.assertEqual(self.card("A")["type"], "question")
+        self.assertIn("close_match", [item.get("step") for item in run.notes])
+        self.assertEqual(self.ok("list", "--type", "questoin").doc["items"][0]["letter"], "A")
+        self.ok("answer", "A", "--evidence", "yes", "--note", "n", "--operator")
+        self.assertEqual(self.ok("list", "--status", "answred").doc["items"][0]["letter"], "A")
+
     def test_type_is_case_folded_and_blocking_is_a_flag(self):
         run = self.ok("add", "Q?", "--type", "QUESTION", "--blocking", "--owner", "o", "--context", "c")
         self.assertEqual([note["step"] for note in run.notes if "step" in note], ["case_fold"])
         self.assertIs(self.card("A")["blocking"], True)
-        self.assertEqual(self.run_log("add", "Q?", "--type", "odd").error["code"], "input_invalid")
+        self.assertEqual(self.run_log("add", "Q?", "--type", "odd").error["code"], "input_unrecognized")
 
     def test_letters_follow_the_highest_held_and_run_past_z(self):
         for _ in range(28):

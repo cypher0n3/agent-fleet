@@ -35,7 +35,7 @@ def _evidence(session: Session, args: argparse.Namespace) -> dict:
         where = {"type": "pane", "ref": session.pane()}
         session.note("defaulted", "--evidence-where", None, f"pane:{where['ref']}")
     else:
-        raise refuse("--evidence-where is needed outside herdr, as KIND:REF", "--evidence-where",
+        raise refuse("--evidence-where is needed outside herdr, as TYPE:REF", "--evidence-where",
                      [remedy("say where the words were given", ["--evidence-where", "session:NAME"])])
     moment = when.parse_past(args.evidence_when, session.now()) if args.evidence_when else session.now()
     if moment > session.now() + SKEW:
@@ -74,7 +74,7 @@ def _interim_result(session: Session, card: dict, args: argparse.Namespace, opti
     if "interim" not in card:
         return None
     if args.interim_result:
-        return fixes.choice(session, "--interim-result", args.interim_result, ("confirms", "overrides"))
+        return args.interim_result
     if option is None:
         raise refuse("the card holds an interim ruling, so the answer must say whether it confirms or overrides it",
                      "--interim-result", [remedy("say which", ["--interim-result", "confirms"])],
