@@ -352,7 +352,7 @@ class DrainDeleteTests(Mailbox):
     def test_wake_files_and_alerts_are_listed_by_their_kind_and_a_wake_read_is_moved_unchanged(self):
         paths = inbox.ensure(self.config, "Captain", False, [])
         wake = {"message_kind": "wake", "id": "", "from": "fleet-monitor@demo", "to": "captain@demo",
-                "sent": "2026-12-27T10:00:00-05:00", "state": "unread", "expires": "2026-12-27T12:00:00-05:00",
+                "sent": "2026-12-27T10:00:00-05:00", "expires": "2026-12-27T12:00:00-05:00",
                 "reasons": [{"code": "routine_duties", "subject": "captain@demo"}]}
         alert = {"message_kind": "alert", "id": "", "from": "fleet-monitor@demo", "to": "captain@demo",
                  "sent": "2026-12-27T10:00:01-05:00", "key": "k", "class": "missing_captain", "state": "open",
@@ -365,7 +365,7 @@ class DrainDeleteTests(Mailbox):
         read = self.ok("read", wake_id, "--agent", "captain").doc["result"]
         self.assertEqual(read["message_kind"], "wake")
         stored = inbox.read_item(Path(read["path"]), False)
-        self.assertEqual((stored.front["state"], stored.unread), ("unread", False))
+        self.assertEqual(("state" in stored.front, stored.unread), (False, False))
 
     def test_an_old_format_file_is_refused_naming_the_file(self):
         paths = inbox.ensure(self.config, "worker1", False, [])

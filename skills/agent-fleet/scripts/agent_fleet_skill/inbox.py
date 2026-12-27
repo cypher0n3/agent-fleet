@@ -252,5 +252,5 @@ def target_name(folder: Path, name: str) -> Path:
 
 
 def mark_read(item: Item, target: Path) -> None:
-    """Move an unread item to `target` in `read/`; the file is not changed, its read state is where it is (R-FMT-013)."""
+    """Move an unread item to `target` in `read/`; the file is not changed, its folder is its read state (R-FMT-013)."""
     os.rename(item.path, target)

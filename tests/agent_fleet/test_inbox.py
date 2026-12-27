@@ -199,14 +199,14 @@ class FileTests(FleetCase):
         self.assertEqual(inbox.target_name(self.paths.read, "a.md").name, "a-2.md")
         self.assertEqual(inbox.target_name(self.paths.read, "b.md").name, "b.md")
 
-    def wake(self, state):
-        """Write a wake file with the given state."""
-        front = {**self.front, "message_kind": "wake", "state": state, "expires": "2026-12-27T12:00:00-05:00",
+    def wake(self):
+        """Write a wake file; it has no `state` field, the folder that holds it is its read state."""
+        front = {**self.front, "message_kind": "wake", "expires": "2026-12-27T12:00:00-05:00",
                  "reasons": [{"code": "routine_duties", "subject": "captain@demo"}]}
         return inbox.read_item(self.write("duties", front), True)
 
     def test_a_move_to_read_changes_no_byte_of_a_message_or_a_wake_file(self):
-        for item in (self.wake("unread"), inbox.read_item(self.write("m"), True)):
+        for item in (self.wake(), inbox.read_item(self.write("m"), True)):
             before = item.path.read_text(encoding="utf-8")
             target = self.paths.read / item.path.name
             inbox.mark_read(item, target)
