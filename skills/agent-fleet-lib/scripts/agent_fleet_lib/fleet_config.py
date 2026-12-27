@@ -100,7 +100,8 @@ def check_body(body: dict, path: Path | str) -> None:
     _name_component(agents_file)
     log_root = body.get("work_log", {}).get("root")
     if log_root is not None and not (log_root.startswith("/") or log_root.startswith("~/")):
-        raise _invalid("work_log.root must be an absolute path or start with ~/", "work_log.root", value=log_root)
+        raise FleetError("invalid_work_root", f"work_log.root in {path} must be an absolute path or start with ~/",
+                         subject="work_log.root", file=str(path), value=log_root)
     if str(body.get("meta", {}).get("path", "")).startswith("/"):
         raise _invalid("meta.path must be relative", "meta.path")
     seen: dict[str, str] = {}

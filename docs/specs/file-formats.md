@@ -157,7 +157,7 @@ The monitor state file's schema lists every key (R-STATE-039), and the specifica
 These per-kind schema files, listed in the index below, are the one source of the formats.
 A separate migration tool reads them to write files that the suite accepts, and it loads them once they are published.
 Until then the migration tool keeps its own `assets/formats.yaml`, written from these specifications; that file is a stopgap and not a second source, and it is replaced by the schema files, never kept beside them.
-An index file, `skills/agent-fleet-lib/assets/schemas.yaml`, lists each kind, its current schema version, and the schema file's path.
+An index file, `skills/agent-fleet-lib/assets/schemas.yaml`, lists each kind and its current schema version under `schemas`, and the schema file's path, relative to the repository root, under `schema_files`; `file_kinds.schema_file(kind)` returns it.
 
 ## Agent-Only Short Records
 

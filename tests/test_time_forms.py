@@ -35,6 +35,14 @@ class TimeTests(LocalZone):
         moment = datetime(2026, 12, 27, 20, 4, 5, 999999, tzinfo=timezone.utc)
         self.assertEqual(time_forms.format_instant(moment), "2026-12-27T15:04:05-05:00")
 
+    def test_an_offset_replaces_the_local_one(self):
+        moment = datetime(2026, 12, 27, 20, 4, 5, tzinfo=timezone.utc)
+        self.assertEqual(time_forms.format_instant(moment, timedelta(hours=2)), "2026-12-27T22:04:05+02:00")
+        self.assertEqual(time_forms.format_instant(moment, timezone(timedelta(hours=-8))),
+                         "2026-12-27T12:04:05-08:00")
+        self.assertEqual(time_forms.format_instant(moment, timezone.utc), "2026-12-27T20:04:05+00:00")
+        self.assertEqual(time_forms.format_instant(moment, None), "2026-12-27T15:04:05-05:00")
+
     def test_now_has_an_offset_and_no_z(self):
         text = time_forms.now()
         self.assertRegex(text, r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[-+]\d\d:\d\d$")

@@ -24,6 +24,15 @@ class ClosedListTests(unittest.TestCase):
         self.assertEqual(set(file_kinds.SCHEMA_VERSIONS), set(file_kinds.KINDS))
         self.assertTrue(all(isinstance(v, int) and v >= 1 for v in file_kinds.SCHEMA_VERSIONS.values()))
 
+    def test_schema_file_paths_have_one_key_and_resolve_from_the_repository_root(self):
+        self.assertTrue(set(file_kinds.SCHEMA_FILES) <= set(file_kinds.KINDS))
+        self.assertIsNone(file_kinds.schema_file("agent-fleet-todo", {}))
+        found = file_kinds.schema_file("agent-fleet-todo", {"agent-fleet-todo": "skills/x/assets/todo.yaml"})
+        self.assertEqual(found, file_kinds.REPOSITORY_ROOT / "skills" / "x" / "assets" / "todo.yaml")
+        self.assertTrue((file_kinds.REPOSITORY_ROOT / "skills" / "agent-fleet-lib" / "SKILL.md").is_file())
+        with self.assertRaises(ValueError):
+            file_kinds.schema_file("agent-fleet-nothing")
+
     def test_reserved_names_and_types(self):
         self.assertEqual(closed_lists.RESERVED_NAMES, {"operator", "fleet-monitor"})
         self.assertEqual(closed_lists.ADDRESS_TYPES, {"human", "lane"})

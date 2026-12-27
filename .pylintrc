@@ -1,6 +1,8 @@
 [MASTER]
 ignore=.venv,.markdownlint-repo,__pycache__
-init-hook='import sys; sys.path.insert(0, "skills/agent-fleet-lib/scripts")'
+init-hook='import sys; sys.path.insert(0, "skills/agent-fleet-lib/scripts"); sys.path.insert(0, "tools")'
+# OQ-LINT-2: the duplicate-code check skips the marked generated entry bootstrap block of a tool, and nothing else.
+load-plugins=pylint_skip_bootstrap
 
 [MESSAGES CONTROL]
 enable=all

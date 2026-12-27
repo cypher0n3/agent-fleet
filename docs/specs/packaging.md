@@ -74,7 +74,7 @@ The block is plain, readable code.
 When the shared skill is found, the loader in the library reports every other error.
 The one error the block reports itself is the missing library: its record holds `code: skill_missing`, a `message` that names `agent-fleet-lib` and says to install the agent-fleet skills with dotagents (see the agent-fleet README), `subject`, and `retryable: false`, with exit code `13`.
 It leaves out `remedy`, `candidates`, and the terminal line.
-Written readably the block is about fifteen lines, which is over the duplicate-code check's four-line threshold when several tools carry it (owner ruling OQ-LINT is no lint exception), so the gate cannot be green with more than one tool until the owner settles that.
+The duplicate-code check of the gate skips the marked generated block and nothing else, through the pylint plugin `tools/pylint_skip_bootstrap.py` loaded by `.pylintrc` (owner ruling OQ-LINT-2), so a duplicate anywhere else is still reported and no inline disable exists.
 
 ## One Source Copy of Shared Code
 

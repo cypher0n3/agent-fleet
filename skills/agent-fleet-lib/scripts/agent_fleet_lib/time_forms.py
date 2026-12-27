@@ -8,7 +8,7 @@ a field, so nothing here reads the compact form back).
 from __future__ import annotations
 
 from collections.abc import Container
-from datetime import datetime
+from datetime import datetime, timedelta, timezone, tzinfo
 
 from .errors import FleetError
 
@@ -18,11 +18,16 @@ def now_datetime() -> datetime:
     return datetime.now().astimezone()
 
 
-def format_instant(moment: datetime) -> str:
-    """Return moment in the host's local offset to the second, such as `2026-12-27T15:04:05-05:00`."""
+def format_instant(moment: datetime, offset: tzinfo | timedelta | None = None) -> str:
+    """Return moment to the second, such as `2026-12-27T15:04:05-05:00`.
+
+    The offset is the host's local one, or `offset` (a timezone or a timedelta from UTC) when a tool writes its
+    root's offset.
+    """
     if moment.tzinfo is None:
         raise ValueError("an instant needs a timezone offset")
-    return moment.astimezone().isoformat(timespec="seconds")
+    zone = timezone(offset) if isinstance(offset, timedelta) else offset
+    return moment.astimezone(zone).isoformat(timespec="seconds")
 
 
 def now() -> str:

@@ -14,6 +14,7 @@ import unittest
 from pathlib import Path
 
 from agent_fleet_lib import input_repair as ir
+from agent_fleet_lib import yaml_subset
 from agent_fleet_lib import tolerant_cli as tc
 from agent_fleet_lib.errors import FleetError
 
@@ -31,6 +32,17 @@ WORDS = tc.Cli((tc.Command(ir.CommandSpec("", (ir.Field("name"), ir.Field("tag")
                            positionals=("name", "tag")),))
 
 
+LOG = tc.Command(
+    ir.CommandSpec("log", (ir.Field("entry", required=True), ir.Field("file"), ir.Field("force"),
+                           ir.Field("tag"), ir.Field("mode", allowed=("full", "short"), default="full"),
+                           ir.Field("sort")), changes=True),
+    flags=frozenset({"force"}), lists=frozenset({"tag"}), positionals=("entry",),
+    short={"e": "entry", "F": "force", "f": "file", "t": "tag", "m": "mode", "S": "sort", "s": "sort"},
+    summary="Append a log entry.")
+SHOW = tc.Command(ir.CommandSpec("show", (ir.Field("file"),)), short={"f": "file"}, summary="Show a file.")
+SHORTS = tc.Cli((LOG, SHOW))
+
+
 class Stream(io.StringIO):
     """A text stream that says whether it is a terminal."""
 
@@ -45,6 +57,92 @@ class Stream(io.StringIO):
 def steps(parsed):
     """Return the step tokens of the notes of a parsed operation."""
     return [n["step"] for n in parsed.notes]
+
+
+class ShortSwitchTests(unittest.TestCase):
+    """One-letter switches keep their case, and a command declares them per field."""
+
+    def test_short_switches_read_as_their_fields(self):
+        parsed = tc.parse(SHORTS, ["log", "-e", "did it", "-F", "-t", "a", "-t=b", "-m", "short", "-f", "x.yaml"])
+        self.assertEqual(parsed.arguments, {"entry": "did it", "force": True, "tag": ["a", "b"], "mode": "short",
+                                            "file": "x.yaml"})
+
+    def test_case_is_kept_so_two_letters_are_two_switches(self):
+        self.assertEqual(tc.parse(SHORTS, ["log", "-e", "x", "-S", "a"]).arguments["sort"], "a")
+        self.assertEqual(tc.parse(SHORTS, ["log", "-e", "x", "-s", "b"]).arguments["sort"], "b")
+        with self.assertRaises(FleetError) as caught:
+            tc.parse(SHORTS, ["log", "-e", "x", "-S", "a", "-s", "b"])
+        self.assertIn("two values", caught.exception.message)
+
+    def test_a_short_switch_may_stand_anywhere_and_a_flag_takes_no_value(self):
+        parsed = tc.parse(SHORTS, ["-F", "-e", "x", "log"])
+        self.assertEqual(parsed.arguments, {"force": True, "entry": "x", "mode": "full"})
+        self.assertEqual(tc.parse(SHORTS, ["log", "-F=false", "-e", "x"]).arguments["force"], False)
+
+    def test_an_undeclared_or_wrong_case_letter_is_an_unknown_switch(self):
+        with self.assertRaises(FleetError) as caught:
+            tc.parse(SHORTS, ["log", "-e", "x", "-E", "y"])
+        self.assertEqual((caught.exception.code, caught.exception.subject), ("unknown_switch", "-E"))
+        shown = tc.parse(SHORTS, ["show", "-f", "a", "-z", "1"])
+        self.assertEqual(shown.arguments, {"file": "a"})
+        self.assertEqual([n["step"] for n in shown.notes], ["unknown_key_stripped"])
+
+    def test_negative_numbers_and_longer_dash_words_are_not_short_switches(self):
+        parsed = tc.parse(SHORTS, ["log", "--entry", "-5"])
+        self.assertEqual(parsed.arguments, {"entry": "-5", "mode": "full"})
+        with self.assertRaises(FleetError):
+            tc.parse(SHORTS, ["log", "-ef", "x"])
+
+    def test_short_switches_override_a_document_and_do_not_name_the_document(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "ops.yaml"
+            path.write_text("log:\n  entry: from file\n  mode: full\n")
+            for argv in ([str(path), "-m", "short"], ["-m", "short", str(path)], [str(path), "-F"]):
+                resolved = tc.resolve(SHORTS, argv, Stream(""), {tc.WAIT_VARIABLE: "1"}, Path(folder))
+                self.assertEqual(resolved.operations[0].arguments["entry"], "from file")
+            self.assertEqual(resolved.operations[0].arguments["force"], True)
+
+    def test_declarations_are_checked(self):
+        for short in ({"ee": "entry"}, {"1": "entry"}, {"e": "nothing"}):
+            with self.subTest(short=short), self.assertRaises(ValueError):
+                tc.Command(ir.CommandSpec("c", (ir.Field("entry"),)), short=short)
+
+
+class HelpTests(unittest.TestCase):
+    """The shared `--help`."""
+
+    def test_the_tool_help_lists_the_commands(self):
+        document = tc.help_document(SHORTS, ["--help"])
+        self.assertEqual([c["command"] for c in document["commands"]], ["log", "show"])
+        self.assertEqual(document["commands"][0]["summary"], "Append a log entry.")
+        self.assertIn("COMMAND --help", document["help"])
+
+    def test_a_command_help_lists_its_switches_as_yaml(self):
+        document = tc.help_document(SHORTS, ["log", "--help"])
+        self.assertEqual(tc.help_document(SHORTS, ["--help", "LOG"]), document)
+        switches = {item["switch"]: item for item in document["switches"]}
+        self.assertEqual(switches["--entry"], {"switch": "--entry", "short": "-e", "takes": "a value",
+                                               "required": True})
+        self.assertEqual(switches["--force"]["takes"], "nothing")
+        self.assertEqual(switches["--tag"]["takes"], "a value, repeatable")
+        self.assertEqual((switches["--mode"]["allowed"], switches["--mode"]["default"]), (["full", "short"], "full"))
+        self.assertEqual(document["positionals"], ["entry"])
+        self.assertEqual(yaml_subset.loads(yaml_subset.dumps(document)), document)
+
+    def test_the_help_of_a_tool_without_subcommands_is_its_one_command(self):
+        document = tc.help_document(SINGLE, ["--help"])
+        self.assertEqual([item["switch"] for item in document["switches"]], ["--file", "--name"])
+        self.assertNotIn("positionals", document)
+
+    def test_a_call_without_help_has_none_and_an_unknown_command_is_refused(self):
+        self.assertIsNone(tc.help_document(SHORTS, ["log"]))
+        with self.assertRaises(FleetError) as caught:
+            tc.help_document(SHORTS, ["nope", "--help"])
+        self.assertEqual(caught.exception.candidates, ["log", "show"])
+
+    def test_resolve_returns_the_help_instead_of_operations(self):
+        resolved = tc.resolve(SHORTS, ["show", "--help"], Stream(""), {}, None)
+        self.assertEqual((resolved.operations, resolved.help["command"]), ([], "show"))
 
 
 class ParseTests(unittest.TestCase):

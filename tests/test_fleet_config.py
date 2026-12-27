@@ -179,7 +179,6 @@ class LoadTests(Base):
             "layout:\n  agents_file: '{root}/{name}/{Name}/AGENTS.md'\n": "layout.agents_file",
             "layout:\n  agents_file: '{root}/a-{name}/AGENTS.md'\n": "layout.agents_file",
             "layout:\n  agents_file: '{root}/{name}/{name}.md'\n": "layout.agents_file",
-            "work_log:\n  root: relative/path\n": "work_log.root",
             "meta:\n  path: /abs\n": "meta.path",
             "agents:\n  operator1:\n    purpose: p\n    kind: k\n": None,
             "agents:\n  Ada:\n    purpose: p\n    kind: k\n  ada:\n    purpose: p\n    kind: k\n": None,
@@ -190,6 +189,15 @@ class LoadTests(Base):
                 error = self.error("config_invalid" if subject or "Ada" in text else "reserved_name", self.load)
                 if subject:
                     self.assertEqual(error.subject, subject)
+
+    def test_a_relative_or_user_work_log_root_is_invalid_work_root(self):
+        for value in ("relative/path", "~user/logs", ".."):
+            path = self.tracked(f"work_log:\n  root: {value}\n")
+            with self.subTest(value=value):
+                error = self.error("invalid_work_root", self.load)
+                self.assertEqual((error.subject, error.exit_code, error.retryable), ("work_log.root", 1, True))
+                self.assertIn(str(path), error.message)
+                self.assertEqual(error.details["file"], str(path))
 
     def test_custom_layout_resolves_paths_and_lanes(self):
         layout = "layout:\n  agents_file: '{root}/{Name}/docs/AGENTS.md'\n  inbox: '{root}/{name}/in/'\n"

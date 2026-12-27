@@ -1,6 +1,8 @@
 [run]
 branch = True
-source = skills
+source =
+    skills
+    tools
 
 [report]
 fail_under = 100
