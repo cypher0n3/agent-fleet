@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import unittest
 import unittest.mock
+from collections.abc import Callable
 from datetime import date, time
+from pathlib import Path
 
 from agent_fleet_lib import envelope, file_kinds, schema_lite
 from agent_fleet_lib.errors import FleetError
@@ -216,18 +218,65 @@ class StoreTest(StoreCase):
                 self.refused("validation_failed", self.store.locate, Citation(Day(MONDAY), 1))
 
 
-class OldKeysTest(StoreCase):
-    """A day file whose types are still under the old key."""
+class RepairTest(StoreCase):
+    """A file edited by hand is repaired with a note, and its original is kept."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.store.env = {**self.store.env, "TMPDIR": str(self.folder / "tmp")}
+        self.path, _, _ = self.add(refs=[{"type": "pr", "id": "1"}])
+        self.store.append(Citation(Day(MONDAY), 1), {"by": "bob@harbor", "type": "landed", "text": "More"})
+        self.assertEqual([note["code"] for note in self.store.notes], ["created"])
+        self.wait(minutes=1)
+
+    def edit(self, *changes: tuple[str, str]) -> str:
+        """Change the day file's text by hand and return the new text."""
+        text = self.path.read_text(encoding="utf-8")
+        for old, new in changes:
+            self.assertIn(old, text)
+            text = text.replace(old, new)
+        self.path.write_text(text, encoding="utf-8")
+        return text
 
     def test_old_kind_keys_are_read_as_type(self) -> None:
-        path, number, _ = self.add(refs=[{"type": "pr", "id": "1"}])
-        self.store.append(Citation(Day(MONDAY), number), {"by": "bob@harbor", "type": "landed", "text": "More"})
-        text = path.read_text(encoding="utf-8")
-        path.write_text(text.replace("type: ", "kind: "), encoding="utf-8")
-        self.wait(minutes=1)
+        text = self.edit(("type: ", "kind: "))
         self.add("Again")
-        self.assertEqual([note["code"] for note in self.store.notes], ["repaired"] * 3)
-        self.assertEqual(path.read_text(encoding="utf-8").count("type: "), 4)
+        self.assertEqual([(note["code"], note.get("step")) for note in self.store.notes],
+                         [("repaired", "key_synonym")] * 3 + [("saved_original", None)])
+        self.assertEqual(self.store.notes[0]["file"], str(self.path))
+        copy = Path(self.store.notes[-1]["file"])
+        self.assertEqual(copy.parent, self.folder / "tmp/agent-tool-repair/work_log")
+        self.assertEqual((copy.name, copy.read_text(encoding="utf-8")), ("20260504T093100-0400-2026-05-04.yaml", text))
+        self.assertEqual((copy.stat().st_mode & 0o777, copy.parent.stat().st_mode & 0o777), (0o600, 0o700))
+        self.assertEqual(self.path.read_text(encoding="utf-8").count("type: "), 4)
+
+    def test_key_order(self) -> None:
+        text = self.edit(("  - id: 1\n    type: done\n", "  - type: done  # by hand\n    id: 1\n"))
+        self.store.locate(Citation(Day(MONDAY), 1))
+        moved = {"code": "repaired", "switch": "$.entries[0]", "file": str(self.path),
+                 "what": "put the keys in the schema's order"}
+        self.assertEqual(self.store.notes, [moved])
+        self.assertEqual(self.path.read_text(encoding="utf-8"), text)
+        self.add("Again")
+        self.assertEqual([note["code"] for note in self.store.notes], ["repaired", "repaired", "saved_original"])
+        self.assertIn("  - id: 1\n    type: done  # by hand\n", self.path.read_text(encoding="utf-8"))
+        self.edit(("  - id: 1\n    type: done  # by hand\n", "  - type: done\n    id: 1\n"))
+        self.add("Once more")
+        self.assertTrue(self.store.notes[-1]["file"].endswith("2026-05-04.yaml-1"))
+
+    def test_a_key_under_both_names_is_refused_with_a_remedy(self) -> None:
+        self.edit(("    type: done\n", "    type: done\n    kind: note\n"))
+        for action in (lambda: self.add("Again"), lambda: self.store.locate(Citation(Day(MONDAY), 1))):
+            error = self.refused("file_invalid", action)
+            self.assertEqual([item["label"] for item in error.remedies],
+                             ["in $.entries[0], keep one of the two keys kind and type, and delete the other"])
+
+    def refused(self, code: str, action: Callable[[], object]) -> FleetError:
+        """Check that an action is refused with a code, and return the error."""
+        with self.assertRaises(FleetError) as caught:
+            action()
+        self.assertEqual(caught.exception.code, code)
+        return caught.exception
 
 
 if __name__ == "__main__":

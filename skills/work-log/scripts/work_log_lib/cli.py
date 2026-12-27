@@ -119,4 +119,5 @@ def _run(parsed: Parsed, notes: list[dict], host: Host) -> dict:
     given = {key: value for key, value in arguments.items() if value is not None}
     document = getattr(commands, parsed.command.replace("-", "_"))(given)
     found = [*notes, *store.notes]
-    return {**document, **({"notes": found} if found else {})}
+    once = [note for number, note in enumerate(found) if note not in found[:number]]
+    return {**document, **({"notes": once} if once else {})}

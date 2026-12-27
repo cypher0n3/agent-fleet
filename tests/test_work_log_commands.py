@@ -102,6 +102,10 @@ class AddTest(CommandCase):
         path.write_text("ref_kinds: [sail]\n", encoding="utf-8")
         self.assertIn({"code": "normalized", "from": "ref_kinds", "to": "ref_types", "file": str(path)},
                       self.ok("add", "T", "--type", "note", "--ref", "sail:x")["notes"])
+        path.write_text("ref_kinds: [sail]\nref_types: [card]\n", encoding="utf-8")
+        ignored = {"code": "source_ignored", "from": "ref_kinds", "to": "ref_types", "file": str(path)}
+        self.assertEqual(self.ok("add", "U", "--type", "note", "--ref", "card:x", "--ref", "pr:1")["notes"], [ignored])
+        self.assertEqual(self.error("add", "V", "--type", "note", "--ref", "sail:x")["code"], "unknown_ref_type")
         for text in ("- a\n", "ref_types: 3\n", "a: [\n"):
             path.write_text(text, encoding="utf-8")
             with self.subTest(text=text):
@@ -311,7 +315,7 @@ class TimezoneTest(CommandCase):
         self.assertEqual(root_file.read_text(encoding="utf-8"), "a: [\n")
         notes = self.ok("add", "Next", "--type", "note")["notes"]
         self.assertEqual([note["code"] for note in notes], ["saved_original", "created"])
-        copy = Path(notes[0]["to"])
+        copy = Path(notes[0]["file"])
         self.addCleanup(shutil.rmtree, copy.parent)
         self.assertEqual(copy.read_text(encoding="utf-8"), "a: [\n")
         self.assertEqual(self.ok("timezone")["timezone"], "America/New_York")

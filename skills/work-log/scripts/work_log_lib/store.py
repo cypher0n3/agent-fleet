@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import shutil
-import tempfile
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -17,6 +15,7 @@ from agent_fleet_lib.errors import FleetError, remedy
 
 from . import days, entries, zones
 from .days import Citation, Day, DayFile
+from .repair import Files
 
 ASSETS = Path(__file__).resolve().parents[2] / "assets"
 ROOT_SCHEMA = schema_lite.load_schema(ASSETS / "work-log-root-schema.yaml")
@@ -41,6 +40,11 @@ class Store:
         """Return the path of the file that holds the root's zone."""
         return self.root / "work-log.yaml"
 
+    @property
+    def _files(self) -> Files:
+        local = zones.load_zone(zones.host_zone(self.env, self.localtime) or "UTC")
+        return Files(self.env, self.moment.astimezone(local), self.notes)
+
     # The root's zone
 
     def is_fresh(self) -> bool:
@@ -64,7 +68,7 @@ class Store:
     def _find_zone(self) -> tuple[str | None, str | None]:
         """Return the root's zone; without a readable root file, the last day file's zone and that file's path."""
         if self.root_is_readable():
-            return envelope.load(self.root_file, ROOT_SCHEMA, self.notes)["timezone"], None
+            return self._files.load(self.root_file, ROOT_SCHEMA)["timezone"], None
         if self.is_fresh():
             return None, None
         file = self._last_file()
@@ -151,16 +155,10 @@ class Store:
             body["timezone"] = name
 
         if self.root_file.exists() and not self.root_is_readable():
-            self._set_aside()
-        envelope.update(self.root_file, ROOT_SCHEMA, change,
-                        create=lambda: {"meta": {"created": stamp, "updated": stamp}, "timezone": name})
-
-    def _set_aside(self) -> None:
-        """Move an unreadable root file to the temporary folder."""
-        copy = Path(tempfile.mkdtemp(prefix="work-log-")) / self.root_file.name
-        shutil.copyfile(self.root_file, copy)
-        self.root_file.unlink()
-        self.notes.append(records.note("saved_original", file=str(self.root_file), new=str(copy)))
+            self._files.save_copy(self.root_file)
+            self.root_file.unlink()
+        self._files.update(self.root_file, ROOT_SCHEMA, change,
+                           create=lambda: {"meta": {"created": stamp, "updated": stamp}, "timezone": name})
 
     def stamp(self, zone: ZoneInfo) -> str:
         """Return the current time in the root's zone."""
@@ -174,7 +172,7 @@ class Store:
 
     def load(self, file: DayFile) -> dict:
         """Return a day file's content after every check."""
-        return self._checked(file, envelope.load(file.path, DAY_SCHEMA, self.notes))
+        return self._checked(file, self._files.load(file.path, DAY_SCHEMA))
 
     def _checked(self, file: DayFile, body: dict) -> dict:
         if self.table.main_name(file.code) is None:
@@ -273,5 +271,5 @@ class Store:
             results.append(action(self._checked(file, body)))
             self._checked(file, body)
 
-        envelope.update(file.path, DAY_SCHEMA, change, create=create, notes=self.notes)
+        self._files.update(file.path, DAY_SCHEMA, change, create)
         return results[-1]
