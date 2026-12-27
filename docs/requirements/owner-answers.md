@@ -107,3 +107,6 @@ The questions that remain open after these answers are listed in [Open Questions
 57. The suite's per-kind schema files are the one source of the formats, and the migration tool's own `assets/formats.yaml` is a stopgap until they are published, after which it loads them (maintainer direction; R-MIG-003).
 58. Budget drift stays the closed list `none`, `moved`, and `mismatch`, where `mismatch` is the old `length`, and `early_reset` is its own field of the window and not a drift state (maintainer direction; P-09).
 59. No tool reads a value back from the event log: the gate's readings and burn-check starts, the meter and note counters, the session record, and the send exceptions are stored in the monitor state under keys with documented owners, and the log is an audit copy only (maintainer direction; R-STATE-026, R-STATE-040).
+60. Two note codes are added to the closed note list as maintainer additions required by R-FLEET-182 and R-OUT-011 (maintainer direction):
+    `output_not_saved` says long output could not be saved and was printed whole, per R-FLEET-182, and the shared library branch already lists it in the output contracts.
+    `source_ignored` says an invalid setting, such as `AGENT_TOOL_OUTPUT_DAYS`, fell back to its default, and it is listed here in the closed note list.
