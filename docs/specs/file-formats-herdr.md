@@ -1,0 +1,60 @@
+# Herdr Files
+
+## Overview
+
+This document specifies the on-disk formats of the files that the `herdr` skill maintains.
+It applies the rules of [File Formats](file-formats.md) and meets the [On-Disk Format Requirements](../requirements/on-disk-format-requirements.md).
+The state machine behind the saved message is in [Herdr State Machines](state-machines-herdr.md#saved-message).
+
+## Saved Message File
+
+Traces To: R-FMT-027, R-FMT-016, R-FMT-017, R-STATE-014, R-STATE-021, R-FMT-024, R-FMT-032
+
+A saved send message is a short record that only agents read, so it is NDJSON (R-FMT-027): one JSON object on one line, in the file `<id>.ndjson` under the target pane's folder in the send state folder.
+The send state folder is `$HERDR_SEND_STATE_DIR`, else `$XDG_STATE_HOME/herdr-send`, with the usual fallback.
+The folder holds one flat list of records for a pane, and no `sent/` or `dead/` folder, because the record's `state` is the only state (P-13).
+The file ends with a newline, and a tool refuses a file with more than one line.
+
+The fields of the object, with `schema` and `kind` first, are these.
+
+- `schema`: `1`.
+- `kind`: `agent-fleet-saved-message`.
+- `id`: the message id, with a compact local time and `-<n>` after a clash in the same second.
+- `state`: one of the [saved message states](state-machines-herdr.md#saved-message).
+- `target`: the target's address, `name@fleet`.
+- `pane`: the target pane id.
+- `from`: the sender's address.
+- `from_pane`: the sender's pane, when known.
+- `text`: the message text.
+- `digest`: a digest of the text and its pointer, for the 60 second repeat check.
+- `created_at`: the time it was saved.
+- `expires_at`: when it expires, one field in the stored time form (P-02).
+  The second expiry field, `expires_ts`, is removed.
+- `claimed_at`: the time of the current claim, or null.
+- `sent_at`: the time it was sent, or null.
+- `attempts`: the count of attempts.
+- `last_refusal`: `at`, `status`, `reason` (from the refusal reasons list), and `detail`, or null.
+- `dead_reason`: from the dead reasons list, present exactly when `state` is `dead_unsent` or `dead_possibly_delivered`.
+- `refusal_reason`: the refusal that killed it, present only when `dead_reason` is `failed`.
+- `reported_at`: the time a dead message was reported, or null.
+- `tier`: the send tier.
+
+An example, shown wrapped for reading but stored on one line:
+
+```json
+{"schema": 1, "kind": "agent-fleet-saved-message", "id": "20261227T150405-0500", "state": "waiting",
+ "target": "worker1@demo", "pane": "w1:p2", "from": "captain@demo", "text": "Please review.",
+ "digest": "e3b0c442", "created_at": "2026-12-27T15:04:05-05:00", "expires_at": "2026-12-27T15:14:05-05:00",
+ "claimed_at": null, "sent_at": null, "attempts": 1,
+ "last_refusal": {"at": "2026-12-27T15:04:06-05:00", "status": "idle", "reason": "typed_text", "detail": ""},
+ "tier": 1, "reported_at": null}
+```
+
+## Deliverer Log
+
+Traces To: R-OUT-018, R-FMT-004, R-FMT-024, R-OUT-013
+
+The deliverer log, kind `agent-fleet-deliverer-log`, is an append-only YAML file with a `records` list in the send state folder (P-03).
+Each record holds `at`, `pane`, `event`, and `detail`.
+The event is one of the [deliverer events](state-machines-herdr.md#closed-lists), and the detail is a mapping of typed values, such as `message_id` and `reason`.
+A person reads the log, and no tool reads a value from it.
