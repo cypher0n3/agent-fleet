@@ -1,0 +1,330 @@
+"""Tests of the tolerant command line.
+
+Cites R-FLEET-077 through R-FLEET-093 (repairs as notes, synonyms, folded choices, switches in any position),
+R-FLEET-151 through R-FLEET-156 (command input, the stdin wait, batches that check every operation first),
+owner ruling OQ-05, R-OUT-011.
+"""
+
+import io
+import os
+import shutil
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+from agent_fleet_lib import input_repair as ir
+from agent_fleet_lib import tolerant_cli as tc
+from agent_fleet_lib.errors import FleetError
+
+KINDS = ("question", "finding")
+ADD = tc.Command(
+    ir.CommandSpec("add", (ir.Field("kind", allowed=KINDS, required=True), ir.Field("title"),
+                           ir.Field("evidence_where"), ir.Field("tag"), ir.Field("force")),
+                   synonyms={"type": "kind"}),
+    flags=frozenset({"force"}), lists=frozenset({"tag"}), positionals=("title",))
+DONE = tc.Command(ir.CommandSpec("done", (ir.Field("task_id", required=True),), synonyms={"id": "task_id"}),
+                  positionals=("task_id",))
+CLI = tc.Cli((ADD, DONE))
+SINGLE = tc.Cli((tc.Command(ir.CommandSpec("", (ir.Field("file"), ir.Field("name"))), positionals=()),))
+WORDS = tc.Cli((tc.Command(ir.CommandSpec("", (ir.Field("name"), ir.Field("tag"))), lists=frozenset({"tag"}),
+                           positionals=("name", "tag")),))
+
+
+class Stream(io.StringIO):
+    """A text stream that says whether it is a terminal."""
+
+    def __init__(self, text="", tty=False):
+        super().__init__(text)
+        self.tty = tty
+
+    def isatty(self):
+        return self.tty
+
+
+def steps(parsed):
+    """Return the step tokens of the notes of a parsed operation."""
+    return [n["step"] for n in parsed.notes]
+
+
+class ParseTests(unittest.TestCase):
+    """Command line parsing."""
+
+    def test_canonical_command_line_has_no_notes(self):
+        parsed = tc.parse(CLI, ["add", "--kind", "question", "--evidence-where=here", "Title"])
+        self.assertEqual(parsed.arguments, {"kind": "question", "evidence_where": "here", "title": "Title"})
+        self.assertEqual(parsed.notes, [])
+
+    def test_synonym_folded_choice_and_any_position(self):
+        parsed = tc.parse(CLI, ["--TYPE", "Question", "add", "T", "--tag", "a", "--tag", "b"])
+        self.assertEqual(parsed.arguments["kind"], "question")
+        self.assertEqual(parsed.arguments["tag"], ["a", "b"])
+        self.assertEqual(steps(parsed), ["key_synonym", "case_fold"])
+
+    def test_command_name_is_folded_with_a_note(self):
+        parsed = tc.parse(CLI, ["ADD", "--kind", "finding"])
+        self.assertEqual(parsed.notes[0]["step"], "case_fold")
+        self.assertEqual(parsed.notes[0]["to"], "add")
+        parsed = tc.parse(CLI, ["Add", "--kind", "finding"])
+        self.assertEqual(parsed.command, "add")
+
+    def test_command_with_separator_fold(self):
+        cli = tc.Cli((tc.Command(ir.CommandSpec("set_up", (ir.Field("x"),))),))
+        self.assertEqual(steps(tc.parse(cli, ["set-up"])), ["separator_fold"])
+        self.assertEqual(tc.parse(cli, ["set_up"]).notes, [])
+
+    def test_flags(self):
+        self.assertIs(tc.parse(CLI, ["add", "--kind", "finding", "--force"]).arguments["force"], True)
+        self.assertIs(tc.parse(CLI, ["add", "--kind", "finding", "--force=FALSE"]).arguments["force"], False)
+        with self.assertRaises(FleetError) as caught:
+            tc.parse(CLI, ["add", "--kind", "finding", "--force=maybe"])
+        self.assertEqual(caught.exception.candidates, ["true", "false"])
+
+    def test_repeated_switch(self):
+        parsed = tc.parse(CLI, ["add", "--kind", "finding", "--title", "a", "--title", "a"])
+        self.assertEqual(steps(parsed), ["repeat_collapsed"])
+        with self.assertRaises(FleetError) as caught:
+            tc.parse(CLI, ["add", "--kind", "finding", "--title", "a", "--title", "b"])
+        self.assertEqual(caught.exception.details["conflict"], ["a", "b"])
+
+    def test_synonym_repeat_is_a_conflict(self):
+        with self.assertRaises(FleetError):
+            tc.parse(CLI, ["add", "--kind", "finding", "--type", "question"])
+
+    def test_missing_value_and_double_dash(self):
+        parsed = tc.parse(CLI, ["add", "--kind", "finding", "--title"])
+        self.assertEqual(steps(parsed), ["null_stripped"])
+        parsed = tc.parse(CLI, ["add", "--kind", "finding", "--", "--odd title"])
+        self.assertEqual(parsed.arguments["title"], "--odd title")
+        parsed = tc.parse(CLI, ["add", "--kind", "finding", "--title", "-1"])
+        self.assertEqual(parsed.arguments["title"], "-1")
+
+    def test_errors_name_candidates(self):
+        for argv, subject in ((["--kind", "finding"], "command"), (["nope"], "command"),
+                              (["add", "--kind", "finding", "one", "two"], "arguments"),
+                              (["add", "--kind", "bogus"], "kind")):
+            with self.subTest(argv=argv), self.assertRaises(FleetError) as caught:
+                tc.parse(CLI, argv)
+            self.assertEqual(caught.exception.code, "input_unrecognized")
+            self.assertEqual(caught.exception.subject, subject)
+            self.assertTrue(caught.exception.retryable)
+
+    def test_unknown_switch_is_dropped(self):
+        parsed = tc.parse(CLI, ["add", "--kind", "finding", "--evid", "x"])
+        self.assertEqual(steps(parsed), ["unknown_key_stripped"])
+
+    def test_tool_without_subcommands_and_list_positionals(self):
+        self.assertEqual(tc.parse(SINGLE, ["--file", "f"]).arguments, {"file": "f"})
+        parsed = tc.parse(WORDS, ["n", "a", "b", "c"])
+        self.assertEqual(parsed.arguments, {"name": "n", "tag": ["a", "b", "c"]})
+        self.assertEqual(tc.parse(WORDS, ["n"]).arguments, {"name": "n"})
+
+    def test_command_declaration_is_checked(self):
+        with self.assertRaises(ValueError):
+            tc.Command(ir.CommandSpec("x", (ir.Field("a"),)), flags=frozenset({"b"}))
+
+    def test_cli_names(self):
+        self.assertEqual(CLI.names(), ["add", "done"])
+        self.assertFalse(CLI.implicit)
+        self.assertTrue(SINGLE.implicit)
+
+
+class PlanTests(unittest.TestCase):
+    """Documents and batches."""
+
+    def test_document_with_commands_and_overrides(self):
+        document = [{"add": {"type": "Finding", "title": "A", "tag": ["x", "y"]}}, {"DONE": {"id": "t-1"}}]
+        operations = tc.plan(CLI, document)
+        self.assertEqual(operations[0].arguments, {"kind": "finding", "title": "A", "tag": ["x", "y"]})
+        self.assertEqual(operations[1].arguments, {"task_id": "t-1"})
+        line = tc.parse(CLI, ["add", "--kind", "question"])
+        operations = tc.plan(CLI, {"title": "B", "kind": "finding"}, line)
+        self.assertEqual(operations[0].arguments, {"title": "B", "kind": "question"})
+
+    def test_mapping_with_several_commands_and_null_options(self):
+        operations = tc.plan(CLI, {"add": {"kind": "finding"}, "done": {"id": "t"}})
+        self.assertEqual([o.command for o in operations], ["add", "done"])
+        with self.assertRaises(FleetError):
+            tc.plan(CLI, {"done": None})
+
+    def test_tool_without_subcommands(self):
+        self.assertEqual(tc.plan(SINGLE, [{"file": "a"}, {"name": "b"}])[1].arguments, {"name": "b"})
+
+    def test_problems_are_all_reported(self):
+        document = [{"add": {"kind": "bogus"}}, {"done": {}}, {"add": {"kind": "finding", "title": {"a": 1}}},
+                    {"done": {"task_id": ["x", {"y": 1}]}}]
+        with self.assertRaises(FleetError) as caught:
+            tc.plan(CLI, document)
+        problems = caught.exception.details["problems"]
+        self.assertEqual([p["op"] for p in problems], ["1 add", "2 done", "3 add", "4 done"])
+        self.assertEqual(problems[0]["candidates"], list(KINDS))
+
+    def test_document_shape_errors(self):
+        for document in (["text"], 5, {"nope": {}}):
+            with self.subTest(document=document), self.assertRaises(FleetError):
+                tc.plan(CLI, document)
+        with self.assertRaises(FleetError):
+            tc.plan(CLI, {"add": "text"})
+
+    def test_batch_runs_in_order_and_stops(self):
+        operations = tc.plan(CLI, [{"add": {"kind": "finding"}}, {"done": {"task_id": "x"}},
+                                   {"done": {"task_id": "y"}}, {"add": {"kind": "question"}}])
+        seen = []
+
+        def run(operation):
+            seen.append(operation.command)
+            if operation.arguments.get("task_id") == "y":
+                raise FleetError("transition_refused", "no")
+            return {"id": 1} if operation.command == "add" else None
+
+        document, code = tc.run_batch(operations, run)
+        self.assertEqual(code, 10)
+        self.assertEqual([e["status"] for e in document["operations"]], ["done", "done", "failed", "skipped"])
+        self.assertEqual(document["operations"][0]["output"], {"id": 1})
+        self.assertEqual(document["operations"][2]["code"], "transition_refused")
+        self.assertEqual(seen, ["add", "done", "done"])
+        self.assertEqual(tc.run_batch([], run), ({"operations": []}, 0))
+
+
+class WaitTests(unittest.TestCase):
+    """The stdin wait and reading."""
+
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: shutil.rmtree(self.folder))
+
+    def test_default_environment_file_and_notes(self):
+        self.assertEqual(tc.stdin_wait_seconds({}, None), (2.0, []))
+        self.assertEqual(tc.stdin_wait_seconds({}, self.folder), (2.0, []))
+        env = {tc.WAIT_VARIABLE: " 0 "}
+        self.assertEqual(tc.stdin_wait_seconds(env, None), (0.0, []))
+        (self.folder / "cli.yaml").write_text("stdin_wait_seconds: 5\n")
+        self.assertEqual(tc.stdin_wait_seconds({}, self.folder), (5.0, []))
+        self.assertEqual(tc.stdin_wait_seconds(env, self.folder)[0], 0.0)
+        seconds, notes = tc.stdin_wait_seconds({tc.WAIT_VARIABLE: "soon"}, self.folder)
+        self.assertEqual((seconds, notes[0]["code"]), (5.0, "source_ignored"))
+
+    def test_bad_sources_are_ignored_with_notes(self):
+        path = self.folder / "cli.yaml"
+        for text, count in (("stdin_wait_seconds: -1\n", 1), ("stdin_wait_seconds: true\n", 1),
+                            ("stdin_wait_seconds: [\n", 1), ("other: 1\n", 0), ("- a\n", 0)):
+            path.write_text(text)
+            seconds, notes = tc.stdin_wait_seconds({tc.WAIT_VARIABLE: "nan"}, self.folder)
+            self.assertEqual((seconds, len(notes)), (2.0, count + 1), text)
+
+    def test_read_stdin(self):
+        self.assertIsNone(tc.read_stdin(Stream("x", tty=True), 0))
+        self.assertEqual(tc.read_stdin(Stream("a: 1\n"), 0), "a: 1\n")
+        self.assertIsNone(tc.read_stdin(Stream("  \n"), 0))
+        self.assertEqual(tc.read_stdin(Stream("a"), None), "a")
+
+    def test_read_stdin_on_a_real_pipe(self):
+        read, write = os.pipe()
+        with os.fdopen(read) as reader:
+            self.assertIsNone(tc.read_stdin(reader, 0))
+            os.write(write, b"k: v\n")
+            os.close(write)
+            self.assertEqual(tc.read_stdin(reader, 0), "k: v\n")
+
+    def test_thread_fallback_when_select_cannot_watch(self):
+        self.assertEqual(tc.read_in_thread(Stream("text"), 1), "text")
+
+        class Slow(Stream):
+            """A stream whose read is slow."""
+
+            def read(self, *_):
+                time.sleep(0.3)
+                return "late"
+
+        self.assertIsNone(tc.read_in_thread(Slow(), 0))
+        # StringIO has no file descriptor, so `read_stdin` takes the thread path itself.
+        self.assertEqual(tc.read_stdin(Stream("b: 2"), 1), "b: 2")
+
+
+class ResolveTests(unittest.TestCase):
+    """Where a call's operations come from."""
+
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: shutil.rmtree(self.folder))
+
+    def resolve(self, cli, argv, text="", tty=False, env=None):
+        """Resolve argv against a stream holding text."""
+        return tc.resolve(cli, argv, Stream(text, tty), env or {tc.WAIT_VARIABLE: "1"}, self.folder)
+
+    def test_command_line_alone_never_reads_a_pipe(self):
+        resolved = self.resolve(CLI, ["add", "--kind", "finding"], "add:\n  kind: question\n")
+        self.assertEqual(resolved.operations[0].arguments, {"kind": "finding"})
+
+    def test_input_file_json_and_dash(self):
+        path = self.folder / "doc.json"
+        path.write_text('{"add": {"kind": "finding"}}')
+        self.assertEqual(self.resolve(CLI, ["--input", str(path)]).operations[0].arguments, {"kind": "finding"})
+        self.assertEqual(self.resolve(CLI, [f"--input={path}"]).operations[0].command, "add")
+        resolved = self.resolve(CLI, ["--input", "-"], "- add:\n    kind: question\n- done:\n    id: t\n")
+        self.assertEqual(len(resolved.operations), 2)
+
+    def test_empty_dash_falls_back_to_the_command_line(self):
+        with self.assertRaises(FleetError):
+            self.resolve(CLI, ["--input", "-"], "")
+
+    def test_first_positional_document(self):
+        path = self.folder / "ops.yaml"
+        path.write_text("add:\n  kind: finding\n")
+        self.assertEqual(self.resolve(CLI, [str(path)]).operations[0].command, "add")
+        path.write_text("file: f\n")
+        self.assertEqual(self.resolve(SINGLE, [str(path)]).operations[0].arguments, {"file": "f"})
+        with self.assertRaises(FleetError):
+            self.resolve(CLI, [str(self.folder / "missing.yaml")])
+        self.assertEqual(self.resolve(WORDS, ["name"]).operations[0].arguments, {"name": "name"})
+        wordy = self.folder / "w.yaml"
+        wordy.write_text("name: a\n")
+        self.assertEqual(self.resolve(WORDS, [str(wordy)]).operations[0].arguments, {"name": str(wordy)})
+
+    def test_subcommand_takes_options_alone_and_line_overrides(self):
+        path = self.folder / "opts.yaml"
+        path.write_text("kind: finding\ntitle: From file\n")
+        resolved = self.resolve(CLI, ["add", "--title", "Line", "--input", str(path)])
+        self.assertEqual(resolved.operations[0].arguments, {"kind": "finding", "title": "Line"})
+        resolved = self.resolve(CLI, ["add", "--input", str(path)])
+        self.assertEqual(resolved.operations[0].arguments["title"], "From file")
+
+    def test_implicit_tool_line_overrides_document(self):
+        path = self.folder / "o.yaml"
+        path.write_text("file: a\nname: n\n")
+        resolved = self.resolve(SINGLE, ["--input", str(path), "--file", "b"])
+        self.assertEqual(resolved.operations[0].arguments, {"file": "b", "name": "n"})
+
+    def test_piped_batch_without_input_switch(self):
+        resolved = self.resolve(CLI, [], "add:\n  kind: finding\n")
+        self.assertEqual(resolved.operations[0].command, "add")
+
+    def test_pipe_with_a_path_line_and_the_wait_notes(self):
+        path = self.folder / "p.yaml"
+        path.write_text("done:\n  task_id: x\n")
+        resolved = self.resolve(CLI, [], f"{path}\n", env={tc.WAIT_VARIABLE: "bad"})
+        self.assertEqual(resolved.operations[0].arguments, {"task_id": "x"})
+        self.assertEqual(resolved.notes[0]["code"], "source_ignored")
+
+    def test_terminal_and_empty_pipe_leave_the_command_line(self):
+        with self.assertRaises(FleetError) as caught:
+            self.resolve(CLI, [], "add:\n  kind: finding\n", tty=True)
+        self.assertEqual(caught.exception.subject, "command")
+        self.assertEqual(self.resolve(SINGLE, [], "").operations[0].arguments, {})
+
+    def test_invalid_document(self):
+        with self.assertRaises(FleetError) as caught:
+            self.resolve(CLI, ["--input", "-"], "a: [1, {\n")
+        self.assertIn("not a valid document", caught.exception.message)
+        missing = self.folder / "none.yaml"
+        with self.assertRaises(FleetError) as caught:
+            self.resolve(CLI, ["--input", str(missing)])
+        self.assertEqual(caught.exception.code, "file_missing")
+
+    def test_double_dash_ends_input_search(self):
+        parsed = self.resolve(CLI, ["add", "--kind", "finding", "--", "--input"]).operations[0]
+        self.assertEqual(parsed.arguments["title"], "--input")
+
+
+if __name__ == "__main__":
+    unittest.main()

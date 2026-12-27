@@ -113,6 +113,11 @@ def _resolve_key(spec: CommandSpec, names: set[str], key: str, notes: list[dict]
     return target
 
 
+def resolve_field(spec: CommandSpec, key: str) -> str | None:
+    """Return the field `key` names after key repair, or None when no step maps it; no note is made."""
+    return _resolve_key(spec, {item.name for item in spec.fields}, key, [])
+
+
 def _repair_value(item: Field, value: object, dictionary: dict, notes: list[dict]) -> object:
     """Return `value` as a member of the field's closed list, or raise `input_unrecognized`."""
     allowed = item.allowed or ()
@@ -128,11 +133,12 @@ def _repair_value(item: Field, value: object, dictionary: dict, notes: list[dict
     raise _refuse(f"{value!r} is not a value of {item.name}", item.name, VALUE_STEPS, list(allowed), value=value)
 
 
-def repair(spec: CommandSpec, arguments: dict, dictionary: dict | None = None) -> Repaired:
+def repair(spec: CommandSpec, arguments: dict, dictionary: dict | None = None, partial: bool = False) -> Repaired:
     """Return the arguments of a command after every deterministic repair, with a note for each.
 
     Raises `input_unrecognized` (retryable) when a value or a required key cannot be repaired, or when two keys
-    name the same field.
+    name the same field. A `partial` repair is for arguments that only override another source: it neither
+    fills defaults nor requires a key.
     """
     dictionary = dictionary or DICTIONARY
     names = {item.name for item in spec.fields}
@@ -151,7 +157,7 @@ def repair(spec: CommandSpec, arguments: dict, dictionary: dict | None = None) -
     for item in spec.fields:
         if item.allowed is not None and item.name in result:
             result[item.name] = _repair_value(item, result[item.name], dictionary, notes)
-        if item.name in result:
+        if item.name in result or partial:
             continue
         if item.default is not MISSING:
             result[item.name] = item.default

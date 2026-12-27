@@ -48,6 +48,7 @@ note_codes:
   - folded_breaks
   - normalized
   - repaired
+  - source_ignored
   - would_create
 
 # The step token of a repair note (R-OUT-011, owner ruling OQ-05); see agent_fleet_lib.input_repair.
@@ -57,5 +58,6 @@ repair_steps:
   - default_filled
   - key_synonym
   - null_stripped
+  - repeat_collapsed
   - separator_fold
   - unknown_key_stripped
