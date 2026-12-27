@@ -16,14 +16,14 @@ A file is in scope when one tool is its only writer and its content is YAML read
 Each entry names the owning tool, the commands whose run repairs the file, and the kind of the file, which is the data the tool passes to the helper.
 
 - The decision log, owned by `decision_log.py`: mutating commands except `init`.
-  Its kind is `skills/decision-log/assets/decision-log-schema.json`, and its key order is that of the [Card Schema](decision-log.md#card-schema).
+  Its kind is `skills/decision-log/assets/decision-log-schema.yaml`, and its key order is that of the [Card Schema](decision-log.md#card-schema).
 - The todos file, owned by `todos.py`: mutating commands except `init`.
-  Its kind is `skills/task-management/assets/todos-schema.json`.
+  Its kind is `skills/task-management/assets/todos-schema.yaml`.
 - The fleet-monitor policy, `policy.yaml`, owned by `fleet_monitor_policy.py`: `set`.
   Its kind is the policy schema, `skills/agent-fleet/references/policy-schema.yaml`.
 - The hang watch list, owned by `fleet_monitor_policy.py watch`: `watch add` and `watch remove`.
   Its kind is a mapping of captain name to a list of unique agent names, and it has no schema.
-- The event log, owned by `event_log.py`: `append`, `exception`, `ack`, and `outcome`.
+- The event log, owned by `event_log.py`: `append`, `exception`, and `ack`.
   Its kind is `agent-fleet-event-log`, with the schema of [Agent Fleet Files](file-formats-agent-fleet.md#event-log).
 
 The herdr pending queue is not in scope: each saved message is one NDJSON record, with its header, that only `herdr_send.py` writes and that an agent has no reason to open, and the tool already skips a record it cannot read.
@@ -77,10 +77,15 @@ Drift is repairable only when exactly one meaning is plausible, and the helper r
   Each tool that writes a kind with a schema writes its keys in this same order, so a file the current tools wrote is never reported as drift.
 - Case of an enumerated value: a string equal, ignoring case, to exactly one `enum` value or `const` of its schema becomes that value.
   A string that equals two is an ambiguity.
-- Timestamp form: a timestamp that [`parse_timestamp`](cli-tolerance.md#timestamps) accepts and that is not in a form the tool itself writes becomes the first form the kind names.
-  The decision log writes `YYYY-MM-DDTHH:MM:SSZ`.
-  The todos file writes that form and the ISO 8601 form with `+00:00` and an optional fraction.
+- Close match of an enumerated value: a string of at least five characters that is one edit away (Damerau distance 1, an adjacent swap counting as one) from exactly one `enum` value or `const` of its schema becomes that value, with a `normalized` note whose `step` is `close_match`, by the rules of [Close Match](cli-tolerance.md#close-match).
+  A field that holds an id, an agent name, or a fleet name never takes it, and a string one edit away from two values is an ambiguity.
+- Timestamp form: a timestamp that [`parse_timestamp`](cli-tolerance.md#timestamps) accepts and that is not in the [stored time form](file-formats.md#time-forms) becomes that form, the same instant in the local offset, with a `normalized` note.
   A value outside the accepted forms is an ambiguity.
+- A renamed key: an old `kind` key that did not name a file format becomes the key that names its content, with a `normalized` note whose `from` is the old key and whose `to` is the new one:
+  `tui` in an agent entry, a seat record, an identity record, and a notional seat, `type` in a work log entry or append, a budget record or alert, an evidence record, a backend load record, a mapping of an item, and a typed reference (a task `refs` entry, a work log `refs` entry, and a card's `blocks` entry), and `state` in an input box reading.
+  The settings keys `ref_kinds` `card_ref_kinds`, and `evidence_kinds` are read as `ref_types`, `card_ref_types`, and `evidence_types` with the same note, and the switches `--ref-kind` and `--remove-ref-kind` resolve to `--ref-type` and `--remove-ref-type` (see [CLI Tolerance](cli-tolerance.md)).
+  The old `tuis` map was the `kinds` map, and a configuration file that holds `kinds` is read as `tuis` with the same note.
+  The header `kind` of a file is never renamed, and a file whose header lacks `schema` and `kind` is an old-format file instead.
 - Duplicate keys: a key given twice in a mapping with equal values becomes one key, at the first position.
 - A derivable missing field: the decision log's `meta.last_ruling`, when it is absent or lower than the highest ruling number any card holds, becomes that number.
   The other kinds list none.

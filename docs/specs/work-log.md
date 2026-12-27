@@ -16,7 +16,7 @@ The skill follows the decision-log layout:
 
 - `skills/work-log/SKILL.md` and `agents/openai.yaml`.
 - `skills/work-log/scripts/work_log.py`, a thin entry point, over the library package `work_log_lib/` in the same folder.
-- `skills/work-log/assets/work-log-schema.json`, the validation schema within the [schema subset](yaml-lite.md#schema-subset).
+- `skills/work-log/assets/work-log-root-schema.yaml` and `skills/work-log/assets/work-log-day-schema.yaml`, the validation schemas of the two work-log file kinds, `agent-fleet-work-log-root` and `agent-fleet-work-log-day`, one schema file for each kind within the [schema subset](yaml-lite.md#schema-subset), as [Schemas](file-formats.md#schemas) requires.
 - `skills/work-log/assets/timezone-codes.yaml`, the table of time zone codes; see [Zone Codes](#zone-codes).
 - `skills/work-log/scripts/refresh_timezone_codes.py`, which regenerates that table.
 
@@ -168,7 +168,7 @@ An entry is a mapping with these keys, in this order:
 - `refs`: optional, a list of typed references (see [Typed References](file-formats.md#typed-references)) to what the entry points to, such as commits, tasks, or decision cards.
 - `created`: the timestamp the entry was added; for a historical entry, the start of its day in the root's zone; see [Historical Entries](#historical-entries).
 - `historical`: optional, `true` only on an entry `add-history` wrote.
-- `recorded_at`: present exactly when `historical` is, the instant the entry was added, in the host's local offset, in the form `2026-12-18T09:30:00-05:00`, never in a `Z` form.
+- `recorded_at`: present exactly when `historical` is, the instant the entry was added, in the root's offset at that moment, in the form `2026-12-18T09:30:00-05:00`, never in a `Z` form.
 - `appends`: optional, a list, oldest first, of mappings that each hold `at`, the append's timestamp, `by`, the `name@fleet` address of the agent that appended, an optional `type`, one of `result`, `landed`, or `note`, and `text`.
 
 Every timestamp carries the offset of the root's zone at that moment, in the form `2026-12-17T09:30:00-05:00`, so it names one instant and shows the local time.
@@ -230,9 +230,9 @@ It is for backfill only; a record of something happening now uses `add`, and the
   Any other text, or an impossible date, is a usage error that names the form.
 - A `DATE` after today in the root's zone is an error with the code `date_in_future`, and writes nothing.
   Today is accepted, and the entry is still marked historical.
-- The entry goes into the file of `DATE` in the month folder of the root's current zone, created when absent with `meta.created` set to the current time, as `add` creates today's file.
+- The entry goes into the file of `DATE` in the month folder of the root's current zone, created when absent with `meta.created` set to the current time in the root's offset, as `add` creates today's file.
   It is appended after the file's existing entries with the next number, and no existing entry changes.
-- The entry holds `historical: true` and `recorded_at`, the current instant in the host's local offset.
+- The entry holds `historical: true` and `recorded_at`, the current instant in the root's offset at that moment.
   Its `created` is `DATE` at `--time HH:MM`, 24-hour, in the root's zone, or midnight of `DATE` without `--time`, since a source may give the day and not the time; `recorded_at` holds when it was really written.
 - `--time` is read after stripping surrounding whitespace; any other text is a usage error that names the form.
 - `--key` and the repeated-request check work as for `add`, within the file of `DATE`; a repeated request matches only another historical entry.

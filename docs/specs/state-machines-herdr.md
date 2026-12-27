@@ -99,6 +99,8 @@ The report's `reason` is always one of these, and its detail text is a separate 
 - `herdr_error`: `herdr_error`, retry can succeed.
 - `invalid_input`, `missing_header_part`, and `unreadable_file`: `invalid_input`, no retry can succeed.
 - `external_caller_misuse`, `reserved_sender`, and `no_header_not_slash_command`: `usage_error`, no retry can succeed.
+- `header_lookalike`: `usage_error` with `retryable: true`, as every bad-input usage error has, because the agent can fix the input; the fix is rewording the message or sending one line, and resending the identical text fails again.
+  It is a maintainer addition: a later line of the message starts like a sender header, which the target could take as a second sender (R-SEND-014).
 
 The `stop` field is true for `refused_permanent`, `target_invalid`, `usage_error`, `not_in_herdr`, and `invalid_input`, and false for every other outcome.
 The list is the specification's initial closed list, and the classification of `unknown_state` and `missing_field` follows the owner's ruling (OQ-05).
@@ -118,9 +120,10 @@ Traces To: R-STATE-014, R-STATE-021, R-STATE-004, R-STATE-001, R-STATE-002, R-ST
 Machine: `pending.SAVED_MESSAGE`.
 Inventory machine 14.
 A message saved for later delivery is one NDJSON record (see [Saved Message File](file-formats-herdr.md#saved-message-file)) with one `state` field.
-The record is the only state: the state does not depend on which folder or file name holds it.
-Every change of state is made under the record's own lock, which `locked_file` provides, and written as a whole new record through a temporary file and a rename, so a crash leaves the old record or the new one.
-The claim by an atomic rename is replaced by a state check under that lock, so no tool ever reads a state from a file name.
+The record is the only state: all records are in the one `saved-messages.ndjson` file, each with a `pane` field, and the state does not depend on a folder or a file name.
+A new record is appended under the file's lock, which `locked_file` provides.
+Every change of state rewrites the file atomically through a temporary file and a rename, under the same lock, so a crash leaves the old file or the new one.
+The claim is a state check under that lock and not a rename, so no tool ever reads a state from a file name.
 
 The states are:
 
@@ -153,10 +156,10 @@ The schema rejects a record whose dead reason does not belong to its state.
 A state and its dead reason are written in the same record, so a crash never leaves a dead record without a reason.
 
 A record is deleted when its retention passes: a `sent` or `dropped` record after 3600 seconds, and a dead record after 7 days.
-The sweep that deletes it runs on every `pending list`, and on each deliverer pass.
+The sweep that removes it from the file runs on every `pending list`, and on each deliverer pass, and it is one atomic rewrite under the lock.
 A dead message is reported to the next prompt to its target once, and the report is recorded as `reported_at`, a time and not a state.
 The count of attempts, the time and status of the last refusal, and the claim time stay on the record after a claim.
-A stray record that fails its schema is reported with its path and is never silently dropped.
+A stray line that fails its schema is reported with its line number and is never silently dropped.
 
 ## Background Delivery and Steering
 
@@ -165,7 +168,7 @@ Traces To: R-STATE-014, R-STATE-001, R-STATE-002, R-STATE-015, R-OUT-012, R-OUT-
 Machine: `handoff.DELIVERER`.
 Inventory machine 15.
 One background deliverer runs per pane.
-Its only process state is an exclusive lock on the pane's `deliverer.lock`, which the kernel drops when the process ends.
+Its only process state is an exclusive lock on the file `deliverer-<pane>.lock` in the send state folder, which the kernel drops when the process ends.
 
 The states are:
 

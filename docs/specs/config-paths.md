@@ -20,7 +20,7 @@ The configuration folders hold these files, each optional:
     backends.yaml           # host-shared backend registry
     fleets/<fleet>/
       policy.yaml
-      policy.schema.json
+      policy-schema.yaml
       hang_watch.yaml
       launchd/
   cli.yaml                  # shared CLI settings, from Command Input

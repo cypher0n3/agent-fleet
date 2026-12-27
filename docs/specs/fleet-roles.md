@@ -15,7 +15,7 @@ Requirements: [Fleet Roles Requirements](../requirements/fleet-roles-requirement
 
 Traces To: R-ROLE-001
 
-The list is data, in `skills/agent-fleet/references/roles.yaml`, beside `agent-kinds.yaml`, and it is checked by `roles.schema.json` in the same folder, as the kinds file is checked by its schema.
+The list is data, in `skills/agent-fleet/references/roles.yaml`, beside `agent-kinds.yaml`, and it is checked by `roles-schema.yaml` in the same folder, as the kinds file is checked by `agent-kinds-schema.yaml`.
 It is a mapping `roles`, each role a mapping with:
 
 - `purpose`: a sentence saying what the role is for.
@@ -83,10 +83,10 @@ agents:
     role: builder
     purpose: Implements one scoped change at a time, with tests.
     captain: Wren
-    kind: codex
+    tui: codex
   Wren:
     role: captain
-    kind: claude
+    tui: claude
 ```
 
 - The name is the map key.
@@ -102,16 +102,16 @@ agents:
 
 Traces To: R-ROLE-012
 
-`kind` is the CLI or program the agent runs.
-It is used exactly as herdr uses it: `herdr agent start <name> --kind <kind>`.
-A fleet `kind` value is the herdr kind value, one vocabulary, and it is passed straight through; no fleet word stands in for a herdr word.
+`tui` is the CLI or program the agent runs.
+It is used exactly as herdr uses it (herdr's own switch is `--kind`): `herdr agent start <name> --kind <tui>`.
+A fleet `tui` value is the herdr TUI value, one vocabulary, and it is passed straight through; no fleet word stands in for a herdr word.
 The shipped agent kinds file and the `agents` map were checked against `herdr agent start --kind`, and these mismatches exist:
 
 - Herdr's kind list is longer than the fleet's: it also names `gemini`, `devin`, `opencode`, and many more, which `herdr agent start --help` lists.
   The fleet's `agent-kinds.yaml` holds `pi`, `claude`, `codex`, `cursor`, `agy`, `grok`, and one more, so a herdr kind with no entry cannot be used in an `agents` map entry until a kind entry is added.
 - One fleet kind in `agent-kinds.yaml` is not a herdr kind: herdr refuses to start it, so the `agents` map generates its command with the kind's `launch` template (`herdr pane run`) and not `herdr agent start`.
   It is the one place where the fleet's word and herdr's word differ.
-- The `agents` map says a `kind` names a kind in the merged agent kinds, which is consistent with the rule here for every kind but that one.
+- The `agents` map says a `tui` names a TUI in the merged `tuis`, which is consistent with the rule here for every kind but that one.
 - Herdr's `<name>` is lowercase, while the fleet's name is a map key that keeps its case; this is a name matter and not a kind matter.
 
 How to resolve the fleet-only kind is Decision 7.
@@ -120,7 +120,7 @@ How to resolve the fleet-only kind is Decision 7.
 
 Traces To: R-ROLE-011
 
-`lifetime` is an `agents` map field beside `role` and `kind`, set only on map entries:
+`lifetime` is an `agents` map field beside `role` and `tui`, set only on map entries:
 
 - `persistent`: a long-lived seat with a full entry, home, `AGENTS.md`, inbox, and todos list.
   It is the default for a map entry.
