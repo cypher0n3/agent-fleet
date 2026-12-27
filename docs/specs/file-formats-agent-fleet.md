@@ -55,8 +55,8 @@ The seat record holds the state of one watched seat (R-STATE-012) and the data t
 - `state`, `blocked_cause`, and `unknown_cause`, per [Seat State](state-machines.md#seat-state).
 - `herdr_status`: the raw herdr status string, kept only when it was outside the known list.
 - `output_hash` and `since`: the hash of the seat's output and the time it was first seen.
-- `pane` and `kind`: the seat's herdr pane id and its TUI kind.
-- `anchor`: `server_instance`, `pane_id`, `terminal_id`, `kind`, `cwd`, and `session`, the seat's identity for restoring its name.
+- `pane` and `tui`: the seat's herdr pane id and its TUI.
+- `anchor`: `server_instance`, `pane_id`, `terminal_id`, `tui`, `cwd`, and `session`, the seat's identity for restoring its name.
 - `session`: `state` (`known`, `pending`, or `unknown`) and `id`, the agent's last session id.
   This is the only stored record of an agent's session (R-STATE-057).
 - `watch`: `state` and `misses`, the one stored miss counter of the name (R-STATE-038).
@@ -75,7 +75,7 @@ An `unreadable` reading holds `error` in place of those, a code from the closed 
 Each field holds a reading or null, and nothing in the log is read to find any of them.
 
 The notional gate's record of a pool holds `seats`, `burn_check`, and `burn`.
-`seats` is a map from a seat name to `kind`, `model`, `effort`, `started_at`, `used`, and `resets`; a record is written when the gate allows the seat, kept while the seat's task is `blocked`, and removed when the task reaches a final status.
+`seats` is a map from a seat name to `tui`, `model`, `effort`, `started_at`, `used`, and `resets`; a record is written when the gate allows the seat, kept while the seat's task is `blocked`, and removed when the task reaches a final status.
 `burn_check` is null or a record of `started_at`, `used`, and `resets`.
 `burn` is a map from a model to a map from an effort to a list of the last ten measured points per hour, oldest first.
 
@@ -101,7 +101,7 @@ seats:
   worker1@demo:
     state: working
     pane: w1:p2
-    kind: claude
+    tui: claude
     session:
       state: known
       id: 0f3c9a52

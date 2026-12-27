@@ -118,3 +118,4 @@ The questions that remain open after these answers are listed in [Open Questions
 64. There is one command, `ack WAKE_ID [--outcome CODE]`, which records receipt at once, and the outcome can come with the ack or be added later by the same command, with no separate `outcome` command (OQ-17f; R-FMT-031, R-STATE-026).
 65. A pool task counts as started, for notional work and burn tracking, while it is `in_progress` or `in_review` and not while it is `blocked`, and tracking pauses while it is blocked and resumes when it leaves (OQ-17g; R-STATE-043).
 66. `captain`, `admiral`, and `watcher` are built-in agent types, like `human` and `lane`, with no definition files (OQ-TYPES; R-FMT-034).
+67. Identity and seat records name the TUI field `tui`, matching herdr's `--tui`, in place of `kind`, which names only a file format (Q-KIND; R-FMT-033).

@@ -1034,8 +1034,8 @@ The daemon finds a captain's seat in this order and stops at the first step that
    A workspace id is valid only within one herdr server lifetime, so `captains[].workspace_id` is used only when no `workspace_label` is set.
    A seat whose herdr agent name equals `captains[].name` is the captain.
 2. The remembered anchor.
-   After every name match, the daemon records the anchor in its own `state.yaml` under `seat_anchor.<captain>`, which is daemon state and not a roster of seats (R-FLEET-019): `server_instance`, `pane_id`, `terminal_id`, `kind`, `cwd`, and `session` (the seat's `agent_session.value`).
-   The anchor identifies the captain only when a seat in the listing matches all of `pane_id`, `terminal_id`, `kind`, and `cwd` and the recorded `server_instance` equals the current one; any server change voids the anchor.
+   After every name match, the daemon records the anchor in its own `state.yaml` under `seat_anchor.<captain>`, which is daemon state and not a roster of seats (R-FLEET-019): `server_instance`, `pane_id`, `terminal_id`, `tui`, `cwd`, and `session` (the seat's `agent_session.value`).
+   The anchor identifies the captain only when a seat in the listing matches all of `pane_id`, `terminal_id`, `tui`, and `cwd` and the recorded `server_instance` equals the current one; any server change voids the anchor.
    The server instance is the process id of the process listening on the socket that `herdr status --json` reports as `server.socket`, joined with that process's start time, as `<pid>:<start time>`; herdr 0.9.5 reports neither a pid nor a start time itself, so the daemon reads them from the operating system (on Linux the socket owner and `/proc/<pid>/stat`).
    `session` confirms the anchor and is not a key: a session that differs on a matching anchor means the same pane has a new session, for example after `/clear` or a restart, so the seat is still the captain, and the daemon logs a `captain-session-changed` warning and records the new session and is not treated as missing.
 3. The fallback below, over the tab label, terminal title, and pi session name.
@@ -1085,8 +1085,8 @@ A seat other than the captain is anchored whenever exactly one seat in the listi
 Before each captain's lookup, the daemon checks every one of those names that has an anchor and that no seat in the listing carries, ignoring case.
 It considers only unnamed seats, and never a pane that another missing name also matches:
 
-1. When the anchor's `server_instance` equals the current instance, the seat that matches all of `pane_id`, `terminal_id`, `kind`, and `cwd`.
-2. Otherwise, as after a herdr restart, which voids the anchor for lookup, the seats whose `kind` and `cwd` equal the anchor's; when more than one does, the one whose pane id equals the anchor's `pane_id` breaks the tie, and with none of them carrying that id the tie stays unbroken.
+1. When the anchor's `server_instance` equals the current instance, the seat that matches all of `pane_id`, `terminal_id`, `tui`, and `cwd`.
+2. Otherwise, as after a herdr restart, which voids the anchor for lookup, the seats whose `tui` and `cwd` equal the anchor's; when more than one does, the one whose pane id equals the anchor's `pane_id` breaks the tie, and with none of them carrying that id the tie stays unbroken.
 
 Exactly one seat is renamed with `herdr agent rename <pane> <name>`, the daemon treats it as named for the rest of the tick, and the captain's wake carries a `seat_name_restored` notice whose subject is the name and whose detail holds the pane and the matching step, one of `anchor`, `kind_cwd`, or `kind_cwd_pane`.
 No seat, more than one with no tie broken by pane id, a pane two names claim, a failed rename, or a herdr without `agent rename` is reported once per episode as a `seat_name_unrestored` warning whose subject is the name and whose detail is the cause, in the captain's next wake and as one `note` event of the fleet event log; the daemon never guesses, and the episode ends when the name is listed again.

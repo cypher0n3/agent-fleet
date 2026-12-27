@@ -116,7 +116,7 @@ A tool that accepts a bare name resolves it to `name@fleet` with the one resolve
 The reserved sender names, `operator` and every name beginning `operator`, and `fleet-monitor`, are one closed list in the module `identity`, and they are compared without regard to case.
 Names are matched without regard to case on input, and the stored name keeps the spelling of its key in the agents map.
 
-An identity record has `name`, `fleet`, and `type`, and `kind` when the TUI kind is known.
+An identity record has `name`, `fleet`, and `type`, and `tui` when the TUI is known, named as herdr's `--tui` names it (Q-KIND).
 The `name@fleet` string is also the form of command input and display.
 
 These fields hold the string, as plain attribution: a message's `from` and `to`, the event log's `actor`, a decision card's `requester`, `owner`, `answer.by`, and `recorded_by`, a work log entry's `agent` and each append's `by`, a saved message's `from`, and the `recipient` of a budget alert.
