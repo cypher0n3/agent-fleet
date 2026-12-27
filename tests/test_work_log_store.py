@@ -216,5 +216,19 @@ class StoreTest(StoreCase):
                 self.refused("validation_failed", self.store.locate, Citation(Day(MONDAY), 1))
 
 
+class OldKeysTest(StoreCase):
+    """A day file whose types are still under the old key."""
+
+    def test_old_kind_keys_are_read_as_type(self) -> None:
+        path, number, _ = self.add(refs=[{"type": "pr", "id": "1"}])
+        self.store.append(Citation(Day(MONDAY), number), {"by": "bob@harbor", "type": "landed", "text": "More"})
+        text = path.read_text(encoding="utf-8")
+        path.write_text(text.replace("type: ", "kind: "), encoding="utf-8")
+        self.wait(minutes=1)
+        self.add("Again")
+        self.assertEqual([note["code"] for note in self.store.notes], ["repaired"] * 3)
+        self.assertEqual(path.read_text(encoding="utf-8").count("type: "), 4)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -84,7 +84,7 @@ class AddTest(CommandCase):
         self.assertEqual(shown["timezone"], "America/New_York")
         self.assertEqual({key: shown["entry"][key] for key in ("agent", "task", "repos", "refs", "body")}, {
             "agent": "alice@harbor", "task": "T-1", "repos": ["a", "b"], "body": "Two\nlines",
-            "refs": [{"kind": "pr", "id": "a/b#1"}, {"kind": "other", "id": "abc1234"}]})
+            "refs": [{"type": "pr", "id": "a/b#1"}, {"type": "other", "id": "abc1234"}]})
 
     def test_a_key_adds_an_entry_once(self) -> None:
         self.assertTrue(self.ok("add", "Built it", "--type", "done", "--key", "k")["created"])
@@ -92,14 +92,17 @@ class AddTest(CommandCase):
         self.assertEqual((again["created"], again["id"], again["result"]["outcome"]),
                          (False, "2026-05-04:1", "unchanged"))
 
-    def test_reference_kinds(self) -> None:
+    def test_reference_types(self) -> None:
         error = self.error("add", "T", "--type", "note", "--ref", "card:AB")
-        self.assertEqual((error["code"], error["subject"]), ("unknown_ref_kind", "card"))
+        self.assertEqual((error["code"], error["subject"]), ("unknown_ref_type", "card"))
         self.assertFalse(self.root.exists())
-        path = self.put("config/agent-fleet/todos-config.yaml", "ref_kinds: [card]\n")
+        path = self.put("config/agent-fleet/todos-config.yaml", "ref_types: [card]\n")
         self.ok("add", "T", "--type", "note", "--ref", "card:AB", "--ref", "PLOT_thread:x")
-        self.assertEqual([ref["kind"] for ref in self.ok("show", "1")["entry"]["refs"]], ["card", "plot-thread"])
-        for text in ("- a\n", "ref_kinds: 3\n", "a: [\n"):
+        self.assertEqual([ref["type"] for ref in self.ok("show", "1")["entry"]["refs"]], ["card", "plot-thread"])
+        path.write_text("ref_kinds: [sail]\n", encoding="utf-8")
+        self.assertIn({"code": "normalized", "from": "ref_kinds", "to": "ref_types", "file": str(path)},
+                      self.ok("add", "T", "--type", "note", "--ref", "sail:x")["notes"])
+        for text in ("- a\n", "ref_types: 3\n", "a: [\n"):
             path.write_text(text, encoding="utf-8")
             with self.subTest(text=text):
                 self.assertIn({"code": "source_ignored", "file": str(path)},

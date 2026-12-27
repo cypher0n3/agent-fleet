@@ -72,8 +72,8 @@ repair_steps:
   - separator_fold
   - unknown_key_stripped
 
-# The built-in kinds of a typed reference (R-FMT-029); the `ref_kinds` setting adds a user's own.
-ref_kinds:
+# The built-in types of a typed reference (R-FMT-029); the `ref_types` setting adds a user's own.
+ref_types:
   - initiative
   - epic
   - feature

@@ -115,7 +115,7 @@ def _run(parsed: Parsed, notes: list[dict], host: Host) -> dict:
     store = Store(root, host.environ, host.clock(), localtime=host.localtime)
     commands = Commands(
         store, lambda: place.author(config, host.environ, host.cwd),
-        lambda: refs.known_kinds(fleet_config.config_folder(host.environ), notes))
+        lambda: refs.known_types(fleet_config.config_folder(host.environ), notes))
     given = {key: value for key, value in arguments.items() if value is not None}
     document = getattr(commands, parsed.command.replace("-", "_"))(given)
     found = [*notes, *store.notes]

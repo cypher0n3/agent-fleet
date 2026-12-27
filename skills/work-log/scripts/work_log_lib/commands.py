@@ -31,7 +31,7 @@ class Commands:
 
     store: Store
     author: Callable[[], str | None]  # the address of the agent that runs the command
-    ref_kinds: Callable[[], Sequence[str]]  # the kinds that --ref takes
+    ref_types: Callable[[], Sequence[str]]  # the types that --ref takes
 
     def add(self, arguments: Arguments) -> Document:
         """Add an entry to today's file."""
@@ -49,10 +49,10 @@ class Commands:
 
     def _ref(self, text: str) -> dict[str, str]:
         ref = entries.parse_ref(text)
-        kind = refs.known_kind(ref["kind"], self.ref_kinds())
-        if kind != ref["kind"]:
-            self.store.notes.append(records.note("normalized", switch="--ref", old=ref["kind"], new=kind))
-        return {**ref, "kind": kind}
+        known = refs.known_type(ref["type"], self.ref_types())
+        if known != ref["type"]:
+            self.store.notes.append(records.note("normalized", switch="--ref", old=ref["type"], new=known))
+        return {**ref, "type": known}
 
     def _added(self, file: DayFile, number: int, new: bool) -> Document:
         citation = str(self._cite(file, number))

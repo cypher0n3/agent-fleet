@@ -45,6 +45,8 @@ $defs:
   entry:
     type: "object"
     additionalProperties: false
+    x-key-aliases:
+      kind: "type"
     required:
       - "id"
       - "type"
@@ -88,12 +90,14 @@ $defs:
   ref:
     type: "object"
     additionalProperties: false
+    x-key-aliases:
+      kind: "type"
     required:
-      - "kind"
+      - "type"
       - "id"
     properties:
-      kind:
-        $comment: "a built-in kind or one of the user's ref_kinds, checked when the reference is given"
+      type:
+        $comment: "a built-in type or one of the user's ref_types, checked when the reference is given"
         type: "string"
         pattern: '^[a-z][a-z0-9_-]{0,31}$'
       tracker:
@@ -106,6 +110,8 @@ $defs:
   append:
     type: "object"
     additionalProperties: false
+    x-key-aliases:
+      kind: "type"
     required:
       - "at"
       - "by"

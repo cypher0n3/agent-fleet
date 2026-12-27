@@ -104,7 +104,7 @@ codes:
   - code: transition_refused
     retryable: true
     exit: refused_retryable
-  - code: unknown_ref_kind
+  - code: unknown_ref_type
     retryable: true
     exit: refused_retryable
   - code: unknown_switch

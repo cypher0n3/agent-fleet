@@ -37,7 +37,7 @@ def markdown(items: list[tuple[str, dict]]) -> str:
 
 def _ref(ref: dict) -> str:
     tracker = f"@{ref['tracker']}" if "tracker" in ref else ""
-    return ref["id"] if ref["kind"] == "other" else f"{ref['kind']}{tracker}:{ref['id']}"
+    return ref["id"] if ref["type"] == "other" else f"{ref['type']}{tracker}:{ref['id']}"
 
 
 def _sentences(text: str) -> list[str]:

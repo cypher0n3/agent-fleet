@@ -14,19 +14,19 @@ FIELDS = ("id", "key", "type", "title", "body", "agent", "task", "repos", "refs"
 # Two entries with the same values in all of these are one request made twice.
 _REQUEST = ("type", "title", "body", "agent", "task", "repos", "refs", "historical")
 _URL = re.compile(r"https?://\S+")
-_REF = re.compile(r"(?P<kind>[A-Za-z][A-Za-z0-9_-]*)(?:@(?P<tracker>[a-z][a-z0-9_-]*))?:(?P<id>\S.*)")
+_REF = re.compile(r"(?P<type>[A-Za-z][A-Za-z0-9_-]*)(?:@(?P<tracker>[a-z][a-z0-9_-]*))?:(?P<id>\S.*)")
 
 
 def parse_ref(text: str) -> dict[str, str]:
-    """Read KIND:ID or KIND@TRACKER:ID; a web address or text with no kind is a reference of kind other."""
+    """Read TYPE:ID or TYPE@TRACKER:ID; a web address or text with no type is a reference of type other."""
     value = text.strip()
     if _URL.fullmatch(value):
-        return {"kind": "other", "id": value, "url": value}
+        return {"type": "other", "id": value, "url": value}
     match = _REF.fullmatch(value)
     if match is None:
-        return {"kind": "other", "id": value}
+        return {"type": "other", "id": value}
     tracker = {"tracker": match["tracker"]} if match["tracker"] else {}
-    return {"kind": match["kind"], **tracker, "id": match["id"]}
+    return {"type": match["type"], **tracker, "id": match["id"]}
 
 
 def add(body: dict, entry: dict, stamp: str) -> tuple[int, bool]:

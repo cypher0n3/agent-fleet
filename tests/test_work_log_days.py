@@ -37,18 +37,18 @@ class DaysTest(unittest.TestCase):
 
     def test_references(self) -> None:
         for text, expected in (
-                ("task:T-1", {"kind": "task", "id": "T-1"}), ("PR@github:a/b#1", {
-                    "kind": "PR", "tracker": "github", "id": "a/b#1"}),
-                ("abc1234", {"kind": "other", "id": "abc1234"}), ("card:AB", {"kind": "card", "id": "AB"}),
+                ("task:T-1", {"type": "task", "id": "T-1"}), ("PR@github:a/b#1", {
+                    "type": "PR", "tracker": "github", "id": "a/b#1"}),
+                ("abc1234", {"type": "other", "id": "abc1234"}), ("card:AB", {"type": "card", "id": "AB"}),
                 ("https://example.com/a", {
-                    "kind": "other", "id": "https://example.com/a", "url": "https://example.com/a"})):
+                    "type": "other", "id": "https://example.com/a", "url": "https://example.com/a"})):
             with self.subTest(text=text):
                 self.assertEqual(entries.parse_ref(text), expected)
 
     def test_export(self) -> None:
         full = {"type": "done", "title": "Built it", "created": "C", "historical": True, "recorded_at": "R",
                 "agent": "alice@harbor", "task": "T-1", "repos": ["a", "b"], "body": "One. Two, v1.5.\nThree.",
-                "refs": [{"kind": "pr", "tracker": "github", "id": "a/b#1"}, {"kind": "other", "id": "abc"}],
+                "refs": [{"type": "pr", "tracker": "github", "id": "a/b#1"}, {"type": "other", "id": "abc"}],
                 "appends": [{"at": "A", "by": "bob@harbor", "type": "landed", "text": "In. Done."},
                             {"at": "B", "by": "bob@harbor", "text": "Ok"}]}
         self.assertEqual(export.markdown([("d:1", full), ("d:2", {"type": "note", "title": "T", "created": "C"})]),
