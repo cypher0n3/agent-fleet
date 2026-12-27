@@ -921,7 +921,7 @@ Allocate a unique wake id before rendering or choosing delivery form, using a co
 An inline wake carries `Wake id: <wake id>` in its body; a long wake also uses that id as its filename stem and in its pointer.
 The same id is the `data.duty` of the quartermaster's `outcome` event.
 
-The captain echoes the id with one mechanism: it records an `ack` event with `data.wake_id` and `data.outcome` in the fleet event log with the `ack` command of the event log tool, which also sets the wake's state (R-STATE-026).
+The captain echoes the id with one mechanism: it records an `ack` event with `data.wake_id` and an optional `data.outcome` in the fleet event log with the `ack` command of the event log tool, which also sets the wake's state (R-STATE-026).
 An `ack` event is an acknowledgement for the audit trail and is never an outcome, because outcome checks are evidence-based, read live from the board, herdr, the decision log, and the inbox (Outcome Checks), and a captain's own claim never counts.
 
 A retry reuses the id.
@@ -961,9 +961,10 @@ Traces To: R-FLEET-049, R-FLEET-050, R-FLEET-051, R-FLEET-064
 
 The daemon writes these events through the event log writer, as history; the ladder's state is the check's record in the monitor state file (R-STATE-027):
 
-- a `review_wake` event, with `data.captain`, `data.reason`, and `data.wake_id`, when it delivers a review wake or a duty wake;
-- a `checked` event, with `data.captain`, `data.reason`, and `data.outcome`, when a check finds a visible outcome, where `data.outcome` is one of `board`, `notional`, `blocked_card`, `motion`, or `quartermaster_line` (the quartermaster's own `outcome` event, which keeps its own name so the two writers never share a form);
-- a `miss` event, with `data.count`, `data.captain`, `data.reason`, and `data.rung`, when a check misses, where `data.rung` is one of `reprompt`, `admiral`, or `operator`.
+- a `review_wake` event, with `data.captain`, `data.reason`, `data.wake_id`, and an optional `data.agent`, when it delivers a review wake or a duty wake;
+- a `checked` event, with `data.captain`, `data.reason`, `data.outcome`, and an optional `data.agent`, when a check finds a visible outcome, where `data.outcome` is one of `board`, `notional`, `blocked_card`, `motion`, `min_working_reached`, or `quartermaster_line` (the quartermaster's own `outcome` event, which keeps its own name so the two writers never share a form);
+- a `miss` event, with `data.count`, `data.captain`, `data.reason`, `data.rung`, and an optional `data.agent`, when a check misses, where `data.rung` is one of `reprompt`, `admiral`, or `operator`.
+  `min_working_reached` means the minimum number of working agents was reached, and the optional `data.agent` is the `name@fleet` address of the agent that a `stall_likely` or `blocked` reason is about (maintainer additions).
   The miss count and rung are also stored in the check's record of the monitor state file, and no tool reads them back from the log (R-STATE-027).
 
 The miss count is stored in the check's record, reset by a visible outcome, and there is one count per captain across all review reasons, including the reminder carried as content.
@@ -1196,7 +1197,8 @@ The command prints YAML with these keys:
 - `window_start`: local-offset timestamp.
 - `resets_at`: local-offset timestamp, later than `window_start`.
 
-The reader stores each reading in the pool's record of the `readings` map of the monitor state file, as [Monitor State File](file-formats-agent-fleet.md#monitor-state-file) defines, and writes it as one `meter` event in the fleet event log as an audit copy (R-FLEET-037), with `data.pool`, `data.read_at`, `data.result` (`ok` or `unreadable`), and, for `ok`, `data.used`, `data.start`, and `data.resets`, or, for `unreadable`, an error code in `data.error` and the text in `detail`.
+The reader stores each reading in the pool's record of the `readings` map of the monitor state file, as [Monitor State File](file-formats-agent-fleet.md#monitor-state-file) defines, and writes it as one `meter` event in the fleet event log as an audit copy (R-FLEET-037), with `data.pool`, `data.read_at`, `data.result` (`ok` or `unreadable`), and, for `ok`, `data.used`, `data.start`, and `data.resets`.
+An `unreadable` event holds an error code in `data.error` from the closed list of meter error codes (`command_failed`, `command_timeout`, and `invalid_output`, as [Closed Lists](file-formats.md#closed-lists) defines) and the text in `detail`.
 `read_at` is the reader's own local-offset timestamp, read from the clock before the line is written.
 The reader stores a reading, and writes its `meter` event, only when the gate makes a decision for that pool or when the reading differs from the pool's stored `latest`, and not on every tick, so the log is not flooded.
 It exits `0` for `ok`, `target_not_ready` (14) for `unreadable`, `usage_error` (2) for a bad fleet or pool name, and `integrity_failure` (16) for a bad policy.

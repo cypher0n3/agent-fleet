@@ -70,7 +70,8 @@ The captain record holds the state of one captain the monitor wakes (R-STATE-013
 - `stuck`: `state`, `draft_hash`, `ticks`, and `card_key`.
 
 The reading record of a pool holds `latest`, the newest reading, `latest_ok`, the newest readable reading, `latest_live`, the newest reading that was not a dry run, `latest_settled`, the newest readable reading of a window that was not pending, `last_no_drift`, the newest reading whose window drift was `none`, `day_start`, the first reading of the local day, and `recent`, a list of the readings whose value changed in the last 24 hours, oldest first.
-A reading is a record of `read_at`, `result` (`ok` or `unreadable`), `dry_run`, and, for `ok`, `type`, the value type from the closed list `used_percent`, `used_amount`, and `balance_amount`, as [Windows and Readings](fleet-budget.md#windows-and-readings) defines, `used`, `start`, `resets`, `drift`, `early_reset`, and the optional `free_resets`, `applicable`, and `free_expires`, or, for `unreadable`, `error`.
+A reading is a record of `read_at`, `result` (`ok` or `unreadable`), `dry_run`, and, for `ok`, `type`, the value type from the closed list `used_percent`, `used_amount`, and `balance_amount`, as [Windows and Readings](fleet-budget.md#windows-and-readings) defines, `used`, `start`, `resets`, `drift`, `early_reset`, and the optional `free_resets`, `applicable`, and `free_expires`.
+An `unreadable` reading holds `error` in place of those, a code from the closed list of meter error codes (`command_failed`, `command_timeout`, and `invalid_output`).
 Each field holds a reading or null, and nothing in the log is read to find any of them.
 
 The notional gate's record of a pool holds `seats`, a map from a seat name to `kind`, `model`, `effort`, `started_at`, `used`, and `resets`, written when the gate allows the seat and removed when the seat's task leaves `in_progress`, `burn_check`, null or a record of `started_at`, `used`, and `resets`, and `burn`, a map from a model to a map from an effort to a list of the last ten measured points per hour, oldest first.
@@ -159,7 +160,7 @@ The detail of an entry is free text and no tool reads a value from it.
 A reader that needs a value reads `data`.
 
 An agent may add a `note` event, whose only content is its `detail`, and no tool reads meaning from a note (R-FMT-030).
-A captain's acknowledgement of a wake is an `ack` event with `data.wake_id`, `data.outcome` from the closed list `read`, `acting`, `deferred`, and `declined`, and an optional `detail` (R-FMT-031).
+A captain's acknowledgement of a wake is an `ack` event with `data.wake_id`, an optional `data.outcome` from the closed list `read`, `acting`, `deferred`, and `declined`, absent in an old ack that has only `data.wake_id`, and an optional `detail` (R-FMT-031).
 The `ack` and `outcome` commands of the event-log tool also set the wake or check state in the monitor state file, so no tool reads these events back to learn a state (see [Uncertain Wake](state-machines-agent-fleet.md#uncertain-wake)).
 
 The log's rotation carries no line forward, because no ladder state lives in the log.

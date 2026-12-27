@@ -73,7 +73,8 @@ Traces To: R-OUT-012, R-FMT-004, R-STATE-001, R-STATE-007
 A closed list is defined in one place and read from there.
 The lists that belong to a state machine are defined in its owning module and published in its section.
 The other lists are in the data file `skills/agent-fleet-lib/assets/closed-lists.yaml`, one key for each list, and the gate's table test compares it with this documentation and with the code.
-The lists are: the file kinds, the event names, the skip codes, the remedy codes, the notes codes, the error codes, the reset outcomes, the send outcomes and reasons, the dead reasons, the reserved sender names, the address types, and the agent types.
+The lists are: the file kinds, the event names, the skip codes, the remedy codes, the notes codes, the error codes, the reset outcomes, the meter error codes, the send outcomes and reasons, the dead reasons, the reserved sender names, the address types, and the agent types.
+The meter error codes are `command_failed`, the meter command exited non-zero, `command_timeout`, the command did not finish within `meter.timeout_seconds`, and `invalid_output`, the command printed output that is not a YAML mapping, omits a key, or holds a value out of range (maintainer addition).
 A value is lowercase snake_case, with no exception: the wake cadence is stored as a number of seconds, and its presets are setup choices only.
 A tool refuses a value that is not in its list, and a tool never adds a value to a list at run time.
 
