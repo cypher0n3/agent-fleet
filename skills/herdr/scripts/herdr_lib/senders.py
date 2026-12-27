@@ -60,7 +60,7 @@ def fleet_name(ctx: Context) -> str | None:
 
 def address(name: str, fleet: str) -> str:
     """Return `name@fleet` with the name in its map key's spelling; both parts must be valid names in lowercase."""
-    identity.check_name(name.lower())
+    identity.check_name(name)
     identity.check_name(fleet, "fleet")
     return f"{name}@{fleet}"
 
@@ -71,7 +71,7 @@ def _missing(what: str) -> Exception:
 
 def resolve(ctx: Context, given: str | None) -> Sender:
     """Return the sender: `--from NAME@FLEET`, a bare `--from NAME` in the caller's fleet, or the agent whose home
-    holds the working directory. The name takes the spelling of its agents map key, with a `normalized` note."""
+    holds the working directory. The stored name is lowercase, with a `normalized` note when that changed it."""
     config = ctx.config()
     if given is None:
         if config is None:
@@ -79,16 +79,15 @@ def resolve(ctx: Context, given: str | None) -> Sender:
         fleet = fleet_name(ctx)
         if fleet is None:
             raise _missing("no fleet name is known")
-        found = caller.identify(replace(config, fleet=fleet), ctx.cwd)
-        name, fleet = found.name, found.fleet
+        name = caller.agent_name(config, ctx.cwd).lower()
     else:
         name, _, fleet = given.partition("@")
         fleet = fleet or fleet_name(ctx) or ""
         if not fleet:
             raise _missing(f"{given!r} has no fleet")
-        key = config.entry_key(name) if config else None
-        if key is not None and key != name:
-            ctx.notes.append(note("normalized", switch="from", old=name, new=key))
-            name = key
-    agent = (config.agents.get(config.entry_key(name) or "") or {}) if config else {}
-    return Sender(address(name, fleet), agent.get("role"))
+        if name != name.lower():
+            ctx.notes.append(note("normalized", switch="from", old=name, new=name.lower()))
+            name = name.lower()
+    entry = config.entry_key(name) if config else None
+    role = config.agents[entry].get("role") if entry else None
+    return Sender(address(name, fleet), role)

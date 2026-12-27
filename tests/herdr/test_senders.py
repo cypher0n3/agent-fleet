@@ -80,14 +80,14 @@ class ResolveTests(HerdrCase):
     def test_the_default_is_the_agent_whose_home_holds_the_working_folder(self):
         write_fleet(self)
         found = senders.resolve(self.ctx, None)
-        self.assertEqual((found.address, found.role), ("Worker@demo", "builder"))
+        self.assertEqual((found.address, found.role), ("worker@demo", "builder"))
 
-    def test_a_name_takes_the_spelling_of_its_map_key_with_a_note(self):
+    def test_a_mixed_case_name_is_stored_in_lowercase_with_a_note(self):
         write_fleet(self)
-        found = senders.resolve(self.ctx, "worker@demo")
-        self.assertEqual(found.address, "Worker@demo")
+        found = senders.resolve(self.ctx, "Worker@demo")
+        self.assertEqual((found.address, found.role), ("worker@demo", "builder"))
         self.assertEqual([item["code"] for item in self.ctx.notes], ["normalized"])
-        senders.resolve(self.ctx, "Worker@demo")
+        senders.resolve(self.ctx, "worker@demo")
         self.assertEqual(len(self.ctx.notes), 1)
 
     def test_a_default_with_no_fleet_name_is_refused(self):

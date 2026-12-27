@@ -51,6 +51,8 @@ SYNONYMS = {
     "run": {"profile": "tui", "message": "text", "msg": "text", "text_file": "file"},
     "pending": {"sender": "from", "name": "from"},
 }
+# The commands that change something refuse an unknown key; `check` only reads, so it strips one (BR-02).
+CHANGING = frozenset({"prompt", "run", "deliver", "pending"})
 HANDLERS: dict[str, Callable[[Context, argparse.Namespace], tuple[dict, int]]] = {
     "check": commands.run_check, "prompt": sending.run_prompt, "run": commands.run_run,
     "deliver": deliverer.run_deliver,
@@ -65,7 +67,7 @@ def _groups(name: str) -> tuple[tuple[str, ...], ...]:
 def _command(name: str) -> Command:
     strings, flags, lists, positionals = _groups(name)
     fields = tuple(Field(item) for item in dict.fromkeys((*strings, *flags, *lists, *positionals)))
-    return Command(CommandSpec(name, fields, SYNONYMS.get(name, {})), frozenset(flags), frozenset(lists), positionals)
+    return Command(CommandSpec(name, fields, SYNONYMS.get(name, {}), changes=name in CHANGING), frozenset(flags), frozenset(lists), positionals)
 
 
 CLI = Cli(tuple(_command(name) for name in TABLE))
