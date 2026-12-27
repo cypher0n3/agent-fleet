@@ -51,6 +51,7 @@ The kinds are one closed list in the module `file_kinds` of `agent-fleet-lib`, o
 - `agent-fleet-backend-registry`: the host-wide backend registry.
 - `agent-fleet-budget-watch`: the budget watch file.
 - `agent-fleet-todo`: a task file.
+- `agent-fleet-todo-settings`: the task tool's per-user settings file.
 - `agent-fleet-decision-log`: a decision log.
 - `agent-fleet-work-log-root`: the work log root file.
 - `agent-fleet-work-log-day`: a work log day file.
