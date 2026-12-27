@@ -53,13 +53,16 @@ note_codes:
   - created
   - defaulted
   - dropped
+  - field_conflict
   - folded_breaks
   - normalized
   - output_not_saved
   - returned_existing
   - repaired
+  - saved_original
   - source_ignored
   - would_create
+  - would_repair
 
 # The step token of a repair note (R-OUT-011, owner ruling OQ-05); see agent_fleet_lib.input_repair.
 repair_steps:

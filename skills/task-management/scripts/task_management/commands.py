@@ -67,8 +67,10 @@ def add(session: Session, args: dict) -> dict:
     title = args["title"].strip()
     if not title:
         raise refuse("field_invalid", "a title cannot be empty", subject="title")
-    with store.editing(session) as body:
+    with store.editing(session, bool(args.get("dry_run"))) as body:
         parent = models.find(body["todos"], args["parent"], "parent task") if "parent" in args else None
+        if parent:
+            store.guard(session, (*parent.ancestors, parent.task))
         siblings = parent.task.get("subtasks", []) if parent else body["todos"]
         existing = None if "id" in args else _retried(siblings, title, args)
         if existing:
@@ -90,8 +92,9 @@ def add(session: Session, args: dict) -> dict:
 
 def update(session: Session, args: dict) -> dict:
     """Change a task's fields and status; `done` and `start` run through here with a status (R-TODOS-038)."""
-    with store.editing(session) as body:
+    with store.editing(session, bool(args.get("dry_run"))) as body:
         found = models.find(body["todos"], args["task_id"])
+        store.guard(session, (*found.ancestors, found.task))
         changes = edit.apply(body, found, args, session)
         if changes:
             store.commit(session, body, bool(args.get("dry_run")))
@@ -102,8 +105,9 @@ def update(session: Session, args: dict) -> dict:
 
 def remove(session: Session, args: dict) -> dict:
     """Remove a task, and its subtasks with `--recursive`, and the dependencies on every removed task."""
-    with store.editing(session) as body:
+    with store.editing(session, bool(args.get("dry_run"))) as body:
         found = models.find(body["todos"], args["task_id"])
+        store.guard(session, (*found.ancestors, *(item for item, _ in models.walk([found.task]))))
         if found.task.get("subtasks") and not args.get("recursive"):
             raise refuse("subtasks_present", f"task {args['task_id']!r} has subtasks; use --recursive",
                          subject=args["task_id"], remedies=[{"label": "remove it with its subtasks",
@@ -133,9 +137,11 @@ def move(session: Session, args: dict) -> dict:
     """Move a task under another task or to the top level, refusing a loop (R-TODOS-023 to R-TODOS-027)."""
     if ("parent" in args) == bool(args.get("root")):
         raise refuse("move_invalid", "give exactly one of --parent and --root", subject=args["task_id"])
-    with store.editing(session) as body:
+    with store.editing(session, bool(args.get("dry_run"))) as body:
         found = models.find(body["todos"], args["task_id"])
         target = models.find(body["todos"], args["parent"], "parent task") if "parent" in args else None
+        store.guard(session, (*found.ancestors, *(item for item, _ in models.walk([found.task])),
+                              *((*target.ancestors, target.task) if target else ())))
         if target and any(item is target.task for item, _ in models.walk([found.task])):
             raise refuse("move_invalid", f"cannot move task {found.task['id']!r} under itself or its own subtask "
                          f"{args['parent']!r}", subject=args["task_id"])
@@ -167,9 +173,10 @@ def _clean(todos: list, removed: list[dict]) -> list:
 
 def clean(session: Session, args: dict) -> dict:
     """Remove every done task that keeps no subtask, and the dependencies on them (R-TODOS-033 to R-TODOS-035)."""
-    with store.editing(session) as body:
+    with store.editing(session, bool(args.get("dry_run"))) as body:
         removed: list[dict] = []
         body["todos"][:] = _clean(body["todos"], removed)
+        store.guard(session, removed)
         if not removed:
             return finish(session, args, records.result_record("unchanged", KIND, None, str(session.path)),
                           removed=[], pruned_dependencies=[], remaining=sum(1 for _ in models.walk(body["todos"])))

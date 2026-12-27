@@ -29,6 +29,14 @@ class Caller:
 
 
 @dataclass
+class Repairs:
+    """What the last read of the board repaired: its text as it was, and the tasks whose history disagrees."""
+
+    original: str | None = None
+    conflicts: dict[str, dict] = field(default_factory=dict)
+
+
+@dataclass
 class Session:
     """The run state that commands share; tests pass their own clock, environment, and agent types."""
 
@@ -38,7 +46,7 @@ class Session:
     clock: Callable[[], datetime] = time_forms.now_datetime
     type_source: identity.TypeSource = field(default=lambda: [])
     notes: list = field(default_factory=list)
-    repaired_from: str | None = None
+    repairs: Repairs = field(default_factory=Repairs)
 
     @property
     def by(self) -> dict:

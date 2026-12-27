@@ -8,6 +8,7 @@ R-TODOS-051 (no empty list is kept), R-TODOS-081 (a dependency on no task is dro
 
 from __future__ import annotations
 
+from agent_fleet_lib import records
 from agent_fleet_lib.errors import remedy
 
 from . import models, when
@@ -102,21 +103,38 @@ class Repairer:
 
 
 def derive_history(todos: list, session: Session) -> None:
-    """Derive the history of a pending task that has none; refuse a status the history does not end on (OQ-05)."""
+    """Derive the history of a pending task that has none; record a status the history does not end on (OQ-05).
+
+    Either could be the wrong one, so the file is not changed: the task goes in `session.repairs.conflicts`, a note names it,
+    and a change to it is refused with the remedy (file-repair.md, Ambiguous Content).
+    """
     for task in records_of(todos):
         history = task.get("status_history")
-        if task.get("status") not in STATUSES:
+        status = task.get("status")
+        if status not in STATUSES:
             pass
-        elif history is None and task.get("status") == "pending":
+        elif history is None and status == "pending":
             entry = {"status": "pending", "at": task.get("created", session.now()), "actor": session.by}
             task["status_history"] = [entry]
             session.note("defaulted", file=f"{session.path}:{task.get('id')}.status_history", new=entry)
-        elif history is None or isinstance(history, list) and not _ends_on(history, task.get("status")):
-            command = ["todos.py", "update", str(task.get("id")), "--status", str(task.get("status")), "--at", "TIME"]
-            raise refuse("field_conflict", f"{session.path}: the status of task {task.get('id')!r} is "
-                         f"{task.get('status')!r}, but its status_history does not end on it",
-                         subject=str(task.get("id")), remedies=[remedy("record the change with update", command)])
+        elif history is None or isinstance(history, list) and not _ends_on(history, status):
+            _conflict(task, session)
+            if history is None:
+                task["status_history"] = []
         derive_history(task.get("subtasks"), session)
+
+
+def _conflict(task: dict, session: Session) -> None:
+    task_id, history = str(task.get("id")), task.get("status_history") or []
+    last = history[-1].get("status") if history and isinstance(history[-1], dict) else None
+    message = (f"{session.path}: the status of task {task_id!r} is {task.get('status')!r}, but its status_history "
+               f"{'ends on ' + repr(last) if last else 'has no entries'}")
+    remedies = [remedy(f"hand-edit the status of task {task_id!r} in the file back to {last!r}") if last else
+                remedy(f"hand-edit the status_history of task {task_id!r} in the file to hold an entry"),
+                remedy(f"or add the missing entry with status {task.get('status')!r} to its status_history")]
+    session.repairs.conflicts[task_id] = {"message": message, "remedies": remedies,
+                                  "injected": task.get("status_history") is None}
+    session.notes.append({**records.note("field_conflict", file=str(session.path)), "subject": task_id})
 
 
 def _ends_on(history: list, status: object) -> bool:

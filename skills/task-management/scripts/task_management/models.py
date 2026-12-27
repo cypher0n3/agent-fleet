@@ -75,7 +75,7 @@ def generate_id(title: str, taken: set[str]) -> str:
     return candidate
 
 
-def check_task(task: dict) -> None:
+def check_task(task: dict, history_conflict: bool = False) -> None:
     """Check one task's status, history, and the fields each status allows, the one place of these rules.
 
     A status outside the machine is `state_unknown_value`; a missing or extra field is `field_missing` or
@@ -86,7 +86,7 @@ def check_task(task: dict) -> None:
     history = task["status_history"]
     for entry in history:
         TASK.require_known(entry["status"], subject)
-    if not history or history[-1]["status"] != status:
+    if not history_conflict and (not history or history[-1]["status"] != status):
         raise refuse("field_conflict", f"the last history entry of task {subject!r} is not its status {status}",
                      subject=subject)
     for owner, field in STATUS_FIELDS.items():
@@ -106,14 +106,17 @@ def _check_status_field(task: dict, status: str, owner: str, field: str) -> None
                      subject=subject, field=field)
 
 
-def check_tree(todos: list) -> None:
-    """Check every task, the unique ids, the references to other tasks, and the dependencies (R-TODOS-011)."""
+def check_tree(todos: list, conflicts: frozenset[str] = frozenset()) -> None:
+    """Check every task, the unique ids, the references to other tasks, and the dependencies (R-TODOS-011).
+
+    A task in `conflicts` has a history that does not end on its status; that is reported, not refused.
+    """
     seen: set[str] = set()
     for task, _ in walk(todos):
         if task["id"] in seen:
             raise refuse("task_id_taken", f"the task id {task['id']!r} appears twice", subject=task["id"])
         seen.add(task["id"])
-        check_task(task)
+        check_task(task, task["id"] in conflicts)
     for task, _ in walk(todos):
         _check_pointers(task, seen)
     check_dependencies(todos, seen)

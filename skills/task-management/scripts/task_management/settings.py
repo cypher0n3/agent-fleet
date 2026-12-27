@@ -15,7 +15,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from agent_fleet_lib import input_repair, schema_lite, yaml_subset
+from agent_fleet_lib import file_repair, input_repair, schema_lite, yaml_subset
 from agent_fleet_lib.file_kinds import SCHEMA_VERSIONS
 from agent_fleet_lib.errors import remedy
 
@@ -50,12 +50,18 @@ def header() -> dict:
     return {"schema": SCHEMA_VERSIONS[USER_KIND], "kind": USER_KIND}
 
 
+def repair_user(data: object, session: Session) -> None:
+    """Repair the user's settings in memory, with a note for each repair: an old key, a case, a time form."""
+    session.notes.extend(file_repair.repair_document(USER_SCHEMA, data))
+
+
 def read_user(path: Path, session: Session) -> dict:
     """Return the user's settings, or an empty mapping with a note when the file is unreadable or invalid."""
     if not path.exists():
         return {}
     try:
         data = yaml_subset.loads(path.read_text(encoding="utf-8"))
+        repair_user(data, session)
         schema_lite.validate(data, USER_SCHEMA)
     except (OSError, UnicodeDecodeError, yaml_subset.YamlError, schema_lite.SchemaValidationError):
         session.note("source_ignored", file=str(path))

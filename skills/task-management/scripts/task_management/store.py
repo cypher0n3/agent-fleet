@@ -9,8 +9,10 @@ the original precedes a repair), R-TODOS-076 to R-TODOS-078 (writers take turns 
 from __future__ import annotations
 
 import contextlib
+import itertools
+import os
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 
 from agent_fleet_lib import envelope, file_check, file_kinds, file_repair, fileio, schema_lite, yaml_subset
@@ -18,6 +20,7 @@ from agent_fleet_lib.errors import FleetError, remedy
 from agent_fleet_lib.locked_file import locked
 
 from . import models, repair
+from .problems import refuse
 from .session import Session
 
 KIND = "agent-fleet-todo"
@@ -26,6 +29,7 @@ SCHEMA_FILE = schema_lite.load_schema(SCHEMA_PATH)
 SCHEMA = SCHEMA_FILE.root
 TASK_ORDER = tuple(SCHEMA["$defs"]["task"]["properties"])
 HEADER = ("schema", "kind")
+REPAIR_CODES = ("repaired", "normalized", "defaulted", "dropped")
 
 
 def new_body(title: str | None, now: str) -> dict:
@@ -44,14 +48,18 @@ def check_schema(instance: dict, subject: object, code: str = "validation_failed
     schema_lite.check(SCHEMA_FILE, instance, str(subject), code)
 
 
-def validate_body(body: dict, path: object) -> None:
+def validate_body(body: dict, path: object, conflicts: frozenset[str] = frozenset()) -> None:
     """Run the schema and the tree checks; each refuses with an error record and changes nothing."""
     check_schema(with_header(body), path)
-    models.check_tree(body["todos"])
+    models.check_tree(body["todos"], conflicts)
 
 
-def read_body(session: Session) -> dict:
-    """Read the task file, repair drift in memory with a note for each repair, and check the result."""
+def read_body(session: Session, dry_run: bool = False) -> dict:
+    """Read the task file, repair drift in memory with a note for each repair, and check the result.
+
+    A dry run reports each repair as `would_repair`. A task whose history does not end on its status is not repaired:
+    it is recorded in `session.repairs.conflicts` and its history is left as it is (R-FLEET-094, file-repair.md).
+    """
     text = fileio.read_text(session.path)
     file_check.check_text(text, session.path, KIND)
     try:
@@ -63,11 +71,16 @@ def read_body(session: Session) -> dict:
     before = len(session.notes)
     repair.repair_body(body, session)
     session.notes.extend(file_repair.repair_document(SCHEMA, with_header(body)))
+    session.repairs.conflicts.clear()
     repair.derive_history(body["todos"], session)
     check_schema(with_header(body), session.path, "file_invalid")
     repair.drop_missing(body, session)
-    models.check_tree(body["todos"])
-    session.repaired_from = text if len(session.notes) > before else None
+    models.check_tree(body["todos"], frozenset(session.repairs.conflicts))
+    repaired = [note for note in session.notes[before:] if note["code"] in REPAIR_CODES]
+    session.repairs.original = text if repaired else None
+    if dry_run:
+        for note in repaired:
+            note["code"] = "would_repair"
     return body
 
 
@@ -85,11 +98,19 @@ def view(session: Session) -> dict:
 
 
 @contextlib.contextmanager
-def editing(session: Session) -> Iterator[dict]:
+def editing(session: Session, dry_run: bool = False) -> Iterator[dict]:
     """Hold the file's lock and yield the checked body; the caller changes it and then calls `commit`."""
     require_file(session)
     with locked(session.path):
-        yield read_body(session)
+        yield read_body(session, dry_run)
+
+
+def guard(session: Session, tasks: Iterable[dict]) -> None:
+    """Refuse a change to a task whose status and history disagree, or that sits under one (file-repair.md)."""
+    for task in tasks:
+        found = session.repairs.conflicts.get(task["id"])
+        if found:
+            raise refuse("field_conflict", found["message"], subject=task["id"], remedies=found["remedies"])
 
 
 def ordered(body: dict) -> dict:
@@ -106,13 +127,25 @@ def _order_list(todos: list) -> None:
             todos[index] = {key: task[key] for key in TASK_ORDER if key in task}
 
 
-def keep_original(session: Session) -> None:
-    """Copy the file as it was before a repair into the temporary folder, and say where (R-FLEET-095)."""
-    if session.repaired_from is not None:
-        with tempfile.NamedTemporaryFile("w", encoding="utf-8", prefix=f"{session.path.name}.", suffix=".orig",
-                                         delete=False) as handle:
-            handle.write(session.repaired_from)
-        session.note("repaired", file=handle.name, old=str(session.path))
+def keep_original(session: Session, path: Path, text: str) -> None:
+    """Copy a file as it was before a repair to `${TMPDIR:-/tmp}/agent-tool-repair/todos/`, and say where.
+
+    The copy is named `<compact local time>-<file name>`, gets `-1`, `-2` after the name when that exists, and is
+    readable by the user only (file-repair.md, Repair Copy).
+    """
+    stamp = session.clock().astimezone().strftime("%Y%m%dT%H%M%S%z")
+    folder = Path(session.environment.get("TMPDIR") or tempfile.gettempdir()) / "agent-tool-repair" / "todos"
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    target = folder / f"{stamp}-{path.name}"
+    for number in itertools.count(1):
+        try:
+            descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            break
+        except FileExistsError:
+            target = folder / f"{stamp}-{path.name}-{number}"
+    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+        handle.write(text)
+    session.note("saved_original", file=str(target))
 
 
 def write_file(path: Path, body: dict) -> None:
@@ -124,7 +157,11 @@ def commit(session: Session, body: dict, dry_run: bool = False) -> None:
     """Check the changed body, set `meta.updated`, and write it, unless this is a dry run (R-TODOS-012, -014)."""
     body["meta"]["updated"] = session.now()
     final = ordered(body)
-    validate_body(final, session.path)
+    validate_body(final, session.path, frozenset(session.repairs.conflicts))
     if not dry_run:
-        keep_original(session)
+        if session.repairs.original is not None:
+            keep_original(session, session.path, session.repairs.original)
+        for task, _ in models.walk(final["todos"]):
+            if session.repairs.conflicts.get(task["id"], {}).get("injected") and not task["status_history"]:
+                del task["status_history"]
         write_file(session.path, final)

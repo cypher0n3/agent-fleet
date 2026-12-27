@@ -79,22 +79,26 @@ def effective(session: Session, body: dict) -> dict:
                            "trackers": trackers, "summary": {"count": len(layered.kinds), "text": text}})
 
 
-def _read_user(path: Path) -> dict:
+def _read_user(path: Path, session: Session) -> dict:
     try:
         data = yaml_subset.loads(fileio.read_text(path)) if path.exists() else {}
+        settings.repair_user(data, session)
         schema_lite.validate(data or settings.header(), settings.USER_SCHEMA)
     except (yaml_subset.YamlError, schema_lite.SchemaValidationError) as error:
         raise refuse("settings_invalid", f"{path} is not a valid settings file: {error}", subject=str(path)) from error
     return data or settings.header()
 
 
-def _change_user(args: dict, path: Path) -> list[dict]:
+def _change_user(session: Session, args: dict, path: Path) -> list[dict]:
     where = f"the user settings file {path}"
     path.parent.mkdir(parents=True, exist_ok=True)
     with locked(path):
-        data = _read_user(path)
+        before = len(session.notes)
+        data = _read_user(path, session)
         changes = change(data, args, where)
         if changes:
+            if len(session.notes) > before:
+                store.keep_original(session, path, fileio.read_text(path))
             fileio.write_text_atomic(path, yaml_subset.dumps({**settings.header(), **data}))
     return changes
 
@@ -105,7 +109,7 @@ def config(session: Session, args: dict) -> dict:
         return effective(session, store.view(session))
     if args.get("user"):
         path = settings.user_file(session.environment)
-        changes = _change_user(args, path)
+        changes = _change_user(session, args, path)
         return finish(session, args, records.result_record("updated" if changes else "unchanged", "settings",
                                                            None, str(path), changes))
     with store.editing(session) as body:
