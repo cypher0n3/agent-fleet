@@ -1098,7 +1098,7 @@ The agent-fleet and herdr skills, kickoff guidance, examples, and generated stan
 
 ### R-FLEET-120: Apply Recent Decisions Before Dispatch
 
-On every wake, a captain SHALL use `decision_log.py list --fleet --status answered --since <previous wake time>` to check decisions recorded since its last wake and apply any that change dispatch or todos, updating the board before dispatching.
+On every wake, a captain SHALL use `decision_log.py list --strict --status answered --since <previous wake time>` to check decisions recorded since its last wake and apply any that change dispatch or todos, updating the board before dispatching.
 
 ### R-FLEET-121: Decision Log Change-Date Filters
 

@@ -30,7 +30,7 @@ The work root is resolved as [kickoff resolves it](agent-fleet.md#kickoff-ritual
 3. Otherwise there is no work root, and the per-user log applies.
 
 Strict fleet mode refuses that last step.
-With `--fleet`, or with `DECISION_LOG_FLEET` set to a non-empty value, a command that finds no work root refuses with the error code `no_work_root` and the exit reason `general_error` (1) instead of using the per-user log.
+With `--strict`, or with `DECISION_LOG_STRICT` set to a non-empty value, a command that finds no work root refuses with the error code `no_work_root` and the exit reason `general_error` (1) instead of using the per-user log.
 `--file` and `DECISION_LOG_FILE` still name the file in strict mode.
 The fleet-monitor daemon and fleet agents run in strict mode, so a missing work root is an error to report, never a silent write to a private log.
 
@@ -160,7 +160,7 @@ A ruling stands on the operator's own words, and the tool relies on the agent re
 - A ruling without a verbatim quote of the operator is not an operator ruling, whatever the card says.
 
 The tool also records who recorded the answer, as audit information only; it gates nothing.
-`recorded_by.pane` is `HERDR_PANE_ID` when set, and otherwise null.
+`recorded_by.pane` is always present: `HERDR_PANE_ID` when set, and otherwise null (see [Evidence](file-formats-decision-log.md#evidence)).
 `recorded_by.agent` is the agent's `name@fleet` address when the current directory is inside an agent home, a standalone or lane peer folder resolved through [folder identity](fleet-config.md#inferring-the-agent-from-the-working-directory) and matched to the `agents` map, and is left out otherwise.
 
 ### Options
@@ -273,7 +273,8 @@ The fleet-monitor daemon's `stuck_input` card uses a key naming the fleet and th
 
 ## Commands
 
-Every command accepts `--file PATH`, `--config PATH`, and `--fleet`, before or after the command name.
+Every command accepts `--file PATH`, `--config PATH`, `--fleet NAME`, and `--strict`, before or after the command name.
+`--fleet NAME` is the fleet name, taken as R-FLEET-218 says, and `--strict` is the boolean switch of [Storage](#storage); the two are independent.
 The switch synonyms, case-insensitive letters and enumerated values, and derived defaults of every command are those of [Tolerant CLI](cli-tolerance.md#tool-sections).
 Wherever a command takes a letter, it also takes a citation `<log-id>:<letter>`; wherever it takes a ruling number, it also takes `<log-id>:<number>`.
 A citation naming another log's identifier is an error.

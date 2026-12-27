@@ -589,7 +589,7 @@ The low-work reason is held while full, as [Full Fleets](backend-capacity.md#ful
   Only verified kinds are evaluated, and hang wakes follow `hang_watch.min_minutes_between_wakes`.
 - `blocked`, with the agent as its subject: herdr reports `blocked`, or an idle or done pane matches its kind's `blocked_pattern`; this shares the hang cadence and reaches a working captain.
 - `stuck-input` is an operator-facing signal, never a delivered wake reason: an unchanged draft held for `prompting.stuck_input_ticks` opens one decision-log card, which closes when the input box is empty.
-  The CLI uses `--fleet`, the captain's `AGENT_WORK_ROOT`, and no `DECISION_LOG_FILE` override.
+  The CLI uses `--strict`, the captain's `AGENT_WORK_ROOT`, and no `DECISION_LOG_FILE` override.
   Unverified Cursor reflow is neither an empty input box nor a draft and opens no card.
 
 Blocked tasks and review text are wake content, never independent reasons.
@@ -1001,7 +1001,7 @@ The daemon checks once at start, and caches in memory, that `herdr agent rename 
 Backoff ticks count toward the window, finding the captain ends the episode and closes the card the way a visible outcome does, and the episode window is kept in the daemon's memory only (R-FLEET-019), so a daemon restart restarts it.
 
 The operator alert opens one decision-log card in the captain's fleet log, keyed `no-idle:<captain>`, with the captain's name, the wake reason, and the miss count in the question, a recommendation to inspect the captain, and the silent default that the daemon keeps checking and closes the card itself when a visible outcome appears.
-The daemon runs the decision-log CLI the way it does for `stuck-input`, with `--fleet` and `AGENT_WORK_ROOT` set to the captain's work area and `DECISION_LOG_FILE` removed from its environment.
+The daemon runs the decision-log CLI the way it does for `stuck-input`, with `--strict` and `AGENT_WORK_ROOT` set to the captain's work area and `DECISION_LOG_FILE` removed from its environment.
 
 The quartermaster ladder, by miss count `n`:
 

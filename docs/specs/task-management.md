@@ -365,15 +365,9 @@ The step reports `refs cleared`, `refs removed N item(s)`, and `refs added N ite
 
 Traces To: R-TODOS-089, R-TODOS-090, R-TODOS-091
 
-The built-in kinds are these, `other` covering anything not listed:
+The built-in kinds are the closed list of [Typed References](file-formats.md#typed-references), which is the one definition of the built-in kinds and of the `ref_kinds` setting.
 
-- Agile and tracker units: `initiative`, `epic`, `feature`, `story`, `task`, `subtask`, `bug`, `spike`, `issue`, `pr` for a pull or merge request, `milestone`, `release`, `sprint`, `requirement`, and `spec`.
-- Generic structure: `project`, `component`, `module`, `area`, `system`, `document`, and `section`.
-- Writing: `book`, `part`, `chapter`, `scene`, `character`, `plot-thread`, and `location`.
-- Games: `level`, `quest`, `mechanic`, `asset`, `encounter`, and `build`, with `character` shared with writing.
-- `other`.
-
-The known kinds are these together with the `ref_kinds` of the user's settings file and of the board, as [Settings](#settings) describes.
+The known kinds are the built-in kinds together with the `ref_kinds` of the user's settings file and of the board, as [Settings](#settings) describes.
 A kind is resolved with `cli_tolerance.correct_choice`, as [Choice Slips](cli-tolerance.md#choice-slips) describes, against the known kinds.
 An unknown kind is the error code `unknown_ref_kind` with the kind as its `subject` and the known kinds as `candidates`, and its `remedies` are the commands `todos.py config --ref-kind KIND` for the board, `todos.py config --user --ref-kind KIND` for the user's settings file at its path, and the kind `other`.
 The same resolution applies to the kind of every `list --ref` and `refs` query.

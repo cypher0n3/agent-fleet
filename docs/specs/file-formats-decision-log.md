@@ -48,7 +48,7 @@ Traces To: R-FMT-029, R-FMT-018
 An answer's `evidence.where` is a record of `kind` and `ref`, in place of text (P-07).
 The `kind` is one of `session`, `pane`, `channel`, `file`, and `url`, and the `ref` is the identifier within that kind, such as a pane id.
 The tool's `--evidence-where` switch takes the pair `KIND:REF`, and a bare text is a usage error that lists the kinds.
-`recorded_by` holds `agent` as a `name@fleet` address and `pane` as a pane id, or null when the recorder is outside herdr.
+`recorded_by` always holds `pane`, the value of `HERDR_PANE_ID` or null when the recorder is outside herdr, and holds `agent`, a `name@fleet` address, only when the recorder's folder identifies an agent; otherwise `agent` is left out.
 
 ## Types and Blocking
 

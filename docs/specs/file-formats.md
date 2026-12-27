@@ -188,8 +188,18 @@ Traces To: R-FMT-029
 
 ## Typed References
 
-Traces To: R-FMT-029
+Traces To: R-FMT-029, R-TODOS-089, R-TODOS-090, R-TODOS-091
 
 A reference to another item is a record of `kind`, `id`, and optionally `tracker` and `url`, the shape the task file already uses for `refs`.
 The work log's `refs` and the decision log's `blocks` take this shape (P-10).
-The `kind` values are the task file's ref kinds, one closed list.
+The built-in kinds are these, `other` covering anything not listed.
+This list and the `ref_kinds` setting below are the only definition of a reference kind, and the task file, the work log, and the decision log all use it.
+
+- Agile and tracker units: `initiative`, `epic`, `feature`, `story`, `task`, `subtask`, `bug`, `spike`, `issue`, `pr` for a pull or merge request, `milestone`, `release`, `sprint`, `requirement`, and `spec`.
+- Generic structure: `project`, `component`, `module`, `area`, `system`, `document`, and `section`.
+- Writing: `book`, `part`, `chapter`, `scene`, `character`, `plot-thread`, and `location`.
+- Games: `level`, `quest`, `mechanic`, `asset`, `encounter`, and `build`, with `character` shared with writing.
+- `other`.
+
+The settings key `ref_kinds`, a list of unique kind names in the board's `config` mapping and in the user's settings file, adds kinds to the built-in list, as [Settings](task-management.md#settings) describes.
+A kind that is in neither the built-in list nor `ref_kinds` is refused with the error code `unknown_ref_kind`, as [Ref Kinds](task-management.md#ref-kinds) describes, and the decision log's `--blocks` and the work log's `--ref` switches resolve a kind the same way.
