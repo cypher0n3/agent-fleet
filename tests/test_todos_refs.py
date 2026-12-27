@@ -3,6 +3,8 @@
 Cites R-TODOS-058 to R-TODOS-070, R-TODOS-088 to R-TODOS-109, R-OUT-004, R-OUT-005.
 """
 
+from pathlib import Path
+
 from .todos_support import BoardCase
 
 
@@ -245,6 +247,29 @@ class ConfigTests(BoardCase):
                          ["schema: 1", "kind: agent-fleet-todo-settings"])
         self.assertEqual(self.todos("config", "--user", "--ref-type", "k").doc["result"]["outcome"], "unchanged")
         self.todos("config", "--user", "--remove-ref-type", "k")
+
+    def test_an_old_key_in_the_user_file_is_read_and_a_change_rewrites_it_with_a_copy(self):
+        self.user.parent.mkdir(parents=True)
+        original = "schema: 1\nkind: agent-fleet-todo-settings\nref_kinds:\n  - saga\n"
+        self.user.write_text(original, encoding="utf-8")
+        shown = self.todos("config")
+        self.assertEqual(shown.doc["ref_types"]["user"], ["saga"])
+        self.assertEqual([note["step"] for note in shown.notes], ["key_synonym"])
+        self.assertEqual(self.user.read_text(encoding="utf-8"), original)
+        written = self.todos("config", "--user", "--ref-type", "k")
+        self.assertEqual([note["code"] for note in written.notes], ["repaired", "saved_original"])
+        self.assertEqual(Path(written.notes[1]["file"]).read_text(encoding="utf-8"), original)
+        stored = self.user.read_text(encoding="utf-8")
+        self.assertIn("ref_types:", stored)
+        self.assertNotIn("ref_kinds", stored)
+        self.assertEqual(self.todos("config", "--user", "--ref-type", "k").notes, [])
+
+    def test_both_the_old_and_the_new_key_in_the_user_file_are_an_ambiguity(self):
+        self.user.parent.mkdir(parents=True)
+        self.user.write_text("schema: 1\nkind: agent-fleet-todo-settings\nref_kinds:\n  - saga\nref_types:\n  - epos\n",
+                             encoding="utf-8")
+        self.assertEqual(self.todos("config").notes[0]["code"], "source_ignored")
+        self.assertEqual(self.refused("config", "--user", "--ref-type", "k").error["code"], "settings_invalid")
 
     def test_a_user_file_without_its_header_is_ignored_with_a_note(self):
         self.user.parent.mkdir(parents=True)

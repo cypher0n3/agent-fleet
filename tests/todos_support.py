@@ -58,7 +58,8 @@ class BoardCase(unittest.TestCase):
         (self.root / "skills").mkdir()
         self.board = self.root / "todos.yaml"
         self.clock = Clock()
-        self.environment = {"XDG_CONFIG_HOME": str(self.root / "config"), "AGENT_WORK_ROOT": str(self.root)}
+        self.environment = {"XDG_CONFIG_HOME": str(self.root / "config"), "AGENT_WORK_ROOT": str(self.root),
+                            "TMPDIR": str(self.root / "tmp")}
         (self.root / "agents").mkdir()
         self.fleet_config(["a", "b", "c", "cap"])
         self.prepare()

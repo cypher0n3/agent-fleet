@@ -9,7 +9,6 @@ the original precedes a repair), R-TODOS-076 to R-TODOS-078 (writers take turns 
 from __future__ import annotations
 
 import contextlib
-import itertools
 import os
 import tempfile
 from collections.abc import Iterable, Iterator
@@ -137,11 +136,13 @@ def keep_original(session: Session, path: Path, text: str) -> None:
     folder = Path(session.environment.get("TMPDIR") or tempfile.gettempdir()) / "agent-tool-repair" / "todos"
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     target = folder / f"{stamp}-{path.name}"
-    for number in itertools.count(1):
+    number = 0
+    while True:
         try:
             descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             break
         except FileExistsError:
+            number += 1
             target = folder / f"{stamp}-{path.name}-{number}"
     with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
         handle.write(text)
@@ -161,7 +162,4 @@ def commit(session: Session, body: dict, dry_run: bool = False) -> None:
     if not dry_run:
         if session.repairs.original is not None:
             keep_original(session, session.path, session.repairs.original)
-        for task, _ in models.walk(final["todos"]):
-            if session.repairs.conflicts.get(task["id"], {}).get("injected") and not task["status_history"]:
-                del task["status_history"]
         write_file(session.path, final)

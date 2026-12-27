@@ -5,6 +5,7 @@ R-STATE-006, R-STATE-041, R-STATE-042, R-STATE-043, R-STATE-056, R-COMPAT-002, O
 """
 
 import io
+from datetime import datetime
 import runpy
 import sys
 import unittest
@@ -13,7 +14,8 @@ from unittest import mock
 
 from agent_fleet_lib import identity, yaml_subset
 from agent_fleet_lib.errors import FleetError
-from task_management import cli, models, seams
+from task_management import cli, models, seams, store
+from task_management.session import Session
 from .todos_support import BoardCase
 
 HEADER = ("schema: 1\nkind: agent-fleet-todo\nmeta:\n  created: 2026-12-27T09:00:00-05:00\n"
@@ -105,7 +107,7 @@ class LoadTests(FileCase):
         self.assertEqual(error["code"], "file_invalid")
         self.assertIn("status", error["problems"][0]["path"])
         self.tasks(TASK.replace("- status: pending", "- status: weird"))
-        self.assertEqual(self.refused("list").error["code"], "field_conflict")
+        self.assertEqual(self.refused("list").error["code"], "file_invalid")
 
 
 class RepairTests(FileCase):
@@ -127,10 +129,12 @@ class RepairTests(FileCase):
         self.assertEqual(set(codes), {"repaired", "dropped"})
         self.assertEqual(self.board.read_text(encoding="utf-8"), text)
         written = self.todos("update", "7", "--priority", "high")
-        copy = [note for note in written.notes if str(note.get("file")).endswith(".orig")]
+        copy = [note for note in written.notes if note["code"] == "saved_original"]
         self.assertEqual(len(copy), 1)
         original = Path(copy[0]["file"])
-        self.addCleanup(original.unlink)
+        self.assertEqual(original.parent, self.root / "tmp" / "agent-tool-repair" / "todos")
+        self.assertTrue(original.name.endswith("-todos.yaml"))
+        self.assertEqual(original.stat().st_mode & 0o777, 0o600)
         self.assertEqual(original.read_text(encoding="utf-8"), text)
         task = self.task("7")
         self.assertEqual((task["title"], task["status"], task["tags"]), ("Seven", "in_progress", ["x"]))
@@ -166,13 +170,57 @@ class RepairTests(FileCase):
         self.assertEqual(result.doc["task"]["status_history"][0]["status"], "pending")
         self.assertIn("defaulted", {note["code"] for note in result.notes})
 
-    def test_a_status_edited_by_hand_is_refused_not_given_a_made_up_history_entry(self):
+    def test_a_dry_run_reports_would_repair_and_writes_no_copy(self):
+        self.tasks(TASK.replace("title:", "name:"))
+        before = self.board.read_text(encoding="utf-8")
+        result = self.todos("update", "a", "--priority", "high", "--dry-run")
+        codes = {note["code"] for note in result.notes}
+        self.assertIn("would_repair", codes)
+        self.assertFalse(codes & {"repaired", "saved_original"})
+        self.assertEqual(self.board.read_text(encoding="utf-8"), before)
+        self.assertFalse((self.root / "tmp").exists())
+        self.assertIn("repaired", {note["code"] for note in self.todos("update", "a", "--priority", "high").notes})
+
+    def test_a_second_copy_in_the_same_second_gets_a_number(self):
+        session = Session(self.board, environment=self.environment, clock=lambda: datetime(2026, 12, 27, 15, 4, 5))
+        for _ in range(3):
+            store.keep_original(session, self.board, "text")
+        names = sorted(path.name for path in (self.root / "tmp" / "agent-tool-repair" / "todos").iterdir())
+        self.assertEqual([name.split("-", 1)[1] if "T" in name else name for name in names][0][-10:], "todos.yaml")
+        self.assertEqual([name[-2:] for name in names if name[-2] == "-"], ["-1", "-2"])
+
+    def test_a_status_edited_by_hand_degrades_the_board_and_keeps_the_other_tasks_editable(self):
+        other = TASK.replace("id: a", "id: b").replace("title: A", "title: B")
+        self.tasks(TASK.replace("status: pending\n    status_history", "status: done\n    status_history") + other)
+        shown = self.todos("show", "a")
+        conflict = [note for note in shown.notes if note["code"] == "field_conflict"]
+        self.assertEqual([note["subject"] for note in conflict], ["a"])
+        self.assertEqual(len(self.todos("list", "--all").doc["items"]), 1)
+        for argv in (("update", "a", "--priority", "high"), ("remove", "a"), ("move", "a", "--root"),
+                     ("move", "b", "--parent", "a"), ("add", "C", "--parent", "a")):
+            error = self.refused(*argv).error
+            self.assertEqual((error["code"], error["retryable"], error["subject"]), ("field_conflict", True, "a"))
+            self.assertIn("'pending'", error["remedies"][0]["label"])
+        self.todos("update", "b", "--priority", "high")
+        self.assertEqual(self.task("b")["priority"], "high")
+
+    def test_a_subtask_of_a_conflicted_task_is_guarded_and_so_is_clean(self):
+        sub = TASK.replace("id: a", "id: s").replace("title: A", "title: S")
+        parent = TASK.replace("status: pending\n    status_history", "status: done\n    status_history")
+        self.tasks(parent + "    subtasks:\n" + "".join("  " + line + "\n" for line in sub.splitlines()))
+        self.assertEqual(self.refused("update", "s", "--priority", "low").error["subject"], "a")
+
+    def test_clean_refuses_to_remove_a_conflicted_task(self):
         self.tasks(TASK.replace("status: pending\n    status_history", "status: done\n    status_history"))
-        error = self.refused("show", "a").error
-        self.assertEqual((error["code"], error["retryable"]), ("field_conflict", True))
-        self.assertIn("--at", error["remedies"][0]["command"])
-        self.tasks("  - id: a\n    title: A\n    status: done\n")
-        self.assertEqual(self.refused("show", "a").error["code"], "field_conflict")
+        self.assertEqual(self.refused("clean").error["code"], "field_conflict")
+
+    def test_a_task_with_no_history_is_a_conflict_and_the_file_keeps_it_as_written(self):
+        self.tasks(TASK + "  - id: b\n    title: B\n    status: done\n")
+        error = self.refused("update", "b", "--priority", "low").error
+        self.assertEqual(error["code"], "field_conflict")
+        self.assertIn("status_history", error["remedies"][0]["label"])
+        self.todos("update", "a", "--priority", "high")
+        self.assertEqual(self.refused("update", "b", "--priority", "low").error["code"], "field_conflict")
 
     def test_odd_shapes_are_left_to_the_schema_check(self):
         self.tasks(TASK.replace("status_history:", "status_history_x:") + "    status_history: 5\n")

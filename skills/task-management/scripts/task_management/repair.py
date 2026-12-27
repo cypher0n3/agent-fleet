@@ -68,7 +68,8 @@ class Repairer:
         subject = str(task.get("id", "?"))
         self.rename_keys(task, TASK_KEY_SYNONYMS, subject)
         self.identity(task)
-        for key in [key for key, value in task.items() if value is None or value in ([], {})]:
+        for key in [key for key, value in task.items()
+                    if key != "status_history" and (value is None or value in ([], {}))]:
             self.fix(subject, key, task.pop(key), None, "dropped")
         self.status(task, subject)
         self.instants(task, subject, INSTANT_FIELDS)
@@ -105,8 +106,8 @@ class Repairer:
 def derive_history(todos: list, session: Session) -> None:
     """Derive the history of a pending task that has none; record a status the history does not end on (OQ-05).
 
-    Either could be the wrong one, so the file is not changed: the task goes in `session.repairs.conflicts`, a note names it,
-    and a change to it is refused with the remedy (file-repair.md, Ambiguous Content).
+    Either could be the wrong one, so the file is not changed: the task goes in `session.repairs.conflicts`, a note
+    names it, and a change to it is refused with the remedy (file-repair.md, Ambiguous Content).
     """
     for task in records_of(todos):
         history = task.get("status_history")
@@ -132,8 +133,7 @@ def _conflict(task: dict, session: Session) -> None:
     remedies = [remedy(f"hand-edit the status of task {task_id!r} in the file back to {last!r}") if last else
                 remedy(f"hand-edit the status_history of task {task_id!r} in the file to hold an entry"),
                 remedy(f"or add the missing entry with status {task.get('status')!r} to its status_history")]
-    session.repairs.conflicts[task_id] = {"message": message, "remedies": remedies,
-                                  "injected": task.get("status_history") is None}
+    session.repairs.conflicts[task_id] = {"message": message, "remedies": remedies}
     session.notes.append({**records.note("field_conflict", file=str(session.path)), "subject": task_id})
 
 
