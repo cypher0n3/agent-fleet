@@ -1,0 +1,27 @@
+[MASTER]
+ignore=.venv,.markdownlint-repo,__pycache__
+# The bootstrap source is a code block that every tool embeds, not a module; each tool's copy is linted in place.
+ignore-patterns=^entry_bootstrap\.py$
+init-hook='import sys; sys.path.insert(0, "skills/agent-fleet-lib/scripts")'
+
+[MESSAGES CONTROL]
+enable=all
+disable=
+    locally-disabled,
+    suppressed-message,
+    file-ignored,
+    useless-suppression
+
+[FORMAT]
+max-line-length=120
+
+[BASIC]
+# Private helpers and test methods need no docstring.
+no-docstring-rgx=^(_|test_)
+
+[DESIGN]
+max-args=8
+max-positional-arguments=8
+max-locals=20
+max-returns=10
+min-public-methods=1
