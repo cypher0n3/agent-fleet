@@ -917,7 +917,7 @@ Because the check runs in the daemon and reads the board, herdr, the decision lo
 
 Traces To: R-FLEET-065
 
-Allocate a unique wake id before rendering or choosing delivery form, using a compact local time with offset (R-FMT-035) and a collision-resistant suffix.
+Allocate a unique wake id before rendering or choosing delivery form, in the inbox id form of [Inbox Files](file-formats-agent-fleet.md#inbox-files): the compact local time with offset (R-FMT-035), the sender name, and the slug of the wake's subject, or of its first reason when it has none, with `-2`, `-3` after a clash in the same second.
 An inline wake carries `Wake id: <wake id>` in its body; a long wake also uses that id as its filename stem and in its pointer.
 The same id is the `data.duty` of the quartermaster's `outcome` event.
 
@@ -1008,7 +1008,7 @@ The quartermaster ladder, by miss count `n`:
 1. `n = 1`: deliver a duty wake with the reason `no_idle_violation` through [Safe-Send Integration](#safe-send-integration).
 2. `n = 2`, or at any miss when the quartermaster's pane is hung or unreadable: alert the operator by writing an alert file to the quartermaster policy's `operator_inbox`, the existing operator path, and by running `urgent_push` only where the policy already uses it for a real emergency.
    The alert names the quartermaster, the duty wake id, and the miss count, and no decision-log card is opened for it.
-   Every operator alert file carries its key in the `key` field of its front matter (see [Alert File](file-formats-agent-fleet.md#alert-file)) and never in its name, which is the alert's opaque id; the quartermaster's key is `quartermaster-alert:<quartermaster name>:<episode start stamp>`, with the stamp a compact local time such as `20261212T100000-0500`, and its `notify` events use that key as their `data.key`.
+   Every operator alert file carries its key in the `key` field of its front matter (see [Alert File](file-formats-agent-fleet.md#alert-file)) and never in its name, which is the alert's inbox id; the quartermaster's key is `quartermaster-alert:<quartermaster name>:<episode start stamp>`, with the stamp a compact local time such as `20261212T100000-0500`, and its `notify` events use that key as their `data.key`.
    Strategic duty alerts use `admiral-alert:<admiral name>:<episode start stamp>` instead, so simultaneous resource and strategic alerts from an admiral holding both duties keep separate files.
    The daemon writes one alert file per escalation episode, from the miss that reaches the operator until the next counted `outcome` event, and not one per window.
 

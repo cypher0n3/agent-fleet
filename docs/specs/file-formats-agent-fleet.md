@@ -201,7 +201,7 @@ An operator alert is one inbox file in the operator's inbox, with `kind: agent-f
 It replaces the old header line, the appended trailer line, and the file name suffix.
 Its front matter has the fields of [Inbox Files](#inbox-files) and the fields below, and the alert's text is the body.
 
-- `id`: an opaque id, which is also the file stem, with a compact time.
+- `id`: the inbox id of [Inbox Files](#inbox-files), which is also the file stem, such as `20261227T150405-0500-fleet-monitor-captain-missing`.
 - `key`: the episode's key, which is a stored field and is never read back from the file name.
 - `class`: the episode class, set when the alert opens.
 - `state`: `open`, `closed`, or `damaged` as [Operator Alert](state-machines-agent-fleet.md#operator-alert) defines, where `damaged` is only ever read and never written.
@@ -223,6 +223,7 @@ A message has `message_kind: message` and only the common fields.
   The slug is deterministic: the title in lowercase, each run of characters outside `a-z` and `0-9` replaced by one `-`, leading and trailing `-` trimmed, and cut to at most 40 characters with a trailing `-` trimmed again; a message with no title, or a title that leaves nothing, has the slug `message`.
   Two messages in the same second with the same sender and slug get `-2`, `-3`, and so on, after the slug.
   The id is also the file stem, so the file is `<id>.md`.
+  This one id form covers all three message kinds, since they are one file kind (OQ-11, OQ-17e): the slug of a wake or an alert with no `subject` is built from its first reason code for a wake, such as `routine-duties` for `routine_duties`, and from its `class` for an alert, with the same rules, and is `message` when that is empty too.
 - `from` and `to`: `name@fleet` addresses, with the forms of [Addresses and Identities](file-formats.md#addresses-and-identities).
 - `sent`: the send time.
 - `subject`: omitted when none is given.
@@ -230,7 +231,7 @@ A message has `message_kind: message` and only the common fields.
 - `pane`: the sender's herdr pane, when known.
 
 A message is never changed after it is written, and its read state is the folder that holds it, `read/` for read and the inbox top for unread (R-FMT-013).
-A wake file has `message_kind: wake`, and beside the common fields it has `expires`, `reasons` (a list of `code` and `subject` records), and `state`; its `id` is the wake id.
+A wake file has `message_kind: wake`, and beside the common fields it has `expires`, `reasons` (a list of `code` and `subject` records), and `state`; its `id`, in the form of [Inbox Files](#inbox-files), is the wake id.
 The wake id is the file stem, and `state` is one of the wake file states of [Wake File](state-machines-agent-fleet.md#wake-file) (P-05).
 The body of a wake file is the wake text and may stay free text.
 An example message:
