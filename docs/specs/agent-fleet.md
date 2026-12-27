@@ -962,9 +962,9 @@ Traces To: R-FLEET-049, R-FLEET-050, R-FLEET-051, R-FLEET-064
 The daemon writes these events through the event log writer, as history; the ladder's state is the check's record in the monitor state file (R-STATE-027):
 
 - a `review_wake` event, with `data.captain`, `data.reason`, `data.wake_id`, and an optional `data.agent`, when it delivers a review wake or a duty wake;
-- a `checked` event, with `data.captain`, `data.reason`, `data.outcome`, and an optional `data.agent`, when a check finds a visible outcome, where `data.outcome` is one of `board`, `notional`, `blocked_card`, `motion`, `min_working_reached`, or `quartermaster_line` (the quartermaster's own `outcome` event, which keeps its own name so the two writers never share a form);
+- a `checked` event, with `data.captain`, `data.reason`, `data.outcome`, and an optional `data.agent`, when a check finds a visible outcome, where `data.outcome` is one of `board`, `notional`, `blocked_card`, `motion`, `minimum_working`, or `quartermaster_line` (the quartermaster's own `outcome` event, which keeps its own name so the two writers never share a form);
 - a `miss` event, with `data.count`, `data.captain`, `data.reason`, `data.rung`, and an optional `data.agent`, when a check misses, where `data.rung` is one of `reprompt`, `admiral`, or `operator`.
-  `min_working_reached` means the minimum number of working agents was reached, and the optional `data.agent` is the `name@fleet` address of the agent that a `stall_likely` or `blocked` reason is about (maintainer additions).
+  `minimum_working` means the minimum number of working agents was reached, and the optional `data.agent` is the `name@fleet` address of the agent that a `stall_likely` or `blocked` reason is about (maintainer additions).
   The miss count and rung are also stored in the check's record of the monitor state file, and no tool reads them back from the log (R-STATE-027).
 
 The miss count is stored in the check's record, reset by a visible outcome, and there is one count per captain across all review reasons, including the reminder carried as content.
