@@ -213,7 +213,9 @@ class FixTests(unittest.TestCase):
         self.assertEqual(self.session.address("Captain", "--owner"), "captain@alpha")
         self.assertEqual(self.session.address("lead@beta", "--owner"), "lead@beta")
         self.assertEqual(len(self.session.notes), 1)
-        self.assertIsNone(self.session.recorder(None))
+        with self.assertRaises(FleetError) as caught:
+            self.session.recorder(None)
+        self.assertEqual(caught.exception.remedies[0]["command"], ["--by", "NAME@FLEET"])
         self.assertEqual(self.session.recorder("operator"), {"name": "operator", "fleet": "alpha", "type": "human"})
         for bad in ("bad name", "A@"):
             with self.subTest(bad=bad), self.assertRaises(FleetError) as caught:

@@ -40,8 +40,8 @@ class SchemaTests(unittest.TestCase):
     def test_closed_lists_are_referenced_and_not_copied(self):
         refs = {CARD["blocks"]["items"]["properties"]["kind"]["$ref"],
                 CARD["answer"]["properties"]["evidence"]["properties"]["where"]["properties"]["kind"]["$ref"]}
-        self.assertEqual(refs, {"closed-lists#/ref_kinds", "closed-lists#/evidence_kinds"})
-        for name in ("ref_kinds", "evidence_kinds"):
+        self.assertEqual(refs, {"closed-lists#/card_ref_kinds", "closed-lists#/evidence_kinds"})
+        for name in ("card_ref_kinds", "evidence_kinds"):
             self.assertIn(name, closed_lists.ALL)
 
     def test_a_closed_value_outside_the_list_is_named_by_the_check(self):

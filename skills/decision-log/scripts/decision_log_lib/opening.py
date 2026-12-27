@@ -172,6 +172,7 @@ def add(session: Session, args: argparse.Namespace) -> dict:
         found = _existing(body, args, request)
         made["card"], made["created"] = (found, False) if found else (_build(session, body, args, request), True)
         if not found:
+            lifecycle.require_answered(body["cards"], made["card"].get("supersedes", []))
             for letter in made["card"].get("supersedes", ()):
                 lifecycle.supersede(session, cards.find(body["cards"], letter), made["card"]["letter"], args.by)
             body["cards"].append(made["card"])

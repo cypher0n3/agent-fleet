@@ -76,7 +76,10 @@ class SparseExportTests(LogCase):
                     "--session", "S")
 
     def test_a_note_only_answer_and_an_option_only_answer(self):
-        self.ok("answer", "A", "--evidence", "yes", "--note", "just this")
+        home = self.install_agents()
+        self.by = None
+        self.ok("answer", "A", "--evidence", "yes", "--note", "just this", cwd=home)
+        self.by = "operator@alpha"
         self.ok("add", "Pick?", "--session", "S", "--option", "x", "--option", "y", "--recommend", "A", "--reason", "r")
         self.ok("answer", "D", "--evidence", "yes", "--option", "B")
         lines = self.run_log("export", "--session", "S").out.splitlines()
@@ -214,12 +217,22 @@ class NotesTests(LogCase):
         self.path = self.dir / "agents" / "_data" / "decisions.yaml"
         self.ok("init")
         self.decision()
+        self.by = None
         run = self.run_log("answer", "A", "--evidence", "yes", "--note", "n", cwd=home, path=False)
         self.assertEqual(run.status, 0, run.out)
         card = self.card("A")
         self.assertEqual(card["answer"]["recorded_by"], {"agent": "ada@alpha", "pane": "w1:p1"})
         self.assertEqual(card["history"][-1]["actor"], {"name": "ada", "fleet": "alpha", "type": "coder",
                                                         "kind": "claude"})
+
+    def test_a_change_with_no_caller_and_no_by_is_refused_naming_the_remedy(self):
+        self.init()
+        self.install_agents()
+        self.by = None
+        run = self.run_log("add", "Next?", "--option", "a", "--option", "b", "--recommend", "A", "--reason", "r")
+        self.assertEqual((run.status, run.error["code"], run.error["switch"]), (10, "input_invalid", "--by"))
+        self.assertEqual(run.error["remedies"][0]["command"], ["--by", "NAME@FLEET"])
+        self.assertEqual(self.body()["cards"], [])
 
     def test_the_fleet_comes_from_the_flag_then_the_log_id_when_nothing_else_names_it(self):
         home = self.install_agents("")
@@ -253,6 +266,7 @@ class NotesTests(LogCase):
         home = self.install_agents()
         self.init()
         self.decision()
+        self.by = None
         config = self.dir / "agents" / "fleet-config.yaml"
         good = config.read_text(encoding="utf-8")
         config.write_text(good.replace("    type: coder\n  ada", "  ada").replace("    type: coder\n", ""),

@@ -77,7 +77,7 @@ evidence_kinds:
   - url
 
 # The kinds of a typed reference to another item, such as a card's `blocks` (R-FMT-029).
-ref_kinds:
+card_ref_kinds:
   - card
   - issue
   - pull_request

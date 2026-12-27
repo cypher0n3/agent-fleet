@@ -111,7 +111,7 @@ def reference(session: Session, value: str) -> dict:
     """Return the typed reference `{kind, id}` of `KIND:ID`, or of a bare id, which is a task."""
     given = value.strip()
     kind, separator, ident = given.partition(":")
-    kinds = ALL["ref_kinds"]
+    kinds = ALL["card_ref_kinds"]
     if separator and kind.lower() in kinds and ident:
         record = {"kind": kind.lower(), "id": ident}
     elif given and not (separator and kind.isalpha() and not ident):

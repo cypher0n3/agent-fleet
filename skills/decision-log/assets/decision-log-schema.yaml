@@ -132,7 +132,7 @@ properties:
             type: object
             properties:
               kind:
-                $ref: closed-lists#/ref_kinds
+                $ref: closed-lists#/card_ref_kinds
               id:
                 type: string
               tracker:

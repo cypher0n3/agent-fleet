@@ -54,6 +54,8 @@ class LogCase(unittest.TestCase):
         self.dir = Path(tmp)
         self.path = self.dir / "decisions.yaml"
         self.now = START
+        # A call outside an agent's folder names who acts; a test sets None to leave `--by` out.
+        self.by = "operator@alpha"
         self.env = {**ENV, "HOME": str(self.dir), "XDG_CONFIG_HOME": str(self.dir / "xdg-config")}
 
     def install_agents(self, fleet_line="fleet: alpha\n"):
@@ -75,7 +77,8 @@ class LogCase(unittest.TestCase):
     def run_log(self, *argv, env=None, cwd=None, path=True, stdin=None):
         """Run the command line with the fixed clock; `--file` is the scratch log unless `path` is False."""
         out, err = io.StringIO(), io.StringIO()
-        full = [*(["--file", str(self.path)] if path else []), *argv]
+        who = [] if self.by is None or argv[:1] == ("help",) or "--by" in argv else ["--by", self.by]
+        full = [*(["--file", str(self.path)] if path else []), *who, *argv]
         status = cli.main(full, out, err, environ=self.env if env is None else env, cwd=cwd or self.dir,
                           clock=lambda: self.now, stdin=stdin or io.StringIO())
         return Run(status, out.getvalue(), err.getvalue())

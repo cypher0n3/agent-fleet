@@ -44,6 +44,8 @@ Run `decision_log.py COMMAND --help` for every option.
 - A decision's answer takes a ruling number; a question's takes one only with `--operator`.
 - An answer is final.
   To change it, open a new card with `add ... --supersedes LETTER` (repeat it for several); the old card becomes `superseded` and keeps its answer.
+  Only an answered card is superseded this way; close any other card with `close LETTER --superseded-by LETTER`.
+- A change outside an agent's folder needs `--by NAME@FLEET`.
 - Withdraw a card with `close LETTER --reason TEXT`, mark a duplicate with `--duplicate-of`, then `archive` and `follow-up` resolved cards once handled.
 - Run `show LETTER`, `list`, and `export --session NAME` (a Markdown "Resolved Questions" section) to read the log.
 

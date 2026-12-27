@@ -17,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 
 from agent_fleet_lib import caller, fleet_config, identity, records, time_forms
-from agent_fleet_lib.errors import FleetError
+from agent_fleet_lib.errors import FleetError, remedy
 
 NO_FLEET = "no fleet is known for this log; write the name as name@fleet"
 
@@ -125,12 +125,16 @@ class Session:
         return identity.make_identity(name, fleet, found, identity.agent_types(identity.definitions_source(folder)),
                                       entry.get("kind")).record()
 
-    def recorder(self, by: str | None) -> dict | None:
-        """Return the identity record of who acted: the `--by` agent, else the caller, else None."""
+    def recorder(self, by: str | None) -> dict:
+        """Return the identity record of who acted: the `--by` agent, else the caller; refuse when neither is known."""
         if by:
             return self._identity(self.address(by, "--by"))
         found = self._caller()
-        return found.record() if found else None
+        if found is None:
+            raise FleetError("input_invalid", "who is acting is not known: this is not run from an agent's folder, "
+                             "and no --by was given", subject="--by", switch="--by",
+                             remedies=[remedy("name the actor", ["--by", "NAME@FLEET"])])
+        return found.record()
 
     def pane(self) -> str | None:
         """Return the herdr pane id of the caller, or None outside herdr."""

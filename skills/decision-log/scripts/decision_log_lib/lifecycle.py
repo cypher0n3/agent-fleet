@@ -81,13 +81,27 @@ def reopen(session: Session, args: argparse.Namespace) -> dict:
     return _reply(session, held["card"])
 
 
+def require_answered(cards_held: list[dict], letters: list[str]) -> None:
+    """Refuse the whole command, before any change, when a card `--supersedes` names is not answered (OQ-13).
+
+    A card that is not answered is closed with `close --superseded-by`, not replaced.
+    """
+    for letter in letters:
+        card = cards.find(cards_held, letter)
+        if card["status"] != states.ANSWERED:
+            raise refuse(f"card {letter} is {card['status']}, not answered; only an answered card is superseded "
+                         "by a new card", letter, [remedy(f"close card {letter} as superseded by the new card",
+                                                          ["close", letter, "--superseded-by", "LETTER"])],
+                         switch="--supersedes")
+
+
 def supersede(session: Session, card: dict, by_letter: str, by: str | None) -> None:
-    """Move a card, answered or not, to superseded by the new card `by_letter`; an answered card needs the guard."""
+    """Move an answered card to superseded by the new card `by_letter`, through the guarded move."""
     if card["letter"] == by_letter:
         raise refuse("a card cannot replace itself", by_letter, switch="--supersedes")
     reason = f"superseded by card {by_letter}"
     states.set_status(card, states.SUPERSEDED, at=session.stamp(), actor=session.recorder(by), note=reason,
-                      guard=states.SUPERSEDE if card["status"] == states.ANSWERED else None)
+                      guard=states.SUPERSEDE)
     card["closed"] = {"note": reason, "at": session.stamp(), "superseded_by": by_letter}
 
 

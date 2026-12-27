@@ -109,16 +109,20 @@ class FinalAnswerTests(LogCase):
         self.assertEqual([entry["status"] for entry in old["history"]], ["open", "answered", "superseded"])
         self.assertEqual(self.body()["meta"]["last_ruling"], 1)
 
-    def test_an_unanswered_card_is_superseded_too_and_the_rest_are_refused(self):
+    def test_a_card_that_is_not_answered_is_not_superseded_and_nothing_changes(self):
         self.decision("Two?")
-        self.decision("Three?", "--supersedes", "B")
-        self.assertEqual(self.card("B")["status"], "superseded")
-        self.ok("close", "C", "--reason", "x")
-        self.assertEqual(self.run_log("add", "Four?", "--supersedes", "C", "--option", "x", "--option", "y",
-                                      "--recommend", "A", "--reason", "r").error["code"], "transition_refused")
+        before = self.path.read_text(encoding="utf-8")
+        run = self.run_log("add", "Three?", "--supersedes", "A", "--supersedes", "B", "--option", "x", "--option", "y",
+                           "--recommend", "A", "--reason", "r")
+        self.assertEqual((run.status, run.error["code"], run.error["subject"]), (10, "input_invalid", "B"))
+        self.assertEqual(run.error["remedies"][0]["command"], ["close", "B", "--superseded-by", "LETTER"])
+        self.assertEqual(self.path.read_text(encoding="utf-8"), before)
+        self.ok("close", "B", "--reason", "x")
+        self.assertEqual(self.run_log("add", "Four?", "--supersedes", "B", "--option", "x", "--option", "y",
+                                      "--recommend", "A", "--reason", "r").error["code"], "input_invalid")
         self.assertEqual(self.run_log("add", "Five?", "--supersedes", "Z", "--option", "x", "--option", "y",
                                       "--recommend", "A", "--reason", "r").error["code"], "card_unknown")
-        self.assertEqual(len(self.body()["cards"]), 3)
+        self.assertEqual(len(self.body()["cards"]), 2)
 
     def test_a_card_cannot_supersede_itself(self):
         with self.assertRaises(Exception) as caught:

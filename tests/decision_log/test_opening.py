@@ -67,7 +67,8 @@ class AddTests(LogCase):
         self.assertEqual(card["options"], [{"id": "A", "text": "Postgres"}, {"id": "B", "text": "SQLite"}])
         self.assertEqual(card["recommendation"], {"option": "A", "reason": "fits"})
         self.assertEqual(card["status"], "open")
-        self.assertEqual(card["history"], [{"status": "open", "at": "2026-12-27T10:00:00-05:00", "actor": None}])
+        self.assertEqual(card["history"], [{"status": "open", "at": "2026-12-27T10:00:00-05:00",
+                                            "actor": {"name": "operator", "fleet": "alpha", "type": "human"}}])
         self.assertNotIn("silent_default", card)
         self.assertEqual(list(card)[:3], ["letter", "type", "blocking"])
 
