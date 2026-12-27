@@ -333,7 +333,7 @@ Traces To: R-ROLE-019, R-ROLE-020
 - A fleet's name defaults to its herdr workspace name, lowercased; a fleet that spans several workspaces takes the name of its captain's workspace.
   The override is the top-level `fleet` key of the fleet configuration, which [Tracked Fleet File](fleet-config.md#discovery-and-precedence) already adds, so there is no second key.
   Where the key is absent, the lowercased workspace name is used.
-- An agent's full identity is `<name>@<fleet>`, such as `Ada@atlas`.
+- An agent's full identity is `<name>@<fleet>`, such as `ada@atlas`, stored lowercase (OQ-12).
   The configuration does not repeat the fleet per agent: every agent in a fleet's `agents` map belongs to that fleet.
 - Inside one fleet, a bare name still addresses an agent.
   Across fleets, `<name>@<fleet>` is required, as [Armada](armada.md) messaging needs.

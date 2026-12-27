@@ -50,9 +50,10 @@ These choices fill a gap that the requirements leave, and each can change withou
     The notional gate's `--kind` and `data.kind` become `--tui` and `data.tui`, because they hold the TUI.
     The check tool's `--expect-kind` becomes `--expect-tui`.
     The evidence `where`, the output item, and the backend load `kind` become `type`.
-    Repair accepts old `kind` keys with a `normalized` note (File Repair).
-14. Closed: the typed reference's `kind`, `ref_kinds`, `card_ref_kinds`, the error code `unknown_ref_kind`, and the switches `--ref-kind` and `--remove-ref-kind` became `type`, `ref_types`, `card_ref_types`, `unknown_ref_type`, `--ref-type`, and `--remove-ref-type`, and old names repair with a `normalized` note (item 13, File Repair).
+    Repair accepts old `kind` keys with a `repaired` note whose `step` is `key_synonym` (File Repair).
+14. Closed: the typed reference's `kind`, `ref_kinds`, `card_ref_kinds`, the error code `unknown_ref_kind`, and the switches `--ref-kind` and `--remove-ref-kind` became `type`, `ref_types`, `card_ref_types`, `unknown_ref_type`, `--ref-type`, and `--remove-ref-type`, and old names repair with a `repaired` note whose `step` is `key_synonym` (item 13, File Repair).
     The file names `agent-kinds.yaml`, which the old-format refusal names, and herdr's own `--kind` switch are not renamed.
+15. Closed: the exit reason `approval_required`, status `17`, and the error code `force_required` come from the maintainer's direction, and the exit table of [Output Contracts](output-contracts.md#exit-codes) now lists them.
 
 ## Carried Material
 
