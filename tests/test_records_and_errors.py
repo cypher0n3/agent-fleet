@@ -1,0 +1,121 @@
+"""Tests of the error type and the output document.
+
+Cites R-OUT-001 to R-OUT-006, R-OUT-008 to R-OUT-011, R-OUT-019, R-OUT-020, R-STATE-036, R-KEEP-004.
+"""
+
+import io
+import unittest
+from unittest import mock
+
+from agent_fleet_lib import records, yaml_subset
+from agent_fleet_lib.errors import FleetError, UsageError, remedy
+
+
+class Terminal(io.StringIO):
+    """A stream that says it is a terminal."""
+
+    def isatty(self):
+        return True
+
+
+class ErrorTests(unittest.TestCase):
+    """FleetError and its record."""
+
+    def test_record_fields_in_order(self):
+        error = FleetError("old_format", "old", subject="/x", remedies=[remedy("fix", ["a", "b"], skill="s")],
+                           candidates=["p", "q"], extra=1)
+        self.assertEqual(list(error.record()), ["code", "message", "subject", "candidates", "remedies", "extra"])
+        self.assertEqual(error.record()["remedies"], [{"label": "fix", "command": ["a", "b"], "skill": "s"}])
+        self.assertEqual(error.exit_code, 80)
+
+    def test_minimal_record_and_exit_codes(self):
+        error = FleetError("file_missing", "gone")
+        self.assertEqual(error.record(), {"code": "file_missing", "message": "gone", "remedies": []})
+        self.assertEqual(error.exit_code, 1)
+        self.assertEqual(FleetError("file_missing", "gone", exit_code=33).exit_code, 33)
+        self.assertEqual(UsageError("bad", "x").exit_code, 2)
+        self.assertEqual(remedy("just a label"), {"label": "just a label"})
+
+    def test_code_must_be_in_the_closed_list(self):
+        with self.assertRaises(ValueError):
+            raise FleetError("made_up", "x")
+
+
+class RecordTests(unittest.TestCase):
+    """Result, note, and list records."""
+
+    def test_result_record(self):
+        record = records.result_record("updated", "task", 3, "/f", [records.change("status", "pending", "done")])
+        self.assertEqual(record["changes"], [{"field": "status", "old": "pending", "new": "done"}])
+        self.assertEqual(records.result_record("unchanged", "task", 3, "/f")["changes"], [])
+        with self.assertRaises(ValueError):
+            records.result_record("exploded", "task", 3, "/f")
+
+    def test_notes(self):
+        self.assertEqual(records.note("defaulted", switch="--x", old=1, new=2),
+                         {"code": "defaulted", "switch": "--x", "from": 1, "to": 2})
+        self.assertEqual(records.note("created", file="/f"), {"code": "created", "file": "/f"})
+        with self.assertRaises(ValueError):
+            records.note("whatever")
+
+    def test_capped_lists_hold_only_items(self):
+        self.assertEqual(records.capped([1, 2, 3], 2, ["run", "--all"]),
+                         {"items": [1, 2], "truncated": {"shown": 2, "total": 3, "rerun": ["run", "--all"]}})
+        self.assertEqual(records.capped([1], 2, ["run"]), {"items": [1]})
+
+
+class EmitTests(unittest.TestCase):
+    """What reaches standard output and standard error."""
+
+    def test_one_yaml_document(self):
+        out = io.StringIO()
+        records.emit({"summary": {"text": "ok"}, "items": [1]}, out)
+        self.assertEqual(yaml_subset.loads(out.getvalue()), {"summary": {"text": "ok"}, "items": [1]})
+
+    def test_long_output_is_saved_and_announced(self):
+        out = io.StringIO()
+        saved = []
+
+        def saver(text):
+            saved.append(text)
+            return {"path": "/saved", "lines": text.count("\n")}
+
+        records.emit({"summary": {"text": "s"}, "items": list(range(10))}, out, limit=5, saver=saver)
+        self.assertEqual(yaml_subset.loads(out.getvalue()),
+                         {"output": {"saved_to": "/saved", "lines": 13}, "summary": {"text": "s"}})
+        self.assertEqual(len(saved), 1)
+
+    def test_long_output_without_summary(self):
+        out = io.StringIO()
+        records.emit({"items": list(range(10))}, out, limit=5, saver=lambda text: {"path": "/p", "lines": 1})
+        self.assertEqual(yaml_subset.loads(out.getvalue()), {"output": {"saved_to": "/p", "lines": 1}})
+
+    def test_default_saver_is_the_private_folder(self):
+        out = io.StringIO()
+        with mock.patch("agent_fleet_lib.long_output.save", return_value={"path": "/q", "lines": 2}) as save:
+            records.emit({"items": list(range(10))}, out, limit=3)
+        save.assert_called_once()
+
+    def test_error_goes_to_stdout_and_only_a_terminal_hears_it_on_stderr(self):
+        error = FleetError("file_missing", "gone", subject="/f")
+        out, err = io.StringIO(), io.StringIO()
+        self.assertEqual(records.emit_error(error, out, err), 1)
+        self.assertEqual(yaml_subset.loads(out.getvalue())["error"]["code"], "file_missing")
+        self.assertEqual(err.getvalue(), "")
+        out, err = io.StringIO(), Terminal()
+        records.emit_error(error, out, err)
+        self.assertEqual(err.getvalue(), "Error: gone\n")
+
+    def test_run(self):
+        out, err = io.StringIO(), io.StringIO()
+        self.assertEqual(records.run(lambda: {"a": 1}, out, err), 0)
+        self.assertEqual(out.getvalue(), "a: 1\n")
+        out = io.StringIO()
+        self.assertEqual(records.run(lambda: None, out, err), 0)
+        self.assertEqual(out.getvalue(), "")
+
+        def fail():
+            raise UsageError("bad")
+
+        self.assertEqual(records.run(fail, out, err), 2)
+        self.assertIn("code: usage", out.getvalue())
