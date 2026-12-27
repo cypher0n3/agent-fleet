@@ -30,11 +30,11 @@ A card is a mapping with the fields of the carried card schema, in their order, 
 - `history`: a list, oldest first, of `status`, `at`, `actor` (an identity record), and optionally `note`, one entry for each status change.
 - `interim`: present while the status is `interim` and after, a mapping of `option`, `reason`, `applied_by` (an identity record), and `at`.
 - `revisit_at`: present exactly when the status is `deferred`.
-- `archived_at`: set by archiving, null otherwise.
-- `followed_up_at`: set when the follow-up on a resolved card is done, null otherwise.
+- `archived_at`: set by archiving; null means the card is not archived, which is a value and not a gap, so the key is always present.
+- `followed_up_at`: set when the follow-up on a resolved card is done; null means no follow-up was done, which is a value and not a gap, so the key is always present and a migrated card with no follow-up holds null.
 - `answer.interim_result`: `confirms` or `overrides`, present exactly when the answered card holds an `interim` mapping.
 - `closed`: `note`, `at`, and `superseded_by` or `duplicate_of`, present when the status is `withdrawn`, `superseded`, or `duplicate`; an answered card that is superseded keeps its `answer` beside `closed`.
-- `supersedes`: the letter of the card this card replaces, present only on a replacement card.
+- `supersedes`: a non-empty list of the letters of the answered cards this card replaces, present only on a replacement card, because one card can replace several.
 - `recorded_by.pane` and `answer.by`, `requester`, and `owner`: plain attribution, in the `name@fleet` form, and the pane in its own `pane` field.
 
 The fields `silent_default` and its `deadline` are removed (R-STATE-050).

@@ -171,9 +171,10 @@ Traces To: R-STATE-001, R-STATE-002, R-STATE-003, R-STATE-004, R-STATE-026
 
 Machine: `grants.GRANT`.
 Inventory machine 24, the grant half.
-Each grant keeps its own stored status in the `grants` map of the [monitor state file](file-formats-agent-fleet.md#monitor-state-file), keyed by the grant id, and the event log holds an audit copy of each change (proposed change P-14).
+Each grant keeps its own stored status in the `grants` map of the [monitor state file](file-formats-agent-fleet.md#monitor-state-file), keyed by the grant id, and the event log holds an audit copy of each change (P-14, OQ-17c).
 The log's `grant_start` line is no longer the state.
-The grant's definition stays where the budget policy keeps it, and the operator-only rules for changing it do not change.
+The grant's definition, its amount, expiry, and scope, is the grant record of [Writing Records](fleet-budget.md#writing-records) in the budget record store, and the policy holds no grant status and no grant definition.
+The policy holds only who may grant what: the guard of [Budget Allowance Policy](agent-fleet.md#budget-allowance-policy), and the operator-only rules for changing it do not change.
 
 The states are:
 

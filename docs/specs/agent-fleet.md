@@ -1155,7 +1155,8 @@ Its keys are:
 The effective allowance is each key's more restrictive value, and a fleet override on a pool with no allowance is invalid.
 Only the operator changes `allowance` keys; the admiral (or a configured quartermaster) and the captain's small calls never do (R-FLEET-051).
 
-A grant is an entry of `budget.grants`, a list in the policy, and never a decision-log card.
+A grant is never a decision-log card.
+Its status lives in the monitor state file's `grants` map, as [Grants](state-machines.md#grants) says, and the policy holds only the guard below that says who may grant what; the entry shape here is the transitional form that [Budget Records](fleet-budget.md) replaces.
 Each entry is a mapping with:
 
 - `id`: string; `<pool>-<granted_at as the compact local time>`, assigned by the grant command, which the event log's `grant_start` event cites.

@@ -85,7 +85,7 @@ Traces To: R-FMT-028, R-FMT-033, R-FMT-034, R-FMT-018, R-FMT-029
 The assignee is one identity record (P-06) in place of a scalar name or a kind-specific mapping.
 
 - `name`: the agent's name, the lane's name, or the person's name.
-- `fleet`: the fleet name, required for an agent and a lane and absent for a person.
+- `fleet`: the fleet name, required for every identity, a person included, because R-FMT-032 writes the operator and every person as `name@<fleet>`, such as `operator@demo`.
 - `type`: an agent type from the closed list of [Addresses and Identities](file-formats.md#addresses-and-identities), `lane`, or `human`.
   It never holds an agent's name or its TUI kind.
 - `kind`: the TUI kind, when known.

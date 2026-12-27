@@ -36,20 +36,19 @@ These choices fill a gap that the requirements leave, and each can change withou
 1. The policy key names `prompting.wake_cadence` and `backend_check`, the event names `wake_delayed` and `backend_check`, and the codes `captain_working`, `delay_bound`, `seat_working`, `no_slot`, and `status_not_allowed`.
 2. The names of the switches that the requirements leave open, `--clean` for a clean relaunch and `--supersedes` for a replacement decision card, the closed list of session states `known`, `pending`, and `unknown`, and the decision-log switches `--fleet NAME` and `--strict` with `DECISION_LOG_STRICT`, the codes `session_pending` and `clean_fallback` (R-STATE-073, R-STATE-074).
 3. The monitor state file's shape: the keys, the seat record's fields, where each machine's state is stored, with the owning module of each key (R-STATE-040), where the owners listed in [Monitor State File](file-formats-agent-fleet.md#monitor-state-file) are specification choices.
-4. The place of a grant's status, the `grants` map of the monitor state file, in place of the policy file (proposed change P-14).
-5. The saved message as one flat NDJSON record with a lock in place of folders and a claim rename, and the deliverer report states `running`, `started`, and `start_failed`.
-6. The inbox message id, built from the compact time, the sender's name, and the recipient's name, and the file name that equals it (R-FMT-010).
-7. The `ack` and `outcome` commands that write the stored state of a wake or a check, so that no tool reads an event back (R-STATE-026).
-8. The mapping of a pool task to the state `started` while it is `blocked` or `in_review`.
-9. The decision that the work log day file stores no time zone name, since its folder suffix gives it (R-FMT-015).
-10. The loading mechanism: the two-root lookup, the generated entry bootstrap, and the `require_skill` function (R-PKG-005).
-11. The exit reason `approval_required`, status `17`, and the error code `force_required` come from the maintainer's direction and are not yet in the published exit-code table of [Output Contracts](output-contracts.md#exit-codes), which the shared library branch is adding it to.
-   Until that merge, the classification sentence there does not list `force_required` among the permanent codes.
-12. The exit mapping of `fleet_notify.py note`: a note that was not shown exits `1`, with `card_written` and the `cause` in the result, where the old tool used its own number `4`.
-13. The work log's entry and append field `kind` is renamed `type`, with the switches `--type` and `--append-type`, because OQ-11 says `kind` names only a file format; the identity record's TUI `kind` of R-FMT-033 is the one other use, and it is not a file format either.
-14. The zone table's `canonical` map, which lets the tool find a root's zone from a day folder's code when the root file is lost, since the day file no longer stores the zone.
-15. The convention that a check tool whose result needs attention, such as a stale heartbeat, an open alert, an over-cap repository, or a missing need, exits `1` (`general_error`) with the findings in the document and no error record, as the decision log's `check` does, where each tool used its own number `3` before, and that a bad policy exits `integrity_failure` (16) and a bad fleet name or argument exits `usage_error` (2).
-16. The decision log's `set-status` command, which makes the `interim` and `deferred` transitions, and its switches `--supersedes`, `--duplicate-of`, `--revisit-at`, and `--interim-result`, since the requirements name the states and not the commands.
+4. The saved message as one flat NDJSON record with a lock in place of folders and a claim rename, and the deliverer report states `running`, `started`, and `start_failed`.
+5. The inbox message id, built from the compact time, the sender's name, and the recipient's name, and the file name that equals it (R-FMT-010).
+6. The `ack` and `outcome` commands that write the stored state of a wake or a check, so that no tool reads an event back (R-STATE-026).
+7. The mapping of a pool task to the state `started` while it is `blocked` or `in_review`.
+8. The decision that the work log day file stores no time zone name, since its folder suffix gives it (R-FMT-015).
+9. The loading mechanism: the two-root lookup, the generated entry bootstrap, and the `require_skill` function (R-PKG-005).
+10. The exit reason `approval_required`, status `17`, and the error code `force_required` come from the maintainer's direction and are not yet in the published exit-code table of [Output Contracts](output-contracts.md#exit-codes), which the shared library branch is adding it to.
+   The classification sentence there already lists `force_required` among the permanent codes.
+11. The exit mapping of `fleet_notify.py note`: a note that was not shown exits `1`, with `card_written` and the `cause` in the result, where the old tool used its own number `4`.
+12. The work log's entry and append field `kind` is renamed `type`, with the switches `--type` and `--append-type`, because OQ-11 says `kind` names only a file format; the identity record's TUI `kind` of R-FMT-033 is the one other use, and it is not a file format either.
+13. The zone table's `canonical` map, which lets the tool find a root's zone from a day folder's code when the root file is lost, since the day file no longer stores the zone.
+14. The convention that a check tool whose result needs attention, such as a stale heartbeat, an open alert, an over-cap repository, or a missing need, exits `1` (`general_error`) with the findings in the document and no error record, as the decision log's `check` does, where each tool used its own number `3` before, and that a bad policy exits `integrity_failure` (16) and a bad fleet name or argument exits `usage_error` (2).
+15. The decision log's `set-status` command, which makes the `interim` and `deferred` transitions, and its switches `--supersedes`, `--duplicate-of`, `--revisit-at`, and `--interim-result`, since the requirements name the states and not the commands.
 
 ## Carried Material
 

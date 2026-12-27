@@ -153,8 +153,10 @@ Traces To: R-FMT-024, R-MIG-003, R-STATE-039
 Each tool-maintained file has one schema file in the repository, in the `assets/` folder of its owning skill, written in the schema subset that `schema_lite` checks.
 The tool checks the file against the schema on every load and before every write.
 A write that fails the check changes nothing and reports the error record `validation_failed` with the schema path of the first failure.
-The monitor state file's schema lists every key (R-STATE-039), and a registry beside it names the reader of each key (see [No State From Logs and No Unread Fields](state-machines.md#no-state-from-logs-and-no-unread-fields)).
-The schemas are the published formats that a separate migration tool reads to write files that the suite accepts.
+The monitor state file's schema lists every key (R-STATE-039), and the specification names the owning module of each key (R-STATE-040, [Monitor State File](file-formats-agent-fleet.md#monitor-state-file)).
+These per-kind schema files, listed in the index below, are the one source of the formats.
+A separate migration tool reads them to write files that the suite accepts, and it loads them once they are published.
+Until then the migration tool keeps its own `assets/formats.yaml`, written from these specifications; that file is a stopgap and not a second source, and it is replaced by the schema files, never kept beside them.
 An index file, `skills/agent-fleet-lib/assets/schemas.yaml`, lists each kind, its current schema version, and the schema file's path.
 
 ## Agent-Only Short Records

@@ -231,11 +231,11 @@ An answer holds at least one of `option` and `note`, and an `option` must be one
 ### Replacing an Answered Card
 
 An answered card is final, so no command revises or reopens it (R-STATE-024).
-To change an answer, the caller adds a new card with `add --supersedes LETTER`, naming the answered card.
-In the same locked write, the new card records `supersedes`, the old card moves from `answered` to `superseded` with `closed.superseded_by` naming the new card, and a history entry records the change.
+To change an answer, the caller adds a new card with `add --supersedes LETTER ...`, naming each answered card it replaces; the switch takes one or more letters, repeated or listed.
+In the same locked write, the new card records `supersedes` as the list of those letters, each old card moves from `answered` to `superseded` with `closed.superseded_by` naming the new card, and a history entry on each old card records the change.
 The old card keeps its `answer`, its evidence, and its ruling number, and the new card takes its own ruling number when its answer is an operator ruling.
-`--supersedes` refuses a card that is not `answered`; an unanswered card is replaced with `close --superseded-by` instead.
-`show` prints a superseded card with its `closed` mapping and a replacement card with its `supersedes` field, and each names the other.
+`--supersedes` refuses the whole command, writing nothing, when any named card is not `answered`; an unanswered card is replaced with `close --superseded-by` instead.
+`show` prints a superseded card with its `closed` mapping and a replacement card with its `supersedes` list, and each names the other.
 
 ### Closing a Card
 
@@ -287,13 +287,13 @@ It fails when the file already exists; it checks that while holding the lock, so
 
 ### `add`
 
-`add QUESTION [--type decision|question|note] [--option TEXT ...] [--recommend OPTION --reason TEXT] [--supersedes LETTER]` opens a card; the type defaults to `decision`.
+`add QUESTION [--type decision|question|note] [--option TEXT ...] [--recommend OPTION --reason TEXT] [--supersedes LETTER ...]` opens a card; the type defaults to `decision`.
 
 - A decision needs `--option` at least twice, `--recommend`, and `--reason`.
 - A question needs `--owner NAME` and `--context TEXT`, and may take options and a recommendation.
 - `--option` is repeated once per choice, and a card with options has between two and 26.
 - `--recommend` takes an [option reference](#option-references) to one of the card's options, and `--recommend` and `--reason` go together.
-- `--supersedes LETTER` replaces an answered card as [Replacing an Answered Card](#replacing-an-answered-card) says.
+- `--supersedes LETTER ...` replaces one or more answered cards as [Replacing an Answered Card](#replacing-an-answered-card) says.
 - `--blocking` marks a card that blocks work, and a note card, `--type note`, takes `--level`, `--link`, and `--captain` for its `note` fields.
 - `--owner NAME` and `--context TEXT` are optional on a decision.
 - `--session NAME`, `--parent LETTER`, and `--follows LETTER` place the card; see [Sessions](#sessions).
@@ -426,7 +426,7 @@ The tool checks what the schema subset cannot express:
 - At most one open card holds each key.
 - A card's `answer` appears only when it is answered or was answered before it was superseded, and `closed` only when it is withdrawn, superseded, or duplicate.
 - A decision holds options, a recommendation, and a ruling number on every answer; a question holds an owner and context.
-- A card's `status` equals its last `history` entry, and `supersedes` and `closed.superseded_by` name each other.
+- A card's `status` equals its last `history` entry, and each letter in `supersedes` names a card whose `closed.superseded_by` is this card, and each `closed.superseded_by` names a card whose `supersedes` lists the other.
 - A card holds an ask label exactly when it is in a session, a `parent` names a top-level card of the same session, and `follows` names a card in the file.
 - A card with `archived_at` is resolved.
 - A card with options has between 1 and 26.

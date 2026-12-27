@@ -98,3 +98,9 @@ The questions that remain open after these answers are listed in [Open Questions
     The old `--fresh` switch is replaced by `--clean`.
 51. A fleet keeps one monitor state file, the specification documents the owning module of each key, and R-STATE-040 drops the enforced registry of readers (OQ-17b; R-STATE-040).
 52. `force_required` is a permanent error code with the exit reason `approval_required`, and the classification sentence of the output contracts lists it (maintainer direction; R-OUT-024).
+53. A decision card's `supersedes` is a list of letters, since one card can replace several (maintainer direction; P-08, R-STATE-024).
+54. A person in an identity record has a `fleet` as well, since the operator and every person are written `name@<fleet>` (maintainer direction; R-FMT-032, R-FMT-033).
+55. A budget window's `drift` is a stored number of seconds, `0` for none, and any state name is derived from it and never stored beside it (maintainer direction; P-09).
+56. A card's `followed_up_at` and `archived_at` may be null, which is a value meaning the step was not done, and not a gap (maintainer direction; R-STATE-051).
+57. A grant's status lives only in the monitor state file's `grants` map, and the policy holds only who may grant what (OQ-17c; P-14).
+58. The suite's per-kind schema files are the one source of the formats, and the migration tool's own `assets/formats.yaml` is a stopgap until they are published, after which it loads them (maintainer direction; R-MIG-003).

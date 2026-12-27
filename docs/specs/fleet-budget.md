@@ -202,7 +202,7 @@ resets_at: 2026-12-15T12:00:00-05:00
 length_hours: 168
 expected_hours: 168
 read_at: 2026-12-13T10:00:00-05:00
-drift: none
+drift: 0
 early_reset: false
 ```
 
@@ -216,16 +216,18 @@ A window that has just reset on a fixed schedule also reads as pending for its f
 `early_reset` is true when `start` is later than the previous reading's `start` by more than the tolerance while the read time is more than the tolerance before the previous reading's `resets_at`.
 It is not drift: the new window is in force at once, and [Early and Free Resets](#early-and-free-resets) reports it.
 
-`drift` is the first that holds of these, and `none` when neither does:
+`drift` is a whole number of seconds, `0` when the window shows none, and it is the only stored form of drift; no state name is stored beside it.
+It is the difference of the first of these that exceeds the tolerance, and `0` when neither does:
 
-1. `length`: `resets_at` minus `start` differs from `window_hours` by more than the tolerance; this is how a meter that reports another window than the pool's is found.
-2. `moved`: `resets_at` differs from the previous reading's by more than the tolerance while `start` does not.
+1. Length: the absolute difference between `resets_at` minus `start` and `window_hours`, which is how a meter that reports another window than the pool's is found.
+2. Moved: the absolute difference between `resets_at` and the previous reading's `resets_at`, while `start` does not differ from the previous reading's by more than the tolerance.
 
-A pool with no `window_hours` skips `length`.
-A drift is an alarm: the watch records a `window_drift` event with the fields `pool`, `drift`, `start`, `resets` once for each distinct drift and sends it to the quartermaster, and the pace flag `reset_mismatch` is set on the pool until a reading shows `none`.
+A reader that needs the name of a drift derives it: a nonzero drift of a pool with `window_hours` and a window length that differs is a length drift, and otherwise it is a moved drift.
+A pool with no `window_hours` skips the length rule.
+A drift is an alarm when it is nonzero: the watch records a `window_drift` event with the fields `pool`, `drift` in seconds, `start`, and `resets` once for each distinct nonzero drift and sends it to the quartermaster, and the pace flag `reset_mismatch` is set on the pool until a reading shows `0`.
 
 A drift never leaves a pool without a line (R-FLEET-189).
-While it lasts, the window in force is the last window that showed no drift, kept in the `meter` event, until its `resets_at` passes.
+While it lasts, the window in force is the last window whose drift was `0`, kept in the `meter` event, until its `resets_at` passes.
 After that, or when there is none, it is `window_hours` long and ends at the reported `resets_at`, or is the reported window when the pool has no `window_hours`.
 `check-in` prints the window in force with the drift beside it.
 
@@ -315,7 +317,7 @@ pools:
   - pool: example
     status: ok
     used: 61
-    window: {state: started, start: ..., resets_at: ..., drift: none}
+    window: {state: started, start: ..., resets_at: ..., drift: 0}
     target: 100.5
     due: null
     day_target: 66
@@ -530,7 +532,7 @@ When `event-log append` rotates the log, it carries forward, through the same me
 - the newest `meter` line of every pool, and its newest `window_end` line;
 - the `notional_start` line of every notional seat still running on a pool, which the burn check's start reads, and the newest `burn` line for each model and effort of a pool;
 - the first `meter` line of the local day for every pool, the day's start value;
-- the last `meter` line of every pool whose window showed no drift, and its newest one that was not pending;
+- the last `meter` line of every pool whose window had a drift of `0`, and its newest one that was not pending;
 - the day's markers of the watch's state: the newest `budget_add` line of each active record, and, for the local day, each `stop`, `breach`, `floor`, `carried`, `amount`, `amount_warn`, `amount_stop`, and `early_reset` line.
 
 A carried line reads like its original: parsers strip the suffix as they do for ladder lines, and the line keeps its original stamp, so a baseline keeps its time.

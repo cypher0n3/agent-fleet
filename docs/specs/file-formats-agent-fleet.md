@@ -235,7 +235,8 @@ The budget watch file, kind `agent-fleet-budget-watch`, holds `pools`, a map fro
 - `amount_markers`: a list of marker records, kept for today and yesterday only.
 
 A window is the record `{start, resets, read_at, drift}` wherever one is stored, in place of the string `<start>|<resets_at>` (P-09).
-`start` and `resets` are times, `read_at` is the time of the reading that showed the window, and `drift` is the closed-list state of the window's drift, one of `none`, `moved`, `early_reset`, and `mismatch`.
+`start` and `resets` are times, `read_at` is the time of the reading that showed the window, and `drift` is the window's drift as a whole number of seconds, 0 for none, as [Window Objects](fleet-budget.md#window-objects) computes it.
+No state name is stored beside the number; a reader that needs one derives it from the number and the pool's tolerance.
 A degraded key is `degraded: {component, condition}`, two fields, in place of `<component>: <what>` (P-09).
 
 An alert record holds `day`, `type`, `pool`, `window`, `scope`, `line`, `values`, `text`, `recipients`, `workers`, `worker_text`, `outcomes`, and `state`.
