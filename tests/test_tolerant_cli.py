@@ -143,6 +143,11 @@ class CommandRulesTests(unittest.TestCase):
         self.assertEqual((folds[0]["from"], folds[0]["to"]), ("-mhello", "-m hello"))
         self.assertEqual(tc.parse(self.CLI, ["see", "-n5", "x"]).arguments, {"number": "5", "id": "x"})
 
+    def test_a_one_edit_switch_name_is_refused_with_the_close_names(self):
+        with self.assertRaises(FleetError) as caught:
+            tc.parse(self.CLI, ["new", "--fresch", "bob"])
+        self.assertEqual((caught.exception.code, "fresh" in caught.exception.candidates), ("unknown_switch", True))
+
     def test_an_attached_value_is_stripped_with_a_note_on_a_read_only_command(self):
         parsed = tc.parse(self.CLI, ["see", "-zzz", "x"])
         self.assertEqual(parsed.arguments, {"id": "x"})

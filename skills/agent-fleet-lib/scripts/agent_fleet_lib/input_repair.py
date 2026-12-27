@@ -12,8 +12,15 @@ Repair follows xorc and is deterministic only. The steps, in order, are:
   `assets/aliases.yaml`).
 - a missing key: `default_filled`, only from a default the command's specification declares.
 
-There is no fuzzy or edit-distance matching, no invented value, and no guessed default. A value that no step
-maps is refused with the steps tried and at most MAX_CANDIDATES of the allowed values as candidates.
+- `close_match` (owner rulings Q-DYM and Q-DYM-2, a narrow amendment to OQ-05a): a value of at least
+  MIN_CLOSE_LENGTH characters that no step maps, and that is one edit (insert, delete, substitute, or swap of two
+  neighbours) from exactly one allowed value, is read as that value. A field marked `exact` is never corrected, and
+  two values one edit away are an ambiguity that is refused with both as candidates. A switch name is never
+  corrected (BR-02): its close names are candidates only.
+
+There is no other fuzzy matching, no invented value, and no guessed default. A value that no step maps is refused
+with the steps tried and candidates: the allowed values that difflib finds close, at most MAX_CANDIDATES, or all
+of them when none is close and there are at most MAX_WHOLE_LIST.
 """
 
 from __future__ import annotations
@@ -25,7 +32,9 @@ from .assets import load_asset
 from .errors import FleetError, remedy
 from .records import note
 
-MAX_CANDIDATES = 8
+MAX_CANDIDATES = 5
+MAX_WHOLE_LIST = 12
+MIN_CLOSE_LENGTH = 5
 KEY_STEPS = ["punctuation_strip", "case_fold", "separator_fold", "key_synonym"]
 VALUE_STEPS = ["punctuation_strip", "case_fold", "separator_fold", "alias_dictionary"]
 WRAPPERS = " \t\r\n`'\"*<>()[]{}:;,."
@@ -57,6 +66,7 @@ class Field:
     alias_domain: str | None = None
     default: object = MISSING
     required: bool = False
+    exact: bool = False  # ids, delete targets, agent and fleet names, --force: a close match is only a candidate
 
 
 @dataclass(frozen=True)
@@ -98,24 +108,48 @@ def load_dictionary() -> dict:
 DICTIONARY = load_dictionary()
 
 
+def candidates_for(text: str, names: list[str]) -> list[str]:
+    """Return the names close to `text`: difflib matches, at most MAX_CANDIDATES, else every name if few."""
+    close = difflib.get_close_matches(text, sorted(names), n=MAX_CANDIDATES)
+    return close or (list(names) if len(names) <= MAX_WHOLE_LIST else [])
+
+
+def _one_edit(first: str, second: str) -> bool:
+    """Return whether the texts differ by one insert, delete, substitution, or swap of two neighbours."""
+    if first == second or abs(len(first) - len(second)) > 1:
+        return False
+    if len(first) != len(second):
+        short, long = sorted((first, second), key=len)
+        return any(long[:index] + long[index + 1:] == short for index in range(len(long)))
+    differing = [index for index in range(len(first)) if first[index] != second[index]]
+    if len(differing) == 1:
+        return True
+    low, high = differing[0], differing[-1]
+    return len(differing) == 2 and high == low + 1 and first[low] == second[high] and first[high] == second[low]
+
+
+def one_edit_names(text: str, names: list[str]) -> list[str]:
+    """Return the names a single edit from `text`; none for a text shorter than MIN_CLOSE_LENGTH (Q-DYM-2)."""
+    if len(text) < MIN_CLOSE_LENGTH:
+        return []
+    return [name for name in names if _one_edit(text, fold(name))]
+
+
 def _unknown_switch(spec: CommandSpec, names: set[str], key: str) -> FleetError:
     """Return the usage error for a switch a command that changes something does not declare (BR-02).
 
-    The candidates are the declared switches whose names are close, or all of them when none is; a close name is
-    only ever a candidate and is never applied.
+    The candidates are the declared switches whose names are close, or all of them when none is close and there
+    are few. A close name is applied only by `_resolve_key`, never here.
     """
-    close = difflib.get_close_matches(fold(key), sorted(names), n=MAX_CANDIDATES) or sorted(names)
     return FleetError("unknown_switch", f"{key!r} is not a switch of {spec.name or 'the tool'}", subject=key,
-                      candidates=close[:MAX_CANDIDATES], steps_tried=["case_fold", "separator_fold", "key_synonym"],
+                      candidates=candidates_for(fold(key), sorted(names)),
+                      steps_tried=["case_fold", "separator_fold", "key_synonym"],
                       remedies=[remedy("use a declared switch, and run the command again")])
 
 
 def _refuse(message: str, subject: object, steps: list[str], candidates: list | None = None,
             **details: object) -> FleetError:
-    shown = candidates[:MAX_CANDIDATES] if candidates is not None else None
-    if candidates is not None and len(candidates) > MAX_CANDIDATES:
-        details["candidates_total"] = len(candidates)
-    return FleetError("input_unrecognized", message, subject=subject, candidates=shown, steps_tried=list(steps),
+    return FleetError("input_unrecognized", message, subject=subject, candidates=candidates, steps_tried=list(steps),
                       remedies=[remedy("correct the input and run the command again")], **details)
 
 
@@ -144,6 +178,7 @@ def repair_value(item: Field, value: object, dictionary: dict, notes: list[dict]
     allowed = item.allowed or ()
     if value in allowed:
         return value
+    near: list[str] = []
     if isinstance(value, str):
         aliases = dictionary["values"].get(item.alias_domain, {})
         base = strip_wrappers(value)
@@ -152,7 +187,12 @@ def repair_value(item: Field, value: object, dictionary: dict, notes: list[dict]
             if candidate in allowed:
                 notes.append(note("repaired", switch=item.name, old=value, new=candidate, step=step))
                 return candidate
-    raise _refuse(f"{value!r} is not a value of {item.name}", item.name, VALUE_STEPS, list(allowed), value=value)
+        near = one_edit_names(fold(base), list(allowed))
+        if len(near) == 1 and not item.exact:
+            notes.append(note("repaired", switch=item.name, old=value, new=near[0], step="close_match"))
+            return near[0]
+    shown = near if len(near) > 1 else candidates_for(fold(value) if isinstance(value, str) else "", list(allowed))
+    raise _refuse(f"{value!r} is not a value of {item.name}", item.name, VALUE_STEPS, shown, value=value)
 
 
 def _settle(result: dict, given: dict[str, str], target: str, key: str, value: object, notes: list[dict]) -> None:
