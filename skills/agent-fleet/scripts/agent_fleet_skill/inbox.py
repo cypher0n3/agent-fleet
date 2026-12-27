@@ -25,11 +25,10 @@ from pathlib import Path
 
 from agent_fleet_lib import file_check, time_forms, yaml_subset
 from agent_fleet_lib.errors import FleetError
-from agent_fleet_lib.fileio import read_text, write_text_atomic
+from agent_fleet_lib.fileio import read_text
 from agent_fleet_lib.fleet_config import FleetConfig
 from agent_fleet_lib.input_repair import MAX_CANDIDATES
 from agent_fleet_lib.locked_file import locked
-from agent_fleet_lib.machine_tables import WAKE_FILE
 from agent_fleet_lib.records import note
 from agent_fleet_lib.schema_lite import check, schema_for
 
@@ -253,15 +252,5 @@ def target_name(folder: Path, name: str) -> Path:
 
 
 def mark_read(item: Item, target: Path) -> None:
-    """Move an unread item to `target` in `read/`; a wake file's `state` moves with it, written in the same step.
-
-    A wake file that is `unread` becomes `read`; one already `superseded` or `expired` keeps that state (it is the
-    reason it is in `read/`). Anything else is moved unchanged.
-    """
-    front = item.front
-    if front["message_kind"] == "wake" and front.get("state") == "unread":
-        WAKE_FILE.check("unread", "read", subject=item.id)
-        changed = yaml_subset.loads(yaml_subset.dumps(front))
-        changed["state"] = "read"
-        write_text_atomic(item.path, render(changed, item.body))
+    """Move an unread item to `target` in `read/`; the file is not changed, its folder is its read state (R-FMT-013)."""
     os.rename(item.path, target)

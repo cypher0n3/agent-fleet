@@ -7,7 +7,6 @@ import os
 import unittest
 from unittest import mock
 
-from agent_fleet_lib import yaml_subset
 from agent_fleet_lib.errors import FleetError
 
 from .support import START, FleetCase, inbox
@@ -200,25 +199,18 @@ class FileTests(FleetCase):
         self.assertEqual(inbox.target_name(self.paths.read, "a.md").name, "a-2.md")
         self.assertEqual(inbox.target_name(self.paths.read, "b.md").name, "b.md")
 
-    def wake(self, state):
-        """Write a wake file with the given state."""
-        front = {**self.front, "message_kind": "wake", "state": state, "expires": "2026-12-27T12:00:00-05:00",
+    def wake(self):
+        """Write a wake file; it has no `state` field, the folder that holds it is its read state."""
+        front = {**self.front, "message_kind": "wake", "expires": "2026-12-27T12:00:00-05:00",
                  "reasons": [{"code": "routine_duties", "subject": "captain@demo"}]}
         return inbox.read_item(self.write("duties", front), True)
 
-    def test_a_wake_file_state_moves_with_the_file(self):
-        item = self.wake("unread")
-        target = self.paths.read / item.path.name
-        inbox.mark_read(item, target)
-        self.assertFalse(item.path.exists())
-        front = target.read_text(encoding="utf-8").split("\n---\n")[0].removeprefix("---\n")
-        self.assertEqual(yaml_subset.loads(front)["state"], "read")
-
-    def test_a_superseded_wake_file_and_a_message_move_unchanged(self):
-        for item in (self.wake("superseded"), inbox.read_item(self.write("m"), True)):
+    def test_a_move_to_read_changes_no_byte_of_a_message_or_a_wake_file(self):
+        for item in (self.wake(), inbox.read_item(self.write("m"), True)):
             before = item.path.read_text(encoding="utf-8")
             target = self.paths.read / item.path.name
             inbox.mark_read(item, target)
+            self.assertFalse(item.path.exists())
             self.assertEqual(target.read_text(encoding="utf-8"), before)
 
 
