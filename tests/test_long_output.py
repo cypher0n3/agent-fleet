@@ -85,9 +85,9 @@ class LongOutputTests(unittest.TestCase):
     def test_days_come_from_the_environment(self):
         for env, days in (({}, 30), ({"AGENT_TOOL_OUTPUT_DAYS": "7"}, 7), ({"AGENT_TOOL_OUTPUT_DAYS": " 3 "}, 3),
                           ({"AGENT_TOOL_OUTPUT_DAYS": "0"}, 30), ({"AGENT_TOOL_OUTPUT_DAYS": "x"}, 30)):
-            self.assertEqual(long_output.keep_days(env), days, env)
+            self.assertEqual(long_output.days_to_keep(env), days, env)
         with mock.patch.dict(os.environ, {"AGENT_TOOL_OUTPUT_DAYS": "5"}):
-            self.assertEqual(long_output.keep_days(), 5)
+            self.assertEqual(long_output.days_to_keep(), 5)
             folder = long_output.private_folder(self.base)
             old = folder / "old.yaml"
             old.write_text("x")

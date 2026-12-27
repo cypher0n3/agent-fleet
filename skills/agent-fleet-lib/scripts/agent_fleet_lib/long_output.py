@@ -41,7 +41,7 @@ def private_folder(base: Path | None = None) -> Path:
     return folder
 
 
-def keep_days(environ: Mapping[str, str] | None = None) -> int:
+def days_to_keep(environ: Mapping[str, str] | None = None) -> int:
     """Return the days to keep saved files: `AGENT_TOOL_OUTPUT_DAYS` when it is a whole number of 1 or more."""
     text = (os.environ if environ is None else environ).get(DAYS_VARIABLE, "").strip()
     return int(text) if text.isdigit() and int(text) >= 1 else KEEP_DAYS
@@ -72,7 +72,7 @@ class _Saved:
 def save(text: str, *, base: Path | None = None, moment: datetime | None = None, name: str = "output") -> dict:
     """Save text in the private folder after pruning old files; return `{path, lines}` for the saved-output record."""
     folder = private_folder(base)
-    prune(folder, time.time(), keep_days())
+    prune(folder, time.time(), days_to_keep())
     stamp = time_forms.unique_compact(moment or time_forms.now_datetime(), _Saved(folder, name))
     path = folder / f"{stamp}-{name}.yaml"
     with open(path, "x", encoding="utf-8") as handle:
