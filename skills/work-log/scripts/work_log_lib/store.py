@@ -104,7 +104,7 @@ class Store:
         self._save_root(name)
 
     def _save_root(self, name: str) -> None:
-        stamp = _instant(self.clock().astimezone(zones.load_zone(name)))
+        stamp = time_forms.format_instant(self.clock(), zones.load_zone(name))
 
         def change(body: dict) -> None:
             body["meta"]["updated"] = stamp
@@ -127,7 +127,7 @@ class Store:
 
     def stamp(self, zone: ZoneInfo) -> str:
         """Return the current time in the root's zone."""
-        return _instant(self.clock().astimezone(zone))
+        return time_forms.format_instant(self.clock(), zone)
 
     def today(self) -> date:
         """Return today's date in the root's zone."""
@@ -178,7 +178,7 @@ class Store:
             raise FleetError("date_in_future", f"{day} is after today, {self.today()}.", str(day))
         zone = self.zone(write=True)
         stamp = self.stamp(zone)
-        created = _instant(datetime.combine(day, at or time(), zone))
+        created = time_forms.format_instant(datetime.combine(day, at or time(), zone), zone)
         return self._add(day, {**values, "created": created, "historical": True, "recorded_at": stamp}, zone, stamp)
 
     def _add(self, day: date, values: dict, zone: ZoneInfo, stamp: str) -> tuple[DayFile, int, bool]:
@@ -237,8 +237,3 @@ class Store:
 
         envelope.update(file.path, DAY_SCHEMA, change, create=create, notes=self.notes)
         return results[-1]
-
-
-def _instant(moment: datetime) -> str:
-    """Return a time in the stored form with the root's offset, where the shared helper gives the host's."""
-    return moment.isoformat(timespec="seconds")

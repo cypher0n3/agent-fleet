@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from agent_fleet_lib import closed_lists, exit_help, fleet_config, records, tolerant_cli
-from agent_fleet_lib.errors import UsageError
 from agent_fleet_lib.input_repair import CommandSpec, Field
 from agent_fleet_lib.tolerant_cli import Cli, Command, Parsed
 
@@ -26,41 +25,57 @@ _KIND = {"kind": "type"}
 _DAY = {"day": "date"}
 _FIND = {**_KIND, **_DAY, "append_kind": "append_type", "query": "search", "regexp": "search", "since": "from",
          "until": "to"}
-_SHORT = {"-e": "search", "-F": "fixed", "-w": "word", "-x": "line", "-v": "invert", "-U": "multiline",
-          "-i": "ignore-case", "-s": "case-sensitive", "-S": "smart-case"}
+_SHORT = {"e": "search", "F": "fixed", "w": "word", "x": "line", "v": "invert", "U": "multiline", "i": "ignore_case",
+          "s": "case_sensitive", "S": "smart_case"}
 
 
-def _command(name: str, fields: tuple[str | Field, ...], synonyms: Mapping[str, str], *, changes: bool = False,
-             flags: tuple[str, ...] = (), lists: tuple[str, ...] = (), positionals: tuple[str, ...] = ()) -> Command:
-    """Return a command with its own switches and the ones that every command has."""
+def _command(spec: CommandSpec, summary: str, *, flags: tuple[str, ...] = (), lists: tuple[str, ...] = (),
+             positionals: tuple[str, ...] = (), short: Mapping[str, str] | None = None) -> Command:
+    """Return a command with the shape of its switches; `--fleet` is a bare switch of every one."""
+    return Command(spec, frozenset((*flags, "fleet")), frozenset(lists), positionals, dict(short or {}), summary)
+
+
+def _spec(name: str, fields: tuple[str | Field, ...], synonyms: Mapping[str, str], *, changes: bool) -> CommandSpec:
+    """Return a command's own switches and the ones that every command has."""
     declared = tuple(item if isinstance(item, Field) else Field(item) for item in (*fields, *_EVERYWHERE))
-    spec = CommandSpec(name=name, fields=declared, synonyms={"dir": "root", **synonyms}, changes=changes)
-    return Command(spec, flags=frozenset((*flags, "fleet")), lists=frozenset(lists), positionals=positionals)
+    return CommandSpec(name, declared, {"dir": "root", **synonyms}, changes)
+
+
+def _reading(name: str, fields: tuple[str | Field, ...], synonyms: Mapping[str, str]) -> CommandSpec:
+    return _spec(name, fields, synonyms, changes=False)
+
+
+def _changing(name: str, fields: tuple[str | Field, ...], synonyms: Mapping[str, str]) -> CommandSpec:
+    return _spec(name, fields, synonyms, changes=True)
 
 
 def _required(*names: str) -> tuple[Field, ...]:
     return tuple(Field(name, required=True) for name in names)
 
 
-def _finder(name: str, *extra: str | Field, flags: tuple[str, ...] = ()) -> Command:
+def _finder(name: str, summary: str, *extra: str | Field, flags: tuple[str, ...] = ()) -> Command:
     """Return a command that picks entries by date and by the filters."""
-    return _command(name, (*_FILTERS, _ENTRY_TYPE, Field("append_type", allowed=_APPEND_TYPES), *_MATCHING, *extra),
-                    _FIND, flags=(*_MATCHING, *flags), lists=("repo", "search"))
+    fields = (*_FILTERS, _ENTRY_TYPE, Field("append_type", allowed=_APPEND_TYPES), *_MATCHING, *extra)
+    return _command(_reading(name, fields, _FIND), summary, flags=(*_MATCHING, *flags), lists=("repo", "search"),
+                    short=_SHORT)
 
 
 CLI = Cli((
-    _command("add", (*_required("title"), _NEW_TYPE, *_NEW), _KIND, changes=True, lists=("repo", "ref"),
-             positionals=("title",)),
-    _command("add-history", (*_required("date", "title"), _NEW_TYPE, "time", *_NEW), _KIND, changes=True,
-             lists=("repo", "ref"), positionals=("date", "title")),
-    _command("append", (*_required("id", "text"), Field("type", allowed=_APPEND_TYPES), "agent"),
-             {**_KIND, "message": "text", "note": "text"}, changes=True, positionals=("id",)),
-    _finder("list", "limit", "all", flags=("all",)),
-    _command("show", (*_required("id"), "date"), _DAY, positionals=("id",)),
-    _finder("export", Field("format", allowed=("markdown",))),
-    _command("delete", ("id", "log", "date", "force"), _DAY, changes=True, flags=("log", "force"), lists=("id",),
+    _command(_changing("add", (*_required("title"), _NEW_TYPE, *_NEW), _KIND),
+             "Add an entry to today's file.", lists=("repo", "ref"), positionals=("title",)),
+    _command(_changing("add-history", (*_required("date", "title"), _NEW_TYPE, "time", *_NEW), _KIND),
+             "Add an entry to a past day.", lists=("repo", "ref"), positionals=("date", "title")),
+    _command(_changing("append", (*_required("id", "text"), Field("type", allowed=_APPEND_TYPES), "agent"),
+                       {**_KIND, "message": "text", "note": "text"}),
+             "Add a dated note to an entry.", positionals=("id",)),
+    _finder("list", "Print a summary of each matching entry.", "limit", "all", flags=("all",)),
+    _command(_reading("show", (*_required("id"), "date"), _DAY), "Print one whole entry.", positionals=("id",)),
+    _finder("export", "Print matching entries as Markdown.", Field("format", allowed=("markdown",))),
+    _command(_changing("delete", ("id", "log", "date", "force"), _DAY),
+             "Remove entries or a day for good; needs the user's approval.", flags=("log", "force"), lists=("id",),
              positionals=("id",)),
-    _command("timezone", ("name", "force"), {}, changes=True, flags=("force",), positionals=("name",)),
+    _command(_changing("timezone", ("name", "force"), {}), "Print the log's time zone, or change it.",
+             flags=("force",), positionals=("name",)),
 ))
 
 
@@ -69,10 +84,11 @@ def main(argv: list[str], host: Host) -> int:
     status = [0]
 
     def command() -> dict | None:
-        if "--help" in argv or argv[:1] in (["help"], ["-h"]):
-            return _help([word for word in argv if word not in ("help", "--help", "-h")])
-        resolved = tolerant_cli.resolve(CLI, _long_switches(argv), host.stdin, host.environ,
-                                        fleet_config.config_folder(host.environ))
+        if argv[:2] == ["help", "exit-codes"]:
+            return exit_help.help_document(*argv[2:3])
+        resolved = tolerant_cli.resolve(CLI, argv, host.stdin, host.environ, fleet_config.config_folder(host.environ))
+        if resolved.help is not None:
+            return resolved.help
         if len(resolved.operations) == 1:
             parsed = resolved.operations[0]
             document = _run(parsed, [*resolved.notes, *parsed.notes], host)
@@ -85,42 +101,6 @@ def main(argv: list[str], host: Host) -> int:
         return {**document, **({"notes": resolved.notes} if resolved.notes else {})}
 
     return records.run(command, host.stdout, host.stderr) or status[0]
-
-
-def _long_switches(argv: list[str]) -> list[str]:
-    """Spell out the matcher's one-letter switches of list and export, but not a value that looks like one."""
-    if not {"list", "export"} & set(argv):
-        return argv
-    found: list[str] = []
-    value = False
-    for index, word in enumerate(argv):
-        if word == "--":
-            return [*found, *argv[index:]]
-        found.append(f"--{_SHORT[word]}" if word in _SHORT and not value else word)
-        key = found[-1]
-        value = not value and key.startswith("--") and "=" not in key and not CLI.is_flag(key[2:])
-    return found
-
-
-def _help(words: list[str]) -> dict:
-    """Return the exit codes, or the switches of one command or of every command."""
-    if words[:1] == ["exit-codes"]:
-        return exit_help.help_document(*words[1:2])
-    chosen = [command for command in CLI.commands if not words or command.spec.name == words[0]]
-    if not chosen:
-        raise UsageError(f"{words[0]!r} is not a command; the commands are {', '.join(CLI.names())}.", words[0])
-    return {"commands": [_describe(command) for command in chosen],
-            "input": "--input FILE, or a document on standard input: a list of {command: {switch: value}}"}
-
-
-def _describe(command: Command) -> dict:
-    """Return what one command takes."""
-    fields = {item.name: item for item in command.spec.fields}
-    return {"command": command.spec.name, "arguments": list(command.positionals), "switches": [
-        {"switch": f"--{name.replace('_', '-')}", **({"values": list(item.allowed)} if item.allowed else {}),
-         **({"required": True} if item.required else {}), **({"repeats": True} if name in command.lists else {}),
-         **({"takes_value": False} if name in command.flags else {})}
-        for name, item in fields.items() if name not in command.positionals]}
 
 
 def _run(parsed: Parsed, notes: list[dict], host: Host) -> dict:

@@ -13,7 +13,8 @@ from . import cldr
 from .host import Host
 from .zones import TABLE
 
-CLI = Cli((Command(CommandSpec("", (Field("path", required=True),), changes=True), positionals=("path",)),))
+CLI = Cli((Command(CommandSpec("", (Field("path", required=True),), changes=True), positionals=("path",),
+                   summary="Make the zone table from a CLDR release's timezone.xml."),))
 
 
 def main(argv: list[str], host: Host, table: Path = TABLE) -> int:
@@ -21,6 +22,8 @@ def main(argv: list[str], host: Host, table: Path = TABLE) -> int:
     def command() -> dict:
         resolved = tolerant_cli.resolve(CLI, argv, host.stdin, host.environ,
                                         fleet_config.config_folder(host.environ))
+        if resolved.help is not None:
+            return resolved.help
         if len(resolved.operations) != 1:
             raise UsageError("Give one timezone.xml.", "path")
         parsed = resolved.operations[0]

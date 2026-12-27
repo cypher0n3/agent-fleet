@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 from datetime import date, time
 
-from agent_fleet_lib import envelope
+from agent_fleet_lib import envelope, file_kinds, schema_lite
 from agent_fleet_lib.errors import FleetError
 from work_log_lib import store as store_module
 from work_log_lib.days import Citation, Day
@@ -131,6 +131,11 @@ class StoreTest(StoreCase):
         self.assertEqual([note["code"] for note in self.store.notes], ["would_create"])
         self.assertEqual(self.add("Second")[1], 2)
         self.assertEqual([note["code"] for note in self.store.notes], ["created"])
+
+    def test_the_schema_index_names_the_schemas(self) -> None:
+        for schema in (store_module.ROOT_SCHEMA, store_module.DAY_SCHEMA):
+            with self.subTest(kind=schema.kind):
+                self.assertEqual(schema_lite.load_schema(file_kinds.schema_file(schema.kind)), schema)
 
     def test_unknown_folder_code(self) -> None:
         path, _, _ = self.add()

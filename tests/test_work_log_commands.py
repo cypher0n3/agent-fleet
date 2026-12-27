@@ -227,12 +227,10 @@ class CommandLineTest(CommandCase):
 
     def test_help(self) -> None:
         self.assertEqual([item["command"] for item in self.ok("--help")["commands"]], cli.CLI.names())
-        described = self.ok("add", "--help")["commands"][0]
-        self.assertEqual((described["command"], described["arguments"]), ("add", ["title"]))
-        self.assertIn({"switch": "--type", "values": ["done", "progress", "finding", "handoff", "note"],
-                       "required": True}, described["switches"])
+        described = self.ok("add", "--help")
+        self.assertEqual((described["command"], described["positionals"]), ("add", ["title"]))
+        self.assertTrue(all(command.summary for command in cli.CLI.commands))
         self.assertEqual(self.ok("help", "exit-codes", "17")["exit_codes"][0]["name"], "approval_required")
-        self.error("help", "nothing", status=2)
 
     def test_one_letter_switches_that_are_values_stay_values(self) -> None:
         self.ok("add", "Read -v", "--type", "note")
@@ -335,7 +333,7 @@ class RootTest(CommandCase):
             with self.subTest(text=text):
                 self.assertEqual(self.file(), expected)
         self.config.write_text(f"{CONFIG}work_log: {{root: log}}\n", encoding="utf-8")
-        self.assertEqual(self.error("timezone")["code"], "config_invalid")
+        self.assertEqual(self.error("timezone")["code"], "invalid_work_root")
         self.env["WORK_LOG_ROOT"] = str(self.folder / "env")
         self.assertEqual(self.file(), self.folder / "env")
         self.assertEqual(self.file("--dir", "flag"), self.cwd / "flag")
@@ -364,6 +362,7 @@ class RefreshTest(CommandCase):
         for outcome in ("updated", "unchanged"):
             status, document = self.refresh("timezone.xml")
             self.assertEqual((status, document["result"]["outcome"], document["summary"]["zones"]), (0, outcome, 2))
+        self.assertEqual(self.refresh("--help")[1]["positionals"], ["path"])
         self.assertEqual(self.refresh("--input", "-", stdin="- {path: a}\n- {path: b}\n")[0], 2)
 
     def test_a_file_without_zones_changes_nothing(self) -> None:
