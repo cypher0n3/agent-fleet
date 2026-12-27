@@ -17,6 +17,7 @@ from datetime import datetime
 from pathlib import Path
 
 from agent_fleet_lib import caller, closed_lists, fleet_config, identity, records, time_forms
+from agent_fleet_lib.address import NAME_PATTERN
 from agent_fleet_lib.errors import FleetError, remedy
 
 NO_FLEET = "no fleet is known for this log; write the name as name@fleet"
@@ -61,7 +62,7 @@ class Session:
                  or self.environ.get("FLEET_MONITOR_FLEET"))
         if named:
             return named
-        return self.log_id if self.log_id and identity.NAME_PATTERN.fullmatch(self.log_id) else None
+        return self.log_id if self.log_id and NAME_PATTERN.fullmatch(self.log_id) else None
 
     def address(self, text: str, switch: str) -> str:
         """Return the `name@fleet` form of a typed name or address, noting a change; refuse a bad one, retryably."""
