@@ -57,6 +57,7 @@ $defs:
       key:
         $ref: "#/$defs/text"
       kind:
+        # TODO: use $ref "closed-lists#/work_log_entry_kinds" once the shared library resolves it.
         enum:
           - "done"
           - "progress"
@@ -98,6 +99,7 @@ $defs:
       - "id"
     properties:
       kind:
+        # TODO: use $ref "closed-lists#/ref_kinds" once the shared library resolves it.
         type: "string"
         pattern: '^[a-z][a-z0-9_-]{0,31}$'
       tracker:
@@ -120,6 +122,7 @@ $defs:
       by:
         $ref: "#/$defs/address"
       kind:
+        # TODO: use $ref "closed-lists#/work_log_append_kinds" once the shared library resolves it.
         enum:
           - "result"
           - "landed"
