@@ -83,13 +83,12 @@ class Store:
     def _save_root(self, name: str) -> None:
         stamp = time_forms.format_instant(self.clock().astimezone(zones.load_zone(name)))
 
-        def change(body: dict) -> dict:
+        def change(body: dict) -> None:
             body["meta"]["updated"] = stamp
             body["timezone"] = name
-            return body
 
         envelope.update(self.root_file, ROOT_SCHEMA, change,
-                        create={"meta": {"created": stamp, "updated": stamp}, "timezone": name})
+                        create=lambda: {"meta": {"created": stamp, "updated": stamp}, "timezone": name})
 
     def stamp(self, zone: ZoneInfo) -> str:
         """Return the current time in the root's zone."""
@@ -150,7 +149,7 @@ class Store:
     def _add(self, day: date, values: dict, zone: ZoneInfo, stamp: str) -> tuple[DayFile, int, bool]:
         file = DayFile(self.root, day, self.table.code(zone.key))
         file.path.parent.mkdir(parents=True, exist_ok=True)
-        number, new = self._change(file, lambda body: entries.add(body, values, stamp), create={
+        number, new = self._change(file, lambda body: entries.add(body, values, stamp), create=lambda: {
             "meta": {"created": stamp, "updated": stamp, "last_entry": 0}, "entries": []})
         return file, number, new
 
@@ -193,13 +192,13 @@ class Store:
             found[0].path.unlink(missing_ok=True)
         return found[0]
 
-    def _change(self, file: DayFile, action: Callable[[dict], T], create: dict | None = None) -> T:
+    def _change(self, file: DayFile, action: Callable[[dict], T], create: Callable[[], dict] | None = None) -> T:
         """Run action on a day file's content under its lock and return what it returned."""
         results: list[T] = []
 
-        def change(body: dict) -> dict:
+        def change(body: dict) -> None:
             results.append(action(self._checked(file, body)))
-            return self._checked(file, body)
+            self._checked(file, body)
 
         envelope.update(file.path, DAY_SCHEMA, change, create=create)
         return results[-1]
