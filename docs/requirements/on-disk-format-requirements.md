@@ -159,15 +159,15 @@ Carries: new (owner decision).
 
 ### R-FMT-033: Stored Identities Are Records
 
-Where a stored item needs more than an address, it SHALL hold the identity as a record of `name`, `fleet`, and `type`, with the TUI `kind` when known, and the `name@fleet` string SHALL be used for command input, for display, and for the plain attribution of R-FMT-018.
+Where a stored item needs more than an address, it SHALL hold the identity as a record of `name`, `fleet`, and `type`, with the TUI as `tui` when known, and the `name@fleet` string SHALL be used for command input, for display, and for the plain attribution of R-FMT-018.
 
 Carries: new (owner decision, OQ-12).
 
 ### R-FMT-034: The Agent Type List Has One Source
 
-The closed list of agent types SHALL be read from the installed agent definitions of the host skills collection, and a tool SHALL refuse a type that is not in that list.
+The closed list of agent types SHALL be read from the installed agent definitions of the host skills collection, with the built-in types `captain`, `admiral`, `watcher`, `human`, and `lane` added, which have no definition files, and a tool SHALL refuse a type that is in neither.
 
-Carries: new (owner decision; source of the list to confirm in the specification).
+Carries: new (owner decision, OQ-TYPES; source of the list to confirm in the specification).
 
 ### R-FMT-019: Bare Names Are Resolved on Input
 

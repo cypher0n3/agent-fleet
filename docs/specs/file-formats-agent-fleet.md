@@ -55,8 +55,8 @@ The seat record holds the state of one watched seat (R-STATE-012) and the data t
 - `state`, `blocked_cause`, and `unknown_cause`, per [Seat State](state-machines.md#seat-state).
 - `herdr_status`: the raw herdr status string, kept only when it was outside the known list.
 - `output_hash` and `since`: the hash of the seat's output and the time it was first seen.
-- `pane` and `kind`: the seat's herdr pane id and its TUI kind.
-- `anchor`: `server_instance`, `pane_id`, `terminal_id`, `kind`, `cwd`, and `session`, the seat's identity for restoring its name.
+- `pane` and `tui`: the seat's herdr pane id and its TUI.
+- `anchor`: `server_instance`, `pane_id`, `terminal_id`, `tui`, `cwd`, and `session`, the seat's identity for restoring its name.
 - `session`: `state` (`known`, `pending`, or `unknown`) and `id`, the agent's last session id.
   This is the only stored record of an agent's session (R-STATE-057).
 - `watch`: `state` and `misses`, the one stored miss counter of the name (R-STATE-038).
@@ -74,7 +74,10 @@ A reading is a record of `read_at`, `result` (`ok` or `unreadable`), `dry_run`, 
 An `unreadable` reading holds `error` in place of those, a code from the closed list of meter error codes (`command_failed`, `command_timeout`, and `invalid_output`).
 Each field holds a reading or null, and nothing in the log is read to find any of them.
 
-The notional gate's record of a pool holds `seats`, a map from a seat name to `kind`, `model`, `effort`, `started_at`, `used`, and `resets`, written when the gate allows the seat and removed when the seat's task leaves `in_progress`, `burn_check`, null or a record of `started_at`, `used`, and `resets`, and `burn`, a map from a model to a map from an effort to a list of the last ten measured points per hour, oldest first.
+The notional gate's record of a pool holds `seats`, `burn_check`, and `burn`.
+`seats` is a map from a seat name to `tui`, `model`, `effort`, `started_at`, `used`, and `resets`; a record is written when the gate allows the seat, kept while the seat's task is `blocked`, and removed when the task reaches a final status.
+`burn_check` is null or a record of `started_at`, `used`, and `resets`.
+`burn` is a map from a model to a map from an effort to a list of the last ten measured points per hour, oldest first.
 
 The notes record holds `last_shown`, a map from a note level to the time of the last note shown at that level, `held`, a list of records of `key`, `at`, and `cause` (`rate_limit` or `quiet_hours`) for the notes held since the last note shown, and `recent`, a list of records of `at`, `level`, and `result` for the notes of the last 24 hours, oldest first.
 
@@ -98,7 +101,7 @@ seats:
   worker1@demo:
     state: working
     pane: w1:p2
-    kind: claude
+    tui: claude
     session:
       state: known
       id: 0f3c9a52
@@ -151,7 +154,7 @@ The event names are these.
 - Agents lane and rename changes: `agent_lane_move`, `agent_lane_map`, `agent_lane_board`, `agent_lane_watch`, `agent_rename_move`, `agent_rename_map`, `agent_rename_policy`, `agent_rename_watch`, `agent_trust`, and `agent_entry_change`.
 - Backends: `backend_add`, `backend_set`, `backend_unset`, `backend_remove`, `backend_limit_set`, `backend_limit_move`, `backend_limit_remove`, and `over_allocation`.
 - Agents and seats: `agent_launch`, `agent_relaunch`, `agent_stop`, `seat_new`, `seat_gone`, `watch_miss`, `watch_drop`, and `watch_drop_failed`.
-- Wakes and checks: `miss`, `checked`, `outcome`, `review_wake`, `review_retry`, `ack`, `wake_delayed`, and `backend_check`.
+- Wakes and checks: `miss`, `checked`, `review_wake`, `review_retry`, `ack`, `wake_delayed`, and `backend_check`.
 - Health and notices: `degraded`, `recovered`, `notify`, `delivery`, `alert_opened`, `alert_closed`, `note`, and `send_exception`.
 
 The list is the initial closed list, and [Open Questions](open-questions.md) asks that it be checked against every line family that the code writes today.
@@ -160,8 +163,8 @@ The detail of an entry is free text and no tool reads a value from it.
 A reader that needs a value reads `data`.
 
 An agent may add a `note` event, whose only content is its `detail`, and no tool reads meaning from a note (R-FMT-030).
-A captain's acknowledgement of a wake is an `ack` event with `data.wake_id`, an optional `data.outcome` from the closed list `read`, `acting`, `deferred`, and `declined`, absent in an old ack that has only `data.wake_id`, and an optional `detail` (R-FMT-031).
-The `ack` and `outcome` commands of the event-log tool also set the wake or check state in the monitor state file, so no tool reads these events back to learn a state (see [Uncertain Wake](state-machines-agent-fleet.md#uncertain-wake)).
+A captain's acknowledgement of a wake is an `ack` event with `data.wake_id`, an optional `data.outcome` from the closed list `read`, `acting`, `deferred`, `declined`, `acted`, `escalated`, and `none_needed`, absent in an old ack that has only `data.wake_id`, and an optional `detail` (R-FMT-031).
+The one `ack` command of the event-log tool, `ack WAKE_ID [--outcome CODE]`, records receipt at once and adds the outcome with the ack or later, and it also sets the wake or check state in the monitor state file, so no tool reads these events back to learn a state (see [Uncertain Wake](state-machines-agent-fleet.md#uncertain-wake)).
 
 The log's rotation carries no line forward, because no ladder state lives in the log.
 A rotated file's name holds a compact time for sorting only, and no tool reads a time from it.

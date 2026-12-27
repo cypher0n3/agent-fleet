@@ -246,7 +246,7 @@ The transitions are:
 - `ambiguous` or `superseded` to `acknowledged` on `ack`.
 - `ambiguous` or `superseded` to `abandoned` on `actor_removed` or `retention_expired`.
 
-An acknowledgement is made by the event-log tool's `ack` command, which sets the record's state under the state file's lock and appends the audit event.
+An acknowledgement is made by the event-log tool's one `ack WAKE_ID [--outcome CODE]` command, which records receipt at once and takes the outcome with it or later by the same command, where a later different outcome replaces the stored one and appends a new audit event, and sets the record's state under the state file's lock and appends the audit event.
 The daemon reads the stored state only, so a rotated or edited log changes nothing.
 A retry reuses the id, and the retry matches the record's reason set, so a reordered or extended reason set supersedes it.
 The reason sets are compared as sets of `code` and `subject`.
@@ -389,7 +389,7 @@ The miss count and rung survive a restart in the same record.
 A miss is written once per outcome window and never per delivery attempt.
 
 The reset outcome is a code from the closed list `board`, `notional`, `blocked_card`, `motion`, `fleet_full`, `minimum_working`, `duty_acted`, `duty_escalated`, and `duty_none_needed`.
-A duty outcome is recorded by the event-log tool's `outcome` command, which sets the check's state under the lock the way `ack` does.
+A duty outcome is recorded by the same `ack WAKE_ID --outcome CODE` command with the code `acted`, `escalated`, or `none_needed`, which sets the check's state under the lock (OQ-17f).
 Pane status is never an outcome.
 `duty_none_needed` counts only for a duty wake that carried no flag needing action.
 
@@ -429,7 +429,7 @@ Traces To: R-STATE-001, R-STATE-002, R-STATE-004, R-STATE-015, R-STATE-037
 Machine: `captain_cards.STUCK_INPUT`.
 Inventory machine 12.
 The input box is read as a tagged value, not as flags.
-The reading `kind` is `empty`, `draft`, or `unverified`, and `unverified` carries a `cause` of `no_profile`, `no_frame`, or `reflowing`.
+The reading `state` is `empty`, `draft`, or `unverified`, and `unverified` carries a `cause` of `no_profile`, `no_frame`, or `reflowing`.
 A `draft` carries the draft's hash.
 
 The stuck state is stored in the captain's entry as `stuck.state`, with `stuck.draft_hash`, `stuck.ticks`, and `stuck.card_key` beside it.
@@ -626,7 +626,8 @@ The states are:
 
 - `unstarted`: an open task with the `pool` tag, status `pending`, and no assignee.
 - `assigned`: a `pool` task with an assignee and status `pending`.
-- `started`: a `pool` task whose status is `in_progress`, `blocked`, or `in_review`.
+- `started`: a `pool` task whose status is `in_progress` or `in_review`.
+- `paused`: a `pool` task whose status is `blocked`, so it counts as started again once it leaves `blocked` (OQ-17g).
 - `closed`: a `pool` task in a final status.
   Final.
 
@@ -635,7 +636,8 @@ The transitions are:
 - `unstarted` to `assigned` on `captain_assigns`.
 - `assigned` to `unstarted` on `assignee_removed`.
 - `assigned` to `started` on `agent_starts`.
-- `started` to `closed` on `task_finished`.
+- `started` to `paused` on `task_blocked`, and `paused` to `started` on `task_unblocked`.
+- `started` or `paused` to `closed` on `task_finished`.
 - `unstarted` or `assigned` to `closed` on `task_finished`.
 
 The fleet warns that the pool is low when the count of `unstarted` tasks is below `evergreen.min_units`.
