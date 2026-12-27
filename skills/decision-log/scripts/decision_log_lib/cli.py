@@ -29,7 +29,6 @@ from agent_fleet_lib.tolerant_cli import Cli, Command
 from . import answering, export, lifecycle, opening, queries, store
 from .session import Session, Setting
 
-PROG = "decision_log.py"
 # Each command: its about text, then its string switches, bare switches, repeatable switches, and positionals.
 COMMON = ("file config by fleet", "strict", "", "")
 MATCHER = "fixed_strings ignore_case case_sensitive smart_case word_regexp line_regexp invert_match multiline"
@@ -63,9 +62,8 @@ SYNONYMS = {
     "close": {"why": "reason", "replaced_by": "superseded_by"},
     "list": {"query": "search", "state": "status", "regexp": "search"},
 }
-SHORT = {"-e": "--search", "-F": "--fixed-strings", "-i": "--ignore-case", "-s": "--case-sensitive",
-         "-S": "--smart-case", "-w": "--word-regexp", "-x": "--line-regexp", "-v": "--invert-match",
-         "-U": "--multiline"}
+SHORT = {"e": "search", "F": "fixed_strings", "i": "ignore_case", "s": "case_sensitive", "S": "smart_case",
+         "w": "word_regexp", "x": "line_regexp", "v": "invert_match", "U": "multiline"}
 CASES = {"ignore_case": "ignore", "case_sensitive": "sensitive", "smart_case": "smart"}
 CHANGING = frozenset({"init", "add", "promote", "interim", "defer", "reopen", "answer", "close", "archive",
                       "follow-up"})
@@ -89,7 +87,8 @@ def _command(name: str) -> Command:
     fields = tuple(Field(item) for item in dict.fromkeys((*strings, *flags, *lists, *positionals)))
     synonyms = {**SYNONYMS["tool"], **SYNONYMS.get(name, {})}
     spec = CommandSpec(name, fields, synonyms, changes=name in CHANGING)
-    return Command(spec, frozenset(flags), frozenset(lists), positionals)
+    return Command(spec, frozenset(flags), frozenset(lists), positionals, SHORT if name == "list" else {},
+                   TABLE[name][0])
 
 
 CLI = Cli(tuple(_command(name) for name in TABLE))
@@ -105,22 +104,6 @@ def namespace(operation: tolerant_cli.Parsed, invocation: list[str]) -> argparse
     found["case"] = next((value for name, value in CASES.items() if found.get(name)), None)
     found.update(command=operation.command, invocation=invocation)
     return argparse.Namespace(**found)
-
-
-def _usage(name: str | None) -> dict:
-    """Return the help document of the tool, or of one command."""
-    commands = []
-    for item in [name] if name else list(TABLE):
-        strings, flags, lists, positionals = _groups(item)
-        switches = [value for value in dict.fromkeys((*strings, *flags, *lists)) if value not in positionals]
-        shown = {"command": item, "about": TABLE[item][0], "arguments": [value.upper() for value in positionals]}
-        if name:
-            shown["switches"] = ["--" + value.replace("_", "-") for value in switches]
-        commands.append(shown)
-    return {"usage": f"{PROG} COMMAND [SWITCHES]; a card is a letter, `LOG:LETTER`, or a ruling `LOG:NUMBER`",
-            "input": "--input FILE|- reads the operations from a document or from standard input",
-            "more": f"{PROG} COMMAND --help lists the switches of one command",
-            "commands": commands}
 
 
 def _init(session: Session, args: argparse.Namespace, location: store.Location) -> dict:
@@ -151,13 +134,11 @@ def run(argv: list[str], environ: Mapping[str, str], cwd: Path, clock: Callable 
 
     A call holds one operation, or several when `--input` or a piped document gives a batch.
     """
-    words = [SHORT.get(token, token) for token in argv]
-    if "-h" in words or "--help" in words:
-        first = next((CLI.find(word) for word in words if CLI.find(word)), None)
-        return _usage(first.spec.name if first else None), 0
-    if words[:1] == ["help"] and words[1:2] in (["exit-codes"], ["exit_codes"]):
-        return exit_help.help_document(words[2] if len(words) > 2 else None), 0
-    resolved = tolerant_cli.resolve(CLI, words, stdin or io.StringIO(), environ, fleet_config.config_folder(environ))
+    if argv[:1] == ["help"] and argv[1:2] in (["exit-codes"], ["exit_codes"]):
+        return exit_help.help_document(argv[2] if len(argv) > 2 else None), 0
+    resolved = tolerant_cli.resolve(CLI, argv, stdin or io.StringIO(), environ, fleet_config.config_folder(environ))
+    if resolved.help is not None:
+        return resolved.help, 0
     if len(resolved.operations) == 1:
         return _execute(resolved.operations[0], argv, environ, cwd, clock, resolved.notes)
     statuses: list[int] = []

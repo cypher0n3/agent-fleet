@@ -50,10 +50,13 @@ class EntryTests(LogCase):
         tool = self.ok("--help").doc
         self.assertIn("add", [item["command"] for item in tool["commands"]])
         self.assertNotIn("switches", tool["commands"][0])
-        one = self.ok("add", "-h").doc
-        self.assertEqual([item["command"] for item in one["commands"]], ["add"])
-        self.assertIn("--supersedes", one["commands"][0]["switches"])
-        self.assertNotIn("--kind", one["commands"][0]["switches"])
+        one = self.ok("add", "--help").doc
+        self.assertEqual(one["command"], "add")
+        switches = [item["switch"] for item in one["switches"]]
+        self.assertIn("--supersedes", switches)
+        self.assertNotIn("--kind", switches)
+        shorts = [item.get("short") for item in self.ok("list", "--help").doc["switches"]]
+        self.assertIn("-e", shorts)
 
     def test_help_exit_codes_is_the_shared_lookup(self):
         run = self.run_log("help", "exit-codes", path=False)
