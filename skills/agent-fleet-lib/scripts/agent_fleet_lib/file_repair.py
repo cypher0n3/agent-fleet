@@ -6,9 +6,11 @@ R-FMT-024 (the repaired file is still checked against its schema).
 
 `repair_document` walks a schema beside the stored value. A string that is not in its `enum` goes through the
 value steps of `input_repair` (punctuation, case, separator, and the alias dictionary named by the schema's
-`x-aliases`); a property missing from an object takes the schema's `default` for it. The document is changed where
-it stands, so a loaded one keeps its comments and layout. Each repair is a note, and the caller writes the repaired
-value back at its next save.
+`x-aliases`); a stored key that is a synonym named by the object's `x-key-aliases` (synonym to key) is renamed
+unless the key is also there; a key with no property takes the object's `additionalProperties` schema; a
+property missing from an object takes the schema's `default` for it. The document is changed where it stands,
+so a loaded one keeps its comments and layout. Each repair is a note, and the caller writes the repaired value
+back at its next save.
 """
 
 from __future__ import annotations
@@ -35,8 +37,15 @@ def _repair_in_place(schema: dict, value: object, path: str, root: dict, diction
         return _repair_enum(schema, value, path, dictionary, notes)
     if isinstance(value, dict):
         properties = schema.get("properties", {})
+        others = schema.get("additionalProperties")
+        others = others if isinstance(others, dict) else {}
+        for synonym, target in schema.get("x-key-aliases", {}).items():
+            if synonym in value and target not in value:
+                value[target] = value.pop(synonym)
+                notes.append(note("repaired", switch=f"{path}.{synonym}", old=synonym, new=target,
+                                  step="key_synonym"))
         for name in list(value):
-            value[name] = _repair_in_place(properties.get(name, {}), value[name], f"{path}.{name}", root,
+            value[name] = _repair_in_place(properties.get(name, others), value[name], f"{path}.{name}", root,
                                            dictionary, notes)
         for name, sub in properties.items():
             default = resolve(sub, root).get("default")

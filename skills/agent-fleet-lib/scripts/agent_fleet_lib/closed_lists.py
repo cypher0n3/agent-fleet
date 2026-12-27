@@ -1,6 +1,6 @@
 """The closed lists of the suite, read from two data files.
 
-Satisfies R-FMT-026 (kinds), R-FMT-020 (reserved names), R-FMT-034 (address types), R-OUT-008 (error
+Satisfies R-FMT-026 (kinds), R-FMT-020 (reserved names), R-FMT-034 (built-in types), R-OUT-008 (error
 codes, each with its exit reason and whether a corrected call can succeed), R-OUT-003 (outcomes),
 R-OUT-011 (note codes and repair steps).
 """
@@ -15,7 +15,7 @@ ERROR_TABLE = {entry["code"]: entry for entry in load_asset("error-codes.yaml")[
 ALL = {name: tuple(values) for name, values in _LISTS.items()}
 ALL["error_codes"] = tuple(ERROR_TABLE)
 RESERVED_NAMES = frozenset(ALL["reserved_names"])
-ADDRESS_TYPES = frozenset(ALL["address_types"])
+BUILTIN_TYPES = frozenset(ALL["builtin_types"])
 ERROR_CODES = frozenset(ALL["error_codes"])
 OUTCOMES = frozenset(ALL["outcomes"])
 NOTE_CODES = frozenset(ALL["note_codes"])
