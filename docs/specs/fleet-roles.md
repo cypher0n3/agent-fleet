@@ -15,7 +15,7 @@ Requirements: [Fleet Roles Requirements](../requirements/fleet-roles-requirement
 
 Traces To: R-ROLE-001
 
-The list is data, in `skills/agent-fleet/references/roles.yaml`, beside `agent-kinds.yaml`, and it is checked by `roles.schema.json` in the same folder, as the kinds file is checked by its schema.
+The list is data, in `skills/agent-fleet/references/roles.yaml`, beside `agent-kinds.yaml`, and it is checked by `roles-schema.yaml` in the same folder, as the kinds file is checked by `agent-kinds-schema.yaml`.
 It is a mapping `roles`, each role a mapping with:
 
 - `purpose`: a sentence saying what the role is for.

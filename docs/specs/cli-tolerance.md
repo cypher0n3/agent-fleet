@@ -374,7 +374,7 @@ It is set by `stdin_wait_seconds` in the optional file `${XDG_CONFIG_HOME:-~/.co
 Every tool reports piped input that is not a valid document as a usage error.
 
 `XDG_CONFIG_HOME` counts when it is set and not empty, as for the user-wide `fleet-config.yaml`.
-A wait that is not a number of zero or more seconds, or a `cli.yaml` that does not parse, is reported with an `ignored` note naming its source, and the next source is used.
+A wait that is not a number of zero or more seconds, or a `cli.yaml` that does not parse, is reported with a `source_ignored` note whose `switch` or `file` names its source and whose `from` holds the rejected value, and the next source is used.
 A stream that ends before the wait with nothing but whitespace is no input too.
 Once data arrives within the wait, the tool reads the stream to its end.
 The wait watches standard input with `select`, so data already waiting is read even with a wait of `0`, and no reader is left blocked on standard input; on Windows, where `select` cannot watch a pipe, a reader thread waits instead.

@@ -254,7 +254,7 @@ The fleet implementation SHALL meet R-IMPL-001 through R-IMPL-007, which state t
 - tests with a fake herdr runner
 - radon MI grade A and xenon B
 - no third-party packages such as `ruamel.yaml` or `jsonschema`
-- YAML read and written through the in-repository round-trip YAML subset library, and schemas checked by a small in-repository validator for the JSON Schema subset the fleet schemas use
+- YAML read and written through the in-repository round-trip YAML subset library, and schemas checked by a small in-repository validator for the YAML schema subset the fleet schemas use
 
 Rationale: Consistent quality standards across the codebase.
 High test coverage catches regressions.
@@ -1221,14 +1221,16 @@ Each agent's home and inbox SHALL come from the layout of R-FLEET-068 through th
 
 Rationale: Herdr cannot report the intended model, effort, or purpose, so recording them is not a second copy of live state.
 
-### R-FLEET-127: Fleet Configuration JSON Schema
+### R-FLEET-127: Fleet Configuration Schema
 
-A JSON Schema, draft 2020-12, shipped at `skills/agent-fleet/references/fleet-config.schema.json`, SHALL describe the whole `fleet-config.yaml`, including the `agents` map.
+A schema in the YAML schema subset, shipped at `skills/agent-fleet/references/fleet-config-schema.yaml`, SHALL describe the whole `fleet-config.yaml`, including the `agents` map.
 Every tool that reads the file SHALL validate it against that schema first.
 The schema SHALL fix the required keys, the types, the lengths this specification states, and the closed key sets, and SHALL refuse unknown keys.
 The agent-kinds schema SHALL accept `start_args`, `session_args`, `setting_args`, and `launch`, and SHALL refuse `relaunch_command`.
 Rules that need another file, or a comparison between keys, SHALL be checked in code: names that differ only in case, whether `kind`, `captain`, and `backend` exist, and whether the kind has a template for each value the entry sets.
 `entry validate` SHALL run the schema and those checks, and SHALL name the key and the rule for each error.
+
+Amended by: R-FMT-024.
 
 ### R-FLEET-128: Entry Commands
 

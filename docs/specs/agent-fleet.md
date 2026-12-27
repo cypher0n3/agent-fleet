@@ -144,7 +144,7 @@ Two shared in-repository resources replace the third-party packages the task-man
   It preserves comments and key order on rewrite and rejects anything outside that subset with a clear error rather than misreading it.
   It grew from the parser in `.ci_scripts/agent_front_matter.py`, and [YAML Lite and Schema Lite](yaml-lite.md) defines the subset.
   It is not `ruamel.yaml`, which is not vendored.
-- A small hand-written validator for the JSON Schema subset the fleet schemas use, kept beside the YAML library, since `jsonschema` cannot be vendored (its `rpds-py` dependency is Rust).
+- A small hand-written validator for the YAML schema subset of `yaml_lite` that the fleet schemas use, kept beside the YAML library, since `jsonschema` cannot be vendored (its `rpds-py` dependency is Rust).
 
 The shared library is the skill `agent-fleet-lib`, which every tool reaches through `require_skill` as [Locating Sibling Skills](packaging.md#locating-sibling-skills) defines.
 The task-management `todos.py` tool uses the same library and has no `requirements.txt`.
@@ -393,7 +393,7 @@ When a reload changes a captain's `work_area` or `name`, the daemon resets that 
 
 XDG layout:
 
-- Config: `~/.config/agent-fleet/fleets/<fleet>/policy.yaml` (plus seeded `policy.schema.json`), in the folder of [Fleet Configuration Folder](config-paths.md)
+- Config: `~/.config/agent-fleet/fleets/<fleet>/policy.yaml` (plus seeded `policy-schema.yaml`), in the folder of [Fleet Configuration Folder](config-paths.md)
 - State: `state.yaml` (per-agent output hashes keyed by agent name with a pane-ID fallback, cadence timestamps, cooldown and rate-limit clocks) and the decision log `wake_log.yaml` under `~/.local/state/fleet-monitor/<fleet>/`
 - Systemd user template unit `fleet-monitor@<fleet>.service` (`After=herdr.service`, `Restart=on-failure`, `RestartPreventExitStatus=11 16`), started by hand and not enabled at login by default.
   Fleet setup does not install or enable the unit, because a user service persists across sessions and starting a daemon should be an explicit operator choice, not a side effect of setup.
@@ -917,11 +917,11 @@ Because the check runs in the daemon and reads the board, herdr, the decision lo
 
 Traces To: R-FLEET-065
 
-Allocate a unique wake id before rendering or choosing delivery form, using a compact local time with offset (R-FMT-035) and a collision-resistant suffix.
+Allocate a unique wake id before rendering or choosing delivery form, in the inbox id form of [Inbox Files](file-formats-agent-fleet.md#inbox-files): the compact local time with offset (R-FMT-035), the sender name, and the slug of the wake's subject, or of its first reason when it has none, with `-2`, `-3` after a clash in the same second.
 An inline wake carries `Wake id: <wake id>` in its body; a long wake also uses that id as its filename stem and in its pointer.
 The same id is the `data.duty` of the quartermaster's `outcome` event.
 
-The captain echoes the id with one mechanism: it records an `ack` event with `data.wake_id` and `data.outcome` in the fleet event log with the `ack` command of the event log tool, which also sets the wake's state (R-STATE-026).
+The captain echoes the id with one mechanism: it records an `ack` event with `data.wake_id` and an optional `data.outcome` in the fleet event log with the `ack` command of the event log tool, which also sets the wake's state (R-STATE-026).
 An `ack` event is an acknowledgement for the audit trail and is never an outcome, because outcome checks are evidence-based, read live from the board, herdr, the decision log, and the inbox (Outcome Checks), and a captain's own claim never counts.
 
 A retry reuses the id.
@@ -961,9 +961,10 @@ Traces To: R-FLEET-049, R-FLEET-050, R-FLEET-051, R-FLEET-064
 
 The daemon writes these events through the event log writer, as history; the ladder's state is the check's record in the monitor state file (R-STATE-027):
 
-- a `review_wake` event, with `data.captain`, `data.reason`, and `data.wake_id`, when it delivers a review wake or a duty wake;
-- a `checked` event, with `data.captain`, `data.reason`, and `data.outcome`, when a check finds a visible outcome, where `data.outcome` is one of `board`, `notional`, `blocked_card`, `motion`, or `quartermaster_line` (the quartermaster's own `outcome` event, which keeps its own name so the two writers never share a form);
-- a `miss` event, with `data.count`, `data.captain`, `data.reason`, and `data.rung`, when a check misses, where `data.rung` is one of `reprompt`, `admiral`, or `operator`.
+- a `review_wake` event, with `data.captain`, `data.reason`, `data.wake_id`, and an optional `data.agent`, when it delivers a review wake or a duty wake;
+- a `checked` event, with `data.captain`, `data.reason`, `data.outcome`, and an optional `data.agent`, when a check finds a visible outcome, where `data.outcome` is one of `board`, `notional`, `blocked_card`, `motion`, `minimum_working`, or `quartermaster_line` (the quartermaster's own `outcome` event, which keeps its own name so the two writers never share a form);
+- a `miss` event, with `data.count`, `data.captain`, `data.reason`, `data.rung`, and an optional `data.agent`, when a check misses, where `data.rung` is one of `reprompt`, `admiral`, or `operator`.
+  `minimum_working` means the minimum number of working agents was reached, and the optional `data.agent` is the `name@fleet` address of the agent that a `stall_likely` or `blocked` reason is about (maintainer additions).
   The miss count and rung are also stored in the check's record of the monitor state file, and no tool reads them back from the log (R-STATE-027).
 
 The miss count is stored in the check's record, reset by a visible outcome, and there is one count per captain across all review reasons, including the reminder carried as content.
@@ -1007,7 +1008,7 @@ The quartermaster ladder, by miss count `n`:
 1. `n = 1`: deliver a duty wake with the reason `no_idle_violation` through [Safe-Send Integration](#safe-send-integration).
 2. `n = 2`, or at any miss when the quartermaster's pane is hung or unreadable: alert the operator by writing an alert file to the quartermaster policy's `operator_inbox`, the existing operator path, and by running `urgent_push` only where the policy already uses it for a real emergency.
    The alert names the quartermaster, the duty wake id, and the miss count, and no decision-log card is opened for it.
-   Every operator alert file carries its key in the `key` field of its front matter (see [Alert File](file-formats-agent-fleet.md#alert-file)) and never in its name, which is the alert's opaque id; the quartermaster's key is `quartermaster-alert:<quartermaster name>:<episode start stamp>`, with the stamp a compact local time such as `20261212T100000-0500`, and its `notify` events use that key as their `data.key`.
+   Every operator alert file carries its key in the `key` field of its front matter (see [Alert File](file-formats-agent-fleet.md#alert-file)) and never in its name, which is the alert's inbox id; the quartermaster's key is `quartermaster-alert:<quartermaster name>:<episode start stamp>`, with the stamp a compact local time such as `20261212T100000-0500`, and its `notify` events use that key as their `data.key`.
    Strategic duty alerts use `admiral-alert:<admiral name>:<episode start stamp>` instead, so simultaneous resource and strategic alerts from an admiral holding both duties keep separate files.
    The daemon writes one alert file per escalation episode, from the miss that reaches the operator until the next counted `outcome` event, and not one per window.
 
@@ -1196,7 +1197,8 @@ The command prints YAML with these keys:
 - `window_start`: local-offset timestamp.
 - `resets_at`: local-offset timestamp, later than `window_start`.
 
-The reader stores each reading in the pool's record of the `readings` map of the monitor state file, as [Monitor State File](file-formats-agent-fleet.md#monitor-state-file) defines, and writes it as one `meter` event in the fleet event log as an audit copy (R-FLEET-037), with `data.pool`, `data.read_at`, `data.result` (`ok` or `unreadable`), and, for `ok`, `data.used`, `data.start`, and `data.resets`, or, for `unreadable`, an error code in `data.error` and the text in `detail`.
+The reader stores each reading in the pool's record of the `readings` map of the monitor state file, as [Monitor State File](file-formats-agent-fleet.md#monitor-state-file) defines, and writes it as one `meter` event in the fleet event log as an audit copy (R-FLEET-037), with `data.pool`, `data.read_at`, `data.result` (`ok` or `unreadable`), and, for `ok`, `data.used`, `data.start`, and `data.resets`.
+An `unreadable` event holds an error code in `data.error` from the closed list of meter error codes (`command_failed`, `command_timeout`, and `invalid_output`, as [Closed Lists](file-formats.md#closed-lists) defines) and the text in `detail`.
 `read_at` is the reader's own local-offset timestamp, read from the clock before the line is written.
 The reader stores a reading, and writes its `meter` event, only when the gate makes a decision for that pool or when the reading differs from the pool's stored `latest`, and not on every tick, so the log is not flooded.
 It exits `0` for `ok`, `target_not_ready` (14) for `unreadable`, `usage_error` (2) for a bad fleet or pool name, and `integrity_failure` (16) for a bad policy.

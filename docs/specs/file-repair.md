@@ -16,9 +16,9 @@ A file is in scope when one tool is its only writer and its content is YAML read
 Each entry names the owning tool, the commands whose run repairs the file, and the kind of the file, which is the data the tool passes to the helper.
 
 - The decision log, owned by `decision_log.py`: mutating commands except `init`.
-  Its kind is `skills/decision-log/assets/decision-log-schema.json`, and its key order is that of the [Card Schema](decision-log.md#card-schema).
+  Its kind is `skills/decision-log/assets/decision-log-schema.yaml`, and its key order is that of the [Card Schema](decision-log.md#card-schema).
 - The todos file, owned by `todos.py`: mutating commands except `init`.
-  Its kind is `skills/task-management/assets/todos-schema.json`.
+  Its kind is `skills/task-management/assets/todos-schema.yaml`.
 - The fleet-monitor policy, `policy.yaml`, owned by `fleet_monitor_policy.py`: `set`.
   Its kind is the policy schema, `skills/agent-fleet/references/policy-schema.yaml`.
 - The hang watch list, owned by `fleet_monitor_policy.py watch`: `watch add` and `watch remove`.

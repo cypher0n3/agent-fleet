@@ -66,7 +66,7 @@ Traces To: R-MAIL-005, R-MAIL-007
 
 A message file is `<id>.md` in the recipient's inbox, and its front matter is that of [Inbox Files](file-formats-agent-fleet.md#inbox-files):
 
-- `id` is the compact local time with offset (R-FMT-035), such as `20261218T093000-0500`, then the sender's name, then the recipient's name, joined with hyphens, and `-<n>` after a clash, so no file is overwritten; a name that is not letters, digits, `.`, `_`, or `-` is refused.
+- `id` is the compact local time with offset (R-FMT-035), such as `20261218T093000-0500`, then the sender's name, then the slug of the title, joined with hyphens, with no recipient, and `-<n>` after a clash, so no file is overwritten, as [Inbox Files](file-formats-agent-fleet.md#inbox-files) defines the slug (OQ-17e); a name that is not letters, digits, `.`, `_`, or `-` is refused.
 - The file is written atomically: to a hidden temporary file in the inbox, synced, then given its name by a hard link, which fails rather than replace a file.
   A file is never changed after that.
 

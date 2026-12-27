@@ -316,7 +316,7 @@ Traces To: R-STATE-001, R-STATE-002, R-STATE-004, R-STATE-015
 
 Machine: `alerts.ALERT`.
 Inventory machine 8.
-An alert is one YAML file with a `state` field (see [Alert File](file-formats-agent-fleet.md#alert-file)), and the file name is an opaque id.
+An alert is one YAML file with a `state` field (see [Alert File](file-formats-agent-fleet.md#alert-file)), and the file name is the alert's inbox id.
 The folder and the name carry no state.
 A tool that moves an open alert to `read/` changes nothing about its state.
 
