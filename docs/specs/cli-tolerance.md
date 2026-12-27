@@ -207,7 +207,8 @@ A refused state change or other failure that is not about the arguments is not a
 A command that changes anything, such as a file, a record, a pane, or a setting, refuses a switch it does not declare, however close the name is to a declared one, and it does nothing else first (BR-02, R-FLEET-251).
 The refusal is a usage error with the error code `unknown_switch`, the unknown token as its `subject`, the command's declared switches whose names are close as its `candidates`, and the corrected command as its remedy when exactly one synonym or alias of [Argument Rewrite](#argument-rewrite) resolves it.
 A close name is a candidate only and is never applied, and a mutating command never abbreviates a switch or passes unknown switches on to the code that changes something.
-The rule follows OQ-05 and OQ-05a, since a wrong guess on a changing command costs more than a retry.
+The rule follows OQ-05 and OQ-05a, since stripping a mistyped `--dry-run` would run the change for real.
+A command that changes nothing keeps the other half of BR-02: it strips an unknown switch, with its value when it has one, and reports one `unknown_key_stripped` note that names the switch, so the read still runs (OQ-05a).
 A tool reports such an error through the root parser's `error`, with `argparse`'s own wording where one fits: `argument <switch>: invalid ...` for a rejected value, and `the following arguments are required: <switch>` for a missing one, so the example below can correct it.
 The overridden `error` reports an error record with exit code 2 (R-OUT-008) that holds, in order:
 

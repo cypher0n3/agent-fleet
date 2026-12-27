@@ -98,7 +98,7 @@ The questions that remain open after these answers are listed in [Open Questions
     The old `--fresh` switch is replaced by `--clean`.
 51. A fleet keeps one monitor state file, the specification documents the owning module of each key, and R-STATE-040 drops the enforced registry of readers (OQ-17b; R-STATE-040).
 52. BR-01: `force_required` is a permanent error code with the exit reason `approval_required` (17), and the classification sentence of the output contracts lists it (maintainer ruling derived from OQ-05 and OQ-05a; R-OUT-024; items 41 and 52 are the same ruling).
-    BR-02: a command that changes anything refuses an unknown switch, whatever its closeness to a declared one, as the usage error `unknown_switch`, and close names appear only as candidates and are never applied (maintainer ruling derived from OQ-05 and OQ-05a; R-FLEET-251).
+    BR-02: a command that changes anything refuses an unknown switch, whatever its closeness to a declared one, as the usage error `unknown_switch`, and close names appear only as candidates and are never applied, while a command that changes nothing strips an unknown switch with an `unknown_key_stripped` note (maintainer ruling derived from OQ-05 and OQ-05a; R-FLEET-251).
 53. A decision card's `supersedes` is a list of letters, since one card can replace several (maintainer direction; P-08, R-STATE-024).
 54. A person in an identity record has a `fleet` as well, since the operator and every person are written `name@<fleet>` (maintainer direction; R-FMT-032, R-FMT-033).
 55. A card's `followed_up_at` and `archived_at` may be null, which is a value meaning the step was not done, and not a gap (maintainer direction; R-STATE-051).
