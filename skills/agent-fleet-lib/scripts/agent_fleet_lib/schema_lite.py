@@ -74,9 +74,14 @@ def _problem(path: str, problem: str, **fields: object) -> dict:
 
 
 def resolve(schema: dict, root: dict) -> dict:
-    """Follow `$ref` pointers until the schema names no other; `closed-lists#/name` is an enum of that list."""
+    """Follow `$ref` pointers until the schema names no other; `closed-lists#/name` is an enum of that list.
+
+    The keywords written beside a `$ref`, such as `x-aliases` and `default`, are kept and win over the target's.
+    """
     seen: set[str] = set()
+    beside: dict = {}
     while "$ref" in schema:
+        beside = {**{key: value for key, value in schema.items() if key != "$ref"}, **beside}
         ref = schema["$ref"]
         if ref in seen:
             raise SchemaError(f"the reference {ref!r} loops")
@@ -98,7 +103,7 @@ def resolve(schema: dict, root: dict) -> dict:
         if not isinstance(target, dict):
             raise SchemaError(f"the reference {ref!r} is not a schema")
         schema = target
-    return schema
+    return {**schema, **beside} if beside else schema
 
 
 def _type_problems(schema: dict, value: object, path: str) -> list[dict]:

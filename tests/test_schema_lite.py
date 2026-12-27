@@ -8,7 +8,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from agent_fleet_lib import file_repair
 from agent_fleet_lib import schema_lite as lite
+from agent_fleet_lib.closed_lists import ALL
 from agent_fleet_lib.errors import FleetError
 
 ROOT = {
@@ -149,3 +151,26 @@ class SchemaDefinitionTests(unittest.TestCase):
                 path.write_text(text)
                 with self.assertRaises(lite.SchemaError):
                     lite.load_schema(path)
+
+
+class RefSiblingTests(unittest.TestCase):
+    """Keywords beside a `$ref` survive the resolve."""
+
+    def test_x_aliases_and_default_beside_a_ref_are_kept(self):
+        node = {"$ref": "closed-lists#/outcomes", "x-aliases": "outcome", "default": "unchanged"}
+        resolved = lite.resolve(node, {})
+        self.assertEqual((resolved["x-aliases"], resolved["default"]), ("outcome", "unchanged"))
+        self.assertEqual(resolved["enum"], list(ALL["outcomes"]))
+        root = {"$defs": {"s": {"enum": ["a"], "x-aliases": "inner"}}}
+        local = lite.resolve({"$ref": "#/$defs/s", "x-aliases": "outer"}, root)
+        self.assertEqual((local["enum"], local["x-aliases"]), (["a"], "outer"))
+        self.assertEqual(lite.resolve({"$ref": "#/$defs/s"}, root), root["$defs"]["s"])
+
+    def test_an_alias_repair_applies_through_a_closed_list_ref(self):
+        schema = {"type": "object",
+                  "properties": {"outcome": {"$ref": "closed-lists#/outcomes", "x-aliases": "outcome"}}}
+        dictionary = {"version": 1, "values": {"outcome": {"changed": "updated"}}}
+        document = {"outcome": "Changed"}
+        notes = file_repair.repair_document(schema, document, dictionary)
+        self.assertEqual(document, {"outcome": "updated"})
+        self.assertEqual([note["step"] for note in notes], ["alias_dictionary"])
