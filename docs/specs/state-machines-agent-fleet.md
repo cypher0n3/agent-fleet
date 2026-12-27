@@ -55,14 +55,18 @@ A raw command text is never a step name.
 
 ## Relaunch and Session Continuity
 
-Traces To: R-STATE-057, R-STATE-058, R-STATE-059, R-KEEP-006
+Traces To: R-STATE-057, R-STATE-058, R-STATE-059, R-STATE-073, R-STATE-074, R-KEEP-006
 
 The seat record in the monitor state file holds each agent's last session id and is the only stored record of an agent's session.
 A relaunch reads the id from there and no other place.
 
 - A resume relaunch passes the stored session to the agent's tool and keeps its session continuity, its checks before the exit, and its move to the configured home, as [Kept Behaviors](kept-behaviors.md) lists.
-- A relaunch asked for with clean context (the `--clean` switch) starts a new session, never passes the stored id, and replaces the stored id with the new session's id only after the new session is confirmed by the verified input box and the session read.
+- A relaunch resumes only a stored session of state `known` (R-STATE-073).
+- A relaunch asked for with clean context (the `--clean` switch, the only switch for it) starts a new session whatever state is stored, never passes the stored id, and replaces the stored id with the new session's id only after the new session is confirmed by the verified input box and the session read.
   Until then the record holds the old id, and a failed clean relaunch leaves it unchanged.
+- A relaunch without `--clean` whose stored session is `unknown` starts clean, and prints the note `clean_fallback` that says so; its `session_kind` is `clean` (R-STATE-074).
+- A relaunch whose stored session is `pending` is refused before anything is closed, with the error code `session_pending`, retryable, exit reason `refused_retryable` (10), and writes no relaunch event record.
+  A stored `pending` is a launch or relaunch that began and has not recorded its id, so it clears when that start succeeds or fails.
 - Every relaunch writes one event record with `session_kind`, `old_session`, and `new_session`, and prints the same three fields in its result record.
   A resume relaunch has `new_session` equal to `old_session` when the tool keeps the id, and the new id when the tool issues one.
 

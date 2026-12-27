@@ -93,3 +93,8 @@ The questions that remain open after these answers are listed in [Open Questions
 48. A migrated record has every required value, with no gap, no placeholder, and no migrated-only exemption, so `at` is never null on a record marked migrated and the earlier `migrated: true` exemption is dropped (OQ-16; R-MIG-004).
     The migrating agent finds the values or asks the operator, the migration plan lists each missing value with where it looked, apply refuses until a supplied mapping covers them all, and a passed silent default that nobody applied stays open.
 49. R-TODOS-090 follows OQ-05a: a ref kind or tracker is repaired only by the deterministic steps, and close names appear only as candidates in the refusal, never applied (maintainer direction; R-TODOS-090, R-TODOS-091, R-OUT-023).
+50. A stored session is `known`, `pending`, or `unknown`, and `--clean` forces a fresh session whatever is stored (OQ-17a; R-STATE-073, R-STATE-074, R-FLEET-124).
+    A relaunch without `--clean` of an `unknown` session starts clean and reports a note, and one of a `pending` session is refused as retryable.
+    The old `--fresh` switch is replaced by `--clean`.
+51. A fleet keeps one monitor state file, the specification documents the owning module of each key, and R-STATE-040 drops the enforced registry of readers (OQ-17b; R-STATE-040).
+52. `force_required` is a permanent error code with the exit reason `approval_required`, and the classification sentence of the output contracts lists it (maintainer direction; R-OUT-024).

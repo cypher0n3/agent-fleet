@@ -244,7 +244,7 @@ The background deliverer, `herdr_send.py deliver <pane>`, is started detached in
 A later `prompt` to the same target delivers saved messages oldest first.
 A repeated identical `prompt` of 20 characters or more within 60 seconds does not save or send a second copy, as [Retried Commands](cli-tolerance.md#retried-commands) defines, unless the caller passes `--again`.
 The fleet naming send passes `--again`, so a new session's rename and the resend are typed.
-Every fleet exit, including stop, an up relaunch, and `--fresh`, sends the exit once more with `--again` when the first send was not typed and the agent is still the foreground.
+Every fleet exit, including stop, an up relaunch, and `--clean`, sends the exit once more with `--again` when the first send was not typed and the agent is still the foreground.
 That resend does not rely on `/quit` or `/exit` being shorter than 20 characters.
 
 The exit status is a reason of the shared exit-code table, and [Exit Reasons](safe-send.md#exit-reasons) maps each send outcome to its reason.

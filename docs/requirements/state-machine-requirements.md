@@ -311,13 +311,15 @@ The fleet monitor's state file SHALL have a schema that lists every key, and the
 
 Carries: R-FLEET-020, R-FLEET-066.
 
-### R-STATE-040: No Unread Fields
+### R-STATE-040: Every Monitor State Key Has an Owner
 
-The fleet monitor's state file SHALL hold no field that no tool reads.
+A fleet SHALL keep one monitor state file, and the specification SHALL name, for every key of that file, the module that owns it, meaning the module that writes the key and reads it back.
+The monitor state file SHALL hold no key that its owning module does not read.
 
 Rationale: today the backlog time stamp is written and never read; R-STATE-060 now reads it.
+The owners are documented in the specification, and no enforcing registry of readers is kept.
 
-Carries: new.
+Carries: new (owner decision, OQ-17b).
 
 ### R-STATE-041: A Claim Exists Only While a Task is in Progress
 
@@ -441,6 +443,8 @@ A relaunch asked for with clean context SHALL start a new session, SHALL NOT res
 
 Rationale: leads and admirals often relaunch an agent with clean context on the owner's instruction.
 
+Amended by: R-STATE-073.
+
 Carries: new (owner decision).
 
 ### R-STATE-059: A Relaunch Says Which Kind It Was
@@ -538,3 +542,24 @@ The work log has no state machine.
 - Machine 25, Trust record: proposed states: trusted, untrusted, refused, unknown, unwritable; owning skill: agent-fleet; fix order: none given.
 - Machine 26, Budget reading and alert: proposed states: reading: ok, stale, unknown; alert: pending, partly delivered, delivered, abandoned; owning skill: agent-fleet; fix order: none given.
 - Machine 27, Exit codes: proposed states: one table of code, name, meaning, and owning tool; owning skill: shared; fix order: 6.
+
+### R-STATE-073: A Stored Session Has a Known, Pending, or Unknown State
+
+The fleet monitor's seat record SHALL store each agent's session as one of three states: `known`, which has a session id, `pending`, which is a launch or relaunch that has started and not yet recorded its id, and `unknown`, which has no id.
+A relaunch SHALL resume only a `known` session.
+A relaunch with the clean switch, `--clean`, SHALL start a fresh session whatever state is stored, and the tool SHALL accept no other switch for it.
+
+Amends: R-FLEET-124, R-STATE-058.
+
+Carries: new (owner decision, OQ-17a).
+
+### R-STATE-074: Unknown Sessions Fall Back to Clean and Pending Sessions Get Refused
+
+A relaunch without `--clean` of an agent whose stored session is `unknown` SHALL start a clean session in its place and SHALL report a note that says it did.
+A relaunch of an agent whose stored session is `pending` SHALL be refused as retryable before anything is closed, and SHALL NOT start a session.
+
+Rationale: the operator relaunches on a captain's instruction, so a lost session id must not stop a relaunch, and a start still in flight must not be interrupted.
+
+Amends: R-FLEET-124.
+
+Carries: new (owner decision, OQ-17a).

@@ -12,23 +12,35 @@ Traces To: R-STATE-039, R-STATE-040, R-STATE-012, R-STATE-013, R-STATE-027, R-ST
 
 The fleet monitor's state file is `state.yaml`, kind `agent-fleet-monitor-state`, in the fleet's state folder.
 Its schema lists every key, and the monitor checks the file against it on load and before every write.
-Every key has a reader recorded beside the schema, and a key with no reader is refused by the schema test.
-Only the monitor and the commands named below write the file, and each write is under the file's lock.
+There is one such file for each fleet, and every top-level key has one owning module, or a stated owner for each part of it, the module that writes it and reads it back, named in the list below (R-STATE-040).
+No registry of readers is kept or tested, and a key that its owning module does not read is removed from the schema.
+Only the owning modules write the file, and each write is under the file's lock.
 The file holds explicit states and no flag that only makes sense with another flag.
 
 The top-level keys are these.
 
 - `meta`: `created` and `updated`.
+  Owner: `fleet_monitor.py`.
 - `heartbeat`: `at`, the time of the last completed tick, and `next_tick_due`.
+  Owner: `fleet_monitor.py`.
 - `daemon`: `state` (see [Daemon Health](state-machines-agent-fleet.md#daemon-health)), `backoff_seconds`, and `since`.
+  Owner: `fleet_monitor.py`.
 - `seats`: a map from `name@fleet` to the seat record below.
+  Owner: `seat_watch.py`, except the seat record's `session`, which `fleet_agents.py` owns because the launch and relaunch commands write it.
 - `captains`: a map from a captain's name to the captain record below.
+  Owner: `fleet_monitor.py`.
 - `checks`: the no-idle checks, a map from `<scope>:<subject>` to the check record of [Captain No-Idle Check](state-machines-agent-fleet.md#captain-no-idle-check).
+  Owner: `fleet_monitor.py`.
 - `wakes`: the uncertain wakes, a map from wake id to the record of [Uncertain Wake](state-machines-agent-fleet.md#uncertain-wake).
+  Owner: `fleet_monitor.py`.
 - `episodes`: the groups `hung_pane` and `missing_captain`, each a map from a name to the episode record of [Episodes](state-machines-agent-fleet.md#episodes).
+  Owner: `fleet_monitor.py`.
 - `degraded`: the active degraded conditions, a map from `<component>.<condition>` to its record.
+  Owner: `fleet_monitor.py` for the conditions of the component `fleet-monitor`, and `seat_watch.py` for those of the component `seat-watch`.
 - `notifications`: a map from a notification key to its record.
+  Owner: `fleet_notify.py`.
 - `grants`: a map from a grant id to `status`, per [Grants](state-machines.md#grants).
+  Owner: `fleet_backends.py`.
 
 The seat record holds the state of one watched seat (R-STATE-012) and the data that a state needs beside it (R-STATE-008).
 

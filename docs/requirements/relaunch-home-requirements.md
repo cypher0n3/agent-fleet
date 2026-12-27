@@ -54,7 +54,7 @@ Rationale: Claude asks before an exit that would end its running subagents and s
 
 ### R-FLEET-227: Old Process Gone Before the New Start
 
-Every relaunch SHALL confirm, after the exit and before it starts the new agent, that the old agent's process has left the pane and that herdr no longer lists its name, whether or not a session is moved and with or without `--fresh`.
+Every relaunch SHALL confirm, after the exit and before it starts the new agent, that the old agent's process has left the pane and that herdr no longer lists its name, whether or not a session is moved and with or without `--clean`.
 A relaunch that cannot confirm it SHALL NOT start the agent.
 A stop SHALL confirm the same before it reports the agent as stopped.
 

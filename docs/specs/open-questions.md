@@ -34,8 +34,8 @@ These are places where two source documents disagree, and the specification chos
 These choices fill a gap that the requirements leave, and each can change without changing a requirement.
 
 1. The policy key names `prompting.wake_cadence` and `backend_check`, the event names `wake_delayed` and `backend_check`, and the codes `captain_working`, `delay_bound`, `seat_working`, `no_slot`, and `status_not_allowed`.
-2. The names of the switches that the requirements leave open, `--clean` for a clean relaunch and `--supersedes` for a replacement decision card, and the closed list of session states `known`, `pending`, and `unknown`.
-3. The monitor state file's shape: the keys, the seat record's fields, where each machine's state is stored, and the registry of key readers that makes R-STATE-040 testable.
+2. The names of the switches that the requirements leave open, `--clean` for a clean relaunch and `--supersedes` for a replacement decision card, the closed list of session states `known`, `pending`, and `unknown`, and the codes `session_pending` and `clean_fallback` (R-STATE-073, R-STATE-074).
+3. The monitor state file's shape: the keys, the seat record's fields, where each machine's state is stored, with the owning module of each key (R-STATE-040), where the owners listed in [Monitor State File](file-formats-agent-fleet.md#monitor-state-file) are specification choices.
 4. The place of a grant's status, the `grants` map of the monitor state file, in place of the policy file (proposed change P-14).
 5. The saved message as one flat NDJSON record with a lock in place of folders and a claim rename, and the deliverer report states `running`, `started`, and `start_failed`.
 6. The inbox message id, built from the compact time, the sender's name, and the recipient's name, and the file name that equals it (R-FMT-010).

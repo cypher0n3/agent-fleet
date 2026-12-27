@@ -1124,9 +1124,8 @@ The watchdog SHALL detect a loaded but stopped launchd daemon through read-only 
 ### R-FLEET-124: Relaunch Continuity by Default
 
 A relaunch SHALL read the pane and session from herdr and SHALL record the pane in the fleet event log before the agent exits, and SHALL record the session id once it is known.
-A relaunch SHALL resume the existing session by default and SHALL start fresh only when explicitly directed, omitting the session arguments while reusing the agent's tab, pane, name, and home and setting its thread name again.
-A requested resume without a session value, for a kind whose session comes only from herdr, SHALL stop with an `Error:` line that says `--fresh` needs direction to start without context, and SHALL ask the operator rather than silently starting fresh.
-That error SHALL name the agent, SHALL say nothing was closed, and SHALL name both `--session ID` and `--fresh`, and the tool SHALL NOT send the exit.
+A relaunch SHALL resume the existing session by default and SHALL start clean when `--clean` is given or when the stored session is `unknown` as R-STATE-074 says, omitting the session arguments while reusing the agent's tab, pane, name, and home and setting its thread name again.
+A relaunch whose stored session is `pending` SHALL be refused as R-STATE-074 says, naming the agent and saying nothing was closed, and the tool SHALL NOT send the exit.
 A kind whose `quit_line` names the resume line MAY have no herdr session.
 The session SHALL be `--session`, then herdr's agent_session, and only then the quit line, unless `quit_line` sets `herdr: false`.
 Before the exit, `--dry-run` and the pre-exit report SHALL show that session as `from the exit line`.
@@ -1145,19 +1144,19 @@ A longer line that only begins with that command SHALL NOT count as the echo.
 A resume line before that echo SHALL NOT count, including one an alternate screen hid from the before snapshot.
 An id that also appears before the echo SHALL still count on the resume line after it.
 When the history has no such echo, that exit has no resume line.
-When the line is missing or does not parse, the event log SHALL show the session as unknown, and the tool SHALL stop without starting and SHALL report that the agent is down, its pane, the pane's last lines, and both `agent relaunch NAME --session ID` and `agent relaunch NAME --fresh`.
+When the line is missing or does not parse, the event log SHALL show the session as unknown, and the tool SHALL start clean with the note of R-STATE-074 and SHALL report that the agent was down, its pane, the pane's last lines, and both `agent relaunch NAME --session ID` and `agent relaunch NAME --clean`.
 A kind whose `quit_line` sets `herdr: false` SHALL NOT resume herdr's agent_session, including the session read after `--wait`.
 Claude SHALL take its session from `--session` or from that quit line.
 When the agent has already exited, a relaunch SHALL skip the exit and SHALL take the session from `--session`, or else from the event log.
-A recorded session of pending, unknown, or `from the exit line` SHALL count as no session, and the tool SHALL stop with the no-session error.
+A recorded session of `pending` SHALL be refused, and one of `unknown` or `from the exit line` SHALL count as no session and SHALL start clean with the note, as R-STATE-074 says.
 The session field SHALL change only on a start or a resume.
 `agent stop` SHALL log herdr's session when the kind trusts herdr and herdr has one.
 Otherwise it SHALL log the quit line this exit printed, when the kind has one.
 Otherwise it SHALL carry the last session field forward, unchanged.
-`unknown` SHALL be that field only when the log holds no id, which is already the record after `--fresh` or a fresh launch.
+`unknown` SHALL be that field only when the log holds no id, which is already the record after `--clean` or a fresh launch.
 A stop of a kind whose `quit_line` sets `herdr: false` SHALL NOT log herdr's agent_session.
-`--fresh`, and a launch whose id is not known yet, SHALL log `unknown` before the start, and that SHALL replace the older id.
-A `--fresh` relaunch that stops before the start finishes, including `needs_trust`, SHALL leave `unknown`, and the next down relaunch SHALL have no session.
+`--clean`, and a launch whose id is not known yet, SHALL log `unknown` before the start, and that SHALL replace the older id.
+A `--clean` relaunch that stops before the start finishes, including `needs_trust`, SHALL leave `unknown`, and the next down relaunch SHALL have no session.
 When that launch reaches ready and herdr has a session the kind trusts, the tool SHALL append that id.
 A launch that stops at needs_trust, a ready timeout, a failed naming send, or agent_not_ready SHALL leave `unknown` as the last session.
 A relaunch record that names a session SHALL be appended only after that start succeeds.
@@ -1171,7 +1170,7 @@ The naming check SHALL use the kind's `title` rule.
 A rule of `{name}` matches that name alone, and `{name} | *` matches a title that continues after the name.
 The naming send SHALL pass `--again`, so a prompt repeated within 60 seconds is typed.
 A refused or queued naming send SHALL fail at once with herdr_send's result.
-Every exit send, including stop, an up relaunch, and `--fresh`, SHALL wait for a verified empty input box before the exit send.
+Every exit send, including stop, an up relaunch, and `--clean`, SHALL wait for a verified empty input box before the exit send.
 After that send, the exit SHALL require the exit text on a new line or the process to leave.
 When neither happens within a short bound and the agent is still the foreground, the exit SHALL be sent once more with `--again`, then fail with the pane's last lines and the remaining command.
 That resend, and every other fleet resend, SHALL pass `--again` and SHALL NOT depend on the exit text being shorter than 20 characters.
@@ -1180,6 +1179,8 @@ A line already on the pane before that send SHALL NOT count as the rename.
 A kind whose `ready` is `unverified` SHALL fail the ready wait at once with that reason.
 `--session ID` and a parsed quit line SHALL log that id.
 A down relaunch SHALL still read only the last record.
+
+Amended by: R-STATE-073, R-STATE-074.
 
 ### R-FLEET-224: Start Echo and Quit Line Behind Any Shell Prompt
 
