@@ -169,7 +169,7 @@ def _verdict(card: dict | None, now: datetime, max_age: int) -> tuple[str, str]:
         return "open", "refused_retryable"
     if status == states.DEFERRED:
         return "deferred", "success"
-    aged = status == states.INTERIM and (now - parse_instant(card["interim"]["applied_at"])).total_seconds() > max_age
+    aged = status == states.INTERIM and (now - parse_instant(card["interim"]["at"])).total_seconds() > max_age
     return "open", "refused_retryable" if aged else "success"
 
 

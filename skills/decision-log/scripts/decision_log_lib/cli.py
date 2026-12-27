@@ -31,12 +31,12 @@ from .session import Session
 
 PROG = "decision_log.py"
 # Each command: its about text, then its string switches, bare switches, repeatable switches, and positionals.
-COMMON = ("file config by", "fleet", "", "")
+COMMON = ("file config by fleet", "strict", "", "")
 MATCHER = "fixed_strings ignore_case case_sensitive smart_case word_regexp line_regexp invert_match multiline"
 TABLE = {
     "init": ("Create the log", ("title log_id", "", "", "")),
-    "add": ("Open a card", ("type supersedes recommend reason owner context session parent follows requester key "
-                            "note_level note_link note_captain at", "blocking", "option blocks", "question")),
+    "add": ("Open a card", ("type recommend reason owner context session parent follows requester key "
+                            "note_level note_link note_captain at", "blocking", "option blocks supersedes", "question")),
     "promote": ("Turn a question into a decision", ("recommend reason", "", "option", "letter")),
     "interim": ("Record an interim ruling", ("option reason", "", "", "letter")),
     "defer": ("Put a card off until a time", ("until note", "", "", "letter")),
@@ -66,6 +66,8 @@ SHORT = {"-e": "--search", "-F": "--fixed-strings", "-i": "--ignore-case", "-s":
          "-S": "--smart-case", "-w": "--word-regexp", "-x": "--line-regexp", "-v": "--invert-match",
          "-U": "--multiline"}
 CASES = {"ignore_case": "ignore", "case_sensitive": "sensitive", "smart_case": "smart"}
+CHANGING = frozenset({"init", "add", "promote", "interim", "defer", "reopen", "answer", "close", "archive",
+                      "follow-up"})
 DEFAULTS = {"add": {"type": "decision"}, "export": {"format": "markdown"}}
 HANDLERS: dict[str, Callable[[Session, argparse.Namespace], object]] = {
     "add": opening.add, "promote": opening.promote, "interim": lifecycle.interim, "defer": lifecycle.defer,
@@ -85,7 +87,7 @@ def _command(name: str) -> Command:
     strings, flags, lists, positionals = _groups(name)
     fields = tuple(Field(item) for item in dict.fromkeys((*strings, *flags, *lists, *positionals)))
     synonyms = {**SYNONYMS["tool"], **SYNONYMS.get(name, {})}
-    return Command(CommandSpec(name, fields, synonyms), frozenset(flags), frozenset(lists), positionals)
+    return Command(CommandSpec(name, fields, synonyms, changes=name in CHANGING), frozenset(flags), frozenset(lists), positionals)
 
 
 CLI = Cli(tuple(_command(name) for name in TABLE))
@@ -109,11 +111,13 @@ def _usage(name: str | None) -> dict:
     for item in [name] if name else list(TABLE):
         strings, flags, lists, positionals = _groups(item)
         switches = [value for value in dict.fromkeys((*strings, *flags, *lists)) if value not in positionals]
-        commands.append({"command": item, "about": TABLE[item][0], "arguments": [value.upper() for value in
-                                                                                 positionals],
-                         "switches": ["--" + value.replace("_", "-") for value in switches]})
+        shown = {"command": item, "about": TABLE[item][0], "arguments": [value.upper() for value in positionals]}
+        if name:
+            shown["switches"] = ["--" + value.replace("_", "-") for value in switches]
+        commands.append(shown)
     return {"usage": f"{PROG} COMMAND [SWITCHES]; a card is a letter, `LOG:LETTER`, or a ruling `LOG:NUMBER`",
             "input": "--input FILE|- reads the operations from a document or from standard input",
+            "more": f"{PROG} COMMAND --help lists the switches of one command",
             "commands": commands}
 
 
@@ -128,8 +132,9 @@ def _execute(operation: tolerant_cli.Parsed, invocation: list[str], environ: Map
              clock: Callable | None, extra: list[dict]) -> tuple[object, int]:
     """Run one operation, which was typed as `invocation`, and return its output and exit status."""
     args = namespace(operation, invocation)
-    location = store.locate(args.file, environ, cwd, bool(args.fleet), args.config)
-    session = Session(location.path, environ, **({"clock": clock} if clock else {}), config=location.config, cwd=cwd)
+    location = store.locate(args.file, environ, cwd, bool(args.strict), args.config, args.fleet)
+    session = Session(location.path, environ, **({"clock": clock} if clock else {}), config=location.config, cwd=cwd,
+                      fleet_name=args.fleet)
     session.notes.extend([*extra, *operation.notes])
     document = HANDLERS[args.command](session, args) if args.command != "init" else _init(session, args, location)
     if args.command == "init" and session.notes:

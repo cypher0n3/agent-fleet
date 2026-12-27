@@ -82,7 +82,8 @@ def _links(card: dict, by_letter: dict[str, dict]) -> list[str]:
     found = []
     if "follows" in card and card["follows"] not in by_letter:
         found.append("follows_names_no_card")
-    if "supersedes" in card and (card["supersedes"] not in by_letter or card["supersedes"] == card["letter"]):
+    if "supersedes" in card and (not card["supersedes"] or any(
+            name not in by_letter or name == card["letter"] for name in card["supersedes"])):
         found.append("supersedes_names_no_other_card")
     if "parent" in card:
         parent = by_letter.get(card["parent"])

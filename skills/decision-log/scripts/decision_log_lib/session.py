@@ -33,6 +33,7 @@ class Session:
     log_id: str | None = None
     config: fleet_config.FleetConfig | None = None
     cwd: Path | None = None
+    fleet_name: str | None = None
 
     def now(self) -> datetime:
         """Return the current instant."""
@@ -49,7 +50,8 @@ class Session:
 
     def fleet(self) -> str | None:
         """Return the fleet that completes a bare name, or None when none is known."""
-        named = self.environ.get("FLEET_MONITOR_FLEET") or (self.config.fleet if self.config else None)
+        named = (self.fleet_name or (self.config.fleet if self.config else None)
+                 or self.environ.get("FLEET_MONITOR_FLEET"))
         if named:
             return named
         return self.log_id if self.log_id and identity.NAME_PATTERN.fullmatch(self.log_id) else None
@@ -69,21 +71,58 @@ class Session:
             self.note("normalized", switch, text, result)
         return result
 
-    def recorder(self, by: str | None) -> str | None:
-        """Return who recorded a change: the `--by` address, or None when nobody said."""
-        return self.address(by, "--by") if by else None
-
-    def agent(self) -> str | None:
-        """Return the `name@fleet` address of the agent whose home holds the working directory, else None."""
+    def _config(self) -> fleet_config.FleetConfig | None:
+        """Return the fleet configuration, completed with the known fleet name, or None outside a fleet."""
         if self.cwd is None:
             return None
         try:
-            config = self.config or fleet_config.load(None, self.environ, self.cwd)
-            if config.fleet is None and self.fleet():
-                config = fleet_config.FleetConfig(config.work_root, config.path, self.fleet(), config.body)
-            return caller.identify(config, self.cwd).address
-        except FleetError:
-            return None
+            config = self.config or fleet_config.load(None, self.environ, self.cwd, self.fleet_name)
+        except FleetError as error:
+            if error.code == "work_root_not_found":
+                return None
+            raise
+        if config.fleet is None and self.fleet():
+            config = fleet_config.FleetConfig(config.work_root, config.path, self.fleet(), config.body)
+        return config
+
+    def _caller(self) -> caller.Caller | None:
+        """Return the agent whose home holds the working directory, or None."""
+        config = self._config()
+        try:
+            return caller.identify(config, self.cwd, notes=self.notes) if config else None
+        except FleetError as error:
+            if error.code == "caller_unknown":
+                return None
+            raise
+
+    def agent(self) -> str | None:
+        """Return the `name@fleet` address of the agent whose home holds the working directory, else None."""
+        found = self._caller()
+        return found.address if found else None
+
+    def _identity(self, address: str) -> dict:
+        """Return the identity record of `name@fleet`: a reserved operator name is a human, else the agents map says."""
+        name, fleet = identity.parse_address(address)
+        if identity.is_reserved(name):
+            return identity.make_identity(name, fleet, "human", identity.ADDRESS_TYPES).record()
+        config = self._config()
+        entry = config.agents.get(config.entry_key(name) or "", {}) if config else {}
+        folder = identity.definitions_folder(caller.SKILLS_ROOT, (config.body if config else {})
+                                             .get("agent_types", {}).get("source"))
+        found = entry.get("type")
+        if found is None or found not in identity.agent_types(identity.definitions_source(folder)):
+            raise FleetError("agent_type_unknown", f"--by {address}: its agent type is not known; name an agent of the "
+                             "agents map, whose entry sets `type`, or run from the agent's folder", subject=address,
+                             switch="--by")
+        return identity.make_identity(name, fleet, found, identity.agent_types(identity.definitions_source(folder)),
+                                      entry.get("kind")).record()
+
+    def recorder(self, by: str | None) -> dict | None:
+        """Return the identity record of who acted: the `--by` agent, else the caller, else None."""
+        if by:
+            return self._identity(self.address(by, "--by"))
+        found = self._caller()
+        return found.record() if found else None
 
     def pane(self) -> str | None:
         """Return the herdr pane id of the caller, or None outside herdr."""

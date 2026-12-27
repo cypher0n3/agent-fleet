@@ -16,7 +16,7 @@ from agent_fleet_lib import machine_tables
 CARD = machine_tables.PUBLISHED["states.CARD"]
 STATUSES = CARD.states
 RESOLVED = frozenset(CARD.final)
-SUPERSEDE = "status_set"
+SUPERSEDE = "superseded"
 OPEN, INTERIM, DEFERRED, ANSWERED, SUPERSEDED = "open", "interim", "deferred", "answered", "superseded"
 
 
@@ -30,7 +30,7 @@ def is_open(card: dict) -> bool:
     return not is_resolved(card)
 
 
-def set_status(card: dict, requested: str, *, at: str, by: str | None, note: str | None = None,
+def set_status(card: dict, requested: str, *, at: str, actor: dict | None, note: str | None = None,
                guard: str | None = None) -> None:
     """Move the card to `requested` as the table allows, drop `revisit_at`, and append one history entry.
 
@@ -38,7 +38,7 @@ def set_status(card: dict, requested: str, *, at: str, by: str | None, note: str
     """
     CARD.transition(card, requested, field="status", subject=card["letter"], guard=guard)
     card.pop("revisit_at", None)
-    entry: dict = {"status": requested, "at": at, "by": by}
+    entry: dict = {"status": requested, "at": at, "actor": actor}
     if note:
         entry["note"] = note
     card["history"].append(entry)

@@ -16,6 +16,7 @@ class InterimTests(LogCase):
 
     def setUp(self):
         super().setUp()
+        self.install_agents()
         self.init()
         self.decision()
 
@@ -23,11 +24,12 @@ class InterimTests(LogCase):
         self.tick(minutes=5)
         run = self.ok("interim", "A", "--option", "b", "--reason", "keep moving", "--by", "coder")
         card = self.card("A")
+        coder = {"name": "coder", "fleet": "alpha", "type": "coder", "kind": "claude"}
         self.assertEqual(card["status"], "interim")
-        self.assertEqual(card["interim"], {"option": "B", "reason": "keep moving", "applied_by": "coder@alpha",
-                                           "applied_at": "2026-12-27T10:05:00-05:00"})
+        self.assertEqual(card["interim"], {"option": "B", "reason": "keep moving", "applied_by": coder,
+                                           "at": "2026-12-27T10:05:00-05:00"})
         self.assertEqual(card["history"][-1], {"status": "interim", "at": "2026-12-27T10:05:00-05:00",
-                                               "by": "coder@alpha"})
+                                               "actor": coder})
         self.assertEqual(run.doc["status"], "interim")
 
     def test_interim_needs_an_option_and_a_reason_and_an_open_card(self):
@@ -100,7 +102,7 @@ class FinalAnswerTests(LogCase):
         self.tick(hours=1)
         self.decision("Better?", "--supersedes", "A")
         old, new = self.card("A"), self.card("B")
-        self.assertEqual((old["status"], new["supersedes"]), ("superseded", "A"))
+        self.assertEqual((old["status"], new["supersedes"]), ("superseded", ["A"]))
         self.assertEqual(old["closed"], {"note": "superseded by card B", "at": "2026-12-27T11:00:00-05:00",
                                          "superseded_by": "B"})
         self.assertEqual(old["answer"]["ruling"], 1)

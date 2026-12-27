@@ -14,7 +14,8 @@ Run `decision_log.py COMMAND --help` for every option.
 
 - Name the file with `--file PATH` or `$DECISION_LOG_FILE`.
 - Without either, the tool uses `agents/_data/decisions.yaml` under the work root (`$AGENT_WORK_ROOT`, else the nearest folder above holding `agents/`), else the per-user log under `$XDG_DATA_HOME/decision-log/`.
-- In a fleet, pass `--fleet` or set `DECISION_LOG_FLEET=1` so a missing work root is an error and not a write to the per-user log.
+- In a fleet, pass `--strict` or set `DECISION_LOG_STRICT=1` so a missing work root is an error and not a write to the per-user log.
+- `--fleet NAME` names the fleet; `--config PATH` names the fleet configuration.
 - Every command prints the `file` and the `log` id.
   Cite a card as `LOG:LETTER` and a ruling as `LOG:NUMBER`.
 - A literal `\n` in free text is read as a line break.
@@ -42,7 +43,7 @@ Run `decision_log.py COMMAND --help` for every option.
   Quote the owner's words exactly; the place and time default to this pane and now.
 - A decision's answer takes a ruling number; a question's takes one only with `--operator`.
 - An answer is final.
-  To change it, open a new card with `add ... --supersedes LETTER`; the old card becomes `superseded` and keeps its answer.
+  To change it, open a new card with `add ... --supersedes LETTER` (repeat it for several); the old card becomes `superseded` and keeps its answer.
 - Withdraw a card with `close LETTER --reason TEXT`, mark a duplicate with `--duplicate-of`, then `archive` and `follow-up` resolved cards once handled.
 - Run `show LETTER`, `list`, and `export --session NAME` (a Markdown "Resolved Questions" section) to read the log.
 

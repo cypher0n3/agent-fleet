@@ -63,11 +63,15 @@ def _answer_times(answer: object, where: str, found: list[str]) -> None:
 
 def _card(card: dict, found: list[str]) -> dict:
     where = f"card {card.get('letter', '?')}"
+    for name in ("archived_at", "followed_up_at"):
+        if name not in card:
+            card[name] = None
+            found.append(f"added {name} null in {where}")
     if "history" not in card and card.get("status") in STATUSES and "created" in card:
-        card["history"] = [{"status": card["status"], "at": card["created"], "by": None}]
+        card["history"] = [{"status": card["status"], "at": card["created"], "actor": None}]
         found.append(f"added the history from the status in {where}")
     _times(card, _TIME_FIELDS, where, found)
-    for name, holder in (("interim", ("applied_at",)), ("closed", ("at",))):
+    for name, holder in (("interim", ("at",)), ("closed", ("at",))):
         if isinstance(card.get(name), dict):
             _times(card[name], holder, where, found)
     for entry in [*card.get("history", ()), *card.get("option_history", ())]:

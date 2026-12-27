@@ -126,7 +126,7 @@ def answer(session: Session, args: argparse.Namespace) -> dict:
         if card["status"] == states.ANSWERED:
             raise cards.refuse_final(card)
         recorded = _stamp_answer(session, body, card, args, _answer(session, card, args))
-        states.set_status(card, states.ANSWERED, at=session.stamp(), by=session.recorder(args.by))
+        states.set_status(card, states.ANSWERED, at=session.stamp(), actor=session.recorder(args.by))
         card["answer"] = recorded
 
     store.mutate(session, change)

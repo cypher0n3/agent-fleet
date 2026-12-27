@@ -67,7 +67,7 @@ codes:
     exit: integrity_failure
   - code: no_work_root
     retryable: true
-    exit: refused_retryable
+    exit: general_error
   - code: old_format
     retryable: false
     exit: old_format

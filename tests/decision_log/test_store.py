@@ -48,17 +48,18 @@ class LocateTests(LogCase):
             with mock.patch.object(Path, "home", return_value=Path("/home/me/")):
                 self.assertEqual(store.locate(None, {"XDG_DATA_HOME": ""}, Path(empty), False).path,
                                  Path("/home/me/.local/share/decision-log/decisions.yaml"))
-            for argv, env in ((True, {}), (False, {"DECISION_LOG_FLEET": "1"})):
-                with self.subTest(argv=argv), self.assertRaises(Exception) as caught:
-                    store.locate(None, env, Path(empty), argv)
-                self.assertEqual(caught.exception.code, "no_work_root")
+            for argv, env in ((True, {}), (False, {"DECISION_LOG_STRICT": "1"})):
+                with self.subTest(argv=argv):
+                    with self.assertRaises(Exception) as caught:
+                        store.locate(None, env, Path(empty), argv)
+                    self.assertEqual(caught.exception.code, "no_work_root")
             self.assertEqual(store.locate("/x/f.yaml", {}, Path(empty), True).path, Path("/x/f.yaml"))
             self.assertEqual(store.derive_log_id(store.locate(None, {"XDG_DATA_HOME": "/x"}, Path(empty), False),
                                                  {}), "quartermaster")
 
-    def test_the_fleet_flag_on_the_command_line(self):
-        run = self.run_log("list", "--fleet", env={}, path=False, cwd=Path(tempfile.gettempdir()) / "nowhere-x")
-        self.assertEqual(run.status in (0, 10), True)
+    def test_strict_on_the_command_line_refuses_the_per_user_log_with_exit_1(self):
+        run = self.run_log("list", "--strict", env={"HOME": str(self.dir)}, path=False, cwd=self.dir)
+        self.assertEqual((run.status, run.error["code"]), (1, "no_work_root"))
 
 
 class ParseTests(LogCase):
@@ -133,7 +134,7 @@ class ParseTests(LogCase):
         self.assertIn("added the history from the status in card A", [note["to"] for note in run.notes
                                                                       if note["code"] == "repaired"])
         self.assertEqual(self.card("A")["history"], [{"status": "answered", "at": "2026-12-27T10:00:00-05:00",
-                                                      "by": None}])
+                                                      "actor": None}])
 
     def test_a_value_that_cannot_be_repaired_is_not_guessed(self):
         self.edit(lambda body: body["cards"][0].update(status="maybe", created="soon"))
@@ -249,7 +250,7 @@ class RuleTests(LogCase):
                 body["cards"].append({"letter": cards.next_letter(body["cards"]), "type": "note", "blocking": False,
                                       "question": f"Race {number}", "status": "open",
                                       "created": "2026-12-27T10:00:00-05:00",
-                                      "history": [{"status": "open", "at": "2026-12-27T10:00:00-05:00", "by": None}],
+                                      "history": [{"status": "open", "at": "2026-12-27T10:00:00-05:00", "actor": None}],
                                       "note": {"level": "fyi"}, "archived_at": None, "followed_up_at": None})
             store.mutate(self.session(), change)
         threads = [threading.Thread(target=add, args=(number,)) for number in range(6)]

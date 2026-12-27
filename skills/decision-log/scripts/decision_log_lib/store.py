@@ -48,10 +48,10 @@ class Location:
     config: fleet_config.FleetConfig | None = None
 
 
-def _fleet_config(config_flag: str | None, environ: Mapping[str, str], cwd: Path) -> fleet_config.FleetConfig | None:
+def _fleet_config(config_flag: str | None, environ: Mapping[str, str], cwd: Path, fleet: str | None) -> fleet_config.FleetConfig | None:
     """Return the selected fleet configuration, or None when no work root is found; other failures are raised."""
     try:
-        found = fleet_config.load(config_flag, environ, cwd)
+        found = fleet_config.load(config_flag, environ, cwd, fleet)
     except FleetError as error:
         if error.code == "work_root_not_found":
             return None
@@ -64,18 +64,18 @@ def _fleet_config(config_flag: str | None, environ: Mapping[str, str], cwd: Path
 
 
 def locate(file: str | None, environ: Mapping[str, str], cwd: Path, strict: bool,
-           config_flag: str | None = None) -> Location:
+           config_flag: str | None = None, fleet: str | None = None) -> Location:
     """Return where the log is: `--file`, `DECISION_LOG_FILE`, the fleet's log, or the per-user log.
 
-    `strict` (`--fleet` or `DECISION_LOG_FLEET`) refuses the per-user log when no work root is found.
+    `strict` (`--strict` or `DECISION_LOG_STRICT`) refuses the per-user log when no work root is found.
     """
     named = file or environ.get("DECISION_LOG_FILE")
     if named:
         return Location(Path(named))
-    config = _fleet_config(config_flag, environ, cwd)
+    config = _fleet_config(config_flag, environ, cwd, fleet)
     if config is not None:
         return Location(config.work_root / config.root / DATA_FOLDER / FILE_NAME, config.work_root, config=config)
-    if strict or environ.get("DECISION_LOG_FLEET"):
+    if strict or environ.get("DECISION_LOG_STRICT"):
         raise FleetError("no_work_root", "no work root was found, so no fleet log applies", subject=str(cwd),
                          remedies=[remedy("name the file", ["--file", "PATH"])])
     base = environ.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
@@ -111,7 +111,8 @@ def parse(text: str, path: Path) -> tuple[dict, list[dict]]:
     except yaml_subset.YamlError as error:
         raise FleetError("yaml_invalid", f"{path}: {error}", subject=str(path), line=error.line) from error
     mine, found = repair.repair(data)
-    document, shared = file_repair.repair_document(SCHEMA.root, mine)
+    shared = file_repair.repair_document(SCHEMA.root, mine)
+    document = mine
     schema_lite.check(SCHEMA, document, str(path), "file_invalid")
     body = {key: value for key, value in document.items() if key not in ("schema", "kind")}
     checks.validate(body, str(path), "file_invalid")

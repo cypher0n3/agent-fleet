@@ -50,7 +50,11 @@ properties:
         follows:
           type: string
         supersedes:
-          type: string
+          type: array
+          items:
+            type: string
+            pattern: ^[A-Z]+$
+          uniqueItems: true
         question:
           type: string
         context:
@@ -170,18 +174,35 @@ properties:
             reason:
               type: string
             applied_by:
-              type:
-                - string
-                - "null"
-              x-format: address
-            applied_at:
+              oneOf:
+                - type: object
+                  properties:
+                    name:
+                      type: string
+                      pattern: ^[a-z][a-z0-9_-]{0,31}$
+                    fleet:
+                      type: string
+                      pattern: ^[a-z][a-z0-9_-]{0,31}$
+                    type:
+                      type: string
+                      minLength: 1
+                    kind:
+                      type: string
+                      pattern: ^[a-z][a-z0-9_-]{0,31}$
+                  required:
+                    - name
+                    - fleet
+                    - type
+                  additionalProperties: false
+                - type: 'null'
+            at:
               type: string
               x-format: instant
           required:
             - option
             - reason
             - applied_by
-            - applied_at
+            - at
           additionalProperties: false
         revisit_at:
           type: string
@@ -282,17 +303,34 @@ properties:
               at:
                 type: string
                 x-format: instant
-              by:
-                type:
-                  - string
-                  - "null"
-                x-format: address
               note:
                 type: string
+              actor:
+                oneOf:
+                  - type: object
+                    properties:
+                      name:
+                        type: string
+                        pattern: ^[a-z][a-z0-9_-]{0,31}$
+                      fleet:
+                        type: string
+                        pattern: ^[a-z][a-z0-9_-]{0,31}$
+                      type:
+                        type: string
+                        minLength: 1
+                      kind:
+                        type: string
+                        pattern: ^[a-z][a-z0-9_-]{0,31}$
+                    required:
+                      - name
+                      - fleet
+                      - type
+                    additionalProperties: false
+                  - type: 'null'
             required:
               - status
               - at
-              - by
+              - actor
             additionalProperties: false
         archived_at:
           type:
@@ -312,6 +350,8 @@ properties:
         - status
         - created
         - history
+        - archived_at
+        - followed_up_at
       additionalProperties: false
   schema:
     const: 1

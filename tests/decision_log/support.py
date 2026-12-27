@@ -56,6 +56,18 @@ class LogCase(unittest.TestCase):
         self.now = START
         self.env = {**ENV, "HOME": str(self.dir), "XDG_CONFIG_HOME": str(self.dir / "xdg-config")}
 
+    def install_agents(self, fleet_line="fleet: alpha\n"):
+        """Make a work root in the scratch folder with agents `coder` and `ada`, both of type coder; return `ada`'s home."""
+        (self.dir / "defs").mkdir(exist_ok=True)
+        (self.dir / "defs" / "coder.md").write_text("x", encoding="utf-8")
+        home = self.dir / "agents" / "ada"
+        home.mkdir(parents=True, exist_ok=True)
+        (self.dir / "agents" / "fleet-config.yaml").write_text(
+            "schema: 1\nkind: agent-fleet-config\n" + fleet_line + f"agent_types:\n  source: {self.dir / 'defs'}\n"
+            "agents:\n  coder:\n    purpose: Builds.\n    kind: claude\n    type: coder\n"
+            "  ada:\n    purpose: Builds.\n    kind: claude\n    type: coder\n", encoding="utf-8")
+        return home
+
     def tick(self, **delta):
         """Move the clock forward."""
         self.now += timedelta(**delta)

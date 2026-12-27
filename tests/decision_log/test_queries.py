@@ -218,7 +218,7 @@ class ExportTests(LogCase):
                 "--follows", "A")
 
     def test_the_section_title_intro_headings_and_lists(self):
-        self.answer("A", "--option", "A", "--operator", "--by", "op", "--note", "Fine. Done.")
+        self.answer("A", "--option", "A", "--operator", "--by", "operator", "--note", "Fine. Done.")
         self.ok("close", "B", "--reason", "Not needed.")
         text = self.run_log("export", "--session", "S").out
         lines = text.splitlines()
@@ -229,7 +229,7 @@ class ExportTests(LogCase):
         self.assertEqual(headings, ["## Resolved Questions", "### Q1", "#### Q1a", "### Q2"])
         for expected in ("- Card: alpha:A", "- Follows: alpha:A", "  - A: x (recommended)", "  - B: y",
                          "- Recommendation reason: Because.", "  Really.", "- Answer:", "  - Ruling: 1",
-                         "  - Answered by: op@alpha", "  - Note: Fine.",
+                         "  - Answered by: operator@alpha", "  - Note: Fine.",
                          "    Done.", "- Closed: Not needed.", "- Context: Some context.", "  More."):
             with self.subTest(expected=expected):
                 self.assertIn(expected, lines)

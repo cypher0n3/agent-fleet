@@ -134,7 +134,8 @@ def _build(session: Session, body: dict, args: argparse.Namespace, request: Requ
     if args.owner:
         card["owner"] = session.address(args.owner, "--owner")
     if args.supersedes:
-        card["supersedes"] = fixes.letter(session, "--supersedes", args.supersedes)
+        card["supersedes"] = sorted({fixes.letter(session, "--supersedes", given) for given in args.supersedes},
+                                    key=cards.letter_number)
     card.update({"options": lettered} if lettered else {})
     card.update({"recommendation": recommendation} if recommendation else {})
     card["status"] = "open"
@@ -147,7 +148,7 @@ def _build(session: Session, body: dict, args: argparse.Namespace, request: Requ
     card["created"] = request.created or now
     if request.created:
         card.update({"historical": True, "recorded_at": now})
-    card.update({"history": [{"status": "open", "at": now, "by": session.recorder(args.by)}],
+    card.update({"history": [{"status": "open", "at": now, "actor": session.recorder(args.by)}],
                  "archived_at": None, "followed_up_at": None})
     return cards.ordered(card)
 
@@ -171,9 +172,8 @@ def add(session: Session, args: argparse.Namespace) -> dict:
         found = _existing(body, args, request)
         made["card"], made["created"] = (found, False) if found else (_build(session, body, args, request), True)
         if not found:
-            if args.supersedes:
-                lifecycle.supersede(session, cards.find(body["cards"], made["card"]["supersedes"]),
-                                    made["card"]["letter"], args.by)
+            for letter in made["card"].get("supersedes", ()):
+                lifecycle.supersede(session, cards.find(body["cards"], letter), made["card"]["letter"], args.by)
             body["cards"].append(made["card"])
 
     store.mutate(session, change)

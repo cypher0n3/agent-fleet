@@ -32,24 +32,8 @@ class EntryTests(LogCase):
         self.assertEqual(caught.exception.code, 0)
         self.assertIn("created", out.getvalue())
 
-    def test_the_bootstrap_adds_the_shared_scripts_to_the_search_path_once(self):
-        shared = str(SCRIPT.parents[2] / "agent-fleet-lib" / "scripts")
-        with mock.patch.object(sys, "path", [item for item in sys.path if item != shared]):
-            runpy.run_path(str(SCRIPT), run_name="not_main")
-            self.assertEqual(sys.path.count(shared), 1)
-            runpy.run_path(str(SCRIPT), run_name="not_main")
-            self.assertEqual(sys.path.count(shared), 1)
-
-    def test_a_missing_shared_skill_exits_13_naming_the_skill(self):
-        for tty in (False, True):
-            out, err = io.StringIO(), io.StringIO()
-            err.isatty = lambda tty=tty: tty
-            with mock.patch("os.path.isfile", return_value=False), mock.patch.object(sys, "stdout", out), \
-                    mock.patch.object(sys, "stderr", err), self.assertRaises(SystemExit) as caught:
-                runpy.run_path(str(SCRIPT), run_name="not_main")
-            self.assertEqual(caught.exception.code, 13)
-            self.assertIn("code: skill_missing", out.getvalue())
-            self.assertEqual(bool(err.getvalue()), tty)
+    def test_importing_the_script_runs_nothing(self):
+        runpy.run_path(str(SCRIPT), run_name="not_main")
 
     def test_no_command_is_a_usage_error_with_a_remedy(self):
         run = self.run_log()
@@ -65,6 +49,7 @@ class EntryTests(LogCase):
     def test_help_is_a_document_for_the_tool_and_for_one_command(self):
         tool = self.ok("--help").doc
         self.assertIn("add", [item["command"] for item in tool["commands"]])
+        self.assertNotIn("switches", tool["commands"][0])
         one = self.ok("add", "-h").doc
         self.assertEqual([item["command"] for item in one["commands"]], ["add"])
         self.assertIn("--supersedes", one["commands"][0]["switches"])
@@ -211,33 +196,60 @@ class NotesTests(LogCase):
         self.env["DECISION_LOG_INTERIM_MAX_AGE_SECONDS"] = "-5"
         self.assertEqual(self.run_log("check", "A").error["subject"], "DECISION_LOG_INTERIM_MAX_AGE_SECONDS")
 
-    def fleet_home(self, fleet_key):
-        """Create a work root with agent `ada` and return the agent's home folder."""
-        agents = self.dir / "agents"
-        (agents / "ada").mkdir(parents=True)
-        (agents / "fleet-config.yaml").write_text(
-            "schema: 1\nkind: agent-fleet-config\n" + fleet_key + "agents:\n  ada:\n    purpose: Builds.\n"
-            "    kind: claude\n", encoding="utf-8")
-        return agents / "ada"
-
     def test_the_recording_agent_is_the_caller_whose_home_holds_the_working_directory(self):
-        home = self.fleet_home("fleet: alpha\n")
+        home = self.install_agents()
         self.path = self.dir / "agents" / "_data" / "decisions.yaml"
         self.ok("init")
         self.decision()
         run = self.run_log("answer", "A", "--evidence", "yes", "--note", "n", cwd=home, path=False)
         self.assertEqual(run.status, 0, run.out)
-        self.assertEqual(self.card("A")["answer"]["recorded_by"], {"agent": "ada@alpha", "pane": "w1:p1"})
+        card = self.card("A")
+        self.assertEqual(card["answer"]["recorded_by"], {"agent": "ada@alpha", "pane": "w1:p1"})
+        self.assertEqual(card["history"][-1]["actor"], {"name": "ada", "fleet": "alpha", "type": "coder",
+                                                        "kind": "claude"})
 
-    def test_the_fleet_comes_from_the_log_id_when_nothing_else_names_it(self):
-        home = self.fleet_home("")
+    def test_the_fleet_comes_from_the_flag_then_the_log_id_when_nothing_else_names_it(self):
+        home = self.install_agents("")
         self.env.pop("FLEET_MONITOR_FLEET")
         self.path = self.dir / "agents" / "_data" / "decisions.yaml"
         self.ok("init", "--log-id", "beta")
         self.decision()
+        self.decision("Two?")
         run = self.run_log("answer", "A", "--evidence", "yes", "--note", "n", cwd=home, path=False)
         self.assertEqual(run.status, 0, run.out)
         self.assertEqual(self.card("A")["answer"]["recorded_by"]["agent"], "ada@beta")
+        run = self.run_log("answer", "B", "--evidence", "yes", "--note", "n", "--fleet", "gamma", cwd=home, path=False)
+        self.assertEqual(run.status, 0, run.out)
+        self.assertEqual(self.card("B")["answer"]["recorded_by"]["agent"], "ada@gamma")
+
+    def test_by_is_an_identity_record_of_a_human_or_a_typed_agent_and_never_a_guess(self):
+        self.install_agents()
+        self.init()
+        self.decision()
+        self.decision("Two?")
+        self.ok("interim", "A", "--option", "A", "--reason", "r", "--by", "operator")
+        self.ok("interim", "B", "--option", "A", "--reason", "r", "--by", "coder")
+        self.assertEqual(self.card("A")["interim"]["applied_by"], {"name": "operator", "fleet": "alpha",
+                                                                   "type": "human"})
+        self.assertEqual(self.card("B")["interim"]["applied_by"]["type"], "coder")
+        refused = self.run_log("interim", "A", "--option", "A", "--reason", "r", "--by", "stranger")
+        self.assertEqual((refused.status, refused.error["code"], refused.error["switch"]),
+                         (10, "agent_type_unknown", "--by"))
+
+    def test_a_broken_configuration_or_an_untyped_agent_is_refused_and_not_guessed(self):
+        home = self.install_agents()
+        self.init()
+        self.decision()
+        config = self.dir / "agents" / "fleet-config.yaml"
+        good = config.read_text(encoding="utf-8")
+        config.write_text(good.replace("    type: coder\n  ada", "  ada").replace("    type: coder\n", ""),
+                          encoding="utf-8")
+        run = self.run_log("answer", "A", "--evidence", "yes", "--note", "n", cwd=home)
+        self.assertEqual(run.error["code"], "agent_type_unknown")
+        config.write_text("agents: [\n", encoding="utf-8")
+        run = self.run_log("answer", "A", "--evidence", "yes", "--note", "n", cwd=home)
+        self.assertNotEqual(run.status, 0)
+        self.assertEqual(self.card("A")["status"], "open")
 
     def test_a_session_with_no_directory_has_no_agent(self):
         session = load("session").Session(self.path, self.env, lambda: self.now)

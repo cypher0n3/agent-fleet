@@ -39,9 +39,9 @@ def interim(session: Session, args: argparse.Namespace) -> dict:
         card = held["card"] = _one(session, body, args)
         chosen = options.resolve(session, card.get("options", []), args.option, "--option", may_add=False)
         recorder = session.recorder(args.by)
-        states.set_status(card, states.INTERIM, at=session.stamp(), by=recorder)
+        states.set_status(card, states.INTERIM, at=session.stamp(), actor=recorder)
         card["interim"] = {"option": chosen.option, "reason": fixes.text(session, "--reason", args.reason),
-                           "applied_by": recorder, "applied_at": session.stamp()}
+                           "applied_by": recorder, "at": session.stamp()}
 
     store.mutate(session, change)
     return _reply(session, held["card"], interim=held["card"]["interim"])
@@ -58,7 +58,7 @@ def defer(session: Session, args: argparse.Namespace) -> dict:
         if moment <= session.now():
             raise refuse(f"--until {args.until} is not in the future", args.until, switch="--until",
                          remedies=[remedy("give a later time or a duration such as 7d", ["--until", "7d"])])
-        states.set_status(card, states.DEFERRED, at=session.stamp(), by=session.recorder(args.by),
+        states.set_status(card, states.DEFERRED, at=session.stamp(), actor=session.recorder(args.by),
                           note=args.note and fixes.text(session, "--note", args.note))
         card["revisit_at"] = format_instant(moment)
 
@@ -74,7 +74,7 @@ def reopen(session: Session, args: argparse.Namespace) -> dict:
         card = held["card"] = _one(session, body, args)
         if card["status"] == states.ANSWERED:
             raise cards.refuse_final(card)
-        states.set_status(card, states.OPEN, at=session.stamp(), by=session.recorder(args.by),
+        states.set_status(card, states.OPEN, at=session.stamp(), actor=session.recorder(args.by),
                           note=args.note and fixes.text(session, "--note", args.note))
 
     store.mutate(session, change)
@@ -86,7 +86,7 @@ def supersede(session: Session, card: dict, by_letter: str, by: str | None) -> N
     if card["letter"] == by_letter:
         raise refuse("a card cannot replace itself", by_letter, switch="--supersedes")
     reason = f"superseded by card {by_letter}"
-    states.set_status(card, states.SUPERSEDED, at=session.stamp(), by=session.recorder(by), note=reason,
+    states.set_status(card, states.SUPERSEDED, at=session.stamp(), actor=session.recorder(by), note=reason,
                       guard=states.SUPERSEDE if card["status"] == states.ANSWERED else None)
     card["closed"] = {"note": reason, "at": session.stamp(), "superseded_by": by_letter}
 
@@ -95,7 +95,7 @@ def _close_one(session: Session, card: dict, args: argparse.Namespace, status: s
     if card["status"] == states.ANSWERED:
         raise cards.refuse_final(card)
     reason = fixes.text(session, "--reason", args.reason)
-    states.set_status(card, status, at=session.stamp(), by=session.recorder(args.by), note=reason)
+    states.set_status(card, status, at=session.stamp(), actor=session.recorder(args.by), note=reason)
     closed = {"note": reason, "at": session.stamp()}
     if target:
         closed["superseded_by" if status == "superseded" else "duplicate_of"] = target
