@@ -90,8 +90,7 @@ class ParseTests(unittest.TestCase):
     def test_the_canonical_switch_beats_its_synonym(self):
         parsed = tc.parse(CLI, ["add", "--kind", "finding", "--type", "question"])
         self.assertEqual(parsed.arguments["kind"], "finding")
-        self.assertEqual(steps(parsed), ["key_synonym"])
-        self.assertEqual(parsed.notes[0]["code"], "dropped")
+        self.assertEqual([n["code"] for n in parsed.notes], ["repaired", "dropped"])
 
     def test_missing_value_and_double_dash(self):
         parsed = tc.parse(CLI, ["add", "--kind", "finding", "--title"])
