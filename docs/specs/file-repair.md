@@ -106,6 +106,10 @@ These are ambiguities:
 - a file that does not parse, or a value that fails the kind's schema after normalisation.
 - a string that equals two enumerated values once case is ignored.
 
+The one exception to the all-or-nothing failure is a todos task whose `status_history` does not end on its `status`.
+It is never repaired, since either one could be the wrong one, and the helper does not fail the file: it reports the note `field_conflict` naming the task, a change to that task is refused with the retryable error `field_conflict`, and every other task stays editable.
+The remedy is to hand-edit the `status` back to the last history status or to add the missing entry ([Repair](task-management.md#repair)).
+
 ## Repair Copy
 
 The helper copies the original bytes, unchanged, to `${TMPDIR:-/tmp}/agent-tool-repair/<tool>/<compact local time>-<file name>` before it writes anything.

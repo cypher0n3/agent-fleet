@@ -51,6 +51,7 @@ The kinds are one closed list in the module `file_kinds` of `agent-fleet-lib`, o
 - `agent-fleet-backend-registry`: the host-wide backend registry.
 - `agent-fleet-budget-watch`: the budget watch file.
 - `agent-fleet-todo`: a task file.
+- `agent-fleet-todo-settings`: the task tool's per-user settings file.
 - `agent-fleet-decision-log`: a decision log.
 - `agent-fleet-work-log-root`: the work log root file.
 - `agent-fleet-work-log-day`: a work log day file.
@@ -129,7 +130,7 @@ The built-in types are `captain`, `admiral`, `watcher`, `human`, and `lane`, and
 The agent types are the closed list read from the host skills collection's agent definitions, whose file stems are the type names, such as `researcher`, `reviewer`, `coder`, and `investigator`.
 The built-in types have no definition file.
 The tool finds the definitions in the folder named by the configuration key `agent_types.source`, which defaults to the folder `agent_sources` beside the skills root.
-A tool refuses a type that is in neither the built-in types nor that list, and it never stores an agent's name or its TUI kind as a type.
+A tool refuses a type that is in neither the built-in types nor that list, and it never stores an agent's name or its `tui` as a type.
 
 ## Counters and Derived Fields
 
