@@ -459,8 +459,8 @@ A ref's type SHALL be one of the built-in types the [Task Management](../specs/t
 ### R-TODOS-090: Type Slips Are Repaired by Rule
 
 A type given to `add`, `update`, `list`, or `refs` SHALL be repaired only by the deterministic steps of R-FLEET-250 that resolve to exactly one known type: a difference of case, a difference of separators, or a match in the alias dictionary, with a note record that names both.
-A value that matches two known types by a step SHALL be an error that names both, and a misspelling SHALL NOT be repaired by fuzzy or edit-distance matching (R-FLEET-251).
-Known types close to an unrepairable value MAY appear as candidates in the refusal, and SHALL NOT be applied.
+A value that matches two known types by a step SHALL be an error that names both, and a misspelling SHALL be repaired only by the single-edit close match of R-FLEET-250 (Q-DYM) and otherwise SHALL NOT be repaired (R-FLEET-251).
+Known types close to an unrepairable value SHALL appear as candidates in the refusal.
 
 Amended by: R-FLEET-250.
 

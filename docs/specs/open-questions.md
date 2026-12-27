@@ -15,8 +15,7 @@ These details are not decided anywhere, and each needs a decision before the cod
    the skip codes, the event names, the degraded conditions, the wake `ack` outcomes `read`, `acting`, `deferred`, `declined`, `acted`, `escalated`, and `none_needed`, the notes codes, the error codes, the evidence `where` kinds, and the send reasons with their retry and stop flags.
    The lists in the specifications are initial lists derived from the code audits, and each must be checked against every place the code writes such a value.
    Each error code must also be classified as retryable or permanent by R-OUT-022.
-2. How the bounded did-you-mean candidates of R-FLEET-253 are chosen without edit-distance matching.
-   The specification does not choose a method, and prefix and alias-dictionary matches are the likely ones.
+2. Closed by Q-DYM: the did-you-mean candidates of R-FLEET-253 come from `difflib`, and a single-edit close match is applied as the `close_match` step ([Close Match](cli-tolerance.md#close-match)).
 3. The carried role-free `agents` map fallback, which finds a captain and an envoy by name when no entry has a `role` key.
    R-COMPAT-001 reads only the new formats, so the fallback may be an old format, and the specification keeps it until the owner rules.
 

@@ -111,9 +111,10 @@ A value from an open-ended list that a tool checks itself, such as a configurabl
 1. A value in `choices` is returned as it is.
 2. A value equal to one choice ignoring case is that choice.
 3. Otherwise the choice that the value equals once underscore and hyphen are treated alike, then the choice that the [alias dictionary](#deterministic-repair-policy) gives for the value, when exactly one choice results; two choices from one step raise `ValueError` with `ambiguous WHAT 'VALUE': could be A or B`.
-4. Otherwise it returns `None`, and the tool refuses with the unknown value and at most five known choices as `candidates`; no similarity score is computed, and a candidate is never applied.
+4. Otherwise, for a value of at least five characters that is not for a [destructive field](#close-match), the one choice that is a single edit away from the value, when exactly one is, as the [close match](#close-match) step; two choices one edit away raise `ValueError` as in step 3.
+5. Otherwise it returns `None`, and the tool refuses with the unknown value and the [close-match candidates](#close-match) as `candidates`.
 
-A fix in step 2 or 3 is reported with `note_fix` as a `normalized` note with `from` the given value and `to` the choice.
+A fix in step 2, 3, or 4 is reported with `note_fix` as a `normalized` note with `from` the given value and `to` the choice.
 A fixed `choices` list uses `fold_choice` and the parser instead, as [Case Folding](#case-folding) describes.
 
 ## Escaped Line Breaks
@@ -187,15 +188,34 @@ Every repair of command or file input is one of these steps, and each step must 
 - `key_synonym`: a per-command argument-key synonym, where the canonical key wins when both are given.
 - `default`: a default that the specification of the command declares.
 - `strip_null` and `strip_unknown`: a null value or an unknown key removed.
+- `close_match`: a value that is one edit away from exactly one known choice, as [Close Match](#close-match) defines (Q-DYM).
 
 A step that finds two targets does nothing, and the call is refused.
-The tool never uses fuzzy or edit-distance matching, never invents a value, never defaults a required field that the specification does not default, never coerces a value to another meaning, and never splits an ambiguous call into several calls.
+The tool never uses fuzzy or edit-distance matching except the `close_match` step, never invents a value, never defaults a required field that the specification does not default, never coerces a value to another meaning, and never splits an ambiguous call into several calls.
 Each repair adds a note record (R-OUT-011) whose `step` is the step name above, with the switch or file and the `from` and `to` values.
 A missing field that can be derived is filled by the `default` step and reported, and a task with no status becomes `pending` this way (R-OUT-023).
 
-A refusal is a retryable error record (R-OUT-022) that holds the `reason`, `steps_tried` as a list of the steps that ran, and `candidates`, at most five valid choices for the position, chosen without edit-distance matching.
-The way the candidates are chosen is listed in [Open Questions](open-questions.md).
+A refusal is a retryable error record (R-OUT-022) that holds the `reason`, `steps_tried` as a list of the steps that ran, and `candidates`, the valid choices for the position that [Close Match](#close-match) selects.
 The shared file-repair helper uses the same steps for file input, and its drift list in [Tool-Maintained File Repair](file-repair.md) is the file form of them.
+
+### Close Match
+
+Traces To: R-FLEET-250, R-FLEET-251, R-FLEET-253
+
+The candidates of a refusal come from `difflib.get_close_matches(value, choices, n=5)`, in its order, at most five.
+When the closed list has twelve or fewer entries, the candidates are the whole list instead.
+Unknown switch candidates are chosen the same way from the command's declared switches.
+A value is applied by the `close_match` step only when all of these hold:
+
+1. The value is at least five characters long.
+2. Exactly one of the candidates is one edit away from the value, an edit being one inserted, deleted, or substituted character, and case already folded as in step 2.
+3. The field is not a destructive field.
+
+The step adds a `normalized` note whose `step` is `close_match`, with `from` the given value and `to` the choice, and it applies on any command.
+Two candidates one edit away are an ambiguity and the call is refused with both as `candidates`.
+A destructive field never takes `close_match`, and a refusal there lists candidates only.
+The destructive fields are ids, the target of a delete or remove, agent names, fleet names, and `--force`.
+An unknown switch of a command that changes anything is still refused as BR-02 says, since a switch name is not a value; its close names are candidates only.
 
 ## Usage Errors
 

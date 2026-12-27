@@ -77,6 +77,8 @@ Drift is repairable only when exactly one meaning is plausible, and the helper r
   Each tool that writes a kind with a schema writes its keys in this same order, so a file the current tools wrote is never reported as drift.
 - Case of an enumerated value: a string equal, ignoring case, to exactly one `enum` value or `const` of its schema becomes that value.
   A string that equals two is an ambiguity.
+- Close match of an enumerated value: a string of at least five characters that is one edit away from exactly one `enum` value or `const` of its schema becomes that value, with a `normalized` note whose `step` is `close_match`, by the rules of [Close Match](cli-tolerance.md#close-match).
+  A field that holds an id, an agent name, or a fleet name never takes it, and a string one edit away from two values is an ambiguity.
 - Timestamp form: a timestamp that [`parse_timestamp`](cli-tolerance.md#timestamps) accepts and that is not in the [stored time form](file-formats.md#time-forms) becomes that form, the same instant in the local offset, with a `normalized` note.
   A value outside the accepted forms is an ambiguity.
 - A renamed key: an old `kind` key that did not name a file format becomes the key that names its content, with a `normalized` note whose `from` is the old key and whose `to` is the new one:
