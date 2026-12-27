@@ -134,9 +134,9 @@ Hidden files, `.gitignore` among them, and folders are not items.
 - Wake files are the `<wake id>.md` files that the daemon writes, as [Safe-Send Integration](agent-fleet.md#safe-send-integration) says, with the front matter of [Inbox Files](file-formats-agent-fleet.md#inbox-files), a `message_kind` of `wake`, and the wake text as the body.
   The tool lists one with `from` and `sent` from its front matter and the wake id as `id`.
 - `read` and `delete` treat a wake file like a message: print and move to `read/`, or move, or remove with `--force`.
-  A wake file's `state` field and the folder that holds it move together, as [Wake File](state-machines-agent-fleet.md#wake-file) says.
+  A wake file's read state is the folder that holds it, as [Wake File](state-machines-agent-fleet.md#wake-file) says, so the move alone records it.
 - The daemon's own tidy of expired wake files keeps working as it does now.
-  The tool never renames or rewrites a wake file, except by the moves of `read` and `delete`, and a move to `read/` also sets the file's `state` field to `read`, the one change it makes to a wake file's content.
+  The tool never renames or rewrites a wake file, except by the moves of `read` and `delete`, and a message or wake file's content is never changed (R-FMT-013).
 - A file in an old format, such as a headerless wake file or a message whose front matter lacks `schema` and `kind`, is refused with the `old_format` error that names the file, and the `agent-fleet-migrate` skill rewrites it.
 
 ## Long Messages From `herdr_send.py`

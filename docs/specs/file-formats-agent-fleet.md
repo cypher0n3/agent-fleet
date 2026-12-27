@@ -233,9 +233,9 @@ A message has `message_kind: message` and only the common fields.
 - `in_reply_to`: the id of the message this answers, when it answers one.
 - `pane`: the sender's herdr pane, when known.
 
-A message is never changed after it is written, except that the move of a wake file to `read/` sets its `state` field to `read`, and its read state is the folder that holds it, `read/` for read and the inbox top for unread (R-FMT-013).
-A wake file has `message_kind: wake`, and beside the common fields it has `expires`, `reasons` (a list of `code` and `subject` records), and `state`; its `id`, in the form of [Inbox Files](#inbox-files), is the wake id.
-The wake id is the file stem, and `state` is one of the wake file states of [Wake File](state-machines-agent-fleet.md#wake-file) (P-05).
+A message or wake file is never changed after it is written, and its read state is the folder that holds it, `read/` for read and the inbox top for unread (R-FMT-013).
+A wake file has `message_kind: wake`, and beside the common fields it has `expires`, `reasons` (a list of `code` and `subject` records), and no `state` field; its `id`, in the form of [Inbox Files](#inbox-files), is the wake id.
+The wake id is the file stem, and the wake file state of [Wake File](state-machines-agent-fleet.md#wake-file) comes from the folder that holds the file (P-05).
 The body of a wake file is the wake text and may stay free text.
 An example message:
 
