@@ -33,5 +33,5 @@ class StoreCase(unittest.TestCase):
 
     def add(self, title: str = "Built it", **values: object) -> tuple[Path, int, bool]:
         """Add an entry and return its file's path, number, and whether it is new."""
-        file, number, new = self.store.add({"kind": "done", "title": title, **values})
+        file, number, new = self.store.add({"type": "done", "title": title, **values})
         return file.path, number, new

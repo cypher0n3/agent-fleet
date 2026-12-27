@@ -9,10 +9,10 @@ from datetime import datetime
 from agent_fleet_lib import time_forms
 from agent_fleet_lib.errors import FleetError
 
-FIELDS = ("id", "key", "kind", "title", "body", "agent", "task", "repos", "refs", "created", "historical",
+FIELDS = ("id", "key", "type", "title", "body", "agent", "task", "repos", "refs", "created", "historical",
           "recorded_at", "appends")
 # Two entries with the same values in all of these are one request made twice.
-_REQUEST = ("kind", "title", "body", "agent", "task", "repos", "refs", "historical")
+_REQUEST = ("type", "title", "body", "agent", "task", "repos", "refs", "historical")
 _URL = re.compile(r"https?://\S+")
 _REF = re.compile(r"(?P<kind>[A-Za-z][A-Za-z0-9_-]*)(?:@(?P<tracker>[a-z][a-z0-9_-]*))?:(?P<id>\S.*)")
 

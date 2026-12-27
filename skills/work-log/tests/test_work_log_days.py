@@ -46,17 +46,17 @@ class DaysTest(unittest.TestCase):
                 self.assertEqual(entries.parse_ref(text, kinds), expected)
 
     def test_export(self) -> None:
-        full = {"kind": "done", "title": "Built it", "created": "C", "historical": True, "recorded_at": "R",
+        full = {"type": "done", "title": "Built it", "created": "C", "historical": True, "recorded_at": "R",
                 "agent": "alice@harbor", "task": "T-1", "repos": ["a", "b"], "body": "One. Two, v1.5.\nThree.",
                 "refs": [{"kind": "pr", "tracker": "github", "id": "a/b#1"}, {"kind": "other", "id": "abc"}],
-                "appends": [{"at": "A", "by": "bob@harbor", "kind": "landed", "text": "In. Done."},
+                "appends": [{"at": "A", "by": "bob@harbor", "type": "landed", "text": "In. Done."},
                             {"at": "B", "by": "bob@harbor", "text": "Ok"}]}
-        self.assertEqual(export.markdown([("d:1", full), ("d:2", {"kind": "note", "title": "T", "created": "C"})]),
+        self.assertEqual(export.markdown([("d:1", full), ("d:2", {"type": "note", "title": "T", "created": "C"})]),
                          """## Work Log
 
 ### d:1 Built it
 
-- Kind: done
+- Type: done
 - Created: C
 - Historical: recorded R
 - Agent: alice@harbor
@@ -74,7 +74,7 @@ Three.
 
 ### d:2 T
 
-- Kind: note
+- Type: note
 - Created: C
 """)
 

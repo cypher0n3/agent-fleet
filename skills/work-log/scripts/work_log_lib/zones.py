@@ -18,28 +18,30 @@ CODE = re.compile(r"[a-z0-9]+")
 
 @dataclass(frozen=True)
 class ZoneTable:
-    """The code of each IANA name; the first name listed for a code is that zone's main name."""
+    """The code of each IANA name, and the one name that stands for each code."""
 
     codes: Mapping[str, str]
+    canonical: Mapping[str, str]
 
     @classmethod
     def load(cls, path: Path = TABLE) -> ZoneTable:
         """Read the shipped table, refusing a code that could not be part of a folder name."""
-        codes = yaml_subset.loads(fileio.read_text(path))["zones"]
+        table = yaml_subset.loads(fileio.read_text(path))
+        codes = table["zones"]
         for name, code in codes.items():
             if not CODE.fullmatch(str(code)):
                 raise FleetError("zone_code_invalid", f"{path.name} gives {name} the unusable code {code!r}.", name)
-        return cls(codes)
+        return cls(codes, table["canonical"])
 
     def code(self, name: str) -> str:
         """Return a zone's folder code."""
         if name not in self.codes:
-            raise FleetError("zone_unknown", f"The time zone table has no code for {name}; refresh the table.", name)
+            raise FleetError("timezone_unknown", f"The zone table has no code for {name}; refresh the table.", name)
         return self.codes[name]
 
     def main_name(self, code: str) -> str | None:
         """Return the zone that a folder code stands for."""
-        return next((name for name, item in self.codes.items() if item == code), None)
+        return self.canonical.get(code)
 
     def spelled(self, name: str) -> str:
         """Return the table's own spelling of a name given in another case."""
@@ -51,7 +53,7 @@ def load_zone(name: str) -> ZoneInfo:
     try:
         return ZoneInfo(name)
     except (ZoneInfoNotFoundError, ValueError, OSError) as error:
-        raise FleetError("zone_unknown", f"{name!r} is not a time zone this host knows.", name) from error
+        raise FleetError("timezone_unknown", f"{name!r} is not a time zone this host knows.", name) from error
 
 
 def host_zone(env: Mapping[str, str], localtime: Path = LOCALTIME) -> str | None:

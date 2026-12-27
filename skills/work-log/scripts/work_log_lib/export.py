@@ -11,7 +11,7 @@ def markdown(items: list[tuple[str, dict]]) -> str:
     """Return a section with one heading per entry, given as its citation and content."""
     lines = ["## Work Log", ""]
     for citation, entry in items:
-        lines += [f"### {citation} {entry['title']}", "", f"- Kind: {entry['kind']}", f"- Created: {entry['created']}"]
+        lines += [f"### {citation} {entry['title']}", "", f"- Type: {entry['type']}", f"- Created: {entry['created']}"]
         if "historical" in entry:
             lines.append(f"- Historical: recorded {entry['recorded_at']}")
         for key in ("agent", "task"):
@@ -25,9 +25,9 @@ def markdown(items: list[tuple[str, dict]]) -> str:
         if "body" in entry:
             lines += [*_sentences(entry["body"]), ""]
         for item in entry.get("appends", []):
-            kind = f", {item['kind']}" if "kind" in item else ""
+            label = f", {item['type']}" if "type" in item else ""
             first, *rest = _sentences(item["text"])
-            lines += [f"- {item['at']}, {item['by']}{kind}: {first}", *(f"  {line}".rstrip() for line in rest)]
+            lines += [f"- {item['at']}, {item['by']}{label}: {first}", *(f"  {line}".rstrip() for line in rest)]
         if "appends" in entry:
             lines.append("")
     return "\n".join(lines).rstrip("\n") + "\n"

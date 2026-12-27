@@ -32,11 +32,12 @@ class _Reader(HTMLParser):
 
 
 def read_table(path: Path) -> dict[str, object]:
-    """Return the table that timezone.xml gives: each IANA name's code, with a code's main name first."""
+    """Return the table that timezone.xml gives: each IANA name's code, and the one name that stands for each code."""
     text = fileio.read_text(path)
     reader = _Reader()
     reader.feed(text)
     codes: dict[str, str] = {}
+    canonical: dict[str, str] = {}
     for item in reader.types:
         code = item.get("name") or ""
         for name in dict.fromkeys([*(item.get("iana") or "").split(), *(item.get("alias") or "").split()]):
@@ -44,9 +45,10 @@ def read_table(path: Path) -> dict[str, object]:
                 raise FleetError("zone_code_invalid", f"{path.name} gives {name} the unusable code {code!r}.", name)
             if codes.setdefault(name, code) != code:
                 raise FleetError("zone_code_invalid", f"{path.name} gives {name} two codes.", name)
+            canonical.setdefault(code, name)  # the iana attribute, else the first alias
     if not codes:
         raise FleetError("zone_table_unreadable", f"{path} holds no time zone names.", str(path))
-    return {"cldr_version": reader.version or _fixed_version(path, text), "zones": codes}
+    return {"cldr_version": reader.version or _fixed_version(path, text), "zones": codes, "canonical": canonical}
 
 
 def _fixed_version(path: Path, text: str) -> str:

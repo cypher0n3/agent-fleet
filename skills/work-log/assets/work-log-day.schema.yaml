@@ -47,7 +47,7 @@ $defs:
     additionalProperties: false
     required:
       - "id"
-      - "kind"
+      - "type"
       - "title"
       - "created"
     properties:
@@ -56,8 +56,8 @@ $defs:
         minimum: 1
       key:
         $ref: "#/$defs/text"
-      kind:
-        # TODO: use $ref "closed-lists#/work_log_entry_kinds" once the shared library resolves it.
+      type:
+        # TODO: use $ref "closed-lists#/work_log_entry_types" once the shared library resolves it.
         enum:
           - "done"
           - "progress"
@@ -121,8 +121,8 @@ $defs:
         $ref: "#/$defs/instant"
       by:
         $ref: "#/$defs/address"
-      kind:
-        # TODO: use $ref "closed-lists#/work_log_append_kinds" once the shared library resolves it.
+      type:
+        # TODO: use $ref "closed-lists#/work_log_append_types" once the shared library resolves it.
         enum:
           - "result"
           - "landed"

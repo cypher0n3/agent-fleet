@@ -49,7 +49,7 @@ class Store:
             return None
         name = self.table.main_name(code)
         if name is None:
-            raise FleetError("zone_unknown", f"No time zone has the folder code {code}; set the zone with the timezone "
+            raise FleetError("timezone_unknown", f"No time zone has the folder code {code}; set one with the timezone "
                              "command.", str(self.root))
         if write:
             self._save_root(name)
@@ -63,7 +63,7 @@ class Store:
             name = zones.host_zone(self.env, self.localtime)
             if write:
                 if name is None:
-                    raise FleetError("zone_unknown", "This host's time zone has no name; set one with the timezone "
+                    raise FleetError("timezone_unknown", "This host's time zone has no name; set one with the timezone "
                                      "command.", str(self.root))
                 self.table.code(name)
                 self._save_root(name)
@@ -106,7 +106,7 @@ class Store:
 
     def _checked(self, file: DayFile, body: dict) -> dict:
         if self.table.main_name(file.code) is None:
-            raise FleetError("zone_unknown", f"No time zone has the folder code {file.code}.", str(file.path))
+            raise FleetError("timezone_unknown", f"No time zone has the folder code {file.code}.", str(file.path))
         wrong = entries.problem(body)
         if wrong:
             raise FleetError("validation_failed", f"{file.path}: {wrong}.", str(file.path))

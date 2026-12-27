@@ -38,11 +38,11 @@ class ZoneTest(unittest.TestCase):
                          ("America/New_York", "Mars/Base"))
         with self.assertRaises(FleetError) as caught:
             table.code("Mars/Base")
-        self.assertEqual(caught.exception.code, "zone_unknown")
+        self.assertEqual(caught.exception.code, "timezone_unknown")
 
     def test_table_with_an_unusable_code(self) -> None:
         with self.assertRaises(FleetError) as caught:
-            zones.ZoneTable.load(self.put("table.yaml", "zones:\n  Mars/Base: Mars-1\n"))
+            zones.ZoneTable.load(self.put("table.yaml", "zones:\n  Mars/Base: Mars-1\ncanonical: {}\n"))
         self.assertEqual(caught.exception.code, "zone_code_invalid")
 
     def test_zone_names(self) -> None:
@@ -63,7 +63,8 @@ class ZoneTest(unittest.TestCase):
     def test_table_from_cldr(self) -> None:
         text = f'<ldmlBCP47><cldrVersion version="50"/>{TYPES}</ldmlBCP47>'
         self.assertEqual(cldr.read_table(self.put("timezone.xml", text)), {"cldr_version": "50", "zones": {
-            "America/New_York": "usnyc", "US/Eastern": "usnyc", "Asia/Kolkata": "inccu", "Asia/Calcutta": "inccu"}})
+            "America/New_York": "usnyc", "US/Eastern": "usnyc", "Asia/Kolkata": "inccu", "Asia/Calcutta": "inccu"},
+            "canonical": {"usnyc": "America/New_York", "inccu": "Asia/Kolkata"}})
 
     def test_version_from_the_dtd(self) -> None:
         path = self.put("bcp47/timezone.xml", f'<!DOCTYPE ldmlBCP47 SYSTEM "../dtd/l.dtd">\n{TYPES}')

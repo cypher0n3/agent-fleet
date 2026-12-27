@@ -36,7 +36,7 @@ class StoreTest(StoreCase):
         stamp = "2026-05-04T09:30:00-04:00"
         self.assertEqual(envelope.load(path, store_module.DAY_SCHEMA), {
             "meta": {"created": stamp, "updated": stamp, "last_entry": 1},
-            "entries": [{"id": 1, "kind": "done", "title": "Built it", "agent": "alice@harbor", "created": stamp}]})
+            "entries": [{"id": 1, "type": "done", "title": "Built it", "agent": "alice@harbor", "created": stamp}]})
         self.assertEqual(self.store.stored_zone(write=False), "America/New_York")
         self.assertEqual([note["code"] for note in self.store.notes], ["created"])
 
@@ -58,7 +58,7 @@ class StoreTest(StoreCase):
     def test_append(self) -> None:
         self.add()
         self.wait(days=1)
-        file, stamp = self.store.append(Citation(Day(MONDAY), 1), {"by": "bob@harbor", "kind": None, "text": "More"})
+        file, stamp = self.store.append(Citation(Day(MONDAY), 1), {"by": "bob@harbor", "type": None, "text": "More"})
         self.assertEqual((file.date, stamp), (MONDAY, "2026-05-05T09:30:00-04:00"))
         entry = self.entry(1)
         self.assertEqual(entry["appends"], [{"at": stamp, "by": "bob@harbor", "text": "More"}])
@@ -77,7 +77,7 @@ class StoreTest(StoreCase):
 
     def test_history(self) -> None:
         day = date(2026, 1, 2)
-        values = {"kind": "note", "title": "Old"}
+        values = {"type": "note", "title": "Old"}
         file, number, _ = self.store.add_history(day, time(8, 15), values)
         self.assertEqual((file.path.parent.name, number), ("2026-01-usnyc", 1))
         entry = self.entry(1, day)
@@ -87,7 +87,7 @@ class StoreTest(StoreCase):
         self.assertEqual(self.store.add_history(day, None, values)[1:], (1, False))
         self.store.add_history(MONDAY, None, values)
         self.assertEqual(self.entry(1)["created"], "2026-05-04T00:00:00-04:00")
-        self.assertEqual(self.add("Old", kind="note")[1:], (2, True))
+        self.assertEqual(self.add("Old", type="note")[1:], (2, True))
         self.wait(minutes=-1)
         self.refused("clock_moved_back", self.store.append, Citation(Day(day), 1), {"by": "b@h", "text": "x"})
         self.refused("date_in_future", self.store.add_history, date(2026, 5, 5), None, values)
@@ -119,7 +119,7 @@ class StoreTest(StoreCase):
         self.assertEqual(self.store.locate(Citation(Day(MONDAY, "frpar"), 1))[1]["title"], "Second")
         error = self.refused("day_ambiguous", self.store.delete_day, Day(MONDAY))
         self.assertEqual(sorted(error.candidates), ["2026-05-04@frpar", "2026-05-04@usnyc"])
-        self.refused("zone_unknown", self.store.set_zone, "Mars/Base")
+        self.refused("timezone_unknown", self.store.set_zone, "Mars/Base")
 
     def test_missing_root_file_is_rebuilt_from_the_newest_folder(self) -> None:
         self.add()
@@ -134,14 +134,14 @@ class StoreTest(StoreCase):
     def test_unknown_folder_code(self) -> None:
         path, _, _ = self.add()
         path.parent.rename(self.root / "2026-05-nowhere")
-        self.refused("zone_unknown", self.store.locate, Citation(Day(MONDAY), 1))
+        self.refused("timezone_unknown", self.store.locate, Citation(Day(MONDAY), 1))
         self.store.root_file.unlink()
-        self.refused("zone_unknown", self.store.today)
+        self.refused("timezone_unknown", self.store.today)
 
     def test_host_without_a_zone_name(self) -> None:
         self.store = self.open({})
         self.assertEqual(self.store.today(), MONDAY)
-        self.refused("zone_unknown", self.add)
+        self.refused("timezone_unknown", self.add)
         self.assertFalse(self.root.exists())
 
     def test_unrelated_files_are_ignored(self) -> None:
