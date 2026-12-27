@@ -4,7 +4,10 @@ Satisfies R-FLEET-069 and R-PEER-004 (the agent is found from the working direct
 the nearest agent home under `layout.agents_file`, a `+<lane>` folder allowed just before the name component, a
 subfolder of a home is the same agent, a lane or `_` data folder is not a home), R-PEER-012 (the name is matched
 to the agents map in any case, and the map key's spelling is kept), R-FLEET-218 and R-ROLE-019 (the fleet is the
-loaded configuration's fleet), R-FMT-018 (the address form `name@fleet`).
+loaded configuration's fleet), R-FMT-018 (the address form `name@fleet`), R-FMT-033 and R-FMT-034 (the caller is
+also one identity record `name`, `fleet`, `type`, and `kind`, for history `by`, interim `applied_by`, and claim
+`by`). The `type` is the agents map entry's `type`, else its `role` when that is an installed agent type; it is
+checked against the closed list read from the agent definitions (`identity.agent_types`).
 """
 
 from __future__ import annotations
@@ -14,17 +17,29 @@ from pathlib import Path
 
 from .errors import FleetError, remedy
 from .fleet_config import FLEET_VARIABLE, FleetConfig
-from .identity import check_name
+from .identity import KIND_PATTERN, agent_types, check_name, definitions_folder, definitions_source
 from .input_repair import MAX_CANDIDATES
+
+
+SKILLS_ROOT = Path(__file__).resolve().parents[3]
 
 
 @dataclass(frozen=True)
 class Caller:
-    """The calling agent: its name as the agents map spells it, its fleet, and the `name@fleet` address."""
+    """The calling agent: its name as the agents map spells it, fleet, `name@fleet` address, type, and TUI kind."""
 
     name: str
     fleet: str
     address: str
+    type: str
+    kind: str | None = None
+
+    def record(self) -> dict:
+        """Return the stored identity record: `name`, `fleet`, `type`, and `kind` when it is known."""
+        result = {"name": self.name, "fleet": self.fleet, "type": self.type}
+        if self.kind is not None:
+            result["kind"] = self.kind
+        return result
 
 
 def _unknown(message: str, config: FleetConfig, subject: object) -> FleetError:
@@ -56,11 +71,30 @@ def agent_name(config: FleetConfig, cwd: Path) -> str:
     raise _unknown(f"{cwd} is not inside the home of a configured agent", config, cwd)
 
 
-def identify(config: FleetConfig, cwd: Path) -> Caller:
-    """Return the caller: the agent of `cwd` and the fleet of the configuration, as `name@fleet`."""
+def _type_of(config: FleetConfig, name: str, types: frozenset[str]) -> str:
+    entry = config.agents[name]
+    for candidate in (entry.get("type"), entry.get("role")):
+        if candidate in types:
+            return candidate
+    raise FleetError("agent_type_unknown", f"the agent type of {name} is not known: set `type` on its entry in the "
+                     "agents map to an installed agent type", subject=name, candidates=sorted(types),
+                     remedies=[remedy(f"set `type` on {name} in the agents map")])
+
+
+def identify(config: FleetConfig, cwd: Path, types: frozenset[str] | None = None) -> Caller:
+    """Return the caller: the agent of `cwd`, the fleet of the configuration, and its identity record fields.
+
+    `types` is the closed list of agent types; the default reads the agent definitions folder named by the
+    configuration key `agent_types.source`, else the folder `agent_sources` beside the skills root.
+    """
     name = agent_name(config, cwd)
     if config.fleet is None:
         raise _unknown(f"the fleet of {name} is unknown: name it with --fleet, {FLEET_VARIABLE}, or the fleet key",
                        config, name)
     check_name(name.lower())
-    return Caller(name, config.fleet, f"{name}@{check_name(config.fleet, 'fleet')}")
+    if types is None:
+        source = definitions_folder(SKILLS_ROOT, config.body.get("agent_types", {}).get("source"))
+        types = agent_types(definitions_source(source))
+    kind = config.agents[name].get("kind")
+    return Caller(name, config.fleet, f"{name}@{check_name(config.fleet, 'fleet')}", _type_of(config, name, types),
+                  kind if isinstance(kind, str) and KIND_PATTERN.fullmatch(kind) else None)

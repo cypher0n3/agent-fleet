@@ -45,14 +45,15 @@ def _object(properties: dict, required: tuple[str, ...] = ()) -> dict:
 _AGENT = _object({
     "purpose": _STR, "kind": _STR, "model": _STR, "effort": _STR, "backend": _ANY, "captain": _STR,
     "args": {"type": "array", "items": _STR}, "lane": _STR, "lifetime": {"enum": ["persistent", "on-call"]},
-    "role": _STR, "specializations": _ANY, "seat_dir": _STR}, ("purpose", "kind"))
+    "role": _STR, "specializations": _ANY, "seat_dir": _STR, "type": _STR}, ("purpose", "kind"))
 CONFIG_NODE = _object({
     "root": _STR, "layout": _object({"agents_file": _STR, "inbox": _STR}),
     "kinds": {"type": "object", "additionalProperties": _ANY}, "roles": _ANY, "fleet": _STR, "setup": _ANY,
     "agents": {"type": "object", "additionalProperties": _AGENT}, "relays": _ANY, "routine_work": _ANY,
     "meta": _object({"path": _STR, "worktree_layout": {"enum": ["child-worktrees-in-meta", "siblings"]},
                      "pin_owner": _ANY, "owner_questions": _ANY, "gates": _ANY}, ("path",)),
-    "mail": _object({"drain_limit": {"type": "integer"}}), "work_log": _object({"root": _STR})})
+    "mail": _object({"drain_limit": {"type": "integer"}}), "work_log": _object({"root": _STR}),
+    "agent_types": _object({"source": _STR})})
 FLEET_SCHEMA = schema_for("agent-fleet-config", CONFIG_NODE)
 FLEETS_SCHEMA = schema_for("agent-fleet-config", _object(
     {"fleets": {"type": "object", "additionalProperties": CONFIG_NODE}}, ("fleets",)))

@@ -124,7 +124,7 @@ class TableTests(unittest.TestCase):
         self.assertEqual(card.allowed("interim"), ("answered", "duplicate", "superseded", "withdrawn"))
         self.assertEqual(card.allowed("deferred"), ("answered", "open", "superseded", "withdrawn"))
         self.assertEqual(card.allowed("answered"), ())
-        self.assertEqual(card.check("answered", "superseded", guard="status_set").target, "superseded")
+        self.assertEqual(card.check("answered", "superseded", guard="superseded").target, "superseded")
         for closed, target in (("answered", "open"), ("withdrawn", "open"), ("superseded", "open"),
                                ("duplicate", "open"), ("answered", "superseded")):
             with self.assertRaises(FleetError):  # OQ-13: answered is final; a reopen no longer exists

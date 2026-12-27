@@ -18,10 +18,12 @@ AGENTS = """agents:
   Ada:
     purpose: Builds.
     kind: claude
+    type: coder
   peer1:
     purpose: Peer.
     kind: claude
     lane: builders
+    role: reviewer
 """
 
 
@@ -207,6 +209,9 @@ class LoadTests(Base):
         self.assertEqual(config.resolve_path(config.inbox, "zed"), self.work / "agents" / "zed" / "_inbox")
 
 
+TYPES = frozenset({"coder", "reviewer", "human", "lane"})
+
+
 class CallerTests(Base):
     """The calling agent."""
 
@@ -218,10 +223,38 @@ class CallerTests(Base):
     def test_agent_home_subfolder_and_lane(self):
         config = self.config()
         agents = self.work / "agents"
-        found = caller.identify(config, agents / "ada")
+        found = caller.identify(config, agents / "ada", TYPES)
         self.assertEqual((found.name, found.fleet, found.address), ("Ada", "atlas", "Ada@atlas"))
-        self.assertEqual(caller.identify(config, agents / "ADA" / "repos" / "x").address, "Ada@atlas")
-        self.assertEqual(caller.identify(config, agents / "+builders" / "Peer1").name, "peer1")
+        self.assertEqual(caller.identify(config, agents / "ADA" / "repos" / "x", TYPES).address, "Ada@atlas")
+        self.assertEqual(caller.identify(config, agents / "+builders" / "Peer1", TYPES).name, "peer1")
+
+    def test_the_caller_is_an_identity_record(self):
+        config = self.config()
+        agents = self.work / "agents"
+        self.assertEqual(caller.identify(config, agents / "ada", TYPES).record(),
+                         {"name": "Ada", "fleet": "atlas", "type": "coder", "kind": "claude"})
+        peer = caller.identify(config, agents / "peer1", TYPES)
+        self.assertEqual((peer.type, peer.kind), ("reviewer", "claude"))
+
+    def test_a_record_has_no_kind_when_the_entry_kind_is_not_a_kind_name(self):
+        self.tracked("fleet: atlas\nagents:\n  ada:\n    purpose: x\n    kind: Not A Kind\n    type: coder\n")
+        config = fc.load(None, self.env, self.work)
+        found = caller.identify(config, self.work / "agents" / "ada", TYPES)
+        self.assertEqual(found.record(), {"name": "ada", "fleet": "atlas", "type": "coder"})
+
+    def test_the_type_comes_from_the_installed_definitions_by_default(self):
+        folder = self.top / "defs"
+        folder.mkdir()
+        (folder / "coder.md").write_text("x")
+        config = self.config(f"fleet: atlas\nagent_types:\n  source: {folder}\n")
+        self.assertEqual(caller.identify(config, self.work / "agents" / "ada").type, "coder")
+        self.error("agent_type_unknown", caller.identify, config, self.work / "agents" / "peer1")
+
+    def test_an_agent_with_no_known_type_is_refused_with_the_known_types(self):
+        config = self.config()
+        error = self.error("agent_type_unknown", caller.identify, config, self.work / "agents" / "ada",
+                           frozenset({"reviewer"}))
+        self.assertEqual(error.candidates, ["reviewer"])
 
     def test_not_a_home(self):
         config = self.config()
@@ -235,7 +268,7 @@ class CallerTests(Base):
 
     def test_fleet_is_required(self):
         config = self.config("")
-        self.error("caller_unknown", caller.identify, config, self.work / "agents" / "ada")
+        self.error("caller_unknown", caller.identify, config, self.work / "agents" / "ada", TYPES)
 
     def test_custom_layout_with_a_suffix(self):
         self.tracked("layout:\n  agents_file: '{root}/{name}/docs/AGENTS.md'\nfleet: atlas\n" + AGENTS)

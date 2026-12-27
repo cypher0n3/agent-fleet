@@ -37,7 +37,7 @@ The transitions are:
 - `open` to `interim` or `deferred` or `answered` or `withdrawn` or `superseded` or `duplicate` on `status_set`.
 - `interim` to `answered` or `withdrawn` or `superseded` or `duplicate` on `status_set`.
 - `deferred` to `open` or `answered` or `withdrawn` or `superseded` on `status_set`.
-- `answered` to `superseded` on `status_set`.
+- `answered` to `superseded` on `superseded`.
 
 The table has no other transition, so `withdrawn`, `superseded`, and `duplicate` have no way out.
 `answered` is final because it resolves the card (owner ruling OQ-13), so an answer is never reopened; its one exit is a guarded transition to `superseded`.

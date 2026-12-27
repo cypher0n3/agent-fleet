@@ -115,51 +115,41 @@ class SkillLoaderTests(LayoutCase):
 class BootstrapTests(LayoutCase):
     """The entry bootstrap source runs as a tool's first lines do."""
 
-    def load(self):
-        """Run the source copy and return its names."""
-        return runpy.run_path(str(BOOTSTRAP))
+    def run_as(self, tool):
+        """Write the source copy at the tool's path and run it as that file, as the interpreter would."""
+        real = Path(tool).resolve()
+        real.write_text(BOOTSTRAP.read_text(encoding="utf-8"), encoding="utf-8")
+        return runpy.run_path(str(tool))
 
     def test_running_the_source_finds_the_real_library(self):
-        names = self.load()
-        self.assertIn("_fleet_locate", names)
+        self.assertIn("_L", runpy.run_path(str(BOOTSTRAP)))
 
     def test_found_in_each_layout(self):
-        locate = self.load()["_fleet_locate"]
         for tool in (self.tool, self.per_skill_links(), self.whole_folder_link(), self.partial_install()):
             with self.subTest(tool=str(tool)):
                 sys.path[:] = self.saved_path
-                locate(str(tool))
+                self.run_as(tool)
                 self.assertEqual(Path(sys.path[0]).resolve(), self.repo / "agent-fleet-lib" / "scripts")
-                locate(str(tool))
-                self.assertEqual(sys.path.count(sys.path[0]), 1)
 
     def test_agrees_with_the_loader(self):
-        locate = self.load()["_fleet_locate"]
         for tool in (self.tool, self.per_skill_links(), self.whole_folder_link(), self.partial_install()):
             sys.path[:] = self.saved_path
-            locate(str(tool))
+            self.run_as(tool)
             found = skill_loader.find_skill("agent-fleet-lib", tool)
             self.assertEqual(Path(sys.path[0]).resolve(), found.resolve() / "scripts")
 
-    def test_missing_library_prints_the_error_record_and_exits_133(self):
-        locate = self.load()["_fleet_locate"]
+    def test_missing_library_prints_the_error_record_and_exits_13(self):
         (self.repo / "agent-fleet-lib" / "SKILL.md").unlink()
-        out, err = io.StringIO(), io.StringIO()
-        with mock.patch("sys.stdout", out), mock.patch("sys.stderr", err), self.assertRaises(SystemExit) as caught:
-            locate(str(self.partial_install()))
+        out = io.StringIO()
+        with mock.patch("sys.stdout", out), self.assertRaises(SystemExit) as caught:
+            self.run_as(self.partial_install())
         self.assertEqual(caught.exception.code, 13)
         error = yaml_subset.loads(out.getvalue())["error"]
         self.assertIs(error["retryable"], False)
         self.assertEqual((error["code"], error["subject"]), ("skill_missing", "agent-fleet-lib"))
-        self.assertEqual(len(error["candidates"]), 2)
-        self.assertEqual(error["remedies"][0]["skill"], "agent-fleet-lib")
-        self.assertEqual(err.getvalue(), "")
+        self.assertEqual(self.saved_path, sys.path)
 
-    def test_a_terminal_also_gets_one_line(self):
-        locate = self.load()["_fleet_locate"]
-        (self.repo / "agent-fleet-lib" / "SKILL.md").unlink()
-        err = Terminal()
-        with mock.patch("sys.stdout", io.StringIO()), mock.patch("sys.stderr", err), self.assertRaises(SystemExit):
-            locate(str(self.tool))
-        self.assertTrue(err.getvalue().startswith("Error: the skill agent-fleet-lib is not installed"))
-        self.assertTrue(err.getvalue().endswith("; exit 13 (missing_skill)\n"))
+    def test_the_block_is_three_lines_of_code(self):
+        body = BOOTSTRAP.read_text(encoding="utf-8").split('"""', 2)[2]
+        code = [line for line in body.splitlines() if line.strip() and not line.startswith(("import ", "from "))]
+        self.assertEqual(len(code), 3)

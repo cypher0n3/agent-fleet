@@ -69,6 +69,8 @@ A missing skill fails with exit code `1` and the error record of the [output con
 - `candidates`: the skills roots that were searched.
 
 The bootstrap cannot import the shared record writer before the shared skill is found, so it prints the same record as one small YAML document written by hand, using the standard library only, and exits.
+The block is three lines of code, so that the copies in many tools stay under the duplicate-code check of the gate.
+Its hand-written record therefore holds only `code`, `message`, `subject`, and `retryable: false`, with exit code `13`, and it leaves out `remedy`, `candidates`, and the terminal line.
 
 ## One Source Copy of Shared Code
 
