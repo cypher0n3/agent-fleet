@@ -24,7 +24,7 @@ The configuration folders hold these files, each optional:
       hang_watch.yaml
       launchd/
   cli.yaml                  # shared CLI settings, from Command Input
-  todos-config.yaml         # task tool ref kinds and trackers
+  todos-config.yaml         # task tool ref types and trackers
 ```
 
 `~/.config` stands for `${XDG_CONFIG_HOME:-~/.config}` throughout, and `XDG_CONFIG_HOME` counts when it is set and not empty.
@@ -32,7 +32,7 @@ Each file is optional, and every setting in it has a default, so a missing file 
 Each fleet keeps its own folder because the daemon reloads a fleet's policy on its own.
 
 - `cli.yaml` holds `stdin_wait_seconds`, the wait of [Reading Standard Input](cli-tolerance.md#reading-standard-input).
-- `todos-config.yaml` holds the user's default ref kinds and trackers for the task tool, under a board's own settings, as [Settings](task-management.md#settings) describes.
+- `todos-config.yaml`, kind `agent-fleet-todo-settings`, holds the user's default ref types and trackers for the task tool, under a board's own settings, as [Settings](task-management.md#settings) describes.
 - `backends.yaml` is the host-shared registry of [Backend Capacity](backend-capacity.md), so it sits beside the fleet folders and not in one; a fleet's policy can still name another file in `backends.registry`.
 - `fleets/<fleet>/launchd/` holds a fleet's manually started launchd plists on macOS, as Fleet Monitor Setup places them.
 
