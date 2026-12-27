@@ -429,7 +429,7 @@ Traces To: R-STATE-001, R-STATE-002, R-STATE-004, R-STATE-015, R-STATE-037
 Machine: `captain_cards.STUCK_INPUT`.
 Inventory machine 12.
 The input box is read as a tagged value, not as flags.
-The reading `kind` is `empty`, `draft`, or `unverified`, and `unverified` carries a `cause` of `no_profile`, `no_frame`, or `reflowing`.
+The reading `state` is `empty`, `draft`, or `unverified`, and `unverified` carries a `cause` of `no_profile`, `no_frame`, or `reflowing`.
 A `draft` carries the draft's hash.
 
 The stuck state is stored in the captain's entry as `stuck.state`, with `stuck.draft_hash`, `stuck.ticks`, and `stuck.card_key` beside it.

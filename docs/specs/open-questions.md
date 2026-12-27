@@ -45,6 +45,14 @@ These choices fill a gap that the requirements leave, and each can change withou
 10. The convention that a check tool whose result needs attention, such as a stale heartbeat, an open alert, an over-cap repository, or a missing need, exits `1` (`general_error`) with the findings in the document and no error record, as the decision log's `check` does, where each tool used its own number `3` before, and that a bad policy exits `integrity_failure` (16) and a bad fleet name or argument exits `usage_error` (2).
 11. The decision log's `set-status` command, which makes the `interim` and `deferred` transitions, and its switches `--supersedes`, `--duplicate-of`, `--revisit-at`, and `--interim-result`, since the requirements name the states and not the commands.
 12. The monitor state keys `readings`, `notional`, `notes`, and `send_exceptions`, their record shapes, their owning modules, and the `event_log.py exception` command, which store what the budget gate, the meter reader, the agent notes, and the send-exception audit read back from the event log today (R-STATE-026, R-STATE-040).
+13. OQ-11 and Q-KIND imply renames for the other fields called `kind`.
+    The agent entry's `kind` and the configuration key `kinds` become `tui` and `tuis`, with `--tui` on `entry add` and a `tuis` list in the backend registry.
+    The input box reading's `kind` becomes `state`.
+    The notional gate's `--kind` and `data.kind` become `--tui` and `data.tui`, because they hold the TUI.
+    The check tool's `--expect-kind` becomes `--expect-tui`.
+    The evidence `where`, the output item, and the backend load `kind` become `type`.
+    Repair accepts old `kind` keys with a `normalized` note (File Repair).
+14. The typed reference's `kind` and the `ref_kinds` and `card_ref_kinds` lists still use the word kind, and so do the file names `agent-kinds.yaml`, which the old-format refusal names, and the herdr switch `--kind`, which is herdr's own; the specification has not renamed them, since the owner has not ruled on them.
 
 ## Carried Material
 

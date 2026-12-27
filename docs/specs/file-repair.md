@@ -77,10 +77,11 @@ Drift is repairable only when exactly one meaning is plausible, and the helper r
   Each tool that writes a kind with a schema writes its keys in this same order, so a file the current tools wrote is never reported as drift.
 - Case of an enumerated value: a string equal, ignoring case, to exactly one `enum` value or `const` of its schema becomes that value.
   A string that equals two is an ambiguity.
-- Timestamp form: a timestamp that [`parse_timestamp`](cli-tolerance.md#timestamps) accepts and that is not in a form the tool itself writes becomes the first form the kind names.
-  The decision log writes `YYYY-MM-DDTHH:MM:SSZ`.
-  The todos file writes that form and the ISO 8601 form with `+00:00` and an optional fraction.
+- Timestamp form: a timestamp that [`parse_timestamp`](cli-tolerance.md#timestamps) accepts and that is not in the [stored time form](file-formats.md#time-forms) becomes that form, the same instant in the local offset, with a `normalized` note.
   A value outside the accepted forms is an ambiguity.
+- A renamed key: an old `kind` key that did not name a file format becomes the key that names its content, with a `normalized` note whose `from` is the old key and whose `to` is the new one: `tui` in an agent entry, a seat record, an identity record, and a notional seat, `type` in a work log entry or append, a budget record or alert, an evidence record, a backend load record, and a mapping of an item, and `state` in an input box reading.
+  The old `tuis` map was the `kinds` map, and a configuration file that holds `kinds` is read as `tuis` with the same note.
+  The header `kind` of a file is never renamed, and a file whose header lacks `schema` and `kind` is an old-format file instead.
 - Duplicate keys: a key given twice in a mapping with equal values becomes one key, at the first position.
 - A derivable missing field: the decision log's `meta.last_ruling`, when it is absent or lower than the highest ruling number any card holds, becomes that number.
   The other kinds list none.

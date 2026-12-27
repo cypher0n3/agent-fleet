@@ -59,7 +59,7 @@ Each agent SHALL have a lifetime, separate from its name, role, and kind, with t
 
 ### R-ROLE-012: One Kind Vocabulary
 
-A fleet `kind` value SHALL be the herdr kind value, one vocabulary passed straight through to herdr.
+A fleet `tui` value SHALL be the herdr TUI value, one vocabulary passed straight through to herdr.
 
 ### R-ROLE-013: Ephemeral Agents Are Never Recorded
 

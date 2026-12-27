@@ -119,3 +119,4 @@ The questions that remain open after these answers are listed in [Open Questions
 65. A pool task counts as started, for notional work and burn tracking, while it is `in_progress` or `in_review` and not while it is `blocked`, and tracking pauses while it is blocked and resumes when it leaves (OQ-17g; R-STATE-043).
 66. `captain`, `admiral`, and `watcher` are built-in agent types, like `human` and `lane`, with no definition files (OQ-TYPES; R-FMT-034).
 67. Identity and seat records name the TUI field `tui`, matching herdr's `--tui`, in place of `kind`, which names only a file format (Q-KIND; R-FMT-033).
+68. OQ-11 holds everywhere: `kind` names only file formats, so the agent entry's `kind` is `tui`, the input box reading's `kind` is `state`, and the notional gate's `--kind` and `data.kind` are `--tui` and `data.tui`, with repair accepting the old `kind` keys as synonyms with a note (maintainer direction; OQ-11, Q-KIND).

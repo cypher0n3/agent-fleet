@@ -28,7 +28,7 @@ It is a good idea for many fleets, so first-time setup asks about it.
 
 Traces To: R-ENVOY-001, R-ENVOY-002
 
-The envoy has an entry in the `agents` map like any agent, with `role: envoy` from the shipped list of [Fleet Roles](fleet-roles.md), a `purpose`, a `kind`, and no `captain`, since no captain dispatches to it.
+The envoy has an entry in the `agents` map like any agent, with `role: envoy` from the shipped list of [Fleet Roles](fleet-roles.md), a `purpose`, a `tui`, and no `captain`, since no captain dispatches to it.
 Its default name is `Envoy`, and setup asks the user what to name it; a map without `role` keys finds it by the default name.
 Its home `AGENTS.md` follows the per-agent structure in [Agent Fleet Coordination](agent-fleet.md#per-agent-agentsmd-structure).
 Its duties are:

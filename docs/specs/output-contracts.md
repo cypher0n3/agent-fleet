@@ -49,7 +49,7 @@ Traces To: R-OUT-003, R-OUT-012, R-OUT-014
 A command that changes something reports `result`, a record with these fields.
 
 - `outcome`: one of `created`, `updated`, `removed`, `unchanged`, and `refused`.
-- `kind`: the kind of item, such as `policy`, `grant`, `backend`, or `task`.
+- `type`: the type of item, such as `policy`, `grant`, `backend`, or `task`.
 - `id`: the item's id.
 - `path`: the file path.
 - `changes`: a list of `field`, `old`, and `new`, one entry for each changed field.

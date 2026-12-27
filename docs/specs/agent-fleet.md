@@ -288,7 +288,7 @@ This is the only exception to goal-loop dispatch, and the fixed prefix keeps suc
 
 The system supports multiple agent kinds (pi, claude, codex, cursor, agy, xorc, grok).
 Agent-kind-specific behavior is defined in a configuration file at `skills/agent-fleet/references/agent-kinds.yaml`.
-A project may add `kinds` to its fleet configuration file (see [Fleet Configuration and Agent File Layout](fleet-config.md)), which is merged over the skill default key by key, so common kinds work out of the box and a project can override them for a custom runtime or command.
+A project may add `tuis` to its fleet configuration file (see [Fleet Configuration and Agent File Layout](fleet-config.md)), which is merged over the skill default key by key, so common kinds work out of the box and a project can override them for a custom runtime or command.
 The reference template is at `skills/agent-fleet/references/agent-kinds.yaml`.
 
 Each agent kind defines:
@@ -1216,7 +1216,7 @@ The budget pace check and the gate both take the mark from one shared function, 
 
 Traces To: R-FLEET-046, R-FLEET-056, R-FLEET-057, R-FLEET-058, R-FLEET-100
 
-Before a captain opens a notional seat, it asks the gate, `fleet-monitor-policy notional-gate <seat-name> --kind <kind> --model <model> --effort <effort> [--pool <pool>]`, which prints YAML with `allowed` (boolean) and `reason`, and exits 0 when allowed and 3 when not.
+Before a captain opens a notional seat, it asks the gate, `fleet-monitor-policy notional-gate <seat-name> --tui <tui> --model <model> --effort <effort> [--pool <pool>]`, which prints YAML with `allowed` (boolean) and `reason`, and exits 0 when allowed and 3 when not.
 The gate decides in this order, and the first rule that ends in a decision ends the gate:
 
 The captain declares the seat's facts at gate time, and the gate reads them from nothing else: not from kind data and not from herdr, and the kinds schema does not change.
@@ -1248,7 +1248,7 @@ The captain SHALL open the seat with exactly the facts it declared.
    A task whose tags are malformed (Board Tag Handling) counts the same way.
    When none runs, one is allowed.
    A board task maps to a seat by its assignee name, and a notional task with no assignee, or with an assignee that matches no local entry, counts as non-local.
-   When the gate allows a cloud seat, it stores the seat in the pool's `seats` map of the `notional` key of the monitor state file, with the declared facts and the reading's `used`, `resets`, and read time, and writes a `notional_start` event with `data.pool`, `data.seat`, `data.kind`, `data.model`, `data.effort`, `data.read_at`, and `data.used` as the audit copy; the stored record supplies the start times, usage, and those facts, and no tool reads the event back.
+   When the gate allows a cloud seat, it stores the seat in the pool's `seats` map of the `notional` key of the monitor state file, with the declared facts and the reading's `used`, `resets`, and read time, and writes a `notional_start` event with `data.pool`, `data.seat`, `data.tui`, `data.model`, `data.effort`, `data.read_at`, and `data.used` as the audit copy; the stored record supplies the start times, usage, and those facts, and no tool reads the event back.
    The check starts at the earliest `started_at` among the stored seat records of the running tasks, it is stored as the pool's `burn_check`, and it resets when no task runs or when the pool's `resets` changes from the one in that record.
    After `burn_check_minutes`, the burn is the rise in `used_percent` since the check's start divided by the seats that ran, with a rise of zero taken as one whole-percent step.
    Another seat is allowed only when `used_percent + burn * (seats running + 1)` stays below the line from rule 7, which projects one more check period of burn; otherwise the gate denies.
