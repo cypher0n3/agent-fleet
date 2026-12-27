@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-from agent_fleet_lib import assets, fileio, records, yaml_subset
+from agent_fleet_lib import closed_lists, fileio, records, yaml_subset
 from agent_fleet_lib.errors import FleetError, remedy
 
 SETTINGS = "todos-config.yaml"  # in the user's fleet configuration folder, shared with the task tool
@@ -23,7 +23,7 @@ def known_kinds(folder: Path, notes: list[dict]) -> list[str]:
         if not isinstance(own, list) or not all(isinstance(kind, str) for kind in own):
             notes.append(records.note("source_ignored", file=str(path)))
             own = []
-    return list(dict.fromkeys([*assets.load_asset("closed-lists")["ref_kinds"], *own]))
+    return list(dict.fromkeys([*closed_lists.ALL["ref_kinds"], *own]))
 
 
 def known_kind(text: str, kinds: Sequence[str]) -> str:

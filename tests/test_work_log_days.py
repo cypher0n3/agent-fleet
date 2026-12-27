@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Tests for dates, citations, references, and the Markdown export (R-WORKLOG-002, R-WORKLOG-005)."""
 
 from __future__ import annotations

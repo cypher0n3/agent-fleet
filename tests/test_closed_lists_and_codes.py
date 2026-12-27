@@ -79,7 +79,7 @@ class ExitCodeTests(unittest.TestCase):
         permanent = {c for c, e in closed_lists.ERROR_TABLE.items() if not e["retryable"]}
         expected = {"agent_types_unavailable", "config_conflict", "config_invalid", "file_invalid", "file_unreadable",
                     "force_required", "internal_error", "ndjson_invalid", "old_format", "output_folder_unsafe",
-                    "skill_missing", "unsupported_file", "yaml_invalid"}
+                    "skill_missing", "unsupported_file", "yaml_invalid", "zone_table_unreadable"}
         self.assertEqual(permanent, expected)
         for code in ("input_unrecognized", "validation_failed", "transition_refused", "state_unknown_value",
                      "identity_invalid", "time_invalid", "pattern_invalid", "usage", "file_missing"):

@@ -13,13 +13,13 @@ from . import cldr
 from .host import Host
 from .zones import TABLE
 
-CLI = Cli((Command(CommandSpec("refresh", (Field("path", required=True),), changes=True), positionals=("path",)),))
+CLI = Cli((Command(CommandSpec("", (Field("path", required=True),), changes=True), positionals=("path",)),))
 
 
 def main(argv: list[str], host: Host, table: Path = TABLE) -> int:
     """Write the table and return the exit status."""
     def command() -> dict:
-        resolved = tolerant_cli.resolve(CLI, ["refresh", *argv], host.stdin, host.environ,
+        resolved = tolerant_cli.resolve(CLI, argv, host.stdin, host.environ,
                                         fleet_config.config_folder(host.environ))
         if len(resolved.operations) != 1:
             raise UsageError("Give one timezone.xml.", "path")

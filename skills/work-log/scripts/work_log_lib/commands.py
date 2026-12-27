@@ -43,9 +43,9 @@ class Commands:
         return self._added(*self.store.add_history(day, _clock_time(arguments.get("time")), self._values(arguments)))
 
     def _values(self, arguments: Arguments) -> dict:
-        return {**{key: arguments.get(key) for key in _VALUES},
-                "agent": arguments.get("agent") or self.author(), "repos": list(arguments.get("repo") or []),
-                "refs": [self._ref(str(text)) for text in arguments.get("ref") or []]}
+        return {**{key: str(arguments[key]) for key in _VALUES if key in arguments},
+                "agent": arguments.get("agent") or self.author(), "repos": _texts_of(arguments, "repo"),
+                "refs": [self._ref(text) for text in _texts_of(arguments, "ref")]}
 
     def _ref(self, text: str) -> dict[str, str]:
         ref = entries.parse_ref(text)
@@ -67,7 +67,7 @@ class Commands:
         if not author:
             raise UsageError("No agent's home holds this folder; name who appends with --agent NAME@FLEET.", "--agent")
         file, stamp = self.store.append(citation, {
-            "by": author, "type": arguments.get("type"), "text": arguments["text"]})
+            "by": author, "type": arguments.get("type"), "text": str(arguments["text"])})
         cited = str(self._cite(file, citation.number))
         return {**_place(file), "id": cited, "at": stamp,
                 "result": records.result_record("updated", "work_log_entry", cited, str(file.path))}
@@ -96,16 +96,16 @@ class Commands:
 
     def delete(self, arguments: Arguments) -> Document:
         """Remove entries, or one day's file, for good."""
-        named, whole = list(arguments.get("id") or []), bool(arguments.get("log"))
+        named, whole = _texts_of(arguments, "id"), bool(arguments.get("log"))
         if bool(named) == whole:
             raise UsageError("Name the entries to delete, or give --log for a whole day.", "--log")
         if not arguments.get("force"):
-            raise _needs_force("A delete is permanent.", ["delete", *map(str, named), *_switches(arguments)])
+            raise _needs_force("A delete is permanent.", ["delete", *named, *_switches(arguments)])
         if whole:
             file = self.store.delete_day(self._day(arguments.get("date")))
             return {**_place(file), "result": records.result_record("removed", "work_log_day", str(file.full_day),
                                                                     str(file.path))}
-        citations = [self._citation(str(text), arguments.get("date")) for text in named]
+        citations = [self._citation(text, arguments.get("date")) for text in named]
         cited = {citation: str(self._cite(*self._found(citation))) for citation in citations}
         gone = self.store.delete(citations)
         return {**_places([file for file, _ in gone]),
@@ -177,7 +177,8 @@ class Commands:
             day = self._day(arguments.get("date"))
             return day.date, day.date, day.code
         if not last:
-            self.store.notes.append(records.note("defaulted", switch="--to", new=today.isoformat(), step="default"))
+            self.store.notes.append(records.note("defaulted", switch="--to", new=today.isoformat(),
+                                                 step="default_filled"))
         start, end = days.parse_date(str(first), today), days.parse_date(str(last or today), today)
         if end < start:
             raise UsageError(f"--from {start} is after --to {end}.", "--from")
@@ -200,15 +201,15 @@ class Commands:
 
 def _passes(entry: dict, arguments: Arguments) -> bool:
     """Return whether an entry has the wanted agent, task, type, repository, and type of append."""
-    same = all(not arguments.get(key) or entry.get(key) == arguments[key] for key in ("agent", "task", "type"))
-    repo, append = arguments.get("repo"), arguments.get("append_type")
+    same = all(not arguments.get(key) or entry.get(key) == str(arguments[key]) for key in ("agent", "task", "type"))
+    repo, append = _texts_of(arguments, "repo"), arguments.get("append_type")
     return same and (not repo or bool({*repo} & {*entry.get("repos", [])})) and (
         not append or any(item.get("type") == append for item in entry.get("appends", [])))
 
 
 def _matcher(arguments: Arguments) -> Callable[[dict], bool]:
     """Return whether an entry's texts are what the search switches ask for; an inverted search wants no match."""
-    patterns = tuple(map(str, arguments.get("search") or []))
+    patterns = tuple(_texts_of(arguments, "search"))
     if not patterns:
         return lambda entry: True
     inverted = bool(arguments.get("invert"))
@@ -229,6 +230,12 @@ def _texts(entry: dict) -> Iterator[str]:
     if "body" in entry:
         yield entry["body"]
     yield from (item["text"] for item in entry.get("appends", []))
+
+
+def _texts_of(arguments: Arguments, key: str) -> list[str]:
+    """Return the values of a switch that repeats; a document may give one value alone."""
+    value = arguments.get(key)
+    return [] if value is None else [str(item) for item in (value if isinstance(value, list) else [value])]
 
 
 def _clock_time(text: object) -> time | None:

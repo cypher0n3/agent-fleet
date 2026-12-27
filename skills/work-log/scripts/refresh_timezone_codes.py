@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Make the time zone code table from a CLDR release (R-WORKLOG-007)."""
 
-import sys
 from importlib import import_module
+
+# BEGIN agent-fleet entry bootstrap (generated from agent-fleet-lib/assets/entry_bootstrap.py; do not edit)
+import sys
 from pathlib import Path
 
 _MISSING_RECORD = (
@@ -19,6 +21,7 @@ if not _LIB_FOLDERS:
     sys.stdout.write(_MISSING_RECORD)
     raise SystemExit(13)
 sys.path.insert(0, str(_LIB_FOLDERS[0] / "scripts"))
+# END agent-fleet entry bootstrap
 
 if __name__ == "__main__":
     host = import_module("work_log_lib.host").Host()

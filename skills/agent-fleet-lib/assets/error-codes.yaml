@@ -11,6 +11,9 @@ codes:
   - code: caller_unknown
     retryable: true
     exit: refused_retryable
+  - code: clock_moved_back
+    retryable: true
+    exit: refused_retryable
   - code: config_conflict
     retryable: false
     exit: general_error
@@ -18,6 +21,21 @@ codes:
     retryable: false
     exit: integrity_failure
   - code: config_missing
+    retryable: true
+    exit: refused_retryable
+  - code: date_in_future
+    retryable: true
+    exit: refused_retryable
+  - code: day_ambiguous
+    retryable: true
+    exit: refused_retryable
+  - code: day_missing
+    retryable: true
+    exit: refused_retryable
+  - code: entry_ambiguous
+    retryable: true
+    exit: refused_retryable
+  - code: entry_missing
     retryable: true
     exit: refused_retryable
   - code: file_invalid
@@ -50,6 +68,9 @@ codes:
   - code: ndjson_invalid
     retryable: false
     exit: integrity_failure
+  - code: no_work_root
+    retryable: true
+    exit: general_error
   - code: old_format
     retryable: false
     exit: old_format
@@ -74,7 +95,13 @@ codes:
   - code: time_invalid
     retryable: true
     exit: refused_retryable
+  - code: timezone_unknown
+    retryable: true
+    exit: refused_retryable
   - code: transition_refused
+    retryable: true
+    exit: refused_retryable
+  - code: unknown_ref_kind
     retryable: true
     exit: refused_retryable
   - code: unknown_switch
@@ -93,5 +120,11 @@ codes:
     retryable: true
     exit: refused_retryable
   - code: yaml_invalid
+    retryable: false
+    exit: integrity_failure
+  - code: zone_code_invalid
+    retryable: true
+    exit: refused_retryable
+  - code: zone_table_unreadable
     retryable: false
     exit: integrity_failure

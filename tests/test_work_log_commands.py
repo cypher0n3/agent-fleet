@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Tests for every command, run through the command line (R-WORKLOG-005, R-WORKLOG-006, R-FLEET-077)."""
 
 from __future__ import annotations
@@ -19,7 +18,7 @@ from work_log_lib import cli, refresh
 from work_log_lib.host import Host
 
 SCRIPTS = Path(cli.__file__).parents[1]
-CONFIG = "fleet: harbor\n"
+CONFIG = "schema: 1\nkind: agent-fleet-config\nfleet: harbor\nagents:\n  alice: {purpose: x, kind: claude}\n"
 FORCED = 17
 
 
@@ -33,7 +32,8 @@ class CommandCase(unittest.TestCase):
         self.cwd.mkdir(parents=True)
         self.config = self.put("work/agents/fleet-config.yaml", CONFIG)
         self.root = self.folder / "work" / "agents" / "_data" / "worklog"
-        self.env = {"TZ": "America/New_York", "XDG_CONFIG_HOME": str(self.folder / "config")}
+        self.env = {"TZ": "America/New_York", "XDG_CONFIG_HOME": str(self.folder / "config"),
+                    "HOME": str(self.folder / "home")}
         self.now = datetime.fromisoformat("2026-05-04T09:30:00-04:00")
 
     def put(self, name: str, text: str) -> Path:
@@ -131,11 +131,8 @@ class AddTest(CommandCase):
         self.assertNotIn("agent", self.ok("show", "1")["entry"])
 
     def test_an_error_other_than_an_unknown_caller_is_reported(self) -> None:
-        def broken(*_: object) -> None:
-            raise cli.FleetError("config_fatal", "Broken.")
-
-        with unittest.mock.patch.object(cli.caller, "identify", broken):
-            self.assertEqual(self.error("add", "T", "--type", "note")["code"], "config_fatal")
+        self.config.write_text("fleet: harbor\n", encoding="utf-8")
+        self.assertEqual(self.error("add", "T", "--type", "note", "--root", "x")["code"], "old_format")
 
     def test_a_batch(self) -> None:
         status, text = self.run_text("--input", "-", stdin="- add: {title: One, type: done}\n"
@@ -190,7 +187,7 @@ class ListTest(CommandCase):
         self.assertEqual([item["id"] for item in document["items"]],
                          ["2026-05-04:1", "2026-05-04:2", "2026-05-06:1"])
         self.assertEqual(len(document["files"]), 2)
-        self.assertEqual(document["notes"][0]["to"], "2026-05-06")
+        self.assertEqual(document["notes"][-1]["to"], "2026-05-06")
         self.assertEqual(self.ids("--from", "2026-05-05", "--to", "today"), ["2026-05-06:1"])
         for argv in (("--to", "today"), ("--date", "today", "--from", "today"),
                      ("--from", "2026-05-06", "--to", "2026-05-05"), ("--limit", "0"), ("--limit", "x")):
@@ -209,6 +206,32 @@ class ListTest(CommandCase):
         self.assertEqual(self.ids("--date", "2026-05-04@usnyc")[0], "2026-05-04@usnyc:1")
         gone = self.ok("delete", "2026-05-04@frpar:1", "2026-05-04@usnyc:1", "--force")
         self.assertEqual([item["title"] for item in gone["removed"]], ["Again", "Built the Harbor"])
+
+
+class CommandLineTest(CommandCase):
+    def test_help(self) -> None:
+        self.assertEqual([item["command"] for item in self.ok("--help")["commands"]], cli.CLI.names())
+        described = self.ok("add", "--help")["commands"][0]
+        self.assertEqual((described["command"], described["arguments"]), ("add", ["title"]))
+        self.assertIn({"switch": "--type", "values": ["done", "progress", "finding", "handoff", "note"],
+                       "required": True}, described["switches"])
+        self.assertEqual(self.ok("help", "exit-codes", "17")["exit_codes"][0]["name"], "approval_required")
+        self.error("help", "nothing", status=2)
+
+    def test_one_letter_switches_that_are_values_stay_values(self) -> None:
+        self.ok("add", "Read -v", "--type", "note")
+        self.assertEqual(self.ids("--search", "-v"), ["2026-05-04:1"])
+        self.assertEqual(self.ids("--search=-v", "-i"), ["2026-05-04:1"])
+        self.assertEqual(self.error("list", "--", "-v")["code"], "input_unrecognized")
+
+    def test_a_document_may_give_one_value_for_a_switch_that_repeats(self) -> None:
+        status, _ = self.run_text("--input", "-", stdin="add: {title: One, type: done, repo: harbor, ref: 'pr:1'}\n")
+        self.assertEqual((status, self.ok("show", "1")["entry"]["repos"]), (0, ["harbor"]))
+
+    def test_an_unknown_switch(self) -> None:
+        error = self.error("add", "T", "--type", "note", "--colour", "red", status=2)
+        self.assertEqual(error["code"], "unknown_switch")
+        self.assertEqual(self.ok("list", "--colour", "red")["notes"][0]["step"], "unknown_key_stripped")
 
 
 class DeleteTest(CommandCase):
@@ -274,8 +297,8 @@ class TimezoneTest(CommandCase):
 
     def test_a_root_file_that_breaks_its_schema_is_an_error(self) -> None:
         self.ok("timezone", "Asia/Tokyo")
-        (self.root / "work-log.yaml").write_text("schema: 1\n", encoding="utf-8")
-        self.assertEqual(self.error("timezone", "Asia/Tokyo", "--force")["code"], "validation_failed")
+        (self.root / "work-log.yaml").write_text("schema: 1\nkind: agent-fleet-work-log-root\n", encoding="utf-8")
+        self.assertEqual(self.error("timezone", "Asia/Tokyo", "--force")["code"], "file_invalid")
 
 
 class RootTest(CommandCase):
@@ -290,7 +313,7 @@ class RootTest(CommandCase):
             with self.subTest(text=text):
                 self.assertEqual(self.file(), expected)
         self.config.write_text(f"{CONFIG}work_log: {{root: log}}\n", encoding="utf-8")
-        self.assertEqual(self.error("timezone")["code"], "invalid_work_root")
+        self.assertEqual(self.error("timezone")["code"], "config_invalid")
         self.env["WORK_LOG_ROOT"] = str(self.folder / "env")
         self.assertEqual(self.file(), self.folder / "env")
         self.assertEqual(self.file("--dir", "flag"), self.cwd / "flag")
@@ -317,7 +340,7 @@ class RefreshTest(CommandCase):
         for outcome in ("updated", "unchanged"):
             status, document = self.refresh("timezone.xml")
             self.assertEqual((status, document["result"]["outcome"], document["summary"]["zones"]), (0, outcome, 2))
-        self.assertEqual(self.refresh("--input", "-", stdin="- refresh: {path: a}\n- refresh: {path: b}\n")[0], 2)
+        self.assertEqual(self.refresh("--input", "-", stdin="- {path: a}\n- {path: b}\n")[0], 2)
 
     def test_a_file_without_zones_changes_nothing(self) -> None:
         self.put("timezone.xml", "<key/>")
@@ -341,7 +364,9 @@ class ScriptTest(unittest.TestCase):
             with self.subTest(name=name):
                 status, error = self.run_script(name, library=False)
                 self.assertEqual((status, error["code"], error["subject"]), (13, "skill_missing", "agent-fleet-lib"))
-                self.assertEqual(self.run_script(name, library=True)[0], 2)
+                self.assertEqual(self.run_script(name, library=True)[0], 10)
+                with unittest.mock.patch.object(sys, "path", list(sys.path)):
+                    self.assertIn("import_module", runpy.run_path(str(SCRIPTS / name)))
 
     def test_host(self) -> None:
         host = Host()

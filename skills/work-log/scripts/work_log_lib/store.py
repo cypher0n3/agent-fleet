@@ -56,7 +56,7 @@ class Store:
     def stored_zone(self, *, write: bool) -> str | None:
         """Return the root's zone; without a readable root file it is the zone of the newest day file's folder."""
         if self.root_is_readable():
-            return envelope.load(self.root_file, ROOT_SCHEMA)["timezone"]
+            return envelope.load(self.root_file, ROOT_SCHEMA, self.notes)["timezone"]
         files = days.newest_first(self.root)
         if not files and not self.root_file.exists():
             return None
@@ -104,7 +104,7 @@ class Store:
         self._save_root(name)
 
     def _save_root(self, name: str) -> None:
-        stamp = time_forms.format_instant(self.clock().astimezone(zones.load_zone(name)))
+        stamp = _instant(self.clock().astimezone(zones.load_zone(name)))
 
         def change(body: dict) -> None:
             body["meta"]["updated"] = stamp
@@ -127,7 +127,7 @@ class Store:
 
     def stamp(self, zone: ZoneInfo) -> str:
         """Return the current time in the root's zone."""
-        return time_forms.format_instant(self.clock().astimezone(zone))
+        return _instant(self.clock().astimezone(zone))
 
     def today(self) -> date:
         """Return today's date in the root's zone."""
@@ -137,7 +137,7 @@ class Store:
 
     def load(self, file: DayFile) -> dict:
         """Return a day file's content after every check."""
-        return self._checked(file, envelope.load(file.path, DAY_SCHEMA))
+        return self._checked(file, envelope.load(file.path, DAY_SCHEMA, self.notes))
 
     def _checked(self, file: DayFile, body: dict) -> dict:
         if self.table.main_name(file.code) is None:
@@ -178,7 +178,7 @@ class Store:
             raise FleetError("date_in_future", f"{day} is after today, {self.today()}.", str(day))
         zone = self.zone(write=True)
         stamp = self.stamp(zone)
-        created = time_forms.format_instant(datetime.combine(day, at or time(), zone))
+        created = _instant(datetime.combine(day, at or time(), zone))
         return self._add(day, {**values, "created": created, "historical": True, "recorded_at": stamp}, zone, stamp)
 
     def _add(self, day: date, values: dict, zone: ZoneInfo, stamp: str) -> tuple[DayFile, int, bool]:
@@ -235,5 +235,10 @@ class Store:
             results.append(action(self._checked(file, body)))
             self._checked(file, body)
 
-        envelope.update(file.path, DAY_SCHEMA, change, create=create)
+        envelope.update(file.path, DAY_SCHEMA, change, create=create, notes=self.notes)
         return results[-1]
+
+
+def _instant(moment: datetime) -> str:
+    """Return a time in the stored form with the root's offset, where the shared helper gives the host's."""
+    return moment.isoformat(timespec="seconds")

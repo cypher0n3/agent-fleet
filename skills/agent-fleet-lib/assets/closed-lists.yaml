@@ -53,6 +53,7 @@ note_codes:
   - normalized
   - output_not_saved
   - repaired
+  - saved_original
   - source_ignored
   - would_create
 
@@ -67,3 +68,54 @@ repair_steps:
   - repeat_collapsed
   - separator_fold
   - unknown_key_stripped
+
+# The built-in kinds of a typed reference (R-FMT-029); the `ref_kinds` setting adds a user's own.
+ref_kinds:
+  - initiative
+  - epic
+  - feature
+  - story
+  - task
+  - subtask
+  - bug
+  - spike
+  - issue
+  - pr
+  - milestone
+  - release
+  - sprint
+  - requirement
+  - spec
+  - project
+  - component
+  - module
+  - area
+  - system
+  - document
+  - section
+  - book
+  - part
+  - chapter
+  - scene
+  - character
+  - plot-thread
+  - location
+  - level
+  - quest
+  - mechanic
+  - asset
+  - encounter
+  - build
+  - other
+
+# The type of a work log entry, and of what is appended to one.
+work_log_entry_types:
+  - done
+  - progress
+  - finding
+  - handoff
+  - note
+work_log_append_types:
+  - result
+  - landed
+  - note

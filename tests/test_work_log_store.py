@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Tests for the work log root and its day files (R-WORKLOG-001 to R-WORKLOG-004, R-WORKLOG-006 to R-WORKLOG-008)."""
 
 from __future__ import annotations
@@ -11,7 +10,7 @@ from agent_fleet_lib.errors import FleetError
 from work_log_lib import store as store_module
 from work_log_lib.days import Citation, Day
 from work_log_lib.entries import changed_at
-from work_log_support import StoreCase
+from tests.work_log_support import StoreCase
 
 MONDAY = date(2026, 5, 4)
 

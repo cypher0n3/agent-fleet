@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Tests for time zones, their codes, and the table made from CLDR (R-WORKLOG-007)."""
 
 from __future__ import annotations
