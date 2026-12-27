@@ -53,7 +53,7 @@ class IdentityTests(unittest.TestCase):
     """Identity records and the agent type list."""
 
     def test_types_include_human_and_lane(self):
-        self.assertEqual(TYPES, {"coder", "researcher", "human", "lane"})
+        self.assertEqual(TYPES, {"coder", "researcher", "human", "lane", "captain", "admiral", "watcher"})
 
     def test_record_round_trip(self):
         who = identity.make_identity("worker1", "alpha", "coder", TYPES, "pi")
@@ -88,4 +88,4 @@ class IdentityTests(unittest.TestCase):
             (folder / "notes.txt").write_text("x")
             self.assertEqual(identity.definitions_source(folder)(), ["coder", "reviewer"])
             self.assertEqual(identity.agent_types(identity.definitions_source(folder)),
-                             {"coder", "reviewer", "human", "lane"})
+                             {"coder", "reviewer", "human", "lane", "captain", "admiral", "watcher"})

@@ -122,8 +122,9 @@ These fields hold the string, as plain attribution: a message's `from` and `to`,
 These fields hold the record, as assignment or acting: a task's `assignee`, a task's `claim.by`, the `actor` of every entry in a task's `status_history` and in a decision card's `history`, and the `applied_by` of a card's `interim` mapping.
 A field of any other file holds the form of its own section.
 
-The `type` of an identity is an agent type, `human`, or `lane`.
+The `type` of an identity is an agent type or a built-in type: `human`, `lane`, `captain`, `admiral`, or `watcher`.
 The agent types are the closed list read from the host skills collection's agent definitions, whose file stems are the type names, such as `researcher`, `reviewer`, `coder`, and `investigator`.
+The built-in types have no definition file.
 The tool finds the definitions in the folder named by the configuration key `agent_types.source`, which defaults to the folder `agent_sources` beside the skills root.
 A tool refuses a type that is not in that list, and it never stores an agent's name or its TUI kind as a type.
 

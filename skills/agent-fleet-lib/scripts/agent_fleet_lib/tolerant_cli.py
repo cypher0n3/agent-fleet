@@ -191,16 +191,28 @@ def _switch(cli: Cli, command: Command | None, token: str) -> tuple[str, bool, s
     return f"-{token[1]}", token[2:3] == "=", token[3:], cli.is_short_flag(token[1], command)
 
 
-def _scan(cli: Cli, argv: list[str],
-          command: Command | None = None) -> tuple[list[tuple[str, object]], list[tuple[int, str]]]:
+def _attached(command: Command | None, token: str) -> tuple[str, str] | None:
+    """Return the switch and value of a token such as `-n5` when `-n` is a declared switch that takes a value."""
+    if command is None or token.startswith("--") or "=" in token or len(token) < 3:
+        return None
+    target = command.short.get(token[1])
+    if target is None or resolve_field(command.spec, target) in command.flags:
+        return None
+    return f"-{token[1]}", token[2:]
+
+
+def _scan(cli: Cli, argv: list[str], command: Command | None = None,
+          notes: list[dict] | None = None) -> tuple[list[tuple[str, object]], list[tuple[int, str]]]:
     """Return the switches as (key, value) pairs and the positionals as (index, word), wherever they stand in `argv`.
 
     The switches are read by the rules of `command`, found in `argv` when it is not given: a bare switch takes no
     value and any other takes the next token. A token of a dash, a letter, and more text is a switch too: a
     bundle of bare short switches such as `-dn` is each of them, and any other, such as `-dVALUE`, is an unknown
-    switch that the repair refuses or strips, never a positional.
+    switch that the repair refuses or strips, never a positional. When the first letter is a declared switch that
+    takes a value, the rest is that value (`-n5` is `-n 5`) and a `separator_fold` note is added to `notes`.
     """
     command = command or cli.command_in(argv)
+    sink = notes if notes is not None else []
     pairs: list[tuple[str, object]] = []
     words: list[tuple[int, str]] = []
     index = 0
@@ -212,6 +224,11 @@ def _scan(cli: Cli, argv: list[str],
             break
         if not (token.startswith("--") or _SWITCH_LIKE.fullmatch(token)):
             words.append((index - 1, token))
+            continue
+        folded = _attached(command, token)
+        if folded is not None:
+            pairs.append(folded)
+            sink.append(note("repaired", switch=token, old=token, new=" ".join(folded), step="separator_fold"))
             continue
         bundled = None if token.startswith("--") or _SHORT.fullmatch(token) or "=" in token \
             else _bundle(cli, command, token)
@@ -278,8 +295,10 @@ def parse(cli: Cli, argv: list[str], dictionary: dict | None = None, partial: bo
 
     A `partial` parse is of a command line that only overrides a document: it fills no default and needs no key.
     """
-    pairs, words = _split(cli, argv)
-    command, rest, notes = _locate(cli, words)
+    folds: list[dict] = []
+    pairs, words = _scan(cli, argv, None, folds)
+    command, rest, notes = _locate(cli, [word for _, word in words])
+    notes = [*folds, *notes]
     arguments: dict = {}
     for raw, value in command.long_pairs(pairs):
         _store(command, arguments, notes, raw, value)
@@ -491,7 +510,7 @@ def _switch_arguments(cli: Cli, command: Command, argv: list[str], dictionary: d
     """Return the switches of `argv` read as overrides for `command`, with the notes of every repair."""
     arguments: dict = {}
     notes: list[dict] = []
-    for raw, value in command.long_pairs(_split(cli, argv, command)[0]):
+    for raw, value in command.long_pairs(_scan(cli, argv, command, notes)[0]):
         _store(command, arguments, notes, raw, value)
     repaired = repair(command.spec, arguments, dictionary, True)
     return Parsed(command.spec.name, repaired.arguments, [*notes, *repaired.notes])

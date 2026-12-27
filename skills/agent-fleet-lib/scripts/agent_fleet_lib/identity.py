@@ -44,7 +44,8 @@ def definitions_source(folder: Path) -> TypeSource:
 
 
 def agent_types(source: TypeSource) -> frozenset[str]:
-    """Return the closed list of types an identity may hold: the agent types from `source`, `human`, and `lane`.
+    """Return the closed list of types an identity may hold: the agent types from `source` and the built-in
+    types `human`, `lane`, `captain`, `admiral`, and `watcher`.
 
     Tests pass a fake source; tools pass `definitions_source(definitions_folder(...))`.
     """
