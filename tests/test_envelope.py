@@ -195,7 +195,8 @@ class RepairTests(TempCase):
                 "status: WIP   # old spelling\ntasks:\n  # first\n  - status: todo\n")
         path = self.write("c.yaml", text)
         envelope.update(path, REPAIRING, lambda body: body.update(n=2))
-        self.assertEqual(path.read_text(), text.replace("n: 1 ", "n: 2 ").replace("WIP ", "in_progress ").replace("todo", "pending"))
+        expected = text.replace("n: 1 ", "n: 2 ").replace("WIP ", "in_progress ").replace("status: todo", "status: pending")
+        self.assertEqual(path.read_text(), expected)
 
     def test_a_missing_field_takes_its_declared_default(self):
         path = self.write("d.yaml", "schema: 1\nkind: agent-fleet-todo\nn: 1\n")
