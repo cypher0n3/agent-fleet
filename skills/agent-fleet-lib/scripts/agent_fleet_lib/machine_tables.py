@@ -125,6 +125,33 @@ CARD = Machine(
     },
 )
 
+WAKE_FILE = Machine(
+    "wake_file",
+    ("unread", "read", "expired", "superseded", "deleted"),
+    ("deleted",),
+    [
+        rule(ABSENT, "unread", "written"),
+        rule("unread", "read", "captain_reads"),
+        rule("unread", "superseded", "newer_delivery"),
+        rule("unread", "expired", "ttl_passed"),
+        rule("unread", "deleted", "undelivered_and_not_ambiguous"),
+        rule(("read", "superseded", "expired"), "deleted", "retention_passed"),
+    ],
+    waiting={"unread": "the captain reads it, the next delivery supersedes it, or its time limit passes"},
+)
+
+INBOX_MESSAGE = Machine(
+    "inbox_message",
+    ("unread", "read", "removed"),
+    ("removed",),
+    [
+        rule(ABSENT, "unread", "written"),
+        rule("unread", "read", "read_command"),
+        rule("unread", "read", "delete_command"),
+        rule(("unread", "read"), "removed", "delete_force"),
+    ],
+)
+
 PUBLISHED = {
     "seat_state.SEAT_STATE": SEAT_STATE,
     "locked_file.LOCK": LOCK,
@@ -133,4 +160,6 @@ PUBLISHED = {
     "wake_delivery.WAKE_RECORD": WAKE_RECORD,
     "models.TASK": TASK,
     "states.CARD": CARD,
+    "mail.WAKE_FILE": WAKE_FILE,
+    "mail.INBOX_MESSAGE": INBOX_MESSAGE,
 }

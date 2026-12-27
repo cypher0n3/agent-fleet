@@ -2,6 +2,9 @@
 # (owner ruling OQ-05). Retryable means bad input or a passing condition; permanent is reserved for
 # integrity failures and conditions only the operator can clear. A tool adds its own codes here.
 codes:
+  - code: agent_not_found
+    retryable: true
+    exit: general_error
   - code: agent_type_unknown
     retryable: true
     exit: refused_retryable
@@ -50,9 +53,18 @@ codes:
   - code: lock_timeout
     retryable: true
     exit: lock_held
+  - code: lane_not_address
+    retryable: true
+    exit: general_error
   - code: ndjson_invalid
     retryable: false
     exit: integrity_failure
+  - code: message_ambiguous
+    retryable: true
+    exit: general_error
+  - code: message_not_found
+    retryable: true
+    exit: general_error
   - code: old_format
     retryable: false
     exit: old_format
