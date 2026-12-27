@@ -55,6 +55,9 @@ def deliver_one(ctx: Context, store: Store, record: dict, interval: float) -> tu
             return "skipped_other_sender", {"message_id": message_id, "reason": timeout.last.code}
         return "expired", {"message_id": message_id, "reason": timeout.last.code}
     outcome = delivery.outcome or {}
+    if outcome.get("result") == "dropped":
+        # Someone dropped it on purpose, so it is skipped, not killed: it never died.
+        return "skipped_other_sender", {"message_id": message_id, "reason": "dropped"}
     if outcome.get("result") == "dead":
         event = "expired" if outcome.get("dead_reason") == "expired" else "killed"
         return event, {"message_id": message_id, "dead_reason": outcome.get("dead_reason")}

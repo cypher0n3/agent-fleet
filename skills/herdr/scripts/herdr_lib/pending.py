@@ -113,7 +113,7 @@ class Store:
             notes.append(note("defaulted", switch="ended_at", new=None, step="default_filled"))
             return None
         if record["state"] == "sent" and record.get("sent_at"):
-            notes.append(note("repaired", switch="ended_at", old=None, new=record["sent_at"], step="derived_from_sent_at"))
+            notes.append(note("repaired", switch="ended_at", old=None, new=record["sent_at"], step="default_filled"))
             return record["sent_at"]
         raise FleetError("invalid_input", f"the saved message {record['id']} is {record['state']} and has no "
                          "ended_at, which cannot be derived", subject=record["id"],

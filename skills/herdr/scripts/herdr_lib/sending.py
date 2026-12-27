@@ -152,8 +152,9 @@ class Delivery:
     """Deliver a pane's saved messages oldest first, ending with this caller's own."""
 
     def __init__(self, ctx: Context, target: target_mod.Target, store: Store, own_id: str,
-                 on_claim: Callable[[str], None] | None = None) -> None:
+                 on_claim: Callable[[str], None] | None = None, reused: bool = False) -> None:
         self.on_claim = on_claim
+        self.reused = reused
         self.ctx = ctx
         self.target = target
         self.store = store
@@ -172,6 +173,8 @@ class Delivery:
             return None
         if record["state"] == "sent":
             return {"result": "sent", "by_me": False, "steer": None}
+        if record["state"] == "dropped":
+            return {"result": "dropped"}
         return {"result": "dead", "dead_reason": record.get("dead_reason", record["state"])}
 
     def attempt(self) -> None:
@@ -183,8 +186,11 @@ class Delivery:
         queue = self.store.waiting()
         if not queue:
             raise refuse("claimed_elsewhere", "another caller is sending this message now")
-        # A saved message keeps the options of the call that saved it, so an older one is checked and sent with its own.
-        target = self.target if queue[0]["id"] == self.own_id else self._saved_target(queue[0])
+        # A saved message keeps the options of the call that saved it, so an older one, or this call's own when it
+        # reused an earlier message, is checked and sent with its own (a `--raw-fallback` record is never sent
+        # unverified by a call that did not ask for it).
+        mine = queue[0]["id"] == self.own_id and not self.reused
+        target = self.target if mine else self._saved_target(queue[0])
         if target is not self.target:
             target.check_ready()
         record = self.store.claim(queue[0]["id"], self.ctx.clock())
@@ -222,7 +228,7 @@ def _record(ctx: Context, args: argparse.Namespace, target: target_mod.Target, s
             "from": address, "from_pane": own, "text": prepared.text, "digest": prepared.digest,
             "created_at": instant(now), "expires_at": instant(now + max(MIN_TTL, wait)), "claimed_at": None,
             "sent_at": None, "attempts": 0, "last_refusal": None, "reported_at": None, "ended_at": None,
-            "tier": target.tier, "tui": args.tui, "disable_working": bool(args.disable_working),
+            "tier": target.tier, "tui": target.options.tui, "disable_working": bool(args.disable_working),
             "raw_fallback": bool(args.raw_fallback)}
 
 
@@ -315,7 +321,7 @@ def _prompt(ctx: Context, args: argparse.Namespace) -> tuple[Report, int]:
         store.save(existing)
     else:
         ctx.notes.append(_note("defaulted", "text", None, "the existing message, which already holds this request"))
-    delivery = Delivery(ctx, target, store, existing["id"])
+    delivery = Delivery(ctx, target, store, existing["id"], reused=prepared.existing is not None)
     waiter = Waiter(ctx, wait, number(args, "interval", DEFAULT_INTERVAL), delivery.note_refusal)
     error, timed_out = None, False
     try:
@@ -387,9 +393,11 @@ def _prompt_report(ctx: Context, target: target_mod.Target, waiter: Waiter, stor
         report.update(outcomes.settled_fields("sent"))
         code = 0
     else:
-        dead = FleetError("message_dead", f"the message died: {result.get('dead_reason')}", subject=delivery.own_id)
-        report.update(outcomes.settled_fields("message_dead", "message_dead"), dead_reason=result.get("dead_reason"),
-                      error=dead.record())
+        dropped = result.get("result") == "dropped"
+        words = "was dropped by another caller" if dropped else f"died: {result.get('dead_reason')}"
+        dead = FleetError("message_dead", f"the message {words}", subject=delivery.own_id)
+        report.update(outcomes.settled_fields("message_dead", "message_dead"), error=dead.record())
+        report.update({"dropped": True} if dropped else {"dead_reason": result.get("dead_reason")})
         code = dead.exit_code
     report.update(pending_for_target=len(store.waiting()), dead_reported=store.unreported_dead(ctx.clock()))
     ctx.notes.extend(item for item in store.notes if item not in ctx.notes)

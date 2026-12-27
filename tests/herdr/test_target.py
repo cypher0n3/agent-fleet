@@ -47,6 +47,25 @@ class BuildTests(Base):
         self.assertEqual((target.tier, target.tui), (2, "pi"))
         self.assertFalse(target.keeps_line_breaks)
 
+    def test_tui_and_expect_tui_are_repaired_to_a_profile_name_with_a_note(self):
+        target = self.build(tui="Pi", expect_tui="CLAUDE")
+        self.assertEqual((target.tui, target.options.expect_tui), ("pi", "claude"))
+        self.assertEqual([(n["code"], n["step"], n["from"], n["to"]) for n in self.ctx.notes],
+                         [("repaired", "case_fold", "Pi", "pi"), ("repaired", "case_fold", "CLAUDE", "claude")])
+
+    def test_a_tui_that_is_no_profile_is_a_retryable_refusal_with_candidates(self):
+        for option in ("tui", "expect_tui"):
+            with self.subTest(option=option), self.assertRaises(FleetError) as caught:
+                self.build(**{option: "clxyz"})
+            record = caught.exception.record()
+            self.assertEqual((record["code"], record["retryable"]), ("input_unrecognized", True))
+            self.assertIn("claude", record["candidates"])
+
+    def test_a_one_edit_typo_of_a_tui_is_applied_with_a_close_match_note(self):
+        target = self.build(tui="claued")
+        self.assertEqual(target.tui, "claude")
+        self.assertEqual([n["step"] for n in self.ctx.notes], ["close_match"])
+
     def test_a_kind_without_a_profile_is_refused_unless_raw_fallback_is_asked(self):
         self.herdr.agents = [agent(kind="mystery")]
         with self.assertRaises(FleetError) as caught:

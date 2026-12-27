@@ -135,7 +135,17 @@ class DeliverTests(DeliverCase):
         self.ctx = self.make_context(sleep=kill)
         self.assertEqual(self.run_deliver()[0]["events"], ["expired"])
 
-    def test_a_message_that_was_dropped_or_died_for_another_reason_is_logged_killed(self):
+    def test_a_message_that_died_for_another_reason_is_logged_killed(self):
+        self.busy()
+        self.saved(created=self.clock.now, ttl=100)
+
+        def kill(seconds):
+            self.store.kill("a", self.clock.now, "target_gone")
+            self.clock.now += seconds
+        self.ctx = self.make_context(sleep=kill)
+        self.assertEqual(self.run_deliver()[0]["events"], ["killed"])
+
+    def test_a_message_that_was_dropped_is_skipped_and_never_logged_killed(self):
         self.busy()
         self.saved(created=self.clock.now, ttl=100)
 
@@ -143,7 +153,8 @@ class DeliverTests(DeliverCase):
             self.store.drop("a", self.clock.now)
             self.clock.now += seconds
         self.ctx = self.make_context(sleep=drop)
-        self.assertEqual(self.run_deliver()[0]["events"], ["killed"])
+        self.assertEqual(self.run_deliver()[0]["events"], ["skipped_other_sender"])
+        self.assertEqual(self.store.get("a")["state"], "dropped")
 
     def test_a_message_another_sender_took_is_skipped(self):
         self.busy()

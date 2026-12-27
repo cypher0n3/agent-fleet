@@ -112,7 +112,8 @@ required:
   - reported_at
   - tier
 additionalProperties: false
-# The end fields belong to the state. A live message has no dead reason, no refusal reason, and a null `ended_at`.
+# The end fields belong to the state. A live message has no dead reason, no refusal reason (absent: `enum: []` bans a value), and a null `ended_at`. The first branch has no `enum`, because the lib's file repair reads the
+# first object branch and an enum there would be repaired toward.
 # A sent or dropped message has a time in `ended_at`. A dead message has a time and a dead reason of its own list, and
 # `refusal_reason` exactly when the reason is `failed`. `ended_at` is not required here: a record without it is
 # repaired by the store when it can be derived (OQ-05), and refused when it cannot. The enum under `dead_unsent`
@@ -120,13 +121,22 @@ additionalProperties: false
 oneOf:
   - properties:
       state:
-        enum: [waiting, claimed]
+        const: waiting
       dead_reason:
         enum: []
       refusal_reason:
         enum: []
       ended_at:
-        enum: [null]
+        type: "null"
+  - properties:
+      state:
+        const: claimed
+      dead_reason:
+        enum: []
+      refusal_reason:
+        enum: []
+      ended_at:
+        type: "null"
   - properties:
       state:
         enum: [sent, dropped]

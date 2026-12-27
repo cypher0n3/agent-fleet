@@ -13,6 +13,7 @@ import re
 from dataclasses import dataclass, replace
 
 from agent_fleet_lib.errors import FleetError
+from agent_fleet_lib.input_repair import DICTIONARY, Field, repair_value
 
 from . import detect
 from .context import Context
@@ -228,9 +229,19 @@ class Target:
         return ["agent", "prompt", self.pane]
 
 
+def repaired_options(ctx: Context, options: Options) -> Options:
+    """Return the options with `--tui` and `--expect-tui` as profile names (OQ-05, Q-DYM-2): `Claude` becomes
+    `claude` with a note, and a value that is no profile name is a retryable refusal that lists the candidates."""
+    names = tuple(profile_names())
+    changes = {name: repair_value(Field(name.replace("_", "-"), allowed=names), value, DICTIONARY, ctx.notes)
+               for name in ("tui", "expect_tui") if (value := getattr(options, name)) is not None}
+    return replace(options, **changes)
+
+
 def build(ctx: Context, requested: str, options: Options, external: bool = False) -> Target:
     """Resolve `requested` and return its Target; with `--raw-fallback`, keep a target that herdr no longer detects
     (only by exact pane id) or that has no profile, for tier 3."""
+    options = repaired_options(ctx, options)
     try:
         found = resolve(ctx, requested, options.expect_tui, external)
     except FleetError as error:

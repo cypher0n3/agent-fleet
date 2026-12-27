@@ -214,9 +214,13 @@ class SchemaStateTests(StoreCase):
             with self.subTest(state=state, reason=reason):
                 self.assertEqual(self._check(state, reason), "validation_failed")
 
-    def _check(self, state, reason):
-        item = self.record("x", dead_reason=reason)
+    def _check(self, state, reason, **more):
+        item = self.record("x", **more)
+        if reason:
+            item["dead_reason"] = reason
         item["state"] = state
+        if state not in ("waiting", "claimed") and "ended_at" not in more:
+            item["ended_at"] = "2027-01-15T03:00:00-05:00"
         document = {"schema": 1, "kind": pending.KIND, **item}
         try:
             pending.schema_lite.check(pending.schema(), document, "x")
@@ -226,13 +230,27 @@ class SchemaStateTests(StoreCase):
 
     def test_each_dead_state_needs_a_reason_of_its_own_list(self):
         self.assertIsNone(self._check("dead_unsent", "expired"))
-        self.assertIsNone(self._check("dead_unsent", "failed"))
+        self.assertIsNone(self._check("dead_unsent", "failed", refusal_reason="working"))
         self.assertIsNone(self._check("dead_possibly_delivered", "send_failed"))
         for state in ("dead_unsent", "dead_possibly_delivered"):
             item = self.record("x")
             item["state"] = state
             with self.assertRaises(FleetError):
                 pending.schema_lite.check(pending.schema(), {"schema": 1, "kind": pending.KIND, **item}, "x")
+
+    def test_a_refusal_reason_goes_with_failed_and_nothing_else(self):
+        self.assertEqual(self._check("dead_unsent", "failed"), "validation_failed")
+        for reason in ("expired", "target_gone", "sender_name_cutover"):
+            with self.subTest(reason=reason):
+                self.assertEqual(self._check("dead_unsent", reason, refusal_reason="working"), "validation_failed")
+                self.assertIsNone(self._check("dead_unsent", reason))
+        self.assertEqual(self._check("dead_possibly_delivered", "send_failed", refusal_reason="x"), "validation_failed")
+
+    def test_ended_at_is_null_while_live_and_a_time_after(self):
+        self.assertEqual(self._check("waiting", None, ended_at="2027-01-15T03:00:00-05:00"), "validation_failed")
+        self.assertEqual(self._check("sent", None, ended_at=None), "validation_failed")
+        self.assertIsNone(self._check("sent", None))
+        self.assertIsNone(self._check("claimed", None, ended_at=None))
 
     def test_a_live_record_with_no_dead_reason_is_accepted_and_a_new_one_must_carry_ended_at(self):
         self.assertIsNone(self.written())
@@ -258,6 +276,36 @@ class RepairTests(StoreCase):
         self.assertEqual([r["ended_at"] for r in self.store.records()], [None, None])
         self.assertEqual([(n["code"], n["step"]) for n in self.store.notes], [("defaulted", "default_filled")])
         self.assertEqual(self.store.warnings, [])
+
+    def _without_ended_at(self):
+        path = self.state / "saved-messages.ndjson"
+        document = json.loads(path.read_text(encoding="utf-8"))
+        del document["ended_at"]
+        path.write_text(json.dumps(document) + "\n", encoding="utf-8")
+
+    def test_a_sent_record_with_no_ended_at_ends_when_it_was_sent_with_a_repaired_note(self):
+        self.saved("a")
+        self.store.claim("a", EPOCH + 1)
+        self.store.mark_sent("a", EPOCH + 2, tier=1)
+        self._without_ended_at()
+        self.assertEqual(self.store.records()[0]["ended_at"], instant(EPOCH + 2))
+        self.assertEqual([(n["code"], n["step"]) for n in self.store.notes], [("repaired", "default_filled")])
+
+    def test_a_dropped_or_dead_record_with_no_ended_at_is_refused_with_the_remedy(self):
+        for ending in ("drop", "kill"):
+            with self.subTest(ending=ending):
+                self.state.joinpath("saved-messages.ndjson").unlink(missing_ok=True)
+                self.saved("a")
+                if ending == "drop":
+                    self.store.drop("a", EPOCH + 1)
+                else:
+                    self.store.kill("a", EPOCH + 1, "expired")
+                self._without_ended_at()
+                with self.assertRaises(FleetError) as caught:
+                    self.store.records(strict=True)
+                self.assertEqual((caught.exception.code, caught.exception.retryable), ("invalid_input", True))
+                self.assertEqual(caught.exception.subject, "a")
+                self.assertIn("ended_at", caught.exception.remedies[0]["label"])
 
     def test_a_repaired_record_is_written_whole_by_the_next_change(self):
         self.saved("a")

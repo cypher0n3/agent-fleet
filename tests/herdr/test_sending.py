@@ -70,6 +70,11 @@ class SentTests(SendingCase):
                          ("sent", "captain@demo", "w1:p1", "worker@demo"))
         self.assertEqual(record["text"], HEADER + TEXT)
 
+    def test_a_tui_given_in_capitals_is_saved_and_sent_as_the_profile_name(self):
+        report, _ = self.prompt(tui="Claude")
+        self.assertEqual(self.store.get(report["message_id"])["tui"], "claude")
+        self.assertIn("case_fold", [item["step"] for item in self.ctx.notes])
+
     def test_a_reply_wanted_and_a_role_are_in_the_header(self):
         write_fleet(self, "Captain")
         self.ctx = self.make_context(spawn=self.spawn, cwd=self.root / "agents" / "Captain")
@@ -148,6 +153,24 @@ class RepeatTests(SendingCase):
         self.clock.now += 61
         self.prompt()
         self.assertEqual(len(self.herdr.sent), 5)
+
+    def reusable(self, **changes):
+        """Save the message this prompt would send, as an earlier call with other options left it waiting."""
+        text = HEADER + TEXT
+        self.saved("early", text=text, digest=pending.digest_of(text), created=EPOCH, **changes)
+
+    def test_a_reused_message_goes_with_the_options_it_was_saved_with(self):
+        self.reusable(tui="claude")
+        report, _ = self.prompt()
+        self.assertEqual((report["message_id"], self.herdr.sent), ("early", [["pane", "run", "w1:p2", HEADER + TEXT]]))
+
+    def test_a_reused_message_saved_without_raw_fallback_is_never_sent_unverified_by_a_raw_fallback_call(self):
+        self.herdr.agents = [agent(kind="mystery")]
+        self.herdr.screens["w1:p2"] = ["plain shell output\n"]
+        self.reusable()
+        report, code = self.prompt(raw_fallback=True)
+        self.assertEqual((report["message_id"], code, self.herdr.sent), ("early", 10, []))
+        self.assertNotEqual(self.store.get("early")["state"], "sent")
 
     def test_the_fleet_monitors_sends_are_never_repeats(self):
         for name in ("HERDR_ENV", "HERDR_PANE_ID"):
@@ -344,6 +367,19 @@ class FailureTests(SendingCase):
         self.assertEqual((code, report["outcome"], report["dead_reason"], report["retryable"]),
                          (1, "message_dead", "expired", True))
         self.assertEqual(report["error"]["code"], "message_dead")
+
+    def test_a_message_another_caller_dropped_is_reported_dropped_not_dead(self):
+        self.busy()
+
+        def drop(seconds):
+            for record in self.store.waiting():
+                self.store.drop(record["id"], self.clock.now)
+            self.clock.now += seconds
+        self.ctx = self.make_context(spawn=self.spawn, sleep=drop)
+        report, code = self.prompt()
+        self.assertEqual((code, report["outcome"], report["dropped"], report["kept"]), (1, "message_dead", True, False))
+        self.assertNotIn("dead_reason", report)
+        self.assertIn("dropped", report["error"]["message"])
 
     def test_a_message_another_sender_delivered_is_sent(self):
         self.busy()

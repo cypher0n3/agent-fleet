@@ -22,7 +22,7 @@ After the default wait, a background deliverer takes it over and the outcome is 
 - `refused_permanent`: the target cannot take this send as asked; change the request.
 - `uncertain`: the send failed after text may have been typed; read the pane before anything else.
 - `target_missing` and `herdr_error`: no such pane, or herdr failed; look the target up again.
-- `message_dead`: the saved message died and `dead_reason` says why; send it again with `--again`.
+- `message_dead`: the saved message died and `dead_reason` says why, or another caller dropped it and the report has `dropped: true` and no `dead_reason`; send it again with `--again`.
 
 `retryable` and `stop` in the document say whether a retry can help and whether to stop altogether.
 `help exit-codes` prints the exit table; for example `refused_retryable` exits 10 and a target that is not ready exits 14.
