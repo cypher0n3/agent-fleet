@@ -44,6 +44,9 @@ codes:
   - code: interrupted
     retryable: true
     exit: interrupted
+  - code: invalid_work_root
+    retryable: true
+    exit: general_error
   - code: lock_timeout
     retryable: true
     exit: lock_held
