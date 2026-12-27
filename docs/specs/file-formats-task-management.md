@@ -6,6 +6,7 @@ This document specifies the on-disk format of the task file kept by the `task-ma
 It applies the rules of [File Formats](file-formats.md) and meets the [On-Disk Format Requirements](../requirements/on-disk-format-requirements.md).
 The status machine is in [Task Management State Machines](state-machines-task-management.md).
 The schema file `skills/task-management/assets/todos-schema.yaml` stays the one definition of field types, and it changes as this document says.
+The user's settings file, kind `agent-fleet-todo-settings`, has its own schema file `skills/task-management/assets/todos-settings-schema.yaml`, listed in the schema index of [Schemas](file-formats.md#schemas) like every other kind.
 
 ## File Layout
 
