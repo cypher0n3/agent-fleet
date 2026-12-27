@@ -26,7 +26,7 @@ By default it SHALL replace the items that are fine with a count per status, and
 
 Rationale: An agent acts on the problems; the fine items matter only as a number until it asks for them.
 
-### R-FLEET-181: Summary Line Last
+### R-FLEET-181: The Summary is a Field
 
 A tool SHALL state the result in a `summary` field of its output document, with its counts as separate values (R-OUT-005).
 

@@ -21,12 +21,16 @@ After a scheduled run whose pull moved the checkout and whose install succeeded,
 A failed scheduled run SHALL send a short failure notice to the admiral only.
 A captain's kickoff under the `kickoff` answer SHALL sync the same way, with the same guard and notices, except that it SHALL rerun the install only when its pull moved the checkout.
 
+Amended by: R-PKG-010.
+
 ### R-SETUP-009: Skills Checkout Sync Target
 
 The skills checkout sync SHALL follow the private fork setting when one is set, else the upstream of a checked-out branch other than `main`, else upstream `main`.
 When it follows a branch's upstream, it SHALL say so in a `Note:` line that names how to make that target explicit.
 When it falls back to upstream `main` while another branch is checked out, its behind count SHALL warn that the count may not reflect that branch, and a refused pull SHALL name both switching to `main` and the private fork setting as remedies.
 The behind count SHALL always name the ref it compared against.
+
+Amended by: R-PKG-010.
 
 ### R-ROLE-026: Host Captain Skills Sync Default
 
@@ -36,6 +40,8 @@ The operator SHALL be able to set another time with `setup.skills_sync_at` and o
 ## Moved to the Migration Skill
 
 Old-path moves and permanent aliases for old names are compatibility code (R-MIG-001, R-MIG-002).
+
+Amended by: R-PKG-010.
 
 ### R-FLEET-158: Old Paths Move on First Read
 

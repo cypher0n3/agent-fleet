@@ -98,6 +98,8 @@ A message saved for later delivery SHALL be in one state from a closed list, and
 
 Carries: existing behavior, no earlier id (finding F09).
 
+Amended by: R-STATE-021.
+
 ### R-STATE-015: Every State Has a Way out or is Final
 
 Each state SHALL either be marked final or have at least one allowed transition out, and each waiting state SHALL have a time limit or an operator action that ends it.
@@ -204,6 +206,8 @@ The decision log's check command SHALL give a different result for an open card,
 
 Carries: new.
 
+Amended by: R-STATE-072.
+
 ### R-STATE-026: State is Not Rebuilt From a Log
 
 The current state of each state machine SHALL be stored in the store its owning module names, and no tool SHALL work out a current state by replaying a log.
@@ -276,9 +280,11 @@ Carries: new.
 
 ### R-STATE-036: One Meaning per Exit Code Across the Suite
 
-Exit codes `0`, `1`, and `2` SHALL mean success, error, and usage error in every tool, and every other code SHALL have one meaning across the whole suite, from a block of numbers reserved for its tool in one shared table.
+Exit codes `0`, `1`, and `2` SHALL mean success, error, and usage error in every tool, and every other code SHALL have one meaning across the whole suite, from one small shared table of the six tools that is coded by reason and not by tool.
+The table SHALL hold `130` for an interrupt and `143` for a termination, and no tool SHALL have a block of numbers of its own.
 
 Rationale: exit 3 has six unrelated meanings today, and the owner approved renumbering documented codes in the rebuild.
+The finer error codes stay in the error record, not in the exit status.
 
 Amends: R-OUT-015.
 
@@ -354,9 +360,45 @@ Carries: new (owner decision).
 
 ### R-STATE-047: A Suspect Backend is Re-Checked
 
-A `suspect` backend SHALL be used by no fleet, and SHALL be health-checked again, returning to `available` only when the check passes.
+A `suspect` backend SHALL be used by no fleet, and SHALL be health-checked again as R-STATE-064 through R-STATE-066 say, returning to `available` only when the check passes.
 
 Carries: new (owner decision).
+
+### R-STATE-064: A Recent Reply Counts as a Pass
+
+A seat on a `suspect` backend that has completed a reply within the last 5 minutes SHALL count as a passing health check, and no test prompt SHALL be sent.
+
+Carries: new (owner decision, OQ-01).
+
+### R-STATE-065: A Health Check Never Disturbs a Working Seat
+
+A test prompt SHALL be sent to a `suspect` backend only when no seat on that backend is working, SHALL use the lowest gateway priority, and SHALL fail at once with no queueing when no slot is free.
+A check that is not run for either reason SHALL be recorded as skipped and SHALL NOT count as a failure.
+
+Carries: new (owner decision, OQ-01).
+
+### R-STATE-066: Health Check Timing and Result
+
+A health check SHALL allow 60 seconds and run every 15 minutes by default, with both values configurable.
+A pass SHALL return the backend to `available`, and three real failures in a row SHALL leave it `suspect` and alert the quartermaster.
+
+Carries: new (owner decision, OQ-01).
+
+### R-STATE-067: Who Sets Each Backend Status
+
+The quartermaster or the admiral SHALL set backend statuses on the operator's behalf, the operator MAY override them, and no status change SHALL wait on the operator.
+The `available` status SHALL be set by the quartermaster, the admiral, or the fleet monitor on a passing check.
+The `reserved` status SHALL be set by the quartermaster or the admiral only.
+The `away` status SHALL be set by the quartermaster, the admiral, or the fleet monitor on a detected usage cap with a known reset time, and the fleet monitor SHALL clear it when the return time passes.
+The `suspect` status SHALL be set by the fleet monitor on repeated errors, or by a captain that flags what its seats see.
+
+Carries: new (owner decision, OQ-02).
+
+### R-STATE-068: A Status Change Records Who Set It
+
+Every change of a backend's status SHALL record who set it, as an address (R-FMT-018).
+
+Carries: new (owner decision, OQ-02).
 
 ### R-STATE-053: Task States
 
@@ -406,31 +448,61 @@ Every relaunch SHALL record and report whether it resumed the stored session or 
 
 Carries: new (owner decision).
 
-### R-STATE-060: Backlog-Review Wakes Are Spaced by a Period
+### R-STATE-060: The Routine-Duties Wake Carries the Backlog Review
 
-The fleet monitor SHALL send a captain a backlog-review wake at most once per configurable period, by default the fleet's wake cadence (R-STATE-063), using the stored time of the last such wake.
+The fleet monitor SHALL send one routine-duties wake per fleet-cadence period (R-STATE-063), SHALL make that wake carry the backlog review and the search for new work, and SHALL record one time stamp for it.
+No separate backlog-review wake or backlog-review period SHALL exist.
 
-Carries: new (owner decision).
+Carries: new (owner decision, OQ-04).
 
 ### R-STATE-061: Setup Asks for the Wake Cadence
 
-Fleet setup SHALL ask the operator how often the captain is woken, offering `daily` for a standalone captain that runs one system, `hourly` for a captain managing an active fleet, and `every-4-hours` as the default for other fleets, and SHALL store the choice in the fleet's policy.
+Fleet setup SHALL ask the operator how often the captain is woken, offering the presets `daily` for a standalone captain that runs one system, `hourly` for a captain managing an active fleet, and `every-4-hours` as the default for other fleets, or another period, and SHALL store the period in seconds in the fleet's policy.
+The policy SHALL hold the period only as a number of seconds, and the preset names SHALL be setup choices and not stored values.
 
 Carries: new (owner decision).
 
-### R-STATE-062: A Busy Fleet Skips its Scheduled Wake
+### R-STATE-062: A Working Captain Delays the Regular Check-In Wake
 
-A scheduled wake SHALL be skipped, with a recorded reason code, when the fleet already has work in progress that keeps the captain informed.
+While the captain is working, the fleet monitor SHALL delay the regular check-in wake and not skip it, SHALL record a delay record with a reason code, and SHALL send the wake once the captain is idle.
 
-Rationale: hourly wakes on an active fleet are often unnecessary because work is already flowing.
+Rationale: frequent wakes on an active fleet are often unnecessary because work is already flowing, but the check-in must not be lost.
 
-Carries: existing behavior, no earlier id.
+Carries: existing behavior, no earlier id (owner decision, OQ-03).
 
-### R-STATE-063: The Backlog-Review Period Follows the Cadence
+### R-STATE-069: A Delayed Wake Has a Bound
 
-The default backlog-review period of R-STATE-060 SHALL match the fleet's wake cadence unless the policy sets it separately.
+A delayed regular check-in wake SHALL be sent regardless of the captain's state once a bound has passed since it was due, and the bound SHALL be a setting in seconds that defaults to the cadence.
 
-Carries: new.
+Rationale: this bound is a proposal of the maintainer, pending the owner's objection (OQ-03).
+
+Carries: new (owner decision, OQ-03).
+
+### R-STATE-070: The Routine-Duties Wake is Never Delayed or Skipped
+
+The routine-duties wake of R-STATE-060 SHALL NOT be delayed or skipped for any reason of R-STATE-062, because it carries the backlog cleanup and the search for new work.
+
+Carries: new (owner decision, OQ-03).
+
+### R-STATE-063: One Period, the Wake Cadence
+
+The wake cadence, in seconds, SHALL be the only period of the routine-duties wake, and the policy SHALL hold no separate backlog-review period.
+
+Carries: new (owner decision, OQ-04).
+
+### R-STATE-071: Interim and Deferred Cards in Listings
+
+The decision log SHALL list an `interim` card as open, SHALL hide a `deferred` card until its `revisit_at` time passes, and SHALL then list it as open.
+
+Carries: new (owner decision, OQ-07).
+
+### R-STATE-072: Check Flags Overdue Cards
+
+The decision log's check command SHALL exit non-zero for a `deferred` card whose `revisit_at` has passed and for an `interim` card older than a configurable age in seconds, by default 604800.
+
+Amends: R-STATE-025.
+
+Carries: new (owner decision, OQ-07).
 
 ## State Inventory
 

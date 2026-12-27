@@ -81,11 +81,10 @@ The daemon SHALL NOT fall back to the pane ID of an agent whose pane holds only 
 
 ### R-FLEET-008: Wake Reasons
 
-The daemon SHALL wake an idle or done captain below `gates.min_other_agents_working` only when the fleet is not full, using `work-pending` when ready work exists and `backlog-review` otherwise.
+The daemon SHALL wake an idle or done captain below `gates.min_other_agents_working` only when the fleet is not full, using `work-pending` when ready work exists, and, when none exists, leaving the backlog review to the routine-duties wake (R-STATE-060).
 For this trigger, ready work SHALL mean actionable tasks with status `pending`; `in_progress` tasks alone SHALL NOT count as ready work.
 `work-pending` SHALL repeat under the cooldown and hourly cap.
-`backlog-review` SHALL fire once per entry into that state and SHALL stay pending until delivered while the state holds.
-`hourly-duties` SHALL fire independently every `prompting.duty_seconds`, including while the captain is working.
+`routine-duties` SHALL fire independently every `prompting.duty_seconds`, including while the captain is working.
 `stall-likely` and `blocked: <agent>` SHALL reach a working captain under the hang-watch cadence.
 Blocked tasks, running reviews, and no-idle reminders SHALL be wake content rather than independent captain wake reasons.
 `stuck-input` SHALL remain an operator-facing signal rather than a wake delivery.
@@ -485,7 +484,7 @@ These requirements define how captains and the quartermaster avoid ending a wake
 
 A captain or the quartermaster SHALL NOT end a wake idle with nothing in motion while backend limits permit dispatch.
 Ready work waiting for a thread SHALL be queued work rather than idleness.
-When a captain is woken for `backlog-review` and its board has no actionable work, it SHALL, in that same wake, reach one of these outcomes:
+When a captain is woken with a backlog review and its board has no actionable work, it SHALL, in that same wake, reach one of these outcomes:
 
 - refill the board from directed sources, which are operator decisions, open issues, approved plans and specifications, and review findings on its own work;
 - queue notional work under R-FLEET-046;
@@ -634,7 +633,7 @@ Rationale: Captains, not the daemon, know their work, so visibility lets them st
 
 ### R-FLEET-055: Backend Section in Dispatch Wakes
 
-Every dispatch-encouraging wake (`work-pending`, `backlog-review`, or `hourly-duties`) SHALL carry the backend section specified in [Wake Section](../specs/backend-capacity.md#wake-section), with a reminder to stay within limits and one line per backend the fleet uses or has a limit on, plus unassigned agents.
+Every dispatch-encouraging wake (`work-pending` or `routine-duties`) SHALL carry the backend section specified in [Wake Section](../specs/backend-capacity.md#wake-section), with a reminder to stay within limits and one line per backend the fleet uses or has a limit on, plus unassigned agents.
 Each backend line SHALL give the backend's status, for local backends its live load read within a short timeout (or `load unknown`, with Ollama's loaded-model count shown as `load unknown (<n> models loaded)` under R-FLEET-145), and this fleet's `agents` count (`agents <total> (<working> working)`) against this fleet's lane limit there, omitting `notes` to keep wakes short.
 Each available backend with a fleet limit SHALL show spare threads, or `unknown` when unreadable, with `OVER LIMIT` replacing spare when over the limit.
 Unavailable backends and backends with no fleet limit SHALL omit spare.
@@ -866,6 +865,8 @@ A switch given at both positions with different values SHALL be a usage error th
 
 Rationale: An agent that puts `--file` before the subcommand should not fail because the parser declares `--file` after it.
 
+Amended by: R-FLEET-250.
+
 ### R-FLEET-078: Closed Synonym Table per Tool
 
 A tool SHALL accept the synonyms listed for its command in its specification section, each resolving to the one canonical switch it names.
@@ -1004,7 +1005,7 @@ The repair SHALL be implemented once, in a shared helper, and SHALL be reported 
 
 Rationale: An agent that edited a file by hand meant a valid file, and a fix that costs no retry hides nothing when it is reported.
 
-Amended by: R-COMPAT-005.
+Amended by: R-COMPAT-005, R-FLEET-250.
 
 ### R-FLEET-095: A Copy Precedes Every Repair
 
@@ -1026,7 +1027,7 @@ Rationale: A wrong guess silently changes state that other agents rely on, and a
 This requirement keeps text with line breaks from being typed into a pane in a way that submits it early or lets it pose as another sender.
 The [Safe-Send Integration](../specs/agent-fleet.md#safe-send-integration) specification describes how it is met.
 
-Amended by: R-COMPAT-005.
+Amended by: R-COMPAT-005, R-FLEET-251.
 
 ### R-FLEET-097: Typed Multi-Line Text Follows the Delivery Path
 

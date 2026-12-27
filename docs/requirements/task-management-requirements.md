@@ -333,13 +333,13 @@ Amended by: R-STATE-009.
 
 ### R-TODOS-057: Absent Status and Priority
 
-A task with no `status` SHALL be treated as `pending`, and a task with no `priority` as `medium`.
+A task with no `status` SHALL be repaired to `pending` with a note (R-OUT-023), and a task with no `priority` SHALL be treated as `medium`.
 
 ## List and Show Requirements
 
 These requirements define what `list`, `show`, and `meta` print.
 
-Amended by: R-STATE-009.
+Amended by: R-OUT-023, R-STATE-009.
 
 ### R-TODOS-058: Open Tasks by Default
 
