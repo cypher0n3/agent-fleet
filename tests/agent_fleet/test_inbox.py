@@ -7,7 +7,6 @@ import os
 import unittest
 from unittest import mock
 
-from agent_fleet_lib import yaml_subset
 from agent_fleet_lib.errors import FleetError
 
 from .support import START, FleetCase, inbox
@@ -206,19 +205,12 @@ class FileTests(FleetCase):
                  "reasons": [{"code": "routine_duties", "subject": "captain@demo"}]}
         return inbox.read_item(self.write("duties", front), True)
 
-    def test_a_wake_file_state_moves_with_the_file(self):
-        item = self.wake("unread")
-        target = self.paths.read / item.path.name
-        inbox.mark_read(item, target)
-        self.assertFalse(item.path.exists())
-        front = target.read_text(encoding="utf-8").split("\n---\n")[0].removeprefix("---\n")
-        self.assertEqual(yaml_subset.loads(front)["state"], "read")
-
-    def test_a_superseded_wake_file_and_a_message_move_unchanged(self):
-        for item in (self.wake("superseded"), inbox.read_item(self.write("m"), True)):
+    def test_a_move_to_read_changes_no_byte_of_a_message_or_a_wake_file(self):
+        for item in (self.wake("unread"), inbox.read_item(self.write("m"), True)):
             before = item.path.read_text(encoding="utf-8")
             target = self.paths.read / item.path.name
             inbox.mark_read(item, target)
+            self.assertFalse(item.path.exists())
             self.assertEqual(target.read_text(encoding="utf-8"), before)
 
 

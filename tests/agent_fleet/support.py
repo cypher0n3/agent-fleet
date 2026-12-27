@@ -83,7 +83,7 @@ class FleetCase(unittest.TestCase):
         """Move the clock forward."""
         self.now += timedelta(**delta)
 
-    def call(self, *argv, env=None, cwd=None, stdin=None, pane_name=None):
+    def call(self, *argv, env=None, cwd=None, stdin=None, pane_name=lambda pane: None):
         """Run the command line with the fixed clock and return the run."""
         out, err = io.StringIO(), io.StringIO()
         process = mail_cli.Process(self.env if env is None else env, cwd or self.dir, lambda: self.now,

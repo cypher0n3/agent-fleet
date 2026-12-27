@@ -25,7 +25,7 @@ from agent_fleet_lib.fileio import read_text
 from agent_fleet_lib.input_repair import CommandSpec, Field
 from agent_fleet_lib.tolerant_cli import Cli, Command
 
-from . import mail
+from . import herdr_names, mail
 
 COMMON = ("config", "fleet", "dry_run")
 TABLE = {
@@ -112,7 +112,7 @@ class Process:
     cwd: Path = field(default_factory=Path.cwd)
     clock: Callable[[], datetime] = time_forms.now_datetime
     stdin: TextIO = field(default_factory=lambda: sys.stdin)
-    pane_name: Callable[[str], str | None] | None = None
+    pane_name: Callable[[str], str | None] = herdr_names.pane_name
 
 
 def _context(operation: tolerant_cli.Parsed, extra: list[dict], process: Process) -> mail.Context:
