@@ -61,14 +61,15 @@ A tool calls it once for each other skill it needs, such as the send tool of `he
 
 Traces To: R-PKG-007, R-OUT-008
 
-A missing skill fails with exit code `13` and the error record of the [output contracts](output-contracts.md#error-records), with these fields.
+A missing sibling skill, reported by the library's loader (`require_skill`), fails with exit code `13` and the error record of the [output contracts](output-contracts.md#error-records), with these fields.
 
 - `code`: `skill_missing`.
 - `subject`: the name of the missing skill.
 - `remedy`: the instruction to install the whole suite from this repository's git address through the host skills collection's external source entry.
 - `candidates`: the skills roots that were searched.
 
-The bootstrap cannot import the shared record writer before the shared skill is found, so it prints the same record as one small YAML document written by hand, using the standard library only, and exits.
+The fields above are the loader's record.
+The bootstrap cannot import the shared record writer before the shared skill is found, so for a missing `agent-fleet-lib` it prints a smaller record as one small YAML document written by hand, using the standard library only, and exits; the exception is below.
 The block is plain, readable code.
 When the shared skill is found, the loader in the library reports every other error.
 The one error the block reports itself is the missing library: its record holds `code: skill_missing`, a `message` that names `agent-fleet-lib` and says to install the agent-fleet skills with dotagents (see the agent-fleet README), `subject`, and `retryable: false`, with exit code `13`.
