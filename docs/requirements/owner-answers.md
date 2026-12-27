@@ -110,3 +110,4 @@ The questions that remain open after these answers are listed in [Open Questions
 60. Two note codes are added to the closed note list as maintainer additions required by R-FLEET-182 and R-OUT-011 (maintainer direction):
     `output_not_saved` says long output could not be saved and was printed whole, per R-FLEET-182, and the shared library branch already lists it in the output contracts.
     `source_ignored` says an invalid setting, such as `AGENT_TOOL_OUTPUT_DAYS`, fell back to its default, and it is listed here in the closed note list.
+61. A saved send message is one flat NDJSON record appended under a file lock, with no folders and no claim renames, and the deliverer reports `running`, `started`, or `start_failed` (OQ-17d; confirms the choice in the saved-message section of the safe-send specification).
