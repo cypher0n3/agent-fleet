@@ -152,4 +152,4 @@ class TableTests(unittest.TestCase):
         self.assertEqual(tables.GRANT.allowed("granted"), ("expired", "revoked", "started"))
 
     def test_every_published_machine_is_registered(self):
-        self.assertEqual(len(tables.PUBLISHED), 10)
+        self.assertEqual(len(tables.PUBLISHED), 13)
