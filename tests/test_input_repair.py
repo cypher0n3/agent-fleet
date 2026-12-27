@@ -105,7 +105,7 @@ class ValueRepairTests(unittest.TestCase):
                                          "from": "Todo", "to": "pending"}])
 
     def test_no_guessing(self):
-        for value in ("donee", "finished", "", 3, ["done"]):
+        for value in ("finished", "", 3, ["done"]):
             with self.subTest(value=value), self.assertRaises(FleetError) as caught:
                 ir.repair(SPEC, {"task_id": 1, "status": value})
             record = caught.exception.record()
@@ -127,10 +127,9 @@ class ValueRepairTests(unittest.TestCase):
         many = tuple(f"v{n}" for n in range(20))
         spec = ir.CommandSpec("x", (ir.Field("kind", allowed=many),))
         with self.assertRaises(FleetError) as caught:
-            ir.repair(spec, {"kind": "zzz"})
+            ir.repair(spec, {"kind": "v"})
         record = caught.exception.record()
         self.assertEqual(len(record["candidates"]), ir.MAX_CANDIDATES)
-        self.assertEqual(record["candidates_total"], 20)
         self.assertEqual(record["remedies"][0]["label"], "correct the input and run the command again")
 
 
@@ -191,6 +190,63 @@ class DictionaryTests(unittest.TestCase):
         self.assertEqual(ir.fold("  In-Progress Now "), "in_progress_now")
 
 
+class CloseMatchTests(unittest.TestCase):
+    """A value or switch one edit from exactly one allowed name is applied, with a note (Q-DYM, Q-DYM-2)."""
+
+    SPEC = ir.CommandSpec("run", (
+        ir.Field("status", allowed=("pending", "done", "cancelled"), default="pending"),
+        ir.Field("mode", allowed=("full", "fast"), exact=True, default="full"),
+        ir.Field("dry_run", default=False), ir.Field("force", default=False, exact=True),
+        ir.Field("target", exact=True)), changes=True)
+
+    def repaired(self, arguments):
+        """Return the repaired arguments and the (step, from, to) of each repair but a default."""
+        result = ir.repair(self.SPEC, arguments)
+        shown = [(n["step"], n["from"], n["to"]) for n in result.notes if n["step"] != "default_filled"]
+        return result.arguments, shown
+
+    def test_each_kind_of_edit_is_applied_to_a_value(self):
+        for typo in ("pendng", "pendding", "pendinq", "pedning"):
+            with self.subTest(typo=typo):
+                arguments, notes = self.repaired({"status": typo})
+                self.assertEqual(arguments["status"], "pending")
+                self.assertEqual(notes[-1][0], "close_match")
+
+    def test_case_and_separator_fold_compare_both_sides(self):
+        spec = ir.CommandSpec("x", (ir.Field("level", allowed=("High-Risk", "low")),
+                                    ir.Field("Mixed_Key", default=0)))
+        result = ir.repair(spec, {"level": "high risk", "mixed-key": 1})
+        self.assertEqual(result.arguments, {"level": "High-Risk", "Mixed_Key": 1})
+        self.assertEqual([n["step"] for n in result.notes], ["separator_fold", "separator_fold"])
+
+    def test_a_switch_name_is_never_corrected_only_offered(self):
+        with self.assertRaises(FleetError) as caught:
+            self.repaired({"dry-rn": True})
+        self.assertEqual((caught.exception.code, caught.exception.candidates[0]), ("unknown_switch", "dry_run"))
+
+    def test_a_short_value_two_edits_or_an_exact_field_is_only_a_candidate(self):
+        with self.assertRaises(FleetError) as caught:
+            self.repaired({"status": "doen"})
+        self.assertEqual(caught.exception.candidates, ["done"])
+        with self.assertRaises(FleetError) as caught:
+            self.repaired({"status": "pnedign"})
+        self.assertEqual(caught.exception.candidates, ["pending"])
+        with self.assertRaises(FleetError) as caught:
+            self.repaired({"mode": "fulll"})
+        self.assertEqual(caught.exception.candidates, ["full"])
+
+    def test_two_names_one_edit_away_are_not_resolved(self):
+        spec = ir.CommandSpec("x", (ir.Field("level", allowed=("alpha1", "alpha2")),))
+        with self.assertRaises(FleetError) as caught:
+            ir.repair(spec, {"level": "alpha3"})
+        self.assertEqual(caught.exception.candidates, ["alpha1", "alpha2"])
+
+    def test_candidates_are_the_close_ones_else_the_whole_short_list_else_none(self):
+        self.assertEqual(ir.candidates_for("zzz", ["b", "a"]), ["b", "a"])
+        self.assertEqual(ir.candidates_for("zzz", [f"v{n}" for n in range(13)]), [])
+        self.assertEqual(len(ir.candidates_for("v", [f"v{n}" for n in range(13)])), ir.MAX_CANDIDATES)
+
+
 class ChangingCommandTests(unittest.TestCase):
     """A command that changes something refuses an unknown key; a read-only one strips it (ruling BR-02)."""
 
@@ -203,7 +259,7 @@ class ChangingCommandTests(unittest.TestCase):
         self.assertEqual(caught.exception.subject, "colour")
         self.assertEqual(caught.exception.candidates, ["kind", "title"])
         with self.assertRaises(FleetError) as close:
-            ir.repair(spec, {"titel": "t"})
+            ir.repair(spec, {"ttle": "t"})
         self.assertEqual(close.exception.candidates, ["title"])
         self.assertEqual(ir.repair(spec, {"Title": "t"}).arguments, {"title": "t"})
 

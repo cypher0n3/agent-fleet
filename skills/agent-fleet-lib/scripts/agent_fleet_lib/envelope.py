@@ -85,7 +85,7 @@ def load_records(path: Path, schema: Schema, notes: list[dict] | None = None) ->
     bodies = []
     for number, record in enumerate(records, 1):
         check_fields(path, schema.kind, record.get("schema"), record.get("kind"))
-        found = repair_document(schema.root, record)
+        found = repair_document(schema.root, record, prefix=f"$[{number - 1}]")
         check(schema, record, f"{path} record {number}", "file_invalid")
         if notes is not None:
             notes.extend(found)
