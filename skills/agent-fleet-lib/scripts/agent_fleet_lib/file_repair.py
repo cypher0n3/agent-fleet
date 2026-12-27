@@ -94,8 +94,9 @@ def _repair_in_place(schema: dict, value: object, path: str, root: dict, diction
             declared = resolve(sub, root)
             if name not in value and "default" in declared:
                 value[name] = declared["default"]
-                notes.append(note("defaulted", switch=f"{path}.{name}", new=declared["default"],
-                                  step="default_filled"))
+                filled = note("defaulted", switch=f"{path}.{name}", new=declared["default"], step="default_filled")
+                filled.setdefault("to", None)  # a null default is still a stated value
+                notes.append(filled)
     elif isinstance(value, list):
         for index, item in enumerate(value):
             value[index] = _repair_in_place(schema.get("items", {}), item, f"{path}[{index}]", root, dictionary,
