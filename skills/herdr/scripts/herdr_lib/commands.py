@@ -14,7 +14,7 @@ import argparse
 from agent_fleet_lib import records
 from agent_fleet_lib.errors import FleetError, remedy
 
-from . import message, senders, target as target_mod
+from . import detect, message, target as target_mod
 from .context import Context
 from .outcomes import is_refusal, refuse
 from .pending import Store, all_stores, summarize
@@ -73,6 +73,10 @@ def _run(ctx: Context, args: argparse.Namespace) -> tuple[Report, int]:
         if agent.get("pane_id") == args.pane:
             raise refuse("agent_owned_run_target", f"pane {args.pane} is owned by an agent; use prompt, not run",
                          subject=args.pane)
+    screen = detect.screen_lines(ctx.runner.read_text(["pane", "read", args.pane, "--source", "visible"]), False)
+    if detect.shell_typed(screen):
+        raise refuse("typed_text", f"pane {args.pane} shows text typed at its prompt; sending would join it to the "
+                                   "command", subject=args.pane)
     argv = ["pane", "run", args.pane, text]
     report: Report = {"command": "run", "pane": args.pane}
     if args.dry_run:
@@ -92,14 +96,16 @@ def _stores(ctx: Context, target: str | None) -> tuple[list[Store], list[dict]]:
     return [Store(ctx.state_dir, resolve(ctx, target, None).pane)], []
 
 
-def sent_by(record: dict, sender: str | None, fleet: str | None) -> bool:
-    """Return whether the record was saved by `sender`; a bare name matches in the target's fleet."""
+def sent_by(record: dict, sender: str | None) -> bool:
+    """Return whether the record was saved by `sender`; a bare name is read in the fleet of the record's target."""
     if sender is None:
         return True
-    wanted = sender if "@" in sender else f"{sender}@{fleet}" if fleet else sender
+    fleet = record["target"].partition("@")[2]
+    wanted = sender if "@" in sender or not fleet else f"{sender}@{fleet}"
     saved = record["from"]
-    return saved.casefold() == wanted.casefold() if "@" in wanted else saved.partition("@")[0].casefold() == \
-        wanted.casefold()
+    if "@" in wanted:
+        return saved.casefold() == wanted.casefold()
+    return saved.partition("@")[0].casefold() == wanted.casefold()
 
 
 def run_pending_list(ctx: Context, args: argparse.Namespace) -> tuple[Report, int]:
@@ -108,12 +114,11 @@ def run_pending_list(ctx: Context, args: argparse.Namespace) -> tuple[Report, in
 
 
 def _list(ctx: Context, args: argparse.Namespace) -> tuple[Report, int]:
-    fleet = senders.fleet_name(ctx) if args.from_ else None
     stores, warnings = _stores(ctx, args.target)
     panes, totals = [], {"waiting": 0, "dead": 0, "sent": 0}
     for store in stores:
         store.sweep(ctx.clock())
-        mine = [record for record in store.records() if sent_by(record, args.from_, fleet)]
+        mine = [record for record in store.records() if sent_by(record, args.from_)]
         groups = {"waiting": [r for r in mine if r["state"] in ("waiting", "claimed")],
                   "dead": [r for r in mine if r["state"] in ("dead_unsent", "dead_possibly_delivered")],
                   "sent": [r for r in mine if r["state"] == "sent"]}
@@ -146,11 +151,10 @@ def _drop(ctx: Context, args: argparse.Namespace) -> tuple[Report, int]:
         raise refuse("invalid_input", "--all or --from needs --target")
     if not bulk and not ids:
         raise refuse("invalid_input", "name message ids to drop, or pass --target with --all or --from")
-    fleet = senders.fleet_name(ctx) if args.from_ else None
     dropped, missing = [], list(ids)
     for store in _stores(ctx, args.target)[0]:
         for record in store.waiting():
-            selected = record["id"] in missing or bulk and sent_by(record, args.from_, fleet)
+            selected = record["id"] in missing or bulk and sent_by(record, args.from_)
             # `drop` changes only a waiting message under its lock, so one another caller is sending is skipped.
             if selected and store.drop(record["id"], ctx.clock()) is not None:
                 dropped.append(record["id"])

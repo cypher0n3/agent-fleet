@@ -45,7 +45,7 @@ def number(args: argparse.Namespace, name: str, default: float) -> float:
         parsed = float(value)
     except (TypeError, ValueError):
         parsed = -1.0
-    if parsed < 0 or math.isnan(parsed):
+    if parsed < 0 or math.isnan(parsed) or math.isinf(parsed):
         raise UsageError(f"--{name} takes a number of seconds, 0 or more, not {value!r}", subject=name)
     return parsed
 
@@ -161,6 +161,10 @@ class Delivery:
         self.delivered_first: list[str] = []
         self.outcome: dict | None = None
 
+    def _saved_target(self, record: dict) -> target_mod.Target:
+        """Return the target of an older saved message, built with the options that message was saved with."""
+        return target_mod.build(self.ctx, self.store.pane, saved_options(record), external=True)
+
     def _settled_elsewhere(self) -> dict | None:
         """Return the final state of this caller's message when another sender settled it."""
         record = self.store.get(self.own_id)
@@ -179,21 +183,25 @@ class Delivery:
         queue = self.store.waiting()
         if not queue:
             raise refuse("claimed_elsewhere", "another caller is sending this message now")
+        # A saved message keeps the options of the call that saved it, so an older one is checked and sent with its own.
+        target = self.target if queue[0]["id"] == self.own_id else self._saved_target(queue[0])
+        if target is not self.target:
+            target.check_ready()
         record = self.store.claim(queue[0]["id"], self.ctx.clock())
         if record is None:
             raise refuse("recheck", "another caller claimed the next message first")
         if self.on_claim:
             self.on_claim(record["id"])
         try:
-            self.ctx.runner.send([*self.target.send_argv(), record["text"]])
+            self.ctx.runner.send([*target.send_argv(), record["text"]])
         except FleetError as error:
             # herdr may have typed the text before failing, so a resend could deliver it twice (R-SEND-009).
             self.store.kill(record["id"], self.ctx.clock(), "send_failed")
             raise refuse("send_failed_after_typing", f"herdr failed after the text may have been typed: "
                                                      f"{error.message}", message_id=record["id"]) from error
-        self.store.mark_sent(record["id"], self.ctx.clock(), tier=self.target.tier)
-        block = steer.after_send(self.ctx, self.target.pane, self.target.profile, record["text"],
-                                 self.target.observed.get("agent_status"), self.target.screen_before)
+        self.store.mark_sent(record["id"], self.ctx.clock(), tier=target.tier)
+        block = steer.after_send(self.ctx, target.pane, target.profile, record["text"],
+                                 target.observed.get("agent_status"), target.screen_before)
         if record["id"] != self.own_id:
             self.delivered_first.append(record["id"])
             raise refuse("recheck", "delivered an older saved message first")
@@ -213,9 +221,15 @@ def _record(ctx: Context, args: argparse.Namespace, target: target_mod.Target, s
     return {"id": store.new_id(now), "target": address_of(ctx, args.target, target.found), "pane": target.pane,
             "from": address, "from_pane": own, "text": prepared.text, "digest": prepared.digest,
             "created_at": instant(now), "expires_at": instant(now + max(MIN_TTL, wait)), "claimed_at": None,
-            "sent_at": None, "attempts": 0, "last_refusal": None, "reported_at": None,
+            "sent_at": None, "attempts": 0, "last_refusal": None, "reported_at": None, "ended_at": None,
             "tier": target.tier, "tui": args.tui, "disable_working": bool(args.disable_working),
             "raw_fallback": bool(args.raw_fallback)}
+
+
+def saved_options(record: dict) -> target_mod.Options:
+    """Return the send options a saved message was saved with."""
+    return target_mod.Options(tui=record.get("tui"), disable_working=bool(record.get("disable_working")),
+                              raw_fallback=bool(record.get("raw_fallback")))
 
 
 def options_of(args: argparse.Namespace) -> target_mod.Options:
@@ -283,7 +297,7 @@ def _prompt(ctx: Context, args: argparse.Namespace) -> tuple[Report, int]:
     try:
         target = target_mod.build(ctx, args.target, options, external)
     except FleetError as error:
-        if error.code == "target_missing" and PANE_ID.match(args.target or ""):
+        if error.code == "target_missing" and PANE_ID.match(args.target or "") and not args.dry_run:
             _target_gone(ctx, Store(ctx.state_dir, args.target))
         raise
     own = None if external else ctx.own_pane

@@ -64,9 +64,7 @@ properties:
       - detail
     additionalProperties: false
   dead_reason:
-    oneOf:
-      - $ref: closed-lists#/dead_unsent_reasons
-      - $ref: closed-lists#/dead_possibly_delivered_reasons
+    type: string
   refusal_reason:
     $ref: closed-lists#/send_reasons
   reported_at:
@@ -113,4 +111,31 @@ required:
   - last_refusal
   - reported_at
   - tier
+  - ended_at
 additionalProperties: false
+# The dead reason belongs to the state: none in a live or settled state, one of the unsent list for `dead_unsent`,
+# one of the possibly delivered list for `dead_possibly_delivered`, and the refusal reason only with a dead reason.
+oneOf:
+  - properties:
+      state:
+        enum: [waiting, claimed, sent, dropped]
+      dead_reason:
+        enum: []
+      refusal_reason:
+        enum: []
+  - properties:
+      state:
+        const: dead_unsent
+      dead_reason:
+        $ref: closed-lists#/dead_unsent_reasons
+    required:
+      - dead_reason
+  - properties:
+      state:
+        const: dead_possibly_delivered
+      dead_reason:
+        $ref: closed-lists#/dead_possibly_delivered_reasons
+      refusal_reason:
+        enum: []
+    required:
+      - dead_reason

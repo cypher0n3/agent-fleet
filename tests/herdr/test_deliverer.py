@@ -102,6 +102,14 @@ class DeliverTests(DeliverCase):
         self.assertEqual(report["events"], ["error", "sent"])
         self.assertEqual(self.events()[:1], ["error"])
 
+    def test_a_bad_saved_file_is_reported_not_read_as_nothing_waiting(self):
+        self.saved()
+        (self.state / "saved-messages.ndjson").write_text("junk\n", encoding="utf-8")
+        with self.assertRaises(FleetError) as caught:
+            self.run_deliver()
+        self.assertEqual(caught.exception.code, "old_format")
+        self.assertEqual(self.herdr.sent, [])
+
     def test_a_failure_that_is_not_a_send_reason_ends_the_run_with_the_error(self):
         self.saved()
         with mock.patch.object(deliverer, "deliver_one", side_effect=FleetError("file_missing", "x")):

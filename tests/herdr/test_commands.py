@@ -11,7 +11,7 @@ from unittest import mock
 
 from herdr_lib import commands
 
-from .support import EPOCH, prompt_args
+from .support import EPOCH, prompt_args, write_fleet
 from .test_pending import StoreCase
 
 
@@ -87,6 +87,19 @@ class RunTests(StoreCase):
         self.assertEqual((report["result"], report["argv"]), ("dry_run", ["herdr", "pane", "run", "w1:p5", "ls -la"]))
         self.assertEqual(self.herdr.sent, [])
 
+    def test_text_typed_at_the_shell_prompt_is_read_first_and_refuses_the_send(self):
+        self.herdr.screens["w1:p5"] = ["build done\nshell$ typed command\n"]
+        report, code = self.run_cmd(text="echo sent")
+        self.assertEqual((code, report["reason"], self.herdr.sent), (10, "typed_text", []))
+        self.assertEqual(self.herdr.reads, [["pane", "read", "w1:p5", "--source", "visible"]])
+
+    def test_a_dry_run_reads_the_pane_too_and_an_empty_prompt_passes(self):
+        self.herdr.screens["w1:p5"] = ["shell$ typed command\n"]
+        self.assertEqual(self.run_cmd(dry_run=True)[0]["reason"], "typed_text")
+        for screen in ("user@host:~$\n\n", "output only\n", ""):
+            self.herdr.screens["w1:p5"] = [screen]
+            self.assertEqual(self.run_cmd()[0]["result"], "sent", screen)
+
     def test_a_pane_an_agent_owns_is_refused_and_so_is_a_caller_outside_herdr(self):
         report, code = commands.run_run(self.ctx, prompt_args(pane="w1:p2", text="ls"))
         self.assertEqual((code, report["reason"], report["outcome"]), (1, "agent_owned_run_target", "target_invalid"))
@@ -150,12 +163,24 @@ class PendingListTests(StoreCase):
         report, _ = self.list(from_="nobody@demo")
         self.assertEqual(report["panes"][0]["waiting"], [])
 
-    def test_a_bare_name_matches_in_the_targets_fleet_when_one_is_known(self):
+    def test_a_bare_name_is_read_in_the_fleet_of_the_records_target_not_the_callers(self):
         self.saved("a", **{"from": "captain@demo"})
         report, _ = self.list(from_="captain")
         self.assertEqual(len(report["panes"][0]["waiting"]), 1)
-        self.assertTrue(commands.sent_by({"from": "captain@demo"}, "captain", "demo"))
-        self.assertFalse(commands.sent_by({"from": "captain@demo"}, "captain", "other"))
+        record = {"from": "captain@demo", "target": "worker@demo"}
+        self.assertTrue(commands.sent_by(record, "captain"))
+        self.assertFalse(commands.sent_by({"from": "captain@other", "target": "worker@demo"}, "captain"))
+        self.assertTrue(commands.sent_by({"from": "captain@other", "target": "worker"}, "captain"))
+        self.assertFalse(commands.sent_by({"from": "captain@demo", "target": "worker@demo"}, "captain@other"))
+
+    def test_a_drop_by_bare_sender_never_cancels_another_fleets_message(self):
+        write_fleet(self)
+        self.ctx.fleet_flag = "other"
+        self.saved("a", **{"from": "captain@demo"})
+        self.saved("b", created=EPOCH + 1, **{"from": "captain@other"})
+        report, _ = commands.run_pending_drop(self.ctx, prompt_args(target="w1:p2", from_="captain", ids=None))
+        self.assertEqual(report["dropped"], ["a"])
+        self.assertEqual(self.store.get("b")["state"], "waiting")
 
     def test_the_command_does_not_need_herdr_and_warnings_are_shown(self):
         self.environ.pop("HERDR_ENV")

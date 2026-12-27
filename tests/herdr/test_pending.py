@@ -33,7 +33,8 @@ class StoreCase(HerdrCase):
                 "from_pane": "w1:p1",
                 "text": "Please review the change.", "digest": pending.digest_of("Please review the change."),
                 "created_at": instant(created), "expires_at": instant(created + ttl), "claimed_at": None,
-                "sent_at": None, "attempts": 0, "last_refusal": None, "reported_at": None, "tier": 1}
+                "sent_at": None, "attempts": 0, "last_refusal": None, "reported_at": None, "tier": 1,
+                "ended_at": None}
         base.update(changes)
         return base
 
@@ -155,6 +156,90 @@ class SaveTests(StoreCase):
         path.write_text('{"message_id": "x"}\n', encoding="utf-8")
         self.assertEqual(self.store.records(), [])
         self.assertEqual(len(self.store.warnings), 1)
+
+
+class LockedSaveTests(StoreCase):
+    """Saving checks the whole file and allocates the id while it holds the lock."""
+
+    def test_two_saves_with_the_same_chosen_id_get_two_ids(self):
+        other = pending.Store(self.state, "w1:p2")
+        first, second = self.record("same"), self.record("same")
+        self.store.save(first)
+        other.save(second)
+        self.assertEqual(first["id"], "same")
+        self.assertEqual(second["id"], "20270115T030000-0500")
+        self.assertEqual(len({r["id"] for r in self.store.records()}), 2)
+
+    def test_a_clash_among_many_saves_numbers_the_later_ones(self):
+        ids = []
+        for _ in range(3):
+            item = self.record("20270115T030000-0500")
+            self.store.save(item)
+            ids.append(item["id"])
+        self.assertEqual(ids, ["20270115T030000-0500", "20270115T030000-0500-2", "20270115T030000-0500-3"])
+
+    def test_a_corrupt_later_line_stops_a_save_and_the_file_is_not_changed(self):
+        self.saved()
+        path = self.state / "saved-messages.ndjson"
+        broken = path.read_text(encoding="utf-8") + "junk\n"
+        path.write_text(broken, encoding="utf-8")
+        with self.assertRaises(FleetError):
+            self.store.save(self.record("b"))
+        self.assertEqual(path.read_text(encoding="utf-8"), broken)
+
+    def test_strict_reads_raise_where_plain_reads_report_a_warning(self):
+        self.saved()
+        (self.state / "saved-messages.ndjson").write_text("junk\n", encoding="utf-8")
+        self.assertEqual(self.store.waiting(), [])
+        with self.assertRaises(FleetError):
+            self.store.waiting(strict=True)
+
+
+class SchemaStateTests(StoreCase):
+    """The dead reason belongs to the state (R-STATE-021)."""
+
+    def written(self, **changes):
+        """Try to save a record with changes and return the error code, or None."""
+        item = self.record(**changes)
+        try:
+            self.store.save(item)
+        except FleetError as error:
+            return error.code
+        return None
+
+    def test_a_dead_reason_outside_its_state_is_refused(self):
+        bad = [("waiting", "expired"), ("claimed", "expired"), ("sent", "expired"), ("dropped", "send_failed"),
+               ("dead_unsent", "send_failed"), ("dead_possibly_delivered", "expired")]
+        for state, reason in bad:
+            with self.subTest(state=state, reason=reason):
+                self.assertEqual(self._check(state, reason), "validation_failed")
+
+    def _check(self, state, reason):
+        item = self.record("x", dead_reason=reason)
+        item["state"] = state
+        document = {"schema": 1, "kind": pending.KIND, **item}
+        try:
+            pending.schema_lite.check(pending.schema(), document, "x")
+        except FleetError as error:
+            return error.code
+        return None
+
+    def test_each_dead_state_needs_a_reason_of_its_own_list(self):
+        self.assertIsNone(self._check("dead_unsent", "expired"))
+        self.assertIsNone(self._check("dead_unsent", "failed"))
+        self.assertIsNone(self._check("dead_possibly_delivered", "send_failed"))
+        for state in ("dead_unsent", "dead_possibly_delivered"):
+            item = self.record("x")
+            item["state"] = state
+            with self.assertRaises(FleetError):
+                pending.schema_lite.check(pending.schema(), {"schema": 1, "kind": pending.KIND, **item}, "x")
+
+    def test_a_live_record_with_no_dead_reason_is_accepted_and_ended_at_is_required(self):
+        self.assertIsNone(self.written())
+        item = self.record("y")
+        del item["ended_at"]
+        with self.assertRaises(FleetError):
+            self.store.save(item)
 
 
 class MachineTests(StoreCase):

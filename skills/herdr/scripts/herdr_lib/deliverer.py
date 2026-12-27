@@ -19,23 +19,17 @@ from .context import Context
 from .outcomes import is_refusal
 from .pending import Store
 from .stamps import seconds_of
-from .sending import Delivery, number
+from .sending import Delivery, number, saved_options
 from .waiting import DEFAULT_INTERVAL, WaitTimeout, Waiter
 
 DELIVERER = "deliverer"
-
-
-def _options(record: dict) -> target_mod.Options:
-    """Return the send options the caller saved with the message."""
-    return target_mod.Options(tui=record.get("tui"), disable_working=bool(record.get("disable_working")),
-                              raw_fallback=bool(record.get("raw_fallback")))
 
 
 def deliver_one(ctx: Context, store: Store, record: dict, interval: float) -> tuple[str, dict]:
     """Deliver the oldest waiting record, retrying until it lands or expires; return the event and its detail."""
     message_id = record["id"]
     try:
-        target = target_mod.build(ctx, store.pane, _options(record), external=True)
+        target = target_mod.build(ctx, store.pane, saved_options(record), external=True)
     except FleetError as error:
         if error.code in ("target_missing", "no_agents_found"):
             for waiting in store.waiting():
@@ -105,7 +99,7 @@ def run_deliver(ctx: Context, args: argparse.Namespace) -> tuple[dict, int]:
     events: list[str] = []
     interval = number(args, "interval", DEFAULT_INTERVAL)
     # Check again after releasing: a caller that saw the lock held relies on this run to send its message.
-    while store.waiting() and lock.acquire():
+    while store.waiting(strict=True) and lock.acquire():
         try:
             events += drain(ctx, store, interval)
         finally:

@@ -110,18 +110,18 @@ class Store:
         """Return one message of this pane, or None when it is gone or the file is unreadable."""
         return next((record for record in self.records() if record["id"] == message_id), None)
 
-    def records(self) -> list[dict]:
-        """Return every readable message of this pane, oldest first."""
-        found = [record for record in self._everyone() if record["pane"] == self.pane]
+    def records(self, strict: bool = False) -> list[dict]:
+        """Return every readable message of this pane, oldest first; with `strict`, an unreadable file raises."""
+        found = [record for record in (self._load() if strict else self._everyone()) if record["pane"] == self.pane]
         return sorted(found, key=lambda record: (seconds_of(record["created_at"]), record["id"]))
 
     def in_state(self, *states: str) -> list[dict]:
         """Return the messages in any of `states`, oldest first."""
         return [record for record in self.records() if record["state"] in states]
 
-    def waiting(self) -> list[dict]:
-        """Return the messages waiting for delivery, oldest first."""
-        return self.in_state("waiting")
+    def waiting(self, strict: bool = False) -> list[dict]:
+        """Return the messages waiting for delivery, oldest first; with `strict`, an unreadable file raises."""
+        return [record for record in self.records(strict) if record["state"] == "waiting"]
 
     def _rewrite(self, records: list[dict]) -> None:
         """Replace the file with `records`, each checked, in one atomic write under the held lock."""
@@ -140,7 +140,12 @@ class Store:
         """Append a new waiting message (the entry `save` of the machine)."""
         record["state"] = SAVED_MESSAGE.enter("save", record["id"])
         self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
-        envelope.append_record(self.file, schema(), record)
+        with locked(self.file):
+            # Under the lock: every record must be readable, and the id must be free now, not when it was chosen.
+            taken = {item["id"] for item in self._load()}
+            if record["id"] in taken:
+                record["id"] = unique_compact(moment(seconds_of(record["created_at"])), taken)
+            envelope.append_record(self.file, schema(), record)
         self.file.chmod(0o600)
 
     def change(self, message_id: str, fields: dict, *, state: str | None = None,

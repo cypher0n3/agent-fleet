@@ -86,6 +86,10 @@ class ParseTests(CliCase):
         self.assertEqual((status, document["reason"]), (1, "wrong_kind"))
         self.assertTrue(document["notes"])
 
+    def test_an_infinite_wait_is_a_usage_error_not_an_internal_error(self):
+        document, status = self.call("check", "worker", "--wait", "inf")
+        self.assertEqual((status, document["error"]["code"]), (2, "usage"))
+
     def test_a_dash_reads_the_message_from_standard_input(self):
         self.ctx.stdin = io.StringIO("Please review the change carefully.\n")
         document, _ = self.call("prompt", "worker", "-", "--from", "captain@demo")

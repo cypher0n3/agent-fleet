@@ -60,6 +60,19 @@ def screen_lines(text: str, drop_faint: bool) -> list[str]:
     return lines
 
 
+SHELL_TYPED = re.compile(r"[$#%>❯»] +\S")
+
+
+def shell_typed(lines: list[str]) -> bool:
+    """Return whether the last non-blank line of a shell pane shows text typed after a prompt marker.
+
+    A shell has no profile, so this reads only the one sign every prompt gives: a marker (`$`, `#`, `%`, `>`) and
+    then text on the line the cursor is on. A line that merely looks like it is refused too, which only delays a send.
+    """
+    last = next((line for line in reversed(lines) if line.strip()), "")
+    return bool(SHELL_TYPED.search(last))
+
+
 def display_width(line: str) -> int:
     """Return the columns the line fills: wide characters count two, trailing spaces none (R-SEND-004)."""
     return sum(2 if unicodedata.east_asian_width(char) in "WF" else 1 for char in line.rstrip())

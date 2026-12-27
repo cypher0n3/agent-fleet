@@ -223,6 +223,20 @@ class QueueTests(SendingCase):
         report, code = self.prompt(wait=0)
         self.assertEqual((code, report["outcome"], report["reason"]), (14, "refused_retryable", "blocked"))
 
+    def test_an_older_message_goes_with_the_options_it_was_saved_with(self):
+        self.saved("old", text="An older saved message for this pane.", created=EPOCH - 10, tui="claude")
+        report, _ = self.prompt()
+        self.assertEqual(self.herdr.sent[0], ["pane", "run", "w1:p2", "An older saved message for this pane."])
+        self.assertEqual(self.herdr.sent[1][:2], ["agent", "prompt"])
+        self.assertEqual((self.store.get("old")["tier"], report["tier"]), (2, 1))
+
+    def test_a_new_record_has_an_ended_at_that_is_null_until_a_final_state(self):
+        self.busy()
+        report, _ = self.prompt(wait=0)
+        record = self.store.get(report["message_id"])
+        self.assertIn("ended_at", record)
+        self.assertIsNone(record["ended_at"])
+
     def test_a_dead_message_is_reported_once_to_the_next_prompt(self):
         self.saved("old", created=EPOCH - 10)
         self.store.kill("old", EPOCH, "expired")
@@ -248,12 +262,19 @@ class QueueTests(SendingCase):
         path.write_text("junk\n", encoding="utf-8")
         with self.assertRaises(FleetError) as caught:
             self.prompt()
-        self.assertEqual(caught.exception.code, "ndjson_invalid")
+        self.assertEqual(caught.exception.code, "old_format")
         self.assertEqual((path.read_text(encoding="utf-8"), self.herdr.sent), ("junk\n", []))
 
 
 class FailureTests(SendingCase):
     """Hard stops, uncertain sends, and a message settled elsewhere."""
+
+    def test_a_dry_run_of_a_pane_herdr_no_longer_lists_leaves_the_saved_messages_alone(self):
+        self.saved("old")
+        self.herdr.agents = [agent("w1:p9")]
+        report, code = self.prompt(target="w1:p2", dry_run=True)
+        self.assertEqual((code, report["outcome"]), (1, "target_missing"))
+        self.assertEqual(self.store.get("old")["state"], "waiting")
 
     def test_a_target_that_does_not_exist_is_a_failure_report_with_the_error_record(self):
         report, code = self.prompt(target="nobody")
@@ -388,7 +409,7 @@ class InputTests(SendingCase):
         self.assertEqual(self.reason(expect_tui="codex"), ("wrong_kind", 1))
 
     def test_a_number_switch_that_is_not_a_number_of_seconds_is_a_usage_error(self):
-        for bad in ("x", "-1", float("nan")):
+        for bad in ("x", "-1", float("nan"), "inf", float("inf"), "-inf"):
             with self.assertRaises(FleetError) as caught:
                 sending.number(prompt_args(wait=bad), "wait", 1.0)
             self.assertEqual((caught.exception.code, caught.exception.exit_code), ("usage", 2))
