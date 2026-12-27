@@ -169,8 +169,8 @@ class RepeatTests(SendingCase):
         self.herdr.screens["w1:p2"] = ["plain shell output\n"]
         self.reusable()
         report, code = self.prompt(raw_fallback=True)
-        self.assertEqual((report["message_id"], code, self.herdr.sent), ("early", 10, []))
-        self.assertNotEqual(self.store.get("early")["state"], "sent")
+        self.assertEqual((report["outcome"], code, self.herdr.sent), ("refused_permanent", 10, []))
+        self.assertEqual(self.store.get("early")["state"], "waiting")
 
     def test_the_fleet_monitors_sends_are_never_repeats(self):
         for name in ("HERDR_ENV", "HERDR_PANE_ID"):

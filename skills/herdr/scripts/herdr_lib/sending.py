@@ -152,9 +152,8 @@ class Delivery:
     """Deliver a pane's saved messages oldest first, ending with this caller's own."""
 
     def __init__(self, ctx: Context, target: target_mod.Target, store: Store, own_id: str,
-                 on_claim: Callable[[str], None] | None = None, reused: bool = False) -> None:
+                 on_claim: Callable[[str], None] | None = None) -> None:
         self.on_claim = on_claim
-        self.reused = reused
         self.ctx = ctx
         self.target = target
         self.store = store
@@ -186,11 +185,8 @@ class Delivery:
         queue = self.store.waiting()
         if not queue:
             raise refuse("claimed_elsewhere", "another caller is sending this message now")
-        # A saved message keeps the options of the call that saved it, so an older one, or this call's own when it
-        # reused an earlier message, is checked and sent with its own (a `--raw-fallback` record is never sent
-        # unverified by a call that did not ask for it).
-        mine = queue[0]["id"] == self.own_id and not self.reused
-        target = self.target if mine else self._saved_target(queue[0])
+        # A saved message keeps the options of the call that saved it, so an older one is checked and sent with its own.
+        target = self.target if queue[0]["id"] == self.own_id else self._saved_target(queue[0])
         if target is not self.target:
             target.check_ready()
         record = self.store.claim(queue[0]["id"], self.ctx.clock())
@@ -321,7 +317,11 @@ def _prompt(ctx: Context, args: argparse.Namespace) -> tuple[Report, int]:
         store.save(existing)
     else:
         ctx.notes.append(_note("defaulted", "text", None, "the existing message, which already holds this request"))
-    delivery = Delivery(ctx, target, store, existing["id"], reused=prepared.existing is not None)
+    if prepared.existing is not None:
+        # A reused message keeps the options it was saved with, so a call that asked for `--raw-fallback` cannot send
+        # a message saved without it unverified, and a saved `--tui` still applies.
+        target = target_mod.build(ctx, store.pane, saved_options(existing), external=True)
+    delivery = Delivery(ctx, target, store, existing["id"])
     waiter = Waiter(ctx, wait, number(args, "interval", DEFAULT_INTERVAL), delivery.note_refusal)
     error, timed_out = None, False
     try:
