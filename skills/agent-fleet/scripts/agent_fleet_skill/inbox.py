@@ -18,7 +18,7 @@ import contextlib
 import os
 import re
 import secrets
-from collections.abc import Iterator
+from collections.abc import Container, Iterator
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -202,13 +202,13 @@ def lock(paths: Paths) -> contextlib.AbstractContextManager:
     return locked(paths.inbox / LOCK_NAME) if paths.inbox.is_dir() else contextlib.nullcontext()
 
 
-def _free(paths: Paths, base: str) -> tuple[str, Path]:
-    """Return the first id from `base`, then `base-2`, `base-3`, ..., that no inbox or `read/` file holds."""
+def _free(paths: Paths, base: str, taken: Container[str] = ()) -> tuple[str, Path]:
+    """Return the first id from `base`, then `base-2`, `base-3`, ..., that no inbox or `read/` file or `taken` holds."""
     number = 1
     while True:
         found = base if number == 1 else f"{base}-{number}"
         target = paths.inbox / f"{found}.md"
-        if not target.exists() and not (paths.read / f"{found}.md").exists():
+        if found not in taken and not target.exists() and not (paths.read / f"{found}.md").exists():
             return found, target
         number += 1
 
@@ -218,28 +218,51 @@ def would_write(paths: Paths, moment: datetime, sender: str, title: str | None) 
     return _free(paths, message_id(moment, sender, title))[1]
 
 
+def _stage(paths: Paths, found: str, front: dict, body: str) -> Path:
+    """Write the text of message `found` to a hidden synced temporary file in the inbox and return its path."""
+    temporary = paths.inbox / f".{found}.{os.getpid()}-{secrets.token_hex(4)}.tmp"
+    with open(temporary, "w", encoding="utf-8", newline="") as handle:
+        handle.write(render({**front, "id": found}, body))
+        handle.flush()
+        os.fsync(handle.fileno())
+    return temporary
+
+
 def write_new(paths: Paths, moment: datetime, sender: str, title: str | None, front: dict, body: str) -> Path:
     """Write a message file and return its path; no existing file is replaced, and a file is never changed after.
 
-    The text goes to a hidden synced temporary file in the inbox and takes its name by a hard link, which fails
-    rather than replace a file; a clash with a file written at the same moment takes the next `-<n>` (OQ-17e).
+    The text takes its name by a hard link, which fails rather than replace a file; a clash with a file written at
+    the same moment takes the next `-<n>` (OQ-17e).
     """
     base = message_id(moment, sender, title)
-    temporary = paths.inbox / f".{base}.{os.getpid()}-{secrets.token_hex(4)}.tmp"
+    while True:
+        found, target = _free(paths, base)
+        temporary = _stage(paths, found, front, body)
+        try:
+            os.link(temporary, target)
+        except FileExistsError:
+            continue
+        finally:
+            temporary.unlink(missing_ok=True)
+        return target
+
+
+def allocate(paths: Paths, moment: datetime, sender: str, title: str | None, taken: Container[str] = ()) -> str:
+    """Return a message id that no inbox file and no member of `taken` holds, before any file is written."""
+    return _free(paths, message_id(moment, sender, title), taken)[0]
+
+
+def write_with_id(paths: Paths, found: str, front: dict, body: str) -> Path:
+    """Write the message file of the already allocated id `found`; a file that appeared since is a conflict."""
+    target = paths.inbox / f"{found}.md"
+    temporary = _stage(paths, found, front, body)
     try:
-        while True:
-            found, target = _free(paths, base)
-            with open(temporary, "w", encoding="utf-8", newline="") as handle:
-                handle.write(render({**front, "id": found}, body))
-                handle.flush()
-                os.fsync(handle.fileno())
-            try:
-                os.link(temporary, target)
-            except FileExistsError:
-                continue
-            return target
+        os.link(temporary, target)
+    except FileExistsError as error:
+        raise FleetError("config_conflict", f"{target} was written by another process", subject=str(target)) from error
     finally:
         temporary.unlink(missing_ok=True)
+    return target
 
 
 def target_name(folder: Path, name: str) -> Path:
