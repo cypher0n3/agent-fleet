@@ -220,6 +220,16 @@ class RepairTests(TempCase):
         self.assertEqual(envelope.load_records(path, schema, notes), [{"status": "done"}])
         self.assertEqual(len(notes), 1)
 
+    def test_each_record_note_names_its_record(self):
+        schema = schema_lite.schema_for("agent-fleet-saved-message", {"required": ["status"], "properties": {
+            "status": {"enum": ["pending", "done"], "x-aliases": "task_status"}}})
+        header = '"schema":1,"kind":"agent-fleet-saved-message"'
+        path = self.write("r2.ndjson", f'{{{header},"status":"done"}}\n{{{header},"status":"complete"}}\n'
+                                       f'{{{header},"status":"complete"}}\n')
+        notes = []
+        envelope.load_records(path, schema, notes)
+        self.assertEqual([n["switch"] for n in notes], ["$[1].status", "$[2].status"])
+
 
 class NdjsonTests(TempCase):
     """NDJSON files: the header is in every record."""

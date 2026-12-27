@@ -23,6 +23,9 @@ codes:
   - code: config_missing
     retryable: true
     exit: refused_retryable
+  - code: field_conflict
+    retryable: true
+    exit: refused_retryable
   - code: file_exists
     retryable: true
     exit: refused_retryable

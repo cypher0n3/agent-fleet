@@ -277,9 +277,11 @@ class CallerTests(Base):
 
     def test_a_stored_kind_is_read_as_the_tui_with_a_note(self):
         self.tracked("fleet: atlas\nagents:\n  ada:\n    purpose: x\n    kind: claude\n    type: coder\n")
-        config = fc.load(None, self.env, self.work)
+        notes = []
+        config = fc.load(None, self.env, self.work, notes=notes)
         found = caller.identify(config, self.work / "agents" / "ada", TYPES)
         self.assertEqual(found.record(), {"name": "ada", "fleet": "atlas", "type": "coder", "tui": "claude"})
+        self.assertEqual([(n["step"], n["from"], n["to"]) for n in notes], [("key_synonym", "kind", "tui")])
 
     def test_the_type_comes_from_the_installed_definitions_by_default(self):
         folder = self.top / "defs"

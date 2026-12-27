@@ -11,6 +11,7 @@ schemas:
   agent-fleet-backend-registry: 1
   agent-fleet-budget-watch: 1
   agent-fleet-todo: 1
+  agent-fleet-todo-settings: 1
   agent-fleet-decision-log: 1
   agent-fleet-work-log-root: 1
   agent-fleet-work-log-day: 1
@@ -27,3 +28,4 @@ schemas:
 # that owns a kind adds its line here when it writes the schema file; a kind with no line has no schema file yet.
 schema_files:
   agent-fleet-decision-log: skills/decision-log/assets/decision-log-schema.yaml
+  agent-fleet-todo-settings: skills/task-management/assets/todos-settings-schema.yaml

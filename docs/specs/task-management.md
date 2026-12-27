@@ -130,7 +130,7 @@ The read-only view can contain normalised data; only an explicit mutation persis
 
 A task whose `status_history` does not end on its `status` is a field conflict, and the repair does not fix it, because choosing which of the two is right would be a guess.
 Every read command still shows the board, with a `field_conflict` note that names the task by its id in `subject`.
-A command that would change that task, or its subtasks, refuses with the error record `field_conflict`, exit `general_error` (1), `retryable: true`, and the task as its `subject`.
+A command that would change that task, or its subtasks, refuses with the error record `field_conflict`, exit `refused_retryable` (10), `retryable: true`, and the task as its `subject`.
 The remedy is to hand-edit the task's `status` back to the last status in its history, or to add the missing history entry, as the remedy text says.
 A command that changes any other task still runs, so the rest of the board stays editable.
 
