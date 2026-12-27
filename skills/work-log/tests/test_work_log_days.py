@@ -35,15 +35,14 @@ class DaysTest(unittest.TestCase):
                 days.parse_citation(text, Day(TODAY), TODAY)
 
     def test_references(self) -> None:
-        kinds = {"task", "pr", "other"}
         for text, expected in (
                 ("task:T-1", {"kind": "task", "id": "T-1"}), ("PR@github:a/b#1", {
-                    "kind": "pr", "tracker": "github", "id": "a/b#1"}),
-                ("abc1234", {"kind": "other", "id": "abc1234"}), ("card:AB", {"kind": "other", "id": "card:AB"}),
+                    "kind": "PR", "tracker": "github", "id": "a/b#1"}),
+                ("abc1234", {"kind": "other", "id": "abc1234"}), ("card:AB", {"kind": "card", "id": "AB"}),
                 ("https://example.com/a", {
                     "kind": "other", "id": "https://example.com/a", "url": "https://example.com/a"})):
             with self.subTest(text=text):
-                self.assertEqual(entries.parse_ref(text, kinds), expected)
+                self.assertEqual(entries.parse_ref(text), expected)
 
     def test_export(self) -> None:
         full = {"type": "done", "title": "Built it", "created": "C", "historical": True, "recorded_at": "R",

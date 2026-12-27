@@ -129,7 +129,7 @@ class StoreTest(StoreCase):
         self.assertFalse(self.store.root_file.exists())
         self.assertEqual([note["code"] for note in self.store.notes], ["would_create"])
         self.assertEqual(self.add("Second")[1], 2)
-        self.assertEqual([note["code"] for note in self.store.notes], ["repaired"])
+        self.assertEqual([note["code"] for note in self.store.notes], ["created"])
 
     def test_unknown_folder_code(self) -> None:
         path, _, _ = self.add()
@@ -161,9 +161,6 @@ class StoreTest(StoreCase):
             with self.subTest(bad=bad):
                 envelope.save(path, store_module.DAY_SCHEMA, {**good, **bad})
                 self.refused("validation_failed", self.store.locate, Citation(Day(MONDAY), 1))
-
-    def test_clock(self) -> None:
-        self.assertIsNotNone(store_module.utc_now().tzinfo)
 
 
 if __name__ == "__main__":

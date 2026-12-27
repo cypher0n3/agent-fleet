@@ -87,15 +87,14 @@ def day_files(root: Path, first: date, last: date, code: str | None = None) -> I
     """Yield the day files from first to last in date order, whatever zone their folders name."""
     found = [DayFile(root, day, folder_code)
              for month, folder_code, folder in _folders(root)
-             if f"{first:%Y-%m}" <= month <= f"{last:%Y-%m}" and code in (None, folder_code)
+             if first.isoformat()[:7] <= month <= last.isoformat()[:7] and code in (None, folder_code)
              for day in _days(folder, month) if first <= day <= last]
     yield from sorted(found, key=lambda item: (item.date, item.code))
 
 
-def newest_code(root: Path) -> str | None:
-    """Return the zone code of the folder that holds the newest day file."""
-    found = [(day, code) for month, code, folder in _folders(root) for day in _days(folder, month)]
-    return max(found)[1] if found else None
+def newest_first(root: Path) -> list[DayFile]:
+    """Return every day file, the newest by its name first."""
+    return list(day_files(root, date.min, date.max))[::-1]
 
 
 def _folders(root: Path) -> Iterator[tuple[str, str, Path]]:

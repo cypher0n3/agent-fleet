@@ -1,0 +1,4 @@
+interface:
+  display_name: "Work Log"
+  short_description: "Keep a daily log of what was done and learned"
+  default_prompt: "Use $work-log to record what was done or learned, append to an entry, or read past entries."

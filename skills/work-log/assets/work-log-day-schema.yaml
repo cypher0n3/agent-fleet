@@ -25,7 +25,7 @@ properties:
       updated:
         $ref: "#/$defs/instant"
       last_entry:
-        $comment: "id_counter: the highest entry number assigned, never lowered"
+        x-id-counter: true
         type: "integer"
         minimum: 0
   entries:
@@ -57,13 +57,7 @@ $defs:
       key:
         $ref: "#/$defs/text"
       type:
-        # TODO: use $ref "closed-lists#/work_log_entry_types" once the shared library resolves it.
-        enum:
-          - "done"
-          - "progress"
-          - "finding"
-          - "handoff"
-          - "note"
+        $ref: "closed-lists#/work_log_entry_types"
       title:
         type: "string"
         pattern: '^[^\n]+$'
@@ -99,7 +93,7 @@ $defs:
       - "id"
     properties:
       kind:
-        # TODO: use $ref "closed-lists#/ref_kinds" once the shared library resolves it.
+        $comment: "a built-in kind or one of the user's ref_kinds, checked when the reference is given"
         type: "string"
         pattern: '^[a-z][a-z0-9_-]{0,31}$'
       tracker:
@@ -122,10 +116,6 @@ $defs:
       by:
         $ref: "#/$defs/address"
       type:
-        # TODO: use $ref "closed-lists#/work_log_append_types" once the shared library resolves it.
-        enum:
-          - "result"
-          - "landed"
-          - "note"
+        $ref: "closed-lists#/work_log_append_types"
       text:
         $ref: "#/$defs/text"

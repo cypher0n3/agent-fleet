@@ -17,16 +17,16 @@ _URL = re.compile(r"https?://\S+")
 _REF = re.compile(r"(?P<kind>[A-Za-z][A-Za-z0-9_-]*)(?:@(?P<tracker>[a-z][a-z0-9_-]*))?:(?P<id>\S.*)")
 
 
-def parse_ref(text: str, kinds: Collection[str]) -> dict[str, str]:
-    """Read KIND:ID or KIND@TRACKER:ID; a web address or any other text is a reference of kind other."""
+def parse_ref(text: str) -> dict[str, str]:
+    """Read KIND:ID or KIND@TRACKER:ID; a web address or text with no kind is a reference of kind other."""
     value = text.strip()
     if _URL.fullmatch(value):
         return {"kind": "other", "id": value, "url": value}
     match = _REF.fullmatch(value)
-    if match is None or match["kind"].lower() not in kinds:
+    if match is None:
         return {"kind": "other", "id": value}
     tracker = {"tracker": match["tracker"]} if match["tracker"] else {}
-    return {"kind": match["kind"].lower(), **tracker, "id": match["id"]}
+    return {"kind": match["kind"], **tracker, "id": match["id"]}
 
 
 def add(body: dict, entry: dict, stamp: str) -> tuple[int, bool]:

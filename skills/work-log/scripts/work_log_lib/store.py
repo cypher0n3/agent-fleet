@@ -2,22 +2,24 @@
 
 from __future__ import annotations
 
+import shutil
+import tempfile
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time
 from pathlib import Path
 from typing import TypeVar
 from zoneinfo import ZoneInfo
 
-from agent_fleet_lib import envelope, locked_file, records, schema_lite, time_forms
-from agent_fleet_lib.errors import FleetError
+from agent_fleet_lib import envelope, fileio, locked_file, records, schema_lite, time_forms, yaml_subset
+from agent_fleet_lib.errors import FleetError, remedy
 
 from . import days, entries, zones
 from .days import Citation, Day, DayFile
 
 ASSETS = Path(__file__).resolve().parents[2] / "assets"
-ROOT_SCHEMA = schema_lite.load_schema(ASSETS / "work-log-root.schema.yaml")
-DAY_SCHEMA = schema_lite.load_schema(ASSETS / "work-log-day.schema.yaml")
+ROOT_SCHEMA = schema_lite.load_schema(ASSETS / "work-log-root-schema.yaml")
+DAY_SCHEMA = schema_lite.load_schema(ASSETS / "work-log-day-schema.yaml")
 
 T = TypeVar("T")
 
@@ -40,20 +42,36 @@ class Store:
 
     # The root's zone
 
+    def is_fresh(self) -> bool:
+        """Return whether the root has no root file and no day file, so a zone set now moves nothing."""
+        return not self.root_file.exists() and not days.newest_first(self.root)
+
+    def root_is_readable(self) -> bool:
+        """Return whether the root file is there and parses."""
+        try:
+            return self.root_file.exists() and yaml_subset.loads(fileio.read_text(self.root_file)) is not None
+        except (UnicodeError, yaml_subset.YamlError):
+            return False
+
     def stored_zone(self, *, write: bool) -> str | None:
-        """Return the root's zone; a root file missing beside day files is rebuilt from the newest folder's code."""
-        if self.root_file.exists():
+        """Return the root's zone; without a readable root file it is the zone of the newest day file's folder."""
+        if self.root_is_readable():
             return envelope.load(self.root_file, ROOT_SCHEMA)["timezone"]
-        code = days.newest_code(self.root)
-        if code is None:
+        files = days.newest_first(self.root)
+        if not files and not self.root_file.exists():
             return None
-        name = self.table.main_name(code)
-        if name is None:
-            raise FleetError("timezone_unknown", f"No time zone has the folder code {code}; set one with the timezone "
-                             "command.", str(self.root))
+        for file in files:
+            name = self.table.main_name(file.code)
+            if name is not None:
+                break
+        else:
+            raise FleetError("timezone_unknown", "No day file's folder has a known zone code, so the root's time zone "
+                             "is unknown.", str(self.root), [remedy(
+                                 "set the zone, after the user approves",
+                                 ["work_log.py", "timezone", "NAME", "--force"])])
         if write:
             self._save_root(name)
-        self._note("repaired" if write else "would_create", name)
+        self._note("created" if write else "would_create", name, str(file.path))
         return name
 
     def zone(self, *, write: bool = False) -> ZoneInfo:
@@ -70,9 +88,14 @@ class Store:
                 self._note("created", name)
         return zones.load_zone(name or "UTC")
 
-    def _note(self, code: str, name: str) -> None:
-        """Report one thing done to the root file; what was done replaces what would have been."""
-        self.notes[:] = [records.note(code, file=str(self.root_file), new=name)]
+    def _note(self, code: str, name: str, source: str | None = None) -> None:
+        """Report one thing done to the root file, or that a changing command would do."""
+        self._drop_plan()
+        self.notes.append(records.note(code, file=str(self.root_file), old=source, new=name))
+
+    def _drop_plan(self) -> None:
+        """Forget what would be done to the root file, before it is reported again or done."""
+        self.notes[:] = [note for note in self.notes if note["code"] != "would_create"]
 
     def set_zone(self, name: str) -> None:
         """Change the root's zone; no folder or file already there moves."""
@@ -87,8 +110,20 @@ class Store:
             body["meta"]["updated"] = stamp
             body["timezone"] = name
 
-        envelope.update(self.root_file, ROOT_SCHEMA, change,
-                        create=lambda: {"meta": {"created": stamp, "updated": stamp}, "timezone": name})
+        self._drop_plan()
+        self.root.mkdir(parents=True, exist_ok=True)
+        with locked_file.locked(self.root_file):
+            if self.root_file.exists() and not self.root_is_readable():
+                self._set_aside()
+            envelope.update(self.root_file, ROOT_SCHEMA, change,
+                            create=lambda: {"meta": {"created": stamp, "updated": stamp}, "timezone": name})
+
+    def _set_aside(self) -> None:
+        """Move an unreadable root file to the temporary folder."""
+        copy = Path(tempfile.mkdtemp(prefix="work-log-")) / self.root_file.name
+        shutil.copyfile(self.root_file, copy)
+        self.root_file.unlink()
+        self.notes.append(records.note("saved_original", file=str(self.root_file), new=str(copy)))
 
     def stamp(self, zone: ZoneInfo) -> str:
         """Return the current time in the root's zone."""
@@ -202,8 +237,3 @@ class Store:
 
         envelope.update(file.path, DAY_SCHEMA, change, create=create)
         return results[-1]
-
-
-def utc_now() -> datetime:
-    """Return the current instant."""
-    return datetime.now(timezone.utc)
