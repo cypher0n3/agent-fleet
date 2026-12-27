@@ -20,7 +20,7 @@ The skill follows the decision-log layout:
 - `skills/work-log/assets/timezone-codes.yaml`, the table of time zone codes; see [Zone Codes](#zone-codes).
 - `skills/work-log/scripts/refresh_timezone_codes.py`, which regenerates that table.
 
-The tool needs only the Python 3 standard library and the `skills/_lib` folder beside the skill.
+The tool needs only the Python 3 standard library and the shared skill `agent-fleet-lib`.
 It reads and writes YAML through `yaml_lite` and `schema_lite`, takes its locks from `locked_file`, repairs hand-edit drift with `file_repair` as [Tool-Maintained File Repair](file-repair.md) defines, and reads its command line through `cli_tolerance`, with the tool's section in [Tolerant CLI](cli-tolerance.md#work_logpy).
 The tests live in `.ci_scripts/` and run offline.
 
@@ -90,7 +90,7 @@ The root has one time zone, so agents on hosts in other zones, or on a host whos
 - `timezone` with no name prints the root file's path, the root's zone as `timezone` (`null` before the first entry), and the host's current zone as `host_timezone`.
 - `timezone NAME --force` changes the root file's zone, and is the only change the tool ever makes to the zone.
   It checks that `NAME` is a known IANA zone, writes the root file with the lock, keeps its `created`, and prints the old and new zones as `old_timezone` and `timezone`.
-  A `NAME` that matches a table entry only when case is ignored is read as that entry, with a `Note:` line, and `NAME` equal to the current zone changes nothing and needs no `--force`.
+  A `NAME` that matches a table entry only when case is ignored is read as that entry, with a `normalized` note, and `NAME` equal to the current zone changes nothing and needs no `--force`.
   A root file whose zone is unknown can be set this way, with `--force`.
   When the root file is missing or unreadable but day files exist, the current zone is the one [Root File Repair](#root-file-repair) would find, `--force` is still needed, and an unreadable root file is copied to the temporary directory before it is replaced.
   Without `--force` it changes nothing, exits `1`, and prints the corrected command; with no root file and no day file yet, `timezone NAME` creates the root file without `--force`, since nothing exists to move.
@@ -137,10 +137,10 @@ A range lists the root's month folders once and reads only those in its months, 
 Traces To: R-WORKLOG-007
 
 A root with day files but no root file, or a root file that does not parse, is a repair case, handled as [Tool-Maintained File Repair](file-repair.md) defines, with a copy in the temporary directory first.
-The tool finds the newest day file by its name, reads `meta.timezone`, writes the root file with that zone and the current time as `created`, and prints `Note: recreated <root>/work-log.yaml with timezone <zone> from <day file>` on standard error.
+The tool finds the newest day file by its name, reads `meta.timezone`, writes the root file with that zone and the current time as `created`, and reports a `created` note record with the root file in `file`, the zone in `to`, and the day file in `from`.
 When no day file holds a valid zone, the tool stops with an `Error:` line that names the `timezone` command, and changes nothing.
 A root file whose zone is not a known IANA name is an error, never repaired by guessing.
-A read-only command repairs only in memory: it prints `Note: would recreate ...` and writes nothing.
+A read-only command repairs only in memory: it reports a `would_create` note and writes nothing.
 A reader on a root with no root file and no day file dates "today" in the host's zone, else in UTC, and writes nothing.
 
 ## Entry Schema
@@ -163,7 +163,7 @@ An entry is a mapping with these keys, in this order:
 - `refs`: optional, a list of citations or identifiers the entry points to, such as commits, task IDs, or decision cards as `<log-id>:<letter>`.
 - `created`: the timestamp the entry was added; for a historical entry, the start of its day in the root's zone; see [Historical Entries](#historical-entries).
 - `historical`: optional, `true` only on an entry `add-history` wrote.
-- `recorded_at`: present exactly when `historical` is, the UTC instant the entry was added, in the form `2026-12-18T14:30:00Z`.
+- `recorded_at`: present exactly when `historical` is, the instant the entry was added, in the host's local offset, in the form `2026-12-18T09:30:00-05:00`.
 - `appends`: optional, a list, oldest first, of mappings that each hold `at`, the append's timestamp, `by`, the agent that appended, an optional `kind`, one of `result`, `landed`, or `note`, and `text`.
 
 Every timestamp carries the offset of the root's zone at that moment, in the form `2026-12-17T09:30:00-05:00`, so it names one instant and shows the local time.
@@ -196,7 +196,7 @@ There is no `init`: `add` creates today's folder and file.
   A date is `YYYY-MM-DD`, and `today` and `yesterday` are accepted.
   It filters with `--agent`, `--task`, `--repo`, `--kind` (the entry's kind), `--append-kind KIND` (entries with at least one append of that kind), and `--search PATTERN` over title, body, and appends, read as [The Matcher](fleet-search.md#the-matcher) reads patterns, with `-e`, `-F`, `-i`, `-s`, `-S`, `-w`, `-x`, `-v`, and `-U`, where a pattern with no capital letter ignores case, and it takes `--limit N` for the newest `N`.
   A day with no file adds nothing and is not an error.
-  `--from` without `--to` ends today, with a `Note:` line; `--to` without `--from`, and `--date` with either, are usage errors with exit `1`.
+  `--from` without `--to` ends today, with a `defaulted` note; `--to` without `--from`, and `--date` with either, are usage errors with exit `1`.
   Each summary also holds the file's zone as `timezone`, and a historical entry's summary holds `historical: true` and its `recorded_at`.
 - `show ID` prints the whole entry with its appends, and takes `--date DATE` to place a bare number.
 - `export [--format markdown] [--date DATE | --from DATE --to DATE] [filters]` prints the matching entries as a Markdown section, one heading per entry in order, as lists and with each sentence on its own line, like the decision log's `export`; a historical entry's list holds a `Historical: recorded <recorded_at>` line.
@@ -227,7 +227,7 @@ It is for backfill only; a record of something happening now uses `add`, and the
   Today is accepted, and the entry is still marked historical.
 - The entry goes into the file of `DATE` in the month folder of the root's current zone, created when absent with `meta.created` set to the current time, as `add` creates today's file.
   It is appended after the file's existing entries with the next number, and no existing entry changes.
-- The entry holds `historical: true` and `recorded_at`, the current UTC instant.
+- The entry holds `historical: true` and `recorded_at`, the current instant in the host's local offset.
   Its `created` is `DATE` at `--time HH:MM`, 24-hour, in the root's zone, or midnight of `DATE` without `--time`, since a source may give the day and not the time; `recorded_at` holds when it was really written.
 - `--time` is read after stripping surrounding whitespace; any other text is a usage error that names the form, with exit `1`.
 - `--key` and the repeated-request check work as for `add`, within the file of `DATE`; a repeated request matches only another historical entry.

@@ -26,7 +26,7 @@ Each inbox holds:
 - `.gitignore`, holding the single line `*`, so mail is never committed.
 
 The tool creates missing paths through the shared reader's [Missing Inboxes](fleet-config.md#missing-inboxes) rule, which resolves and checks every path first, refusing an escape from the agent root, including through a symlink.
-It then creates, in this order, whatever is missing: the agent folder, `_inbox/`, `read/`, and `.gitignore`, and prints `Note: created <path>` for each.
+It then creates, in this order, whatever is missing: the agent folder, `_inbox/`, `read/`, and `.gitignore`, and reports a note record of code `created`, with the path in `file`, for each.
 Existing files, including an existing `.gitignore`, are left unchanged; an existing inbox missing `read/` or `.gitignore` gets them added, with a Note each.
 This applies to `send`, to `list`, and to `read` and `delete` for any agent in the map.
 
@@ -66,7 +66,7 @@ Traces To: R-MAIL-005, R-MAIL-007
 
 A message file is `<timestamp>-<sender>.md` in the recipient's inbox:
 
-- `<timestamp>` is the send time in UTC as `YYYYMMDDTHHMMSSZ`.
+- `<timestamp>` is the send time as the compact local time with offset (R-FMT-035), such as `20261218T093000-0500`.
 - `<sender>` is the sender's name in its key spelling, without the fleet; a name that is not letters, digits, `.`, `_`, or `-` is refused.
 - On a name clash, a numeric suffix (`-2`, `-3`, and so on) is added, so no file is overwritten.
 - The file is written atomically: to a hidden temporary file in the inbox, synced, then given its name by a hard link, which fails rather than replace a file.
@@ -78,7 +78,7 @@ The file starts with front matter, each value a quoted string, then the text:
 ---
 from: "FleetCaptain@myfleet"
 to: "builder-1"
-sent: "2026-12-18T09:30:00Z"
+sent: 2026-12-18T09:30:00-05:00
 subject: "Review needed"
 ---
 ```
@@ -104,11 +104,11 @@ Traces To: R-MAIL-001, R-MAIL-006, R-MAIL-008, R-MAIL-010
   `--keep` prints it and leaves it unread.
 - `drain [AGENT]` prints the unread items, oldest first as `list` orders them, each with its full content, and moves each to `read/` only after it has been printed and flushed, so a failure part way leaves the rest unread.
   It drains at most `--limit N` items, else the fleet configuration's `mail.drain_limit`, else 10; a limit below 1 is refused.
-  When more unread items remain, it prints `Note: <count> more unread messages; run drain again` after the drained ones.
+  When more unread items remain, it reports `remaining_unread` as a count and a remedy whose command is `drain` again, after the drained ones.
   Without `AGENT` it uses the agent whose folder the current directory is in, reported with `note_default`.
 - `delete ID` moves the item to `read/`; an item already in `read/` is left there and reported `already read`.
   `--force` removes it instead, and the skill instructions require the user's explicit approval first.
-- `--dry-run` on `send`, `read`, `delete`, `drain`, and on the creation of missing paths prints what would happen, with `Note: would create <path>` and no change.
+- `--dry-run` on `send`, `read`, `delete`, `drain`, and on the creation of missing paths reports what would happen, with note records of code `would_create` and no change.
   `list` never changes anything except by the creation of Inbox Layout, which `--dry-run` also only reports.
 
 `read` and `delete` search the inbox named by `--agent AGENT`, else the current agent's, and `read/` as well, so a read item can be read again or removed with `--force`.
@@ -151,7 +151,7 @@ A prompt repeated within the [Retried Commands](cli-tolerance.md#retried-command
 A long message is refused, with nothing sent or written, when its sender identity cannot be resolved from `--from` or the pane-derived default, when the target's fleet inbox cannot be resolved, when the agent-fleet skill is missing, or when the send path refuses the names.
 A dry run reports the would-be path and creates nothing, and no dry run of `herdr_send.py` creates the recipient's inbox.
 The daemon's wake files keep their own writer and kind.
-Files already in inboxes under the old name are listed as `kind: message`, with `from`, `sent`, and the topic as `subject` read from the name when there is no front matter; the longest map key the name's sender part starts with is the sender, and a date alone is read as midnight UTC.
+A file in an inbox that is in an old format is reported with the old-format error (R-COMPAT-005), and the `agent-fleet-migrate` skill rewrites it.
 
 ## Input and Output
 

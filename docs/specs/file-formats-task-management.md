@@ -55,7 +55,7 @@ Traces To: R-STATE-009, R-STATE-010, R-STATE-042, R-STATE-053, R-STATE-056, R-FM
 
 A task keeps the carried fields `id`, `title`, `description`, `priority`, `depends_on`, `files`, `acceptance_criteria`, `tags`, `repos`, `lands_together`, `refs`, `due`, `created`, `historical`, `recorded_at`, and `subtasks`, and changes these.
 
-- `status`: required, one of the eight task states, and never defaulted.
+- `status`: required, one of the eight task states; a task that lacks it is repaired to `pending` with a note, as [Deterministic Repair Policy](cli-tolerance.md#deterministic-repair-policy) states, and the stored file never lacks it.
 - `status_history`: required, a list, oldest first, of `status`, `at`, `by` (an address), and optionally `reopen: true`, `historical: true`, and `recorded_at`.
   Every status change adds one entry, and no command edits or removes one.
 - `completed`: removed, since the history records when the task was done.

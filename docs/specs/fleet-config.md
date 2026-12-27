@@ -179,7 +179,7 @@ The lookup is the shared reader's, and `agent_mail.py` keeps its own order, whic
 
 ## Shared Reader
 
-The reader lives in a shared library under `skills/_lib/`, as `fleet_config`, so the `agent-fleet` and `decision-log` skills resolve the layout the same way and neither imports the other.
+The reader lives in the shared skill, as the package `fleet_config` in `skills/agent-fleet-lib/scripts/`, so the `agent-fleet` and `decision-log` skills resolve the layout the same way and neither imports the other.
 It takes the flag value, the environment, cwd, and the work root, and returns the work root, the effective `root`, `layout.agents_file`, `layout.inbox`, `kinds`, and the selected file's `agents` map.
 Every tool that needs an agent's home, lane, identity, or inbox gets it from this reader; there is no second path resolver.
 `decision-log` reads shared paths and agent identity, including the map and lane folders, and ignores kinds and launch settings.
@@ -307,8 +307,8 @@ A detected name that clashes with a lane is refused without changing the map or 
 When planning additions before homes exist, use absent peers' declared lanes for grouping and clashes; compare a declared lane to a folder only when that home exists.
 A missing configured root is allowed while planning new known-agent paths; an existing non-directory or unreadable root remains an error.
 For `fleets.yaml`, change only the selected fleet mapping and keep the other fleets intact.
-Print `Note: added detected agent <name>` for each new entry, then complete its paths through [Missing Inboxes](#missing-inboxes).
-Setup dry runs write nothing and print `Note: would add detected agent <name>`.
+Report a note record of code `created`, naming the agent, for each new entry, then complete its paths through [Missing Inboxes](#missing-inboxes).
+Setup dry runs write nothing and report a note record of code `would_create`, naming the agent.
 
 ## Schema File
 
@@ -440,7 +440,7 @@ A kind with `verified: false` gets that dry-run output only.
    For codex, a trusted project entry counts when its path is the agent home or any ancestor up to and including the git root.
    When the home has no git root, only the home itself is checked.
    For cursor, the slug is the resolved path with each run of characters other than ASCII letters and digits replaced by one hyphen, and with leading and trailing hyphens dropped.
-   When that record is absent, the tool starts the agent, and when the trust dialog shows it stops at once with status `needs_trust` and exit 3, leaves the agent up, and does not send the naming line.
+   When that record is absent, the tool starts the agent, and when the trust dialog shows it stops at once with status `needs_trust` and the reason `target_not_ready` (exit 14), leaves the agent up, and does not send the naming line.
    While that record is absent, idle or done alone is not ready.
    The tool keeps waiting until the dialog shows, or until the kind's ready screen shows with no dialog, within the same bound.
    A ready wait that runs out names the pane and includes its last lines.
@@ -465,16 +465,16 @@ Single-agent idle, readiness, input-box, and naming waits filter the agent list 
 
 1. Read the pane and session from herdr.
 2. Run the checks below.
-3. Append the pane and the session id to the fleet event log.
-   A quit-line relaunch whose id is not known yet records pending, with no session id.
+3. Record the pane and the session in the seat's `session` record of the monitor state file (R-STATE-057), and append an `agent_relaunch` event to the fleet event log.
+   A quit-line relaunch whose id is not known yet sets `session.state` to `pending`, with no session id.
 4. Send the kind's exit command through `herdr_send.py`, and wait, within one bound, until the pane is at a shell prompt and `herdr agent get` answers `agent_not_found`.
 5. Start the agent in the same pane with the session arguments, or without them when `--fresh` is set, then finish as `agent launch` does from the ready wait onward.
-   A quit-line relaunch appends the id from the quit line to the event log after this start succeeds.
+   A quit-line relaunch sets `session.id` from the quit line and `session.state` to `known` after this start succeeds.
 
 A bound that runs out before the name is gone is the same report as a start that does not finish in time.
 While the agent is running, `--session ID` is the session that is resumed, in place of the live session.
-After `--fresh`, the reported session is the one herdr gives the new agent, or null when herdr has none yet.
-When the agent has already exited, relaunch skips the exit and takes the session from `--session ID` or else the event log.
+After `--fresh`, which is the clean relaunch that starts and records a fresh session (R-STATE-058), the reported session is the one herdr gives the new agent, or null when herdr has none yet.
+When the agent has already exited, relaunch skips the exit and takes the session from `--session ID` or else the seat's `session` record.
 A recorded session of pending, unknown, or `from the exit line` counts as no session, and the tool stops with the no-session error.
 When that recorded pane is not at a shell prompt and the agent has no tab at a prompt, the error names the pane and says it is not at a prompt.
 `agent stop` runs through the exit and does not start.
@@ -529,21 +529,21 @@ The checks before an exit:
   The session is `--session`, then herdr's `agent_session`, and only then that quit line, unless `quit_line` sets `herdr: false`.
   Before the exit, `--dry-run` and the pre-exit report show the session as `from the exit line`.
   That text is not stored as a session.
-  The event log records the relaunch as pending, and appends the id from the quit line after the start succeeds.
+  The seat's `session` record shows `pending`, and takes the id from the quit line after the start succeeds.
   The tool sends the exit and reads the session from the resume line after the last shell echo of the start command this tool ran in that pane.
   That echo is the command this tool ran, quoted the same way as the start, matched at the end of a line as [Start Echo Behind a Prompt](#start-echo-behind-a-prompt) defines.
   The fresh echo omits the session arguments, and the resume echo includes them.
 The last line that is either echo is the anchor, including when that line is also a quit line.
 A quit id is a match after that anchor.
-When the event log's last launch or relaunch for that pane records a resume of an id, that id is the session unless a quit line after that resume's echo names a different id.
+When the seat's `session` record for that pane holds a resume of an id, that id is the session unless a quit line after that resume's echo names a different id.
 When that record is a fresh start, a quit line after the fresh echo is required, and none means no session.
-Those two readings apply before the text-only anchor, and the text-only anchor applies only when the log has no start for that pane.
+Those two readings apply before the text-only anchor, and the text-only anchor applies only when the record holds no start for that pane.
 An up relaunch takes herdr's agent_session when the kind trusts herdr and herdr has one, otherwise the quit line, and it does not start when that line has none.
   A longer line that only begins with that command does not count as the echo.
   A resume line before that echo does not count, including one an alternate screen hid from the before snapshot.
   An id that also appears before the echo still counts on the resume line after it.
   When the history has no such echo, that exit has no resume line.
-  When the line is missing or does not parse, the event log shows the session as unknown, and the tool stops without starting.
+  When the line is missing or does not parse, the seat's `session.state` is `unknown`, and the tool stops without starting.
   The report says the agent is down, names its pane, includes the pane's last lines, and names both `agent relaunch NAME --session ID` and `agent relaunch NAME --fresh`.
   A kind whose `quit_line` sets `herdr: false` does not resume herdr's agent_session, including the session read after `--wait`.
   Claude takes its session from `--session` or from that quit line.
@@ -560,7 +560,7 @@ A refused exit drops that message by id and reports that nothing was closed.
 The tool never answers a trust or permission dialog, never kills a process, and never closes a tab.
 When the agent does not exit or start in time, or a later command fails, the tool stops, reports the last step that worked, and prints the remaining commands with the session value.
 A herdr_send that runs past its bound is that same report.
-When the exit send is the one that did not finish, the last step that worked is the event-log record.
+When the exit send is the one that did not finish, the last step that worked is the `step` of the relaunch event.
 
 The caller's herdr pane decides who may run the command (R-FLEET-135).
 An agent's configured captain, the quartermaster, the admiral, or the operator may launch, relaunch, and stop it.
@@ -684,7 +684,7 @@ A home that is not trusted yet is handled per kind:
 - A kind with a trust record of another form is refused the same way.
 
 The home is the resolved agent home, never its parent and never the repository, and the key written is that resolved path.
-The write happens after every check passes and before the event log's start record or any exit, so a refused turn writes nothing.
+The write happens after every check passes and before the start event or any exit, so a refused turn writes nothing.
 `--dry-run` stops before the write and shows the result.
 An up relaunch with a granted write skips the trust refusal of [Trust Before the Exit](#trust-before-the-exit), and the result shows `trust_grant` instead of `trust`.
 
@@ -697,7 +697,7 @@ JSON is parsed strictly and refused when a key is repeated or the shape is not t
 The only window left is the time between that last read and the replace.
 
 **The record.**
-The event log gets `agents trust NAME home=HOME record=FILE` before the start record, and the result carries `trust_grant` with the `action`, the `home`, the `main_checkout`, and the `record`.
+The event log gets an `agent_trust` event with `data.agent`, `data.home`, and `data.record` before the start record, and the result carries `trust_grant` with the `action`, the `home`, the `main_checkout`, and the `record`.
 `action` is `none needed`, `already trusted`, `flag`, or `write`.
 
 **Where the switch is named.**
@@ -730,7 +730,7 @@ The plan has these steps, in order; a step already in its end state is left out:
    An inbox field beside a renamed name that held the old inbox path is set to the new one.
 5. Rewrite the assignee and `claimed_by` of each open task and subtask on the board, as the lane conversion does.
 6. Move the agent's hang watch entry under each captain to the new name, and move a captain's own watch list to the new captain name, through the policy tool's watch edit.
-7. Append one event-log line per step.
+7. Append one event-log entry per step.
 
 Output is a YAML mapping of `agent`, `new_name`, `dry_run`, `steps`, `relaunch`, and, for a kind whose `session_scope` is `start_folder`, `sessions`.
 `relaunch` is the command `fleet_agents.py agent launch NEW` that starts the agent in its new home.
@@ -812,7 +812,7 @@ The sources are never changed or removed.
 
 `--dry-run` and the pre-exit checks show `memory_copy` with the `from` folders and the `to` folder.
 The result adds `memory` with the same folders, the number of files `copied`, and the `kept` and `failed` paths when there are any.
-Kept and failed files also print a `Note:` line at the time of the copy, and the relaunch goes on.
+Kept and failed files also report a note record at the time of the copy, and the relaunch goes on.
 
 ## Backend Source
 
@@ -941,7 +941,7 @@ Traces To: R-PEER-010
 
 A known agent is a key of the `agents` map.
 When a tool uses a known agent's inbox, the shared reader creates, in this order, whatever is missing: the agent folder, `_inbox/`, `read/`, and `.gitignore`, which holds the single line `*` so mail is never committed.
-It prints `Note: created <path>` for each, or `Note: would create <path>` on a dry run, which creates nothing.
+It reports a `created` note for each path, or a `would_create` note on a dry run, which creates nothing.
 The agent folder is created too, because an agent may be started by hand before its folder exists; a missing peer's folder goes in its configured lane folder.
 Resolve and validate the home, inbox, `read/`, and `.gitignore` paths before creating anything; refuse an escape from the configured agent root, including through a symlink.
 Existing files, an existing `.gitignore` included, are unchanged, and an existing inbox gains only the `read/` or `.gitignore` it lacks.
@@ -950,7 +950,7 @@ A path another sender creates first, between the check and the creation, is alre
 With a custom `layout.inbox`, a missing peer's inbox is worked out from the same lane folder as its new home.
 An unknown agent is refused without creating a folder; a lane is not an agent and has no inbox.
 Kickoff, `herdr_send.py`, [Agent Mail](agent-mail.md), daemon wake and alert writes, setup, and the meta-repository check use this one helper; peer inboxes are created in the lane subfolder.
-`fleet_agents.py entry validate`, `fleet_agents.py agent check`, and kickoff's raw-herdr audit only report: they run the helper as a dry run for every known agent, so they create nothing and print `Note: would create <path>` for each missing path.
+`fleet_agents.py entry validate`, `fleet_agents.py agent check`, and kickoff's raw-herdr audit only report: they run the helper as a dry run for every known agent, so they create nothing and report a `would_create` note for each missing path.
 The agent check's registration of a detected agent still completes that agent's paths, as [Detected Agents](#detected-agents) says.
 
 ## Promotion Scope

@@ -58,6 +58,12 @@ The kinds are one closed list in the module `file_kinds` of `agent-fleet-lib`, o
 - `agent-fleet-work-log-day`: a work log day file.
 - `agent-fleet-saved-message`: a saved send message.
 - `agent-fleet-deliverer-log`: the background deliverer's log.
+- `agent-fleet-budget-records`: the budget record store.
+- `agent-fleet-backend-seats`: the record of the backend each live agent runs on.
+- `agent-fleet-pace`: the budget check-in result file.
+- `agent-fleet-temp-agents`: the record of temporary agents.
+- `agent-fleet-hang-watch`: the hang watch list.
+- `agent-fleet-fleet-rename`: the record of a fleet rename in progress.
 
 The inbox kinds `agent-fleet-message`, `agent-fleet-wake`, and `agent-fleet-alert` are also the message kinds of R-FMT-011.
 The mail tool's `kind` value for an item is the file kind, so one field and one list serve both requirements, and the choice is recorded in [Open Questions](open-questions.md).
@@ -70,7 +76,7 @@ A closed list is defined in one place and read from there.
 The lists that belong to a state machine are defined in its owning module and published in its section.
 The other lists are in the data file `skills/agent-fleet-lib/assets/closed-lists.yaml`, one key for each list, and the gate's table test compares it with this documentation and with the code.
 The lists are: the file kinds, the event names, the skip codes, the remedy codes, the notes codes, the error codes, the reset outcomes, the send outcomes and reasons, the dead reasons, the reserved sender names, the address types, and the agent types.
-A value is lowercase snake_case, with the three wake cadence values of the requirements, `daily`, `hourly`, and `every-4-hours`, as the one exception, because they are written as the requirement writes them.
+A value is lowercase snake_case, with no exception: the wake cadence is stored as a number of seconds, and its presets are setup choices only.
 A tool refuses a value that is not in its list, and a tool never adds a value to a list at run time.
 
 ## Time Forms
@@ -86,6 +92,7 @@ A task's `due` stays a date, `YYYY-MM-DD`, with no time of day.
 A file holds an instant once.
 A record never holds the same instant in two fields or two forms, so the herdr saved message drops its second expiry field.
 
+A time field that a record may lack is null only on a record marked `migrated: true`, which only the migration skill writes for an instant it could not recover, and a tool refuses a null time on any other record.
 A tool reads a time from a timestamp field, and from nothing else.
 It never reads a time from an id or a file name, and it never reads a time from the name of a backup file.
 
@@ -132,7 +139,7 @@ The derived fields removed are these.
 - A task's `completed` time (see [Task File](file-formats-task-management.md)).
 - A work log day file's `meta.id`, which is its file name, and `meta.timezone`, which is its folder's code.
 - A decision card's filing in an `open` or an `answered` list, which the `status` field already says, so the two lists become one.
-- The stored `violation` flag of a no-idle check, the `unresolved_wakes` list, the `pending_reasons` copy, and the `clock.backlog` stamp of the monitor state.
+- The stored `violation` flag of a no-idle check, the `unresolved_wakes` list, the `pending_reasons` copy, and the `clock.backlog` stamp, and the separate backlog-review period of the monitor state.
 
 A day file stores at its top level only what neither its name nor the root file gives, which is its `meta.created`, `meta.updated`, and `meta.last_entry`.
 

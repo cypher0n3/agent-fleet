@@ -8,7 +8,7 @@ Any project or agent can use it; the fleet is one user among others.
 It supports grill-me sessions fully: question cards, sessions with sub-questions and follow-ups, answer revisions with their history, and a Markdown export.
 
 The skill follows the task-management pattern: a thin entry point, `skills/decision-log/scripts/decision_log.py`, over a library package, `decision_log_lib/`, that reads and writes YAML through the shared `yaml_lite` and `schema_lite` packages described in [YAML Lite and Schema Lite](yaml-lite.md#library-location).
-The tool needs only the Python 3 standard library and the `skills/_lib` folder beside the skill, whose `locked_file` package provides the [locked writes](yaml-lite.md#locked-file-writes).
+The tool needs only the Python 3 standard library and the shared skill `agent-fleet-lib`, which every tool reaches through `require_skill` and whose `locked_file` package provides the [locked writes](yaml-lite.md#locked-file-writes).
 
 Each rule below is a contract that the tests in `.ci_scripts/` check.
 
@@ -95,7 +95,7 @@ A card is a mapping with these keys, written in this order:
 - `revisions`: optional; the card's earlier answers, oldest first; see [Answer Revisions](#answer-revisions).
 - `closed`: present only when `status` is `withdrawn` or `superseded`; see [Closing a Card](#closing-a-card).
 
-Every timestamp is UTC in the form `2026-12-11T10:00:00Z`.
+Every stored timestamp is in the host's local offset, to the second, in the form `2026-12-11T10:00:00-05:00` (R-FMT-014).
 
 ### Card Types
 
@@ -151,7 +151,7 @@ When a project keeps a separate record repository, the ruling is also committed 
 A ruling stands on the operator's own words, and the tool relies on the agent recording it to quote them properly, not on any technical gate.
 
 - `answer` requires `--evidence QUOTE`, the source's words quoted verbatim (the operator's, for a ruling), and records `--evidence-where TEXT`, where they were given, such as a session or a channel, and `--evidence-when TIMESTAMP`, when they were given.
-  `--evidence-when` is normalised to the UTC timestamp form, and a `--evidence-when` more than 5 minutes after the current time is refused, since evidence cannot postdate its recording.
+  `--evidence-when` is normalised to the local-offset timestamp form, and a `--evidence-when` more than 5 minutes after the current time is refused, since evidence cannot postdate its recording.
   `--evidence-where` and `--evidence-when` are defaulted when omitted, and the accepted timestamp forms are those of [Tolerant CLI](cli-tolerance.md#tool-sections).
 - The agent recording a ruling is responsible for exact quoting and accurate evidence.
 - A ruling without a verbatim quote of the operator is not an operator ruling, whatever the card says.
@@ -168,7 +168,7 @@ The recommendation names one of the card's option IDs.
 ### Option References
 
 An option reference is a value that names one option: `answer --option` and `--recommend` of `add` and `promote` take one.
-The same rules apply to every such place, and each fix is reported on standard error as a `Note:` line, as [Tolerant CLI](cli-tolerance.md#golden-rule) requires.
+The same rules apply to every such place, and each fix is reported as a note record, as [Tolerant CLI](cli-tolerance.md#golden-rule) requires.
 A command that takes a card letter, such as `close --superseded-by`, does not name an option, so these rules do not apply to it.
 
 A reference is resolved in this order:
@@ -196,18 +196,18 @@ A reference is resolved in this order:
 - The card's option list from before is appended to `option_history`, with the exact `--option` value as `given`, or the `--option-text` value when there is no `--option`, in the same write as the answer.
 - The answer's `option` is the resolved or added option ID.
 
-`add` and `promote` strip a letter prefix, in the form of step 1, from each `--option` text with a `Note:` line, whatever letter it names.
-They then collapse option texts equal ignoring case and whitespace into the first, with a `Note:` line, before counting options and resolving `--recommend`.
+`add` and `promote` strip a letter prefix, in the form of step 1, from each `--option` text with a note record of code `normalized`, whatever letter it names.
+They then collapse option texts equal ignoring case and whitespace into the first, with a note record of code `dropped`, before counting options and resolving `--recommend`.
 
 When `--option` resolves to an existing option and `--option-text` is also given, a text equal to that option's text, ignoring case and surrounding whitespace, is accepted without a line.
 Any other text is ambiguous between answering the existing option and adding a new one, so it is a usage error that names the option and its text and shows both corrections: `--option` alone, and `--option-text` alone.
 
 Each fix is reported in one of these forms:
 
-- a reference that is not exactly the ID it names: `Note: read <given> as option <ID>`.
-- an added option: `Note: added option <ID>: <text>`.
-- a stripped prefix on `add` or `promote`: `Note: read option <given> as <text>`.
-- a collapsed option text: `Note: collapsed option <given> into <text>`.
+- a reference that is not exactly the ID it names: a `normalized` note with `from` the given reference and `to` the ID.
+- an added option: a `created` note with the ID in `to` and the text in `detail`.
+- a stripped prefix on `add` or `promote`: a `normalized` note with `from` the given text and `to` the text without the prefix.
+- a collapsed option text: a `dropped` note with `from` the given text and `to` the text it collapsed into.
 
 ### Answers
 
@@ -336,7 +336,7 @@ The citation is a letter, `<log-id>:<letter>`, or a ruling citation `<log-id>:<n
 `--revise` replaces the answer of an answered card; see [Answer Revisions](#answer-revisions).
 `answer` declares `--option` as its `stray_switch`, so the example of `answer A B` is `answer A --option B`, as [Usage Errors](cli-tolerance.md#usage-errors) orders.
 The output names the letter, the status, the ruling number when one was assigned, and, after a revision, the number of `revisions`.
-It needs `--option` or `--note`, resolves `--option` as an [option reference](#option-references) and adds the option when none matches, adds an option with the next letter, with a `Note:` line, when `--option-text` comes without `--option`, refuses an answered card without `--revise`, and refuses a withdrawn or superseded card.
+It needs `--option` or `--note`, resolves `--option` as an [option reference](#option-references) and adds the option when none matches, adds an option with the next letter, with a `created` note, when `--option-text` comes without `--option`, refuses an answered card without `--revise`, and refuses a withdrawn or superseded card.
 
 ### `close`
 

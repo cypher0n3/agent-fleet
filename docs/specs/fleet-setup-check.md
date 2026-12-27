@@ -13,7 +13,7 @@ Requirements: [Fleet Setup Check Requirements](../requirements/fleet-setup-check
 
 Traces To: R-SETUP-001, R-SETUP-004
 
-The script is `skills/agent-fleet/scripts/fleet_setup_check.py`, a thin entry point over a library package in `agent_fleet_lib/`, and it needs only the Python standard library and `skills/_lib`.
+The script is `skills/agent-fleet/scripts/fleet_setup_check.py`, a thin entry point over a library package in `agent_fleet_lib/`, and it needs only the Python standard library and the shared skill `agent-fleet-lib`.
 
 ```text
 fleet_setup_check.py [--config PATH] [--fleet NAME] [--dry-run]
@@ -60,9 +60,9 @@ fine:
   present: 24
   info: 2
 notes:
-  - "Note: created agents/+builders/builder2/_inbox/"
-  - "Note: created agents/+builders/builder2/_inbox/read/"
-  - "Note: created agents/+builders/builder2/_inbox/.gitignore"
+  - {code: created, file: agents/+builders/builder2/_inbox/}
+  - {code: created, file: agents/+builders/builder2/_inbox/read/}
+  - {code: created, file: agents/+builders/builder2/_inbox/.gitignore}
 ```
 
 - `items` lists every `missing` or `wrong` check first, then, only with `--all` (or `--full`), every other check, each group in a fixed order by area, each item with `area`, `id`, `status` (`present`, `missing`, `wrong`, or `info`), and `detail`.
@@ -164,7 +164,7 @@ The acting-captain settings are `work_area`, `workspace_id`, and `worker_workspa
 With no captains, the policy is validated by how many of them the admiral has:
 
 - All three: the admiral acts as captain.
-- None: the policy is valid and has no captain to wake, and `check` prints a `Note:` line that says so.
+- None: the policy is valid and has no captain to wake, and `check` reports a note record of code `no_captains` that says so.
   Sending an [agent note](fleet-notifications.md#agent-notes) is refused, since each note is recorded in a captain's fleet log.
 - Some: validation refuses the policy and names the missing ones.
 
@@ -176,7 +176,7 @@ Traces To: R-SETUP-002, R-SETUP-003
 
 The check validates the root file's IANA time zone and reports a repair question rather than guessing a zone or rewriting history.
 When applying the user's repair answer, preserve a copy first under [Tool-Maintained File Repair](file-repair.md).
-Recover a missing or unparsable root from the newest day file by name that supplies a valid `meta.timezone`, write the root with that zone and the current time as `created`, and print `Note: recreated <root>/work-log.yaml with timezone <zone> from <day file>`.
+Recover a missing or unparsable root from the newest day file by name that supplies a valid `meta.timezone`, write the root with that zone and the current time as `created`, and report a note record of code `created` with the root file in `file`, the zone in `to`, and the day file in `from`.
 When no day file supplies a valid zone, ask for the time zone; an installed work-log tool reports its `timezone` command and changes nothing.
 An existing root with an unknown IANA zone is an error and is never repaired by guessing.
 

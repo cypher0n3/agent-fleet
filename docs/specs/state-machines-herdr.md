@@ -14,11 +14,11 @@ Machine: `outcomes.SEND_OUTCOME`.
 Inventory machine 13.
 Each send attempt ends in one outcome from a closed list.
 The report holds `outcome`, `reason`, `retryable`, `stop`, and `exit_code`, and no caller matches a reason string or a message to decide between a retry and a stop.
-`retryable` says whether a new send by the caller can succeed, and `stop` says whether the caller must stop and report.
+`retryable` says whether a corrected call or a later call by the caller can succeed (R-OUT-022), and `stop` says whether the same call can never succeed, so the caller must stop and report.
+A refusal caused by bad input has `retryable: true` and carries its remedy, even when `stop` is true, and `retryable: false` is kept for an integrity failure or a condition only the operator can clear.
 
-Each outcome maps to its own exit codes, so one code never covers both a refusal worth retrying and one that is not (R-STATE-017).
-The outcome `refused_retryable` keeps three codes by reason family, `10`, `11`, and `12`, and each code has one meaning.
-The exit codes are the herdr block of the [exit-code table](output-contracts.md#exit-codes).
+Each outcome maps to one reason of the shared [exit-code table](output-contracts.md#exit-codes), so one code never covers both a refusal worth retrying and one that is not (R-STATE-017).
+The finer distinctions, such as a busy input box against a blocked dialog, are in the `reason` of the report and not in the exit status.
 
 The states are the attempt's start and its outcomes:
 
@@ -87,10 +87,10 @@ The report's `reason` is always one of these, and its detail text is a separate 
 - `blocked`: `refused_retryable`, retry can succeed once the dialog is closed.
 - `not_ready`: `refused_retryable`, retry can succeed.
 - `working`: `refused_retryable`, retry can succeed; it is raised only for a caller that passed `--disable-working`.
-- `unknown_state`: `refused_retryable`, retry can succeed.
+- `unknown_state`: `refused_retryable`, a known alias or near-miss that resolves to one state is mapped with a note (R-OUT-023), and otherwise a retry can succeed.
 - `not_interactive_ready`: `refused_retryable`, retry can succeed; this reason replaces the old use of `unknown_state` for the same case.
 - `no_profile`: `refused_permanent`, no retry can succeed until a profile or `--tui` is given.
-- `missing_field`: `refused_permanent`, no retry can succeed until the kind's state field is defined.
+- `missing_field`: `refused_retryable`, the field is filled when it can be derived, with a note, and otherwise the refusal is retryable once the kind's state field is defined (R-OUT-023).
 - `target_missing`: `target_missing`, retry can succeed later.
 - `no_agents_found`: `target_missing`, retry can succeed later; it is no longer raised under a default reason.
 - `own_pane`, `wrong_kind`, `ambiguous_target`, `agent_owned_run_target`, and `target_error`: `target_invalid`, no retry can succeed.
@@ -101,7 +101,7 @@ The report's `reason` is always one of these, and its detail text is a separate 
 - `external_caller_misuse`, `reserved_sender`, and `no_header_not_slash_command`: `usage_error`, no retry can succeed.
 
 The `stop` field is true for `refused_permanent`, `target_invalid`, `usage_error`, `not_in_herdr`, and `invalid_input`, and false for every other outcome.
-The list is the specification's initial closed list, and [Open Questions](open-questions.md) records the classification of `unknown_state` and `missing_field` as needing the owner's confirmation.
+The list is the specification's initial closed list, and the classification of `unknown_state` and `missing_field` follows the owner's ruling (OQ-05).
 
 ### Daemon Use
 

@@ -80,7 +80,7 @@ When standard error is not a terminal, nothing is printed there.
 Traces To: R-OUT-011
 
 A value the tool defaulted, normalized, folded, repaired, or created is a record in `notes`, with `code`, the `switch` or `file` it concerns, and `from` and `to` when a value changed.
-The codes are a closed list: `defaulted`, `normalized`, `folded_breaks`, `repaired`, `created`, `would_create`, `dropped`, and `claim_skipped_no_fleet`.
+The codes are a closed list: `defaulted`, `normalized`, `folded_breaks`, `repaired`, `would_repair`, `saved_original`, `created`, `would_create`, `dropped`, `ignored`, `skipped_locked`, `no_captains`, and `claim_skipped_no_fleet`.
 Notes are part of the one document, and a tool prints nothing for them on standard error.
 A batch's check pass collects its notes and prints none, as it does today.
 
@@ -110,58 +110,39 @@ The gate's test suite includes a guard that fails when a reader module applies a
 
 ## Exit Codes
 
-Traces To: R-STATE-036, R-OUT-015, R-STATE-017, R-STATE-020, R-STATE-007
+Traces To: R-STATE-036, R-OUT-015, R-OUT-021, R-OUT-022, R-OUT-020, R-STATE-017, R-STATE-020, R-STATE-007
 
-The exit codes are listed once, in the data file `skills/agent-fleet-lib/assets/exit-codes.yaml`, with a `code`, a `name`, a `meaning`, and an owning `tool` for each, and the code reads that file.
+One small table serves all six tools, and it is coded by reason, not by tool (R-STATE-036).
+The table is the data file `skills/agent-fleet-lib/assets/exit-codes.yaml`, with a `code`, a `name`, a `meaning`, and a `remedy` for each row, and the code reads that file.
 This section publishes the same table, and the gate's table test fails when the two differ.
-The codes `0`, `1`, and `2` mean success, error, and usage error in every tool.
-Every other code has one meaning across the suite, from the block reserved for its tool.
 
-The shared codes:
+The rows are:
 
-- `0`: success, or nothing to do.
-- `1`: an error; the error record's `code` says which.
-- `2`: a usage error.
+- `0`, `success`: the command did what was asked, or found nothing to do.
+- `1`, `general_error`: an error that has no row of its own; the error record's `code` says which.
+- `2`, `usage_error`: the command line is wrong; the error record shows a corrected example.
+- `10`, `refused_retryable`: a check refused for a reason that a corrected or a later call can clear, such as a busy input box.
+- `11`, `old_format`: a file is in an old format; the remedy names the `agent-fleet-migrate` skill (see [Old-Format Refusal](old-format-refusal.md)).
+- `12`, `lock_held`: another process holds the lock, or a second instance of a single-instance tool was refused.
+- `13`, `missing_skill`: a required sibling skill is absent; the remedy names the install source.
+- `14`, `target_not_ready`: the target agent or backend is not ready, such as a blocked dialog, a trust dialog, or no room.
+- `15`, `budget_refused`: the budget gate refused the start.
+- `16`, `integrity_failure`: a file, a state, or a policy is unusable in a way that only the operator can clear, which a service manager must not restart.
+- `130`, `interrupted`: the caller interrupted the command.
+- `143`, `terminated`: the command was terminated.
 
-Shared block `80` to `89`, owned by `agent-fleet-lib`:
+The finer codes stay in the error record's `code`, and the exit status says only the reason.
+The old herdr, agent fleet, decision log, and shared numbers, `3`, `4`, `20`, `21`, `30` to `35`, `50` to `52`, `78`, `80`, `81`, and `124`, are retired, and a tool never exits with them; the numbers `10` to `16` now have the meanings above.
+The sections below name the reason a refusal maps to; a code the sections do not name exits with `1`.
 
-- `80`: `old_format`, a file is in an old format (see [Old-Format Refusal](old-format-refusal.md)).
-- `81`: `unsupported_file`, a file has a newer schema than the tool reads, or a kind that the tool does not accept.
+The shared command `help exit-codes` prints the table, and `help exit-codes <code>` or `help exit-codes <name>` prints the one row that matches (R-OUT-021).
+When standard error is a terminal, the one-line error ends with `exit <code> (<reason>)`, such as `Error: the input box holds typed text; exit 10 (refused_retryable)`.
 
-Herdr block `10` to `29`:
+The classification of every error code follows R-OUT-022.
+An error code caused by bad input is retryable and carries its remedy.
+The permanent codes are those of an integrity failure, `old_format`, `unsupported_file`, `registry_unreadable`, and `config_fatal`, and those of a condition only the operator can clear, such as `lock_held` by a dead process.
 
-- `10`: `refused_busy`, a retryable refusal of the input box, such as typed text.
-- `11`: `refused_blocked`, a blocked dialog is open.
-- `12`: `refused_not_ready`, the target is not ready.
-- `13`: `target_missing`, no agent matches the target.
-- `14`: `not_in_herdr`, the caller is outside herdr.
-- `15`: `refused_permanent`, a refusal that waiting cannot fix, such as no profile.
-- `16`: `target_invalid`, the target can never be used by this call.
-- `17`: `message_dead`, a saved message died.
-- `18`: `uncertain`, delivery may have happened.
-- `20`: `herdr_error`, a herdr command failed.
-- `21`: `invalid_input`, the text, a header part, or a file is invalid.
-
-Agent fleet block `30` to `49`:
-
-- `30`: `needs_trust`, a launch stopped at a trust dialog and the agent was left running.
-- `31`: `agent_check_differences`, the agent check found differences.
-- `32`: `stale_heartbeat`, the fleet monitor's heartbeat is stale or a watchdog alert is open.
-- `33`: `already_running`, a second instance of a single-instance tool was refused.
-- `34`: `allocation_refused`, a backend allocation was refused.
-- `35`: `config_fatal`, the daemon's own policy or state is unusable, which a service manager must not restart.
-
-Decision log block `50` to `59`:
-
-- `50`: `answered`, `check` found the card answered.
-- `51`: `closed_without_answer`, `check` found the card withdrawn, superseded, or a duplicate.
-- `52`: `card_missing`, `check` found no card with the letter.
-
-Task management block `60` to `69` and work log block `70` to `79`: no code beyond `0`, `1`, and `2` is in use, and each block is reserved.
-
-The old code `3`, which meant six unrelated things, is retired and is not reused, and so are `4`, `78`, and `124`.
-The service unit of the fleet monitor changes its restart-prevention code from `78` to `35` and adds `80`, which the monitor uses when its own policy or state file is in an old format, in the same change.
-The block boundaries and the numbers are the specification's proposal for the owner's confirmation, listed in [Open Questions](open-questions.md).
+The fleet monitor's service unit prevents a restart on the exit statuses `11` and `16`, in place of the old `78`, `80`, and `35`.
 
 ## Kickoff Document
 

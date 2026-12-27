@@ -128,3 +128,16 @@ The sender is the full address from `--from` or the pane-derived default, and th
 A repeat within the 60 second window, with the same content and the same sender and recipient, reuses the earlier file and its saved message, which keeps a digest for this check.
 A long message is refused, with nothing sent or written, when the sender or the recipient's inbox cannot be resolved, when the `agent-fleet` skill is missing, or when the send path refuses the names.
 The long message has no subject, and a dry run reports the would-be path and creates nothing.
+
+## Exit Reasons
+
+Traces To: R-STATE-017, R-STATE-036, R-OUT-012
+
+The send tool exits with a reason of the shared [exit-code table](output-contracts.md#exit-codes), and the finer cause is the `reason` of the send report, never the exit number.
+A refusal that a later or corrected call can clear, such as typed text in the box or a state that changed during the checks, exits with `refused_retryable` (10).
+A blocked dialog, a target that is not ready, and an unknown agent status exit with `target_not_ready` (14).
+A command line that is wrong exits with `usage_error` (2).
+A caller outside herdr, a missing target, an invalid typed line, a failed herdr command, and an uncertain delivery exit with `general_error` (1), with the outcome in the report.
+A missing sibling skill exits with `missing_skill` (13), and a held lock on the same message exits with `lock_held` (12).
+A `prompt` that returns `queued` exits `0`, as above.
+The old numbers `10` to `14`, `20`, and `21` of the send tool are retired.

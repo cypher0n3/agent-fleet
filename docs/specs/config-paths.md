@@ -36,7 +36,7 @@ Each fleet keeps its own folder because the daemon reloads a fleet's policy on i
 - `backends.yaml` is the host-shared registry of [Backend Capacity](backend-capacity.md), so it sits beside the fleet folders and not in one; a fleet's policy can still name another file in `backends.registry`.
 - `fleets/<fleet>/launchd/` holds a fleet's manually started launchd plists on macOS, as Fleet Monitor Setup places them.
 
-The shared helper `skills/_lib/config_paths/` names the fleet folder and shared CLI settings path, resolves the XDG config, state, and data base folders with a blank variable read as unset, and moves an old fleet folder, so every tool finds the same files.
+The shared helper `skills/agent-fleet-lib/scripts/config_paths/` names the fleet folder and shared CLI settings path, resolves the XDG config, state, and data base folders with a blank variable read as unset, so every tool finds the same files.
 
 ## Installed Units
 

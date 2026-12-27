@@ -128,12 +128,13 @@ The skip codes are:
 - `no_reason`: no wake reason applies this tick.
 - `cooldown`: the minimum time between prompts has not passed.
 - `rate_limit`: the prompts-per-hour limit is reached.
-- `fleet_busy`: a scheduled wake was skipped because the fleet's work keeps the captain informed (see [Wake Cadence](#wake-cadence)).
 - `captain_missing`, `captain_missing_backoff`, and `send_missing_backoff`: the lookup and send results above.
 - `send_refused`: the send ended in a refusal; `detail.send_outcome` and `detail.exit_code` name it.
 - `send_ambiguous`: the send's delivery is uncertain.
 - `herdr_unreachable`: herdr could not be reached.
 - `no_idle_miss_written`, `no_idle_operator_card_open`, and `no_idle_admiral_pinged`: the no-idle ladder already acted this window.
+- `no_idle_cleared`: the no-idle operator card was cleared.
+- `stopping`: the daemon is stopping, and `detail.why` names the cause.
 
 The watchdog and every other reader match on `code`, never on a prefix or on wording.
 The list is the specification's initial closed list, and [Open Questions](open-questions.md) records that the complete list must be checked against the code.
@@ -142,8 +143,8 @@ The list is the specification's initial closed list, and [Open Questions](open-q
 
 Traces To: R-FMT-005, R-FMT-006, R-OUT-009
 
-The wake log entry's `reasons` is a list of records with `code` and `subject`, with codes `stall_likely`, `blocked`, `work_pending`, `backlog_review`, and `hourly_duties`.
-Its `warnings` is a list of records with `code`, `subject`, `count`, `limit`, `age_seconds`, and `message`, where only `code` is required, and with codes `watch_miss`, `watch_drop`, `tail_unreadable`, `hang_batched`, `compacting_unverified`, and `heartbeat_stale`.
+The wake log entry's `reasons` is a list of records with `code` and `subject`, with codes `stall_likely`, `blocked`, `work_pending`, `routine_duties`, and `delay_bound`.
+Its `warnings` is a list of records with `code`, `subject`, `count`, `limit`, `age_seconds`, and `message`, where only `code` is required, and with codes `watch_miss`, `watch_drop`, `tail_unreadable`, `hang_batched`, `compacting_unverified`, `heartbeat_stale`, `pool_low`, `seat_name_unrestored`, and `seat_fix`.
 Its `alarm` is one record with `code` and `message`.
 
 ### Per-Captain Wake Record
@@ -160,52 +161,54 @@ Backoff doubling is capped by the tick length, one hour, and the outcome window,
 
 ## Wake Cadence
 
-Traces To: R-STATE-060, R-STATE-061, R-STATE-062, R-STATE-063, R-STATE-040
+Traces To: R-STATE-060, R-STATE-061, R-STATE-062, R-STATE-063, R-STATE-069, R-STATE-070, R-STATE-040
 
-The fleet's wake cadence is a policy setting, `prompting.wake_cadence`, with the values `daily`, `hourly`, and `every-4-hours`, which are kept as the requirement writes them, and the default `every-4-hours`.
-The values mean 86400, 3600, and 14400 seconds.
-The optional policy key `prompting.backlog_review_period_seconds` sets the backlog-review period, and when it is absent the period is the cadence's seconds.
+The fleet's wake cadence is the policy setting `prompting.duty_seconds`, in seconds, defaulting to 14400, and it is the one period of the routine-duties wake (R-STATE-063).
+The policy has no separate backlog-review period and stores no preset name.
 
-Fleet setup asks the operator the cadence question with three options.
-Each option is a record of `id`, `text`, and `recommended`, in this order.
+Fleet setup asks the operator the cadence question with three presets and an other option.
+Each option is a record of `id`, `text`, `seconds`, and `recommended`, in this order.
 
-- `daily`: for a standalone captain that runs one system.
-- `hourly`: for a captain managing an active fleet.
-- `every-4-hours`: for other fleets, and the default, marked recommended.
+- `daily`: 86400 seconds, for a standalone captain that runs one system.
+- `hourly`: 3600 seconds, for a captain managing an active fleet.
+- `every-4-hours`: 14400 seconds, for other fleets, and the default, marked recommended.
+- `other`: a number of seconds the operator gives.
 
-Setup stores the answer in the fleet's policy with the policy command.
+Setup stores the seconds in the fleet's policy with the policy command.
 
-A scheduled wake is skipped with the skip code `fleet_busy` when the fleet already has work in progress that keeps the captain informed.
-The exact test for "keeps the captain informed" is an open question, and until it is settled no scheduled wake is skipped for this reason.
+The regular check-in wake is delayed, not skipped, while the captain is working.
+The delay is a wake delay record in the `wake_delayed` event, with `data.wake` set to `check_in`, `data.reason` set to `captain_working`, and `data.due_at`.
+The monitor sends the delayed wake on the first tick at which the captain is idle.
+Once `prompting.check_in_delay_bound_seconds`, which defaults to the cadence, has passed since `data.due_at`, it sends the wake whatever the captain's state, and the wake's `reasons` hold the `delay_bound` code with the original due time as the subject.
+The routine-duties wake is never delayed and never skipped for the captain's work (R-STATE-070).
+It still follows the checks that protect the captain's input box, which defer a send and do not skip the duty.
 
 ## Backlog Review
 
-Traces To: R-STATE-060, R-STATE-063, R-STATE-040, R-STATE-001, R-STATE-002
+Traces To: R-STATE-060, R-STATE-063, R-STATE-070, R-STATE-040, R-STATE-001, R-STATE-002
 
-Machine: `reasons.BACKLOG_REVIEW`.
+Machine: `reasons.ROUTINE_DUTIES`.
 Inventory machine 4.
-The state is stored in the captain's entry as `backlog.state`, with the time of the last delivered backlog-review wake as `backlog.last_wake_at`.
+The routine-duties wake carries the backlog review, which is the backlog cleanup and the search for new work.
+The state is stored in the captain's entry as `routine_duties.state`, with the time of the last delivered routine-duties wake as `routine_duties.last_wake_at`.
 The `last_wake_at` field is read by this machine, so no unread field remains (R-STATE-040).
 
 The states are:
 
-- `idle`: the captain is not eligible for a backlog review.
-- `pending`: the captain is eligible, because work is low and the fleet is not full, and a wake is owed.
-  Waits: the period gate below, or loss of eligibility.
-- `delivered`: a backlog-review wake was delivered and the captain's eligibility has not yet ended.
-  Waits: eligibility ends.
+- `idle`: the cadence period has not passed since the last delivered wake.
+- `due`: the cadence period has passed, or no wake was ever delivered, and a wake is owed.
+  Waits: delivery.
+- `delivered`: the wake was delivered, and the stamp holds its time.
+  Waits: the cadence period.
 
 The transitions are:
 
-- `idle` to `pending` on `low_work_and_not_full`.
-- `pending` to `delivered` on `backlog_wake_delivered`: stamp `backlog.last_wake_at`.
-- `pending` to `idle` on `no_longer_eligible`.
-- `delivered` to `idle` on `no_longer_eligible`.
+- `idle` to `due` on `cadence_period_passed`.
+- `due` to `delivered` on `routine_duties_wake_delivered`: stamp `routine_duties.last_wake_at`.
+- `delivered` to `idle` on `wake_stamped`.
 
-The period gate decides whether `pending` may send.
-A backlog-review wake is sent only when `backlog.last_wake_at` is absent or at least one backlog-review period old.
-Every source of a backlog-review reason goes through this one gate and this one stamp, so one wake can no longer come from two sources.
-Whether the hourly-duties path keeps a backlog-review reason of its own is an open question in [Open Questions](open-questions.md).
+The wake is never delayed or skipped for the captain's work or for the fleet's activity (R-STATE-070), and there is one stamp and one gate.
+The backlog review is carried by this wake alone, so no second source exists, and the code `backlog_review` does not exist.
 The periodic clocks `cadence.duty_at` and `cadence.hang_at` stay as they are, and `clock.backlog` is removed.
 Whether the hang window is open is derived each tick and is not stored.
 
@@ -543,7 +546,7 @@ The hold's expiry follows the existing notification rules, which are not moved b
 
 ## Backend Status
 
-Traces To: R-STATE-044, R-STATE-045, R-STATE-046, R-STATE-047, R-STATE-001, R-STATE-002, R-STATE-015
+Traces To: R-STATE-044, R-STATE-045, R-STATE-046, R-STATE-047, R-STATE-067, R-STATE-068, R-STATE-001, R-STATE-002, R-STATE-015
 
 Machine: `backends.BACKEND`.
 Inventory machine 22.
@@ -565,14 +568,45 @@ The transitions are:
 - `away` to `away` on `reported_away_again`: replace `away_until`.
 - `away` to `available` on `away_until_passed`: clear `away_until`.
 - `available` or `reserved` or `away` to `suspect` on `marked_suspect`: set `suspect_since`.
-- `suspect` to `available` on `health_check_passed`.
+- `suspect` to `available` on `health_check_passed`, set by the fleet monitor, with `consecutive_failures` reset to 0.
+- `suspect` to `suspect` on `health_check_failed`: add 1 to `consecutive_failures`; at 3 the monitor alerts the quartermaster once.
 - `reserved` or `away` to `available` on `operator_releases`.
 
 A reader that finds an `away` entry past its return time treats it as `available` through one function, and the first command that holds the registry's lock writes the transition.
 A `reserved` entry without `reserved_for` and an `away` entry without `away_until` fail the schema.
 A reader that cannot read the registry reports the error record `registry_unreadable`, and `unknown` is not a status.
-How a suspect backend is health-checked, and who may set each status, are open questions in [Open Questions](open-questions.md).
-Until they are decided, no tool runs the check, and the only way out of `suspect` is the transition `health_check_passed`, which the specification leaves to be defined.
+Each entry records `set_by`, an address, and `set_at`, a time, for every change (R-STATE-068).
+
+The setters are:
+
+- `available`: the quartermaster, the admiral, or the fleet monitor on `health_check_passed`.
+- `reserved`: the quartermaster or the admiral only.
+- `away`: the quartermaster, the admiral, or the fleet monitor on a detected usage cap with a known reset time.
+  The monitor clears it when the return time passes.
+- `suspect`: the fleet monitor on repeated errors, or a captain that flags what its seats see.
+
+The operator may override any status, and no status waits on the operator (R-STATE-067).
+A setter that is not listed for the status is refused with the error record `status_not_allowed`.
+
+## Suspect Backend Check
+
+Traces To: R-STATE-047, R-STATE-064, R-STATE-065, R-STATE-066
+
+The fleet monitor checks each `suspect` backend every `backend_check.every_seconds`, 900 by default, and gives each check `backend_check.limit_seconds`, 60 by default.
+Both are policy keys under `backend_check` and are configurable.
+
+A check takes these steps in order.
+
+1. When a seat on the backend completed a reply within the last 300 seconds, the check passes and no prompt is sent.
+2. Otherwise, when any seat on the backend is working, the check is skipped and no prompt is sent.
+3. Otherwise the monitor sends one test prompt through the backend's gateway at the lowest priority, and it asks for no queueing.
+   When no slot is free, the send fails at once and the check is skipped.
+4. A reply within the limit passes the check, and an error or no reply within the limit is a real failure.
+
+Every check writes one `backend_check` event with `data.backend`, `data.result` (`passed`, `failed`, or `skipped`), and, for a skip, `data.cause` (the causes are `seat_working` and `no_slot`).
+A skipped check is never a failure and does not change `consecutive_failures`.
+Three real failures in a row alert the quartermaster once, and the backend stays `suspect`.
+The check never sends a prompt to a seat that is working, so it cannot disturb a running seat.
 
 ## Pool Task
 
@@ -669,7 +703,7 @@ Its transitions are:
 - `pending` or `partly_delivered` to `delivered` on `all_delivered_and_logged`.
 - `pending` or `partly_delivered` to `abandoned` on `age_limit_passed`.
 
-An alert record holds `state`, `recipients` (a list of `name`, `outcome`, and `exit_code`), and `steps_done`, a list from the closed list `logged` and `inbox`.
+An alert record holds `state`, `recipients` (a list of `recipient`, `outcome`, and `exit_code`), and `steps_done`, a list from the closed list `logged` and `inbox`.
 A recipient outcome is a code from the closed list `delivered`, `queued`, `missing`, `blocked`, and `error`.
 It is made from the send outcome of the [send report](state-machines-herdr.md#send-outcomes): `sent` gives `delivered`, `queued` gives `queued`, `target_missing` and `target_invalid` give `missing`, every refusal gives `blocked`, and every other outcome gives `error`.
 The age limit is the alert's window under the existing budget watch rules, which are not moved by this change.

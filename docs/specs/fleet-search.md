@@ -12,7 +12,7 @@ Traces To: R-FLEET-244 through R-FLEET-249 in [Fleet Search Requirements](../req
 
 Traces To: R-FLEET-244
 
-The package `skills/_lib/text_search` holds the matcher.
+The package `skills/agent-fleet-lib/scripts/text_search` holds the matcher.
 `fleet_search.py` and the `list` commands of `decision_log.py`, `work_log.py` (also `export`), and `todos.py` build one from the same switches and call it on the same texts.
 
 - Patterns come from `-e PATTERN` or `--regexp`, repeated, and from the positional pattern of `fleet_search.py`; `list` also takes `--search`, and `--query` where it was a synonym, as an `-e`.

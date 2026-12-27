@@ -118,9 +118,9 @@ The enforcement points are `fleet_agents.py agent launch` and `agent relaunch` o
 - Before it starts the agent, the tool reads the registry and the live herdr listing and computes, for each listed backend whose `status` is `available`, the fleet's room: its `agents` allocation minus the fleet's live agents recorded on that backend.
   A backend with no `lane_limits` entry for the fleet gives it no allocation there, and a start on it is not checked, as before.
 - It starts the agent on the backend with the most room, breaking ties by the most room across all fleets, then by list order, and passes the chosen backend through the kind's `backend` template as today.
-- When no backend has room, it refuses with exit code 3 and an `Error:` naming each backend's allocation and live agents and the quartermaster to ask, and starts nothing.
+- When no backend has room, it refuses with the reason `target_not_ready` (exit 14) and an error record naming each backend's allocation and live agents and the quartermaster to ask, and starts nothing.
   A relaunch onto the backend the agent was already on counts the agent as already there.
-- A caller outside herdr, the operator, may pass `--over-allocation` to start anyway; the tool logs `OVER-ALLOCATION <fleet> <agent> <backend>` to the quartermaster's event log.
+- A caller outside herdr, the operator, may pass `--over-allocation` to start anyway; the tool records an `over_allocation` event with `data.fleet`, `data.agent`, and `data.backend` in the quartermaster's event log.
 - When the registry or the live herdr listing cannot be read, the tool refuses a start that would be checked, with an `Error:` naming what could not be read and the `--over-allocation` remedy, and leaves `backend-seats.yaml` unchanged.
 - An agent started by other means is still counted, from its entry's single backend, its kind's one cloud entry, or as `unassigned`, so the wake's `OVER LIMIT` mark shows it.
 
@@ -164,7 +164,7 @@ Use is counted from live sources:
 ## Wake Section
 
 Every wake that encourages dispatching carries the `Backends:` section, so a captain sees its thread limits and current use before it starts work.
-Those are the wakes whose reasons include `work-pending`, `backlog-review`, or `hourly-duties`, as [Wake Triggers](#wake-triggers) defines them.
+Those are the wakes whose reasons include `work-pending` or `routine-duties`, as [Wake Triggers](#wake-triggers) defines them.
 
 The section has a line for each backend the fleet's agents use or the fleet has a limit on, so spare capacity on an unused backend shows too, and one for unassigned agents:
 
@@ -194,18 +194,17 @@ Ready work means actionable board tasks with status `pending`; `in_progress` tas
 
 1. The fleet is below its minimum, its captain is idle, and the fleet is not full.
    - With ready work on the board, the reason is `work-pending`, and it repeats under the existing cooldown and hourly cap.
-   - With no ready work, the reason is `backlog-review`, sent once each time the fleet enters that state, and then left to the hourly wake.
-     It stays pending until delivered, so a busy captain gets it when it next goes idle, if the state still holds.
-2. The hourly duties are due, every `prompting.duty_seconds`, whatever the captain's state.
-   `hourly-duties` now fires on its own.
+   - With no ready work, there is no low-work reason, and the backlog review rides the routine-duties wake (R-STATE-060).
+2. The routine duties are due, every `prompting.duty_seconds`, whatever the captain's state.
+   `routine-duties` now fires on its own.
 3. An agent may be hung: `stall-likely` or `blocked: <agent>`, whatever the captain's state, spaced by `hang_watch.min_minutes_between_wakes` as today.
 
 What used to fire on its own becomes content:
 
-- Blocked tasks, the running review, and the backlog review are listed in the hourly wake when they apply, and blocked tasks also in a `work-pending` or `backlog-review` wake.
+- Blocked tasks, the running review, and the backlog review are listed in the routine-duties wake when they apply, and blocked tasks also in a `work-pending` wake.
   `board-blocked` and `running-review` are no longer reasons.
 - The no-idle reminder goes in the captain's next wake of any reason, and `no-idle-violation` is no longer a reason.
-- `prompting.backlog_review_seconds`, `prompting.review_seconds`, and `gates.running_review_max_agents` have no use left and are removed.
+- `prompting.backlog_review_seconds`, `prompting.review_seconds`, and `gates.running_review_max_agents` have no use left and are removed, and a policy that holds one is an old format (R-COMPAT-005).
   A policy that still holds one loads, and `check` and the daemon's log name it as ignored.
 
 The outcome check changes with the triggers:
@@ -240,13 +239,13 @@ A captain that is at its limits with ready work waiting asks the quartermaster f
 
 ### Full Fleets
 
-The daemon leaves `work-pending` and `backlog-review` out of a tick's reasons when the fleet is full, because both low-work reasons require spare capacity.
+The daemon leaves `work-pending` out of a tick's reasons when the fleet is full, because the low-work reason requires spare capacity.
 
 - A fleet is full when it has at least one limit or assigned worker, and every backend that it has a limit on or that a worker's entry names has no spare thread or a `status` other than `available`.
 - The low-work wake still goes out when that cannot be shown: a worker entry with no `backend`, an available backend with no limit for the fleet, or a limit, working count, or registry that cannot be read.
-- Only `work-pending` and `backlog-review` are held; hourly duties and hang reasons keep their own cadence.
+- Only `work-pending` is held; routine duties and hang reasons keep their own cadence.
   The hourly wake still goes out on a full fleet and lists the empty board when applicable.
-- The tick's log entry names the held reason as `work-pending: fleet full` or `backlog-review: fleet full`.
+- The tick's log entry names the held reason as `work-pending: fleet full`.
   A held reason consumes no cooldown, and fires on the first tick after a thread frees if the captain is idle and the low-work state still holds.
   A held backlog review fires once after release when the fleet remains below its minimum with no ready work.
   A wake delivered for another reason while full does not delay that release.
@@ -362,8 +361,8 @@ Unit and functional tests cover this contract:
 - Registry schema tests cover required and refused keys for `local` and `cloud`, `lane_limits` uniqueness, and the 500-character limit on `notes`.
 - Agent classification and notional gate tests cover an agent on a `local` entry, a `cloud` entry, a missing entry, an unreadable registry, and no `backend`, with the gate allowing only the readable `local` entry and launch command generation accepting a cloud `backend` without a template.
 - `fleet_backends.py` tests cover every create, read, update, and delete command, limit moves that preserve totals, refused invalid changes leaving the file untouched, comment preservation, event logging without endpoints, `remove` refusal when referenced by an agent entry, and caller and `--ruling` checks.
-- Wake-trigger tests cover idle and working captains, low-work state entry and delivery, independent hourly duties, hang reasons, content-only reviews and blocked tasks, obsolete settings, and reminder delivery before the second outcome window.
-  `TriggerTests.test_in_progress_is_not_ready_work` in the wake-trigger tests proves that an `in_progress`-only board selects `backlog-review`.
+- Wake-trigger tests cover idle and working captains, low-work state entry and delivery, independent routine duties, hang reasons, content-only reviews and blocked tasks, obsolete settings, and reminder delivery before the second outcome window.
+  `TriggerTests.test_in_progress_is_not_ready_work` in the wake-trigger tests proves that an `in_progress`-only board selects no `work-pending`.
 - Full-fleet tests cover both held low-work reasons, their named log entries, hourly and hang wakes while full, the empty-board content, no outcome miss or alarm while full, unknown capacity permitting wakes, and first-tick release without cooldown, with backlog review sent once.
 - Dispatch-wake tests cover the exact reminder, spare and unknown values, unavailable and over-limit backends, unused limited backends, the working-agent minimum line with and without backend lines, the default of 1, preserved configured values, and no-idle wording in wakes, kickoff, and the example.
 - Review-wake tests cover local and cloud backend lines, `agents` wording, `OVER LIMIT`, `unassigned` agents, omitted `notes`, and Ollama's `load unknown (<n> models loaded)` wording.

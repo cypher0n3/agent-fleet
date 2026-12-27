@@ -54,7 +54,7 @@ An example, shown wrapped for reading but stored on one line:
 
 Traces To: R-OUT-018, R-FMT-004, R-FMT-024, R-OUT-013
 
-The deliverer log, kind `agent-fleet-deliverer-log`, is an append-only YAML file with a `records` list in the send state folder (P-03).
+The deliverer log, kind `agent-fleet-deliverer-log`, is an append-only YAML file named `deliverer.yaml`, with a `records` list, in the pane's folder of the send state folder (P-03), in place of the old `deliverer.log`.
 Each record holds `at`, `pane`, `event`, and `detail`.
 The event is one of the [deliverer events](state-machines-herdr.md#closed-lists), and the detail is a mapping of typed values, such as `message_id` and `reason`.
 A person reads the log, and no tool reads a value from it.

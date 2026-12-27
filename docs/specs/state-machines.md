@@ -44,7 +44,7 @@ Traces To: R-STATE-005, R-OUT-008
 
 `transition(item, requested)` fails with the error record `transition_refused` when the requested state is not in the current state's allowed tuple.
 The record holds `subject` (the item's kind and id), `current`, `requested`, and `allowed`, the sorted allowed states.
-The command that asked exits with the owning tool's exit code for refused changes, and nothing is written, so a refused request changes no field and adds no history entry.
+The command that asked exits with the reason `refused_retryable` (exit 10) for a refused change that a corrected or later call can clear, and otherwise with `general_error` (exit 1), and nothing is written, so a refused request changes no field and adds no history entry.
 
 ## Unknown Stored States
 

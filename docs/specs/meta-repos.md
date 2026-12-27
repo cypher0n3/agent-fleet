@@ -63,7 +63,7 @@ meta:
   A child with no entry has no gate the tool knows, and a pin that needs it stops with an error that names the child.
 
 An unknown key under `meta`, a `worktree_layout` outside the two values, or an absolute `path` is a configuration error that names the key.
-The schema file for `fleet-config.yaml` and the shared reader carry the key, and the shared reader `skills/_lib/fleet_config` validates it, so every tool that reads the configuration reports these errors the same way.
+The schema file for `fleet-config.yaml` and the shared reader carry the key, and the shared reader `fleet_config` of the shared skill validates it, so every tool that reads the configuration reports these errors the same way.
 
 ## Meta Tool
 
@@ -80,7 +80,7 @@ It follows the tolerant CLI rules of [Tolerant CLI](cli-tolerance.md) and has th
 - `pin`: make the pin commit; see [Pin Tool](#pin-tool).
 - `check`: report each missing need of a meta repository; see [Meta Repository Needs](#meta-repository-needs).
 
-Each subcommand takes `--config` and `--fleet` and reads the configuration through `skills/_lib/fleet_config`, which carries the `meta` block and validates it against the schema, so an unknown key, a bad `worktree_layout`, or an absolute `path` is an error that names the key.
+Each subcommand takes `--config` and `--fleet` and reads the configuration through `fleet_config` of the shared skill, which carries the `meta` block and validates it against the schema, so an unknown key, a bad `worktree_layout`, or an absolute `path` is an error that names the key.
 The exit status is the same for every subcommand:
 
 - 0: success.
@@ -105,7 +105,7 @@ Declared checkouts under `repos/<name>/` stay the inventory only for a fleet wit
 `fleet_meta.py inventory` prints YAML: each child's name, path, initialized flag, and target branch.
 The target branch of a child is the `branch` value of its `.gitmodules` entry, else `main`.
 When the child has an `origin` remote, the tools fetch it and use `origin/<branch>` as the tip of the target branch.
-A `branch` value that starts with `-` or that `git check-ref-format --branch` rejects is refused, with exit 3, before any git call uses it, and the fetch names an explicit refspec after `--`, so a `.gitmodules` value can never become a git option.
+A `branch` value that starts with `-` or that `git check-ref-format --branch` rejects is refused, with exit 1, before any git call uses it, and the fetch names an explicit refspec after `--`, so a `.gitmodules` value can never become a git option.
 
 ## Landing and Pin Order
 
@@ -217,10 +217,10 @@ Each child is in one state, from the latest gate evidence of [Gate Evidence](#ga
 
 The result is one of these:
 
-- `hold`: some child is red or pending and none has landed; exit 3.
+- `hold`: some child is red or pending and none has landed; the reason `refused_retryable` (exit 10).
 - `land` with `next: <child>`: every child is green or landed, and `next` is the first child in landing order that has not landed; exit 0.
 - `ready-to-pin`: every child has landed; exit 0.
-- `blocked`: some child has landed and another is red; exit 3.
+- `blocked`: some child has landed and another is red; exit 1.
   The note text names the landed and the failed children, for the captain to set `blocked` with `todos.py` and file a decision card.
 
 A unit without `lands_together` uses the same rules.
@@ -267,7 +267,7 @@ Summary: <errors> errors in <checks> checks; <lines> error lines above
 - The exit status is 0 without errors and 1 with any; a usage error of the runner is 2.
 
 This part, the library and its template script, is implemented.
-The library is `skills/_lib/check_report/`, a standard-library package laid out and tested like `skills/_lib/cli_tolerance/`, with its tests in `.ci_scripts/test_check_report.py`.
+The library is `skills/agent-fleet-lib/scripts/check_report/`, a standard-library package laid out and tested like `skills/agent-fleet-lib/scripts/cli_tolerance/`, with its tests in `.ci_scripts/test_check_report.py`.
 The reference Check Report Usage tells agents how to use it and how to read the tail.
 
 - Library: `Collector` with `error(message, check="")`, `warning(message)`, an `error_lines` count, and `finish()`, which prints the warnings, each error line once, and the summary, and returns the exit status; `run_command` runs one command and records a failure.
@@ -307,7 +307,7 @@ Both layouts share these rules:
 The recipe calls `fleet_meta.py wt-add CHILD NAME BRANCH`.
 `NAME` is `<agent>-<unit>`, a lowercase safe name with a hyphen.
 The path is `<meta>/<child>_worktrees/<name>` under `child-worktrees-in-meta` and `../<child>_wt-<name>` under `siblings`.
-The tool refuses, with exit 3, an existing path, an uninitialized child, and, under `child-worktrees-in-meta`, a `<child>_worktrees/` folder that git does not ignore.
+The tool refuses, with exit 1, an existing path, an uninitialized child, and, under `child-worktrees-in-meta`, a `<child>_worktrees/` folder that git does not ignore.
 It creates the branch from the child checkout's `HEAD` when the branch does not exist.
 
 ## Meta Writes
@@ -319,7 +319,7 @@ It has no worktrees and no branches besides `main`, so meta changes never wait o
 Every meta change, whether a pin, a decision-log card, a task-board edit, or a tracking note, is committed directly on `main` in that checkout.
 
 - Lock: one writer at a time.
-  A meta commit takes an exclusive lock on `<meta checkout>/.git/fleet-meta.lock`, using the repository's shared locked-file library `skills/_lib/locked_file`, and holds it from staging to commit.
+  A meta commit takes an exclusive lock on `<meta checkout>/.git/fleet-meta.lock`, using the repository's shared locked-file library `locked_file` of the shared skill, and holds it from staging to commit.
   `fleet_meta.py pin` takes it, and so does the meta repository's `commit` recipe, which an agent uses for every other meta commit.
   A second writer waits up to 30 seconds, then stops with an error that names the lock; it never commits without the lock.
 - Writers: only captains, and meta agents, commit to it.
@@ -423,8 +423,8 @@ A clean check is one `meta-check` item that is `present`, and each warning of th
 Traces To: R-META-014
 
 `fleet_meta.py check` creates whatever is missing of each known agent's folder, `_inbox/`, `read/`, and `.gitignore` through the shared reader's helper, by the rule of [Missing Inboxes](fleet-config.md#missing-inboxes), so a missing agent folder is created and is not a finding.
-For each path it creates it prints `Note: created <path>`, and it lists the path in the YAML result under `created`.
-With `--dry-run` it creates nothing, prints `Note: would create <path>`, and lists the paths under `would_create`.
+For each path it creates it reports a `created` note record, and it lists the path in the YAML result under `created`.
+With `--dry-run` it creates nothing, reports a `would_create` note, and lists the paths under `would_create`.
 A missing inbox is therefore not an error and does not change the exit status.
 A folder that cannot be created, for example from a read-only parent, or a file where the inbox or its `read/` folder belongs, is a `wrong` finding `inbox-<name>` for that agent, and the check keeps going, as [Reporting Every Error](#reporting-every-error) requires.
 The check never creates an inbox for a name that is not known, and it never removes or changes an existing inbox.
@@ -451,7 +451,7 @@ Panes, sessions, status, and any other live state never go in it, so the ban on 
 - Fleet name: the file carries a top-level `fleet` key naming the fleet it belongs to; the schema gains the key, optional in a multi-fleet map, where the map key names the fleet, and required in a single-fleet tracked file.
   A tracked file whose `fleet` differs from the fleet being run, or has none, is a configuration error that names both and the file.
 - Which file wins: when the per-user file for that fleet exists, it is read whole, and the tracked file is not merged or read for any key.
-  The tool writes one `Note: <tracked path> is ignored; <per-user path> is used` per run, naming both paths.
+  The tool reports one note record of code `ignored` per run, with the tracked path in `from` and the per-user path in `to`.
 - No second copy: a tool that would create the per-user file, such as a setup step, does nothing when the tracked file exists and prints a Note naming it.
   A tool that would create the tracked file does nothing when the per-user file exists and prints a Note naming it.
 - File selection follows [Discovery and Precedence](fleet-config.md#discovery-and-precedence), including whole-file precedence.

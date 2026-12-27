@@ -68,7 +68,8 @@ Interim rulings take the place of silent defaults, and the fleet monitor does no
 Traces To: R-STATE-052
 
 A `deferred` card carries `revisit_at`.
-The commands that list cards add `due: true` to a deferred card whose `revisit_at` has passed, and `due` is computed on read and never stored.
+The commands that list cards leave out a deferred card until its `revisit_at` has passed (R-STATE-071), then list it as open with `due: true`, and `due` is computed on read and never stored.
+An `interim` card is listed as open.
 A deferred card is not moved by time.
 It stays `deferred` until a command changes its status.
 
@@ -92,16 +93,19 @@ No tool reads a list or a default for a missing status, and a missing status fai
 
 ### Check Result
 
-Traces To: R-STATE-025, R-OUT-012
+Traces To: R-STATE-025, R-STATE-071, R-STATE-072, R-OUT-012
 
-`check LETTER` prints the card's `status` and its result code, and exits with the decision log's block in the [exit-code table](output-contracts.md#exit-codes).
+`check LETTER` prints the card's `status` and its result code, and exits `0` for a result that needs no attention, since the result is data in the record; a missing card is the error record `card_missing` with exit `1`, and the two overdue results below exit `1`.
 The result is one of these.
 
-- `open`: the card's status is `open`, `interim`, or `deferred`; exit `0`.
-- `answered`: exit `decision_log_answered`.
-- `closed_without_answer`: the status is `withdrawn`, `superseded`, or `duplicate`; exit `decision_log_closed`.
-- `missing`: no card holds the letter; exit `decision_log_missing`.
+- `open`: the card's status is `open`, or it is `interim` and not older than the age limit, or it is `deferred` and its `revisit_at` has not passed; exit `0`.
+- `deferred_due`: the card is `deferred` and its `revisit_at` has passed; exit `1`.
+- `interim_stale`: the card is `interim` and older than the age limit; exit `1`.
+- `answered`: the card is answered; exit `0`.
+- `closed_without_answer`: the status is `withdrawn`, `superseded`, or `duplicate`; exit `0`.
+- `missing`: no card holds the letter; the error record `card_missing`, exit `1`.
 
-Only the `answered`, `closed_without_answer`, and `missing` results mark a blocker stale.
-Exit `1` still means the check itself failed.
-How `interim` and `deferred` should read for a blocker ledger is an open question in [Open Questions](open-questions.md).
+Only the `answered`, `closed_without_answer`, and `missing` results mark a blocker stale; `open`, `deferred_due`, and `interim_stale` keep it, and an interim or deferred card reads as open for a blocker ledger.
+An exit `1` with a `card_missing` or other error record means the check itself failed or found no card.
+The age limit is the switch `--interim-max-age-seconds`, with the environment variable `DECISION_LOG_INTERIM_MAX_AGE_SECONDS` below it and the default 604800 seconds, by the configuration precedence of [Tolerant CLI](cli-tolerance.md).
+An `interim` card's age is the time since its last status change, read from the card's history.

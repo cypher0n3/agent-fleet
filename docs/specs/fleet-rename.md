@@ -75,13 +75,13 @@ A failed step stops the rename, prints `result: partial` with `done`, `remaining
 A failure before any step finished removes the record and says that nothing changed.
 
 `paths.config_dir`, which every fleet tool uses to find a fleet's folder, reads the record.
-For either name it writes one `Note:` with both commands on a lookup, and refuses with them on an operational or mutating request, which includes a daemon start.
+For either name it reports one note record, with both commands as remedies, on a lookup, and refuses with them on an operational or mutating request, which includes a daemon start.
 
 ## Records and Output
 
 Traces To: R-FLEET-234, R-FLEET-236
 
-Each finished step appends `fleet rename OLD to NEW: <step>` to the event log in the moved state folder, and a last line says the rename is complete.
+Each finished step appends a `note` event to the event log in the moved state folder, with `data.step` set to the step name, `data.old`, and `data.new`, and a last `note` event with `data.step` set to `complete`.
 The event log is the one place that records the rename; the wake log keeps the daemon as its one writer.
 
 Output is a YAML mapping of `fleet`, `new_name`, `dry_run`, `result`, `steps`, and `by_hand`.

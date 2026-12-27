@@ -4,38 +4,26 @@
 
 This document lists what the requirements and specifications leave undecided, and where the specifications chose a detail that the owner should confirm.
 It does not guess at an answer.
-The owner's answered questions are in [Owner Answers](../requirements/owner-answers.md).
+The owner's answered questions, including those that were once listed here, are in [Owner Answers](../requirements/owner-answers.md).
 Each item names the requirement or specification it blocks.
-
-## Questions Left Open by the Owner
-
-These two parts of question 21 are open, and they block [Backend Status](state-machines-agent-fleet.md#backend-status).
-
-1. How is a `suspect` backend health-checked, and what is the check's input and its pass condition (R-STATE-047)?
-   Until it is decided, no tool runs the check, and the exit from `suspect` is undefined.
-2. Who may set each backend status (R-STATE-044 to R-STATE-047)?
-   The operator, the quartermaster, a fleet's captain, and the monitor itself are the candidates, and no source says which may set which.
 
 ## Undecided Details
 
 These details are not decided anywhere, and each needs a decision before the code is written.
 
-1. The "keeps the captain informed" test of the busy-fleet skip (R-STATE-062).
-   The skip code `fleet_busy` exists, and no scheduled wake is skipped for it until the test is defined.
-2. Whether the hourly-duties wake keeps its own `backlog_review` reason (R-STATE-060).
-   The specification sends every backlog-review wake through one gate and one stamp, which removes that second source.
-3. The exact members of every closed list that the requirements name and do not enumerate (R-OUT-012, R-FMT-004):
+1. The exact members of every closed list that the requirements name and do not enumerate (R-OUT-012, R-FMT-004):
    the skip codes, the event names, the degraded conditions, the wake `ack` outcomes `read`, `acting`, `deferred`, and `declined`, the notes codes, the error codes, the evidence `where` kinds, and the send reasons with their retry and stop flags.
    The lists in the specifications are initial lists derived from the code audits, and each must be checked against every place the code writes such a value.
-   In particular, `unknown_state` and `missing_field` are classified as a retryable and a permanent refusal, and the owner should confirm that split.
-4. The exit-code blocks and numbers (R-STATE-036).
-   The specification proposes the blocks `10` to `29` for herdr, `30` to `49` for agent fleet, `50` to `59` for decision log, `60` to `69` for task management, `70` to `79` for work log, and `80` to `89` for shared codes, with the numbers listed in the [exit-code table](output-contracts.md#exit-codes).
-5. How `check` of a decision card reads the new states `interim` and `deferred` for a blocker ledger (R-STATE-025).
-   The specification reads them as open, with exit `0`.
-6. The requirement ids for the safe-send behavior that has none yet.
+   Each error code must also be classified as retryable or permanent by R-OUT-022.
+2. The requirement ids for the safe-send behavior that has none yet.
    The register says the rest of the reference is to be given ids, and the sections of [Safe-Send Behavior](safe-send.md) for steering, headerless sends, and long messages trace to none.
-7. Where the private-detail patterns are kept for the gate's scan (R-PKG-008).
+3. Where the private-detail patterns are kept for the gate's scan (R-PKG-008).
    They cannot be committed, because they would be the private detail.
+
+4. How the bounded did-you-mean candidates of R-FLEET-253 are chosen without edit-distance matching.
+   The specification does not choose a method, and prefix and alias-dictionary matches are the likely ones.
+5. The carried role-free `agents` map fallback, which finds a captain and an envoy by name when no entry has a `role` key.
+   R-COMPAT-001 reads only the new formats, so the fallback may be an old format, and the specification keeps it until the owner rules.
 
 ## Differences Between Documents
 
@@ -60,7 +48,8 @@ These are places where two source documents disagree, and the specification chos
 
 These choices fill a gap that the requirements leave, and each can change without changing a requirement.
 
-1. The policy key names `prompting.wake_cadence` and `prompting.backlog_review_period_seconds`.
+1. The policy key names `prompting.wake_cadence` and `backend_check`, the event names `wake_delayed` and `backend_check`, and the codes `captain_working`, `delay_bound`, `seat_working`, `no_slot`, and `status_not_allowed`.
+   The routine-duties wake fires on the cadence, and the regular check-in wake is the other scheduled wake that a working captain delays; the rulings do not say how the two relate when the cadence is the same.
 2. The names of the switches that the requirements leave open, `--clean` for a clean relaunch and `--owner-reopens` for a decision card's reopen, and the closed list of session states `known`, `pending`, and `unknown`.
 3. The monitor state file's shape: the keys, the seat record's fields, where each machine's state is stored, and the registry of key readers that makes R-STATE-040 testable.
 4. The place of a grant's status, the `grants` map of the monitor state file, in place of the policy file (proposed change P-14).
@@ -73,19 +62,7 @@ These choices fill a gap that the requirements leave, and each can change withou
 
 ## Carried Material
 
-1. The carried specifications still describe today's formats: event log lines, printed summaries, UTC times, and sender roles.
-   Their requirements are amended, but the specification text is not yet rewritten to the records, the local time form, and the `name@fleet` addresses of the new specifications.
-   Where they disagree, the new specification governs, and each carried section that disagrees needs a rewrite pass.
-2. The carried specifications name today's code layout, including `skills/_lib/` packages and the import path that [YAML Subset and Schema Subset](yaml-lite.md) describes.
-   R-PKG-005 replaces that loading with `require_skill`, so those sections need a rewrite to the layout of [Packaging and Shared Code Loading](packaging.md).
-3. The carried documents' skills sync parts, the old-path move parts, and the permanent alias part are not carried (R-PKG-010, R-MIG-001, R-MIG-002).
-   This repository's reading of Q3 and Q4 is that R-FLEET-158, R-FLEET-159, R-FLEET-161, and R-ARMADA-011 are compatibility code and move to the migration skill, which the owner should confirm.
-4. The carried text put the shared CLI settings and the task tool's settings in a folder named for the host skills collection.
-   They now sit directly in the agent-fleet configuration folder, and the environment variable for the standard input wait is `AGENT_FLEET_CLI_STDIN_WAIT_SECONDS`.
-   The owner should confirm both names.
-5. The routine work item for syncing the skills checkout is now named `skills-sync`, since the old name held the host collection's name.
-   The owner should confirm the closed-list value.
-6. R-TODOS-057 treats a task with no status as `pending` and with no priority as `medium`, while R-STATE-053 declares the status list and R-STATE-010 records each change.
-   Whether a missing status stays a default or becomes a refused file is not decided.
-7. The backend capacity requirements moved into their own document to keep the agent fleet requirements within the document length limit.
+1. The carried specifications were rewritten to the new formats where this pass found old ones, and the carried text may still hold an old form that a search did not find.
+   Where a carried section disagrees with a new specification, the new one governs, and the disagreement is a defect to fix.
+2. The backend capacity requirements moved into their own document to keep the agent fleet requirements within the document length limit.
    No id changed.

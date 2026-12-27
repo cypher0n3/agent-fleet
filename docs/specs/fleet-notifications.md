@@ -22,7 +22,7 @@ The end of a missing-captain episode and the end of a watchdog episode each send
 The card stays the record of truth.
 Changed: a notification carries real detail, as [Notifications Carry Detail](#notifications-carry-detail) describes, and does not only point to the card.
 
-The notifier's result is recorded for each card or alert as an event-log line, where `<key>` is the key of the card or alert, `NOTIFY <key> sent`, `NOTIFY <key> failed: <detail>`, or `NOTIFY <key> skipped: <reason>`, because the decision log has no command to annotate an existing card.
+The notifier's result is recorded for each card or alert as a `notify` event with `data.key`, the key of the card or alert, and `data.result` of `sent`, `failed`, or `skipped`, with the cause as a code in `data.cause` and the text in `detail`, because the decision log has no command to annotate an existing card.
 A failed notification is never treated as delivered, and a skipped one is not either.
 `notify.quiet_hours` (mapping, optional, with `start` and `end` as local `HH:MM` strings) suppresses notifications, recorded as `skipped: quiet-hours`, except those for the daemon-down and herdr-unreachable alerts.
 
@@ -60,7 +60,7 @@ A macOS launchd agent runs in the user's GUI session, so it needs no bus setup.
 
 Notifications are best-effort.
 A missing or failing notifier never blocks or delays the card, and the card is written first.
-The first failure in an episode writes one `DEGRADED notifier: <what>; <detail>` line to the event log through the event log writer, and the episode's end or the next success writes `RECOVERED notifier: <what>`, with no line per attempt (R-FLEET-041).
+The first failure in an episode writes one `degraded` event with `data.component` set to `notifier` to the event log through the event log writer, and the episode's end or the next success writes a `recovered` event, with no entry per attempt (R-FLEET-041).
 `fleet-monitor status` shows the resolved mode, `auto` resolving to off with its reason, and any active notifier degraded state.
 
 ## Agent Notes
@@ -111,7 +111,7 @@ Its requester is the sender, and its key is `note:<fleet>:<sender>:<stamp>`, whe
 A card whose key does not end in such a stamp, whose level is not `urgent` or `fyi`, or whose `created` is not a timestamp is not read as a note, so one damaged card never stops a send or a daemon tick.
 It goes to the fleet log of the sender's captain; the quartermaster's or admiral's card goes to the first captain's log, as the watchdog's cards do.
 The tool creates that log with `init --fleet` when it is missing, as the daemon does.
-The notification result is not written to the card, because the card is written before the notification is sent and the decision log has no command to annotate a card; the result is the `NOTIFY` event-log line of [Note Recording](#note-recording).
+The notification result is not written to the card, because the card is written before the notification is sent and the decision log has no command to annotate a card; the result is the `notify` event of [Note Recording](#note-recording).
 
 ### Who May Send
 
@@ -141,7 +141,7 @@ The next note that is shown adds a line that says how many notes were held since
 On macOS, an `urgent` note stays on screen only when the alert style for Script Editor is set to Alerts in System Settings.
 
 A note's quiet hours are the policy's `notify.quiet_hours`, and its level's `quiet_hours` key decides what happens in them, so the notifier's own quiet-hours rule does not apply to a note again.
-Only a note that was shown counts against a rate limit, measured from the time of its last `NOTIFY <key> sent` line, which this host wrote when the note was shown.
+Only a note that was shown counts against a rate limit, measured from the `at` time of its last `notify` event with `data.result` of `sent`, which this host wrote when the note was shown.
 A held note counts on the held line from the time of the `NOTIFY` line that held it, so a note held while another is shown in the same tick is still counted on the next note shown.
 A note's own time, which orders held notes and dates any other note, is its card's `created`, also this host's clock; the stamp in the key is only part of the key and is never read as a time.
 When the window a rate limit or the status count needs reaches back past the start of the current event log, the newest rotated backup of the log is read as well.
@@ -216,7 +216,7 @@ The policy's `notify.hung_excerpt` set to `false` leaves the excerpt out.
 
 ### Note Recording
 
-Each note writes `NOTIFY <key> sent`, `NOTIFY <key> failed: <detail>`, or `NOTIFY <key> skipped: <reason>` to the event log, as card notifications already do.
+Each note writes a `notify` event with `data.result` of `sent`, `failed`, or `skipped` to the event log, as card notifications already do.
 A note held for quiet hours is `skipped: quiet hours`, a dropped one `skipped: quiet hours, dropped`, and one over its rate limit `skipped: rate limit`; the last line for a key is its current outcome.
 `fleet-monitor status` counts the notes sent and held in the last 24 hours, under `notify.notes` as `sent` and `held`.
 
