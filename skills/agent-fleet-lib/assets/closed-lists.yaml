@@ -58,6 +58,7 @@ repair_steps:
   - default_filled
   - key_synonym
   - null_stripped
+  - punctuation_strip
   - repeat_collapsed
   - separator_fold
   - unknown_key_stripped

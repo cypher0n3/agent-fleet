@@ -25,8 +25,9 @@ from .errors import FleetError, remedy
 from .records import note
 
 MAX_CANDIDATES = 8
-KEY_STEPS = ["case_fold", "separator_fold", "key_synonym"]
-VALUE_STEPS = ["case_fold", "separator_fold", "alias_dictionary"]
+KEY_STEPS = ["punctuation_strip", "case_fold", "separator_fold", "key_synonym"]
+VALUE_STEPS = ["punctuation_strip", "case_fold", "separator_fold", "alias_dictionary"]
+WRAPPERS = " \t\r\n`'\"*<>()[]{}:;,."
 
 
 class _Missing:
@@ -34,6 +35,11 @@ class _Missing:
 
 
 MISSING = _Missing()
+
+
+def strip_wrappers(text: str) -> str:
+    """Return text without the whitespace, quotes, backticks, brackets, and punctuation around it."""
+    return text.strip(WRAPPERS)
 
 
 def fold(text: str) -> str:
@@ -103,11 +109,12 @@ def _resolve_key(spec: CommandSpec, names: set[str], key: str, notes: list[dict]
     """Return the field `key` names after key repair, or None when no step maps it."""
     if key in names:
         return key
-    for step, candidate in (("case_fold", key.lower()), ("separator_fold", fold(key))):
+    base = strip_wrappers(key)
+    for step, candidate in (("punctuation_strip", base), ("case_fold", base.lower()), ("separator_fold", fold(base))):
         if candidate in names:
             notes.append(note("repaired", switch=key, old=key, new=candidate, step=step))
             return candidate
-    target = spec.synonyms.get(fold(key))
+    target = spec.synonyms.get(fold(base))
     if target is not None:
         notes.append(note("repaired", switch=key, old=key, new=target, step="key_synonym"))
     return target
@@ -125,12 +132,25 @@ def _repair_value(item: Field, value: object, dictionary: dict, notes: list[dict
         return value
     if isinstance(value, str):
         aliases = dictionary["values"].get(item.alias_domain, {})
-        for step, candidate in (("case_fold", value.lower()), ("separator_fold", fold(value)),
-                                ("alias_dictionary", aliases.get(fold(value)))):
+        base = strip_wrappers(value)
+        for step, candidate in (("punctuation_strip", base), ("case_fold", base.lower()),
+                                ("separator_fold", fold(base)), ("alias_dictionary", aliases.get(fold(base)))):
             if candidate in allowed:
                 notes.append(note("repaired", switch=item.name, old=value, new=candidate, step=step))
                 return candidate
     raise _refuse(f"{value!r} is not a value of {item.name}", item.name, VALUE_STEPS, list(allowed), value=value)
+
+
+def _settle(result: dict, given: dict[str, str], target: str, key: str, value: object, notes: list[dict]) -> None:
+    """Two keys name one field: the canonical key wins and the other is dropped with a note; two spellings of a
+    non-canonical key are a conflict."""
+    if key == target:
+        notes.append(note("dropped", switch=given[target], step="key_synonym"))
+        result[target], given[target] = value, key
+    elif given[target] == target:
+        notes.append(note("dropped", switch=key, step="key_synonym"))
+    else:
+        raise _refuse(f"{key!r} repeats the field {target}", target, KEY_STEPS, conflict=[key, given[target]])
 
 
 def repair(spec: CommandSpec, arguments: dict, dictionary: dict | None = None, partial: bool = False) -> Repaired:
@@ -144,6 +164,7 @@ def repair(spec: CommandSpec, arguments: dict, dictionary: dict | None = None, p
     names = {item.name for item in spec.fields}
     notes: list[dict] = []
     result: dict = {}
+    given: dict[str, str] = {}
     for key, value in arguments.items():
         target = _resolve_key(spec, names, key, notes)
         if target is None:
@@ -151,9 +172,10 @@ def repair(spec: CommandSpec, arguments: dict, dictionary: dict | None = None, p
         elif value is None:
             notes.append(note("dropped", switch=key, step="null_stripped"))
         elif target in result:
-            raise _refuse(f"{key!r} repeats the field {target}", target, KEY_STEPS, conflict=[key, target])
+            _settle(result, given, target, key, value, notes)
         else:
             result[target] = value
+            given[target] = key
     for item in spec.fields:
         if item.allowed is not None and item.name in result:
             result[item.name] = _repair_value(item, result[item.name], dictionary, notes)

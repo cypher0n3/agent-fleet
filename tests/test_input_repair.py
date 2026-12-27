@@ -57,12 +57,30 @@ class KeyRepairTests(unittest.TestCase):
                          [("dropped", "unknown_key_stripped", "color"), ("dropped", "null_stripped", "note"),
                           ("defaulted", "default_filled", "priority")])
 
-    def test_two_keys_for_one_field_are_refused(self):
+    def test_the_canonical_key_wins_over_a_synonym_in_either_order(self):
+        for arguments in ({"task_id": 1, "ID": 2}, {"ID": 2, "task_id": 1}):
+            result = ir.repair(SPEC, arguments)
+            self.assertEqual(result.arguments["task_id"], 1)
+            dropped = [n for n in result.notes if n["code"] == "dropped"]
+            self.assertEqual([(n["switch"], n["step"]) for n in dropped], [("ID", "key_synonym")])
+        result = ir.repair(SPEC, {"task_id": 1, "id": 2})
+        self.assertEqual(result.arguments["task_id"], 1)
+
+    def test_two_synonyms_for_one_field_are_refused(self):
         with self.assertRaises(FleetError) as caught:
-            ir.repair(SPEC, {"task_id": 1, "ID": 2})
+            ir.repair(SPEC, {"Id": 1, "ID": 2})
         record = caught.exception.record()
         self.assertEqual((record["code"], record["retryable"], record["conflict"]),
-                         ("input_unrecognized", True, ["ID", "task_id"]))
+                         ("input_unrecognized", True, ["ID", "Id"]))
+
+    def test_punctuation_and_wrappers_are_stripped_from_keys_and_values(self):
+        result = ir.repair(SPEC, {"`task_id`:": 1, "**state**": ' "Done." ', "(note)": "x"})
+        self.assertEqual(result.arguments, {"task_id": 1, "status": "done", "note": "x", "priority": "normal"})
+        self.assertEqual([(n["switch"], n["step"]) for n in result.notes],
+                         [("`task_id`:", "punctuation_strip"), ("**state**", "key_synonym"),
+                          ("(note)", "punctuation_strip"), ("status", "case_fold"), ("priority", "default_filled")])
+        self.assertEqual(ir.repair(SPEC, {"task_id": 1, "status": "`done`"}).notes[0]["step"], "punctuation_strip")
+        self.assertEqual(ir.strip_wrappers(" <`Done`>; "), "Done")
 
 
 class ValueRepairTests(unittest.TestCase):

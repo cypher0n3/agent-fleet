@@ -87,9 +87,11 @@ class ParseTests(unittest.TestCase):
             tc.parse(CLI, ["add", "--kind", "finding", "--title", "a", "--title", "b"])
         self.assertEqual(caught.exception.details["conflict"], ["a", "b"])
 
-    def test_synonym_repeat_is_a_conflict(self):
-        with self.assertRaises(FleetError):
-            tc.parse(CLI, ["add", "--kind", "finding", "--type", "question"])
+    def test_the_canonical_switch_beats_its_synonym(self):
+        parsed = tc.parse(CLI, ["add", "--kind", "finding", "--type", "question"])
+        self.assertEqual(parsed.arguments["kind"], "finding")
+        self.assertEqual(steps(parsed), ["key_synonym"])
+        self.assertEqual(parsed.notes[0]["code"], "dropped")
 
     def test_missing_value_and_double_dash(self):
         parsed = tc.parse(CLI, ["add", "--kind", "finding", "--title"])
