@@ -57,13 +57,13 @@ Traces To: R-FMT-029, R-OUT-013, R-OUT-014
 A card's `type` is one of `decision`, `question`, and `note` (P-08, OQ-14), and the card has no `kind` field, because `kind` names only a file format.
 A card also carries the boolean `blocking`, false by default, which is true for a card that blocks work, such as the card an agent opens to ask for direction, so no tool tests the start of its question.
 A `note` card is an agent's note to the operator, with `note` holding `level`, `link`, and `captain` as separate fields, so the context carries no `Level:`, `Link:`, or `Captain:` lines.
-A card's `blocks` is a list of typed references, records of `kind`, `id`, and optionally `tracker` and `url` as [Typed References](file-formats.md#typed-references) shapes them, to the work that it blocks, with `kind` from the closed list `card_ref_kinds` of [Card References](#card-references).
+A card's `blocks` is a list of typed references, records of `type`, `id`, and optionally `tracker` and `url` as [Typed References](file-formats.md#typed-references) shapes them, to the work that it blocks, with `type` from the closed list `card_ref_types` of [Card References](#card-references).
 The migration maps the old `kind: blocked` to `blocking: true` and the old `kind: note` to `type: note`.
 
 ## Card References
 
 Traces To: R-FMT-029
 
-The closed list `card_ref_kinds` holds the kinds that a card's `blocks` may name: `card`, `issue`, `pull_request`, `task`, and `url`.
-It is separate from the shared `ref_kinds` list of [Typed References](file-formats.md#typed-references), and it is neither extended by the `ref_kinds` setting nor extends it.
-A tool refuses a kind outside the list with the error code `unknown_ref_kind`, the kind as its `subject`, and the five kinds as its `candidates`.
+The closed list `card_ref_types` holds the types that a card's `blocks` may name: `card`, `issue`, `pull_request`, `task`, and `url`.
+It is separate from the shared `ref_types` list of [Typed References](file-formats.md#typed-references), and it is neither extended by the `ref_types` setting nor extends it.
+A tool refuses a type outside the list with the error code `unknown_ref_type`, the type as its `subject`, and the five types as its `candidates`.
