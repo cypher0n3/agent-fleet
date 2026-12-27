@@ -10,7 +10,8 @@ disable=
     locally-disabled,
     suppressed-message,
     file-ignored,
-    useless-suppression
+    useless-suppression,
+    too-few-public-methods
 
 [FORMAT]
 max-line-length=120
@@ -20,8 +21,9 @@ max-line-length=120
 no-docstring-rgx=^(_|test_)
 
 [DESIGN]
-max-args=8
-max-positional-arguments=8
+max-args=7
+max-positional-arguments=7
+max-returns=8
+max-branches=15
+max-statements=60
 max-locals=20
-max-returns=10
-min-public-methods=1

@@ -29,7 +29,7 @@ def loads_text(text: str, schema: Schema, path: Path) -> dict:
     except yaml_subset.YamlError as error:
         raise FleetError("yaml_invalid", f"{path}: {error}", subject=str(path), line=error.line) from error
     body = {key: value for key, value in data.items() if key not in _HEADER}
-    validate(schema, body, str(path))
+    validate(schema, body, str(path), "file_invalid")
     return body
 
 
@@ -70,7 +70,7 @@ def load_records(path: Path, schema: Schema) -> list[dict]:
     for number, record in enumerate(records, 1):
         check_fields(path, schema.kind, record.get("schema"), record.get("kind"))
         body = {key: value for key, value in record.items() if key not in _HEADER}
-        validate(schema, body, f"{path} record {number}")
+        validate(schema, body, f"{path} record {number}", "file_invalid")
         bodies.append(body)
     return bodies
 

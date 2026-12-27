@@ -31,28 +31,6 @@ address_types:
   - human
   - lane
 
-# Error record codes (R-OUT-008); a tool's own codes are added here.
-error_codes:
-  - agent_type_unknown
-  - agent_types_unavailable
-  - file_missing
-  - file_unreadable
-  - identity_invalid
-  - lock_timeout
-  - ndjson_invalid
-  - old_format
-  - output_folder_unsafe
-  - pattern_invalid
-  - reserved_name
-  - skill_missing
-  - state_unknown_value
-  - time_invalid
-  - transition_refused
-  - unsupported_file
-  - usage
-  - validation_failed
-  - yaml_invalid
-
 # The outcome of a command that changes something (R-OUT-003).
 outcomes:
   - created
@@ -71,3 +49,13 @@ note_codes:
   - normalized
   - repaired
   - would_create
+
+# The step token of a repair note (R-OUT-011, owner ruling OQ-05); see agent_fleet_lib.input_repair.
+repair_steps:
+  - alias_dictionary
+  - case_fold
+  - default_filled
+  - key_synonym
+  - null_stripped
+  - separator_fold
+  - unknown_key_stripped

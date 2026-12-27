@@ -59,7 +59,7 @@ class HeaderTests(TempCase):
             with self.subTest(text=text), self.assertRaises(FleetError) as caught:
                 self.check(text)
             error = caught.exception
-            self.assertEqual((error.code, error.exit_code), ("old_format", 80))
+            self.assertEqual((error.code, error.exit_code, error.retryable), ("old_format", 11, False))
             self.assertIn("agent-fleet-migrate", error.message)
             self.assertEqual(error.record()["remedies"][0]["skill"], "agent-fleet-migrate")
             self.assertEqual(error.subject, "/f")
@@ -68,7 +68,7 @@ class HeaderTests(TempCase):
         for text in ("schema: 2\nkind: agent-fleet-todo\n", "schema: 1\nkind: agent-fleet-policy\n"):
             with self.subTest(text=text), self.assertRaises(FleetError) as caught:
                 self.check(text)
-            self.assertEqual((caught.exception.code, caught.exception.exit_code), ("unsupported_file", 81))
+            self.assertEqual((caught.exception.code, caught.exception.exit_code), ("unsupported_file", 16))
         self.assertEqual(caught.exception.record()["schema"], 1)
         self.assertEqual(caught.exception.record()["kind"], "agent-fleet-policy")
 
@@ -121,12 +121,13 @@ class YamlFileTests(TempCase):
         path = self.write("s.yaml", "schema: 1\nkind: agent-fleet-todo\nn: x\n")
         with self.assertRaises(FleetError) as caught:
             envelope.load(path, SCHEMA)
-        self.assertEqual(caught.exception.code, "validation_failed")
+        self.assertEqual((caught.exception.code, caught.exception.retryable), ("file_invalid", False))
         good = self.dir / "g.yaml"
         envelope.save(good, SCHEMA, {"n": 1})
         before = good.read_text()
-        with self.assertRaises(FleetError):
+        with self.assertRaises(FleetError) as refused:
             envelope.save(good, SCHEMA, {"n": "x"})
+        self.assertEqual((refused.exception.code, refused.exception.retryable), ("validation_failed", True))
         self.assertEqual(good.read_text(), before)
 
     def test_missing_file(self):
@@ -197,7 +198,7 @@ class NdjsonTests(TempCase):
         bad = self.write("bad.ndjson", '{"schema":1,"kind":"agent-fleet-saved-message","n":"x"}\n')
         with self.assertRaises(FleetError) as caught:
             envelope.load_records(bad, RECORDS)
-        self.assertEqual(caught.exception.code, "validation_failed")
+        self.assertEqual(caught.exception.code, "file_invalid")
 
     def test_ndjson_reader(self):
         self.assertEqual(ndjson.loads('{"a":1}\n\n{"b":"é"}\n', "/f"), [{"a": 1}, {"b": "é"}])

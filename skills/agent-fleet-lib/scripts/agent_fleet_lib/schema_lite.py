@@ -87,32 +87,25 @@ def check_node(node: object, where: str) -> None:
 
 def problems(node: dict, value: object, path: str = "") -> list[dict]:
     """Return the problems of `value` against `node`, each a record of its path and a code."""
-    where = path or "."
     if value is None:
-        return [] if node.get("nullable") else [{"path": where, "problem": "wrong_type", "expected": node["type"]}]
+        if node.get("nullable"):
+            return []
+        return [{"path": path or ".", "problem": "wrong_type", "expected": node["type"]}]
+    return _CHECKS[node["type"]](node, value, path)
+
+
+def _any_problems(_node: dict, _value: object, _path: str) -> list[dict]:
+    return []
+
+
+def _scalar_problems(node: dict, value: object, path: str) -> list[dict]:
     kind = node["type"]
-    if kind == "any":
-        return []
-    if kind in _SCALARS:
-        good = isinstance(value, _SCALARS[kind]) and (kind == "bool" or not isinstance(value, bool))
-        return [] if good else [{"path": where, "problem": "wrong_type", "expected": kind}]
-    if kind in ("instant", "address"):
-        return _text_problems(kind, value, where)
-    if kind == "enum":
-        allowed = node["values"] if "values" in node else ALL[node["closed"]]
-        return [] if value in allowed else [{"path": where, "problem": "not_in_list", "value": value}]
-    if kind == "list":
-        if not isinstance(value, list):
-            return [{"path": where, "problem": "wrong_type", "expected": "list"}]
-        return [p for index, item in enumerate(value) for p in problems(node["items"], item, f"{path}[{index}]")]
-    if not isinstance(value, dict):
-        return [{"path": where, "problem": "wrong_type", "expected": kind}]
-    if kind == "dict":
-        return [p for key, item in value.items() for p in problems(node["values"], item, f"{path}.{key}")]
-    return _map_problems(node, value, path)
+    good = isinstance(value, _SCALARS[kind]) and (kind == "bool" or not isinstance(value, bool))
+    return [] if good else [{"path": path or ".", "problem": "wrong_type", "expected": kind}]
 
 
-def _text_problems(kind: str, value: object, where: str) -> list[dict]:
+def _text_problems(node: dict, value: object, path: str) -> list[dict]:
+    kind = node["type"]
     text = value if isinstance(value, str) else ""
     try:
         if kind == "instant":
@@ -120,11 +113,30 @@ def _text_problems(kind: str, value: object, where: str) -> list[dict]:
         else:
             parse_address(text)
     except FleetError:
-        return [{"path": where, "problem": f"bad_{kind}"}]
+        return [{"path": path or ".", "problem": f"bad_{kind}"}]
     return []
 
 
-def _map_problems(node: dict, value: dict, path: str) -> list[dict]:
+def _enum_problems(node: dict, value: object, path: str) -> list[dict]:
+    allowed = node["values"] if "values" in node else ALL[node["closed"]]
+    return [] if value in allowed else [{"path": path or ".", "problem": "not_in_list", "value": value}]
+
+
+def _list_problems(node: dict, value: object, path: str) -> list[dict]:
+    if not isinstance(value, list):
+        return [{"path": path or ".", "problem": "wrong_type", "expected": "list"}]
+    return [p for index, item in enumerate(value) for p in problems(node["items"], item, f"{path}[{index}]")]
+
+
+def _dict_problems(node: dict, value: object, path: str) -> list[dict]:
+    if not isinstance(value, dict):
+        return [{"path": path or ".", "problem": "wrong_type", "expected": "dict"}]
+    return [p for key, item in value.items() for p in problems(node["values"], item, f"{path}.{key}")]
+
+
+def _map_problems(node: dict, value: object, path: str) -> list[dict]:
+    if not isinstance(value, dict):
+        return [{"path": path or ".", "problem": "wrong_type", "expected": "map"}]
     found = [{"path": f"{path}.{name}", "problem": "missing_field"}
              for name in node.get("required", ()) if name not in value]
     for name, item in value.items():
@@ -135,9 +147,19 @@ def _map_problems(node: dict, value: dict, path: str) -> list[dict]:
     return found
 
 
-def validate(schema: Schema, body: object, subject: str) -> None:
-    """Raise `validation_failed` with up to MAX_PROBLEMS problem paths when body breaks the schema."""
+_CHECKS = {
+    "any": _any_problems, "str": _scalar_problems, "int": _scalar_problems, "float": _scalar_problems,
+    "bool": _scalar_problems, "instant": _text_problems, "address": _text_problems, "enum": _enum_problems,
+    "list": _list_problems, "dict": _dict_problems, "map": _map_problems,
+}
+
+
+def validate(schema: Schema, body: object, subject: str, code: str = "validation_failed") -> None:
+    """Raise an error naming `subject` with up to MAX_PROBLEMS problem paths when body breaks the schema.
+
+    The code is `validation_failed` for a value about to be written, and `file_invalid` for a stored file.
+    """
     found = problems(schema.root, body)
     if found:
-        raise FleetError("validation_failed", f"{subject} does not match the {schema.kind} schema", subject=subject,
+        raise FleetError(code, f"{subject} does not match the {schema.kind} schema", subject=subject,
                          problem_count=len(found), problems=found[:MAX_PROBLEMS])

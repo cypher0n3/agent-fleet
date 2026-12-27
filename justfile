@@ -2,22 +2,23 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 
 root_dir := justfile_directory()
 lib_scripts := root_dir / "skills/agent-fleet-lib/scripts"
+venv := env("VENV", root_dir / ".venv")
 
 # The one gate (R-IMPL-004): every check the repository requires.
 ci: lint-python lint-md check-bootstrap scan-private test
     @:
 
-# Create .venv with the lint and coverage tools from requirements-dev.txt.
+# Create the virtual environment (.venv, or $VENV) with the lint and coverage tools from requirements-dev.txt.
 venv:
-    python3 -m venv "{{ root_dir }}/.venv"
-    "{{ root_dir }}/.venv/bin/python" -m pip install --quiet -r "{{ root_dir }}/requirements-dev.txt"
+    python3 -m venv "{{ venv }}"
+    "{{ venv }}/bin/python" -m pip install --quiet -r "{{ root_dir }}/requirements-dev.txt"
 
 # flake8 and pylint over the code and the tests; no suppression comment may exist (R-IMPL-007).
 lint-python:
     #!/usr/bin/env bash
     set -euo pipefail
     cd "{{ root_dir }}"
-    [ -d .venv/bin ] && PATH="$PWD/.venv/bin:$PATH"
+    [ -d "{{ venv }}/bin" ] && PATH="{{ venv }}/bin:$PATH"
     if grep -rEn --include='*.py' '#[[:space:]]*(noqa|pylint:|type:[[:space:]]*ignore|pragma)' skills tests; then
         echo "Error: suppression comments are not allowed." >&2
         exit 1
@@ -46,6 +47,9 @@ lint-md *PATHS:
 
 # The generated entry bootstrap blocks equal their source copy.
 check-bootstrap:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    [ -d "{{ venv }}/bin" ] && PATH="{{ venv }}/bin:$PATH"
     python3 "{{ lib_scripts }}/sync_bootstrap.py" --check "{{ root_dir }}/skills" > /dev/null
 
 # No tracked file holds a home-folder path with a user name (R-PKG-008); `me`, `user`, and `example` are
@@ -74,6 +78,6 @@ test:
     #!/usr/bin/env bash
     set -euo pipefail
     cd "{{ root_dir }}"
-    [ -d .venv/bin ] && PATH="$PWD/.venv/bin:$PATH"
+    [ -d "{{ venv }}/bin" ] && PATH="{{ venv }}/bin:$PATH"
     coverage run -m unittest discover -s tests -t . -q
     coverage report

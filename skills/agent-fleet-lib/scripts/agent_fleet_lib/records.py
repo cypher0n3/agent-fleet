@@ -13,7 +13,7 @@ from collections.abc import Callable
 from typing import TextIO
 
 from . import long_output, yaml_subset
-from .closed_lists import NOTE_CODES, OUTCOMES
+from .closed_lists import NOTE_CODES, OUTCOMES, REPAIR_STEPS
 from .errors import FleetError
 
 
@@ -29,11 +29,15 @@ def result_record(outcome: str, kind: str, item_id: object, path: str, changes: 
     return {"outcome": outcome, "kind": kind, "id": item_id, "path": path, "changes": list(changes or [])}
 
 
-def note(code: str, switch: str | None = None, file: str | None = None, old: object = None, new: object = None) -> dict:
-    """Return a note: a code, the switch or file it concerns, and `from` and `to` when a value changed (R-OUT-011)."""
-    if code not in NOTE_CODES:
-        raise ValueError(f"note code {code!r} is not in the closed list")
+def note(code: str, switch: str | None = None, file: str | None = None, old: object = None, new: object = None,
+         step: str | None = None) -> dict:
+    """Return a note: a code, the switch or file it concerns, `from` and `to` when a value changed, and for a
+    repair the step token that made it (R-OUT-011)."""
+    if code not in NOTE_CODES or step is not None and step not in REPAIR_STEPS:
+        raise ValueError(f"note {code!r} or step {step!r} is not in the closed list")
     record: dict = {"code": code}
+    if step is not None:
+        record["step"] = step
     if switch is not None:
         record["switch"] = switch
     if file is not None:
@@ -80,10 +84,11 @@ def emit(document: dict, stdout: TextIO, *, limit: int = long_output.LINE_LIMIT,
 
 
 def emit_error(error: FleetError, stdout: TextIO, stderr: TextIO) -> int:
-    """Print the error record on standard output and, on a terminal, `Error: <message>` on standard error."""
+    """Print the error record on standard output and, on a terminal, the one line
+    `Error: <message>; exit <code> (<reason>)` on standard error."""
     stdout.write(render(error_document(error)))
     if stderr.isatty():
-        stderr.write(f"Error: {error.message}\n")
+        stderr.write(f"Error: {error.message}; exit {error.exit_code} ({error.reason})\n")
     return error.exit_code
 
 
@@ -93,6 +98,8 @@ def run(command: Callable[[], dict | None], stdout: TextIO, stderr: TextIO) -> i
         document = command()
     except FleetError as error:
         return emit_error(error, stdout, stderr)
+    except KeyboardInterrupt:
+        return emit_error(FleetError("interrupted", "the command was interrupted"), stdout, stderr)
     if document is not None:
         emit(document, stdout)
     return 0

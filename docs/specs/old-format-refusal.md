@@ -29,9 +29,9 @@ A file that fails to parse and has no valid header is reported as old, because t
 
 Traces To: R-COMPAT-002, R-COMPAT-003, R-COMPAT-005, R-OUT-008
 
-A tool that meets an old file fails with the error record `old_format` and exits with code `80`, and it leaves the file unchanged.
+A tool that meets an old file fails with the error record `old_format` and exits with code `11` (`old_format`), and it leaves the file unchanged.
 The record holds `subject` (the file's path), `message` (which says that the file is in an old format), and a remedy that names the `agent-fleet-migrate` skill as the way to convert it.
-A newer or wrong-kind file fails with the error record `unsupported_file` and exit code `81`, with the supported `schema` and the file's `kind` as fields.
+A newer or wrong-kind file fails with the error record `unsupported_file` and exit code `16` (`integrity_failure`), with the supported `schema` and the file's `kind` as fields.
 
 The tool does not repair an old file as a hand edit.
 The hand-edit repair of the carried repair rules never runs on a file that failed the header check, so it cannot rewrite part of an old file and hide the need to migrate.
@@ -42,9 +42,9 @@ The load path takes no lock for write and writes no repaired copy of an old file
 Traces To: R-COMPAT-006, R-COMPAT-007
 
 The fleet monitor reports an old-format file as the degraded condition `old_format_file`, with the file's path and the migration skill in the condition's detail, and it keeps running.
-It exits only when the file is its own policy or its own state file, and then it exits with code `80` after it records the error.
+It exits only when the file is its own policy or its own state file, and then it exits with code `11` (`old_format`) after it records the error.
 A command that reads many files collects every refusal, continues with the files it can read, and reports all of them: the document has the data it read, and `errors` holds one `old_format` record for each refused file.
-Such a command exits with code `80` when any file was refused as old, and otherwise with its usual code.
+Such a command exits with code `11` (`old_format`) when any file was refused as old, and otherwise with its usual code.
 
 ## Boundary With the Migration Skill
 

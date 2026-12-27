@@ -68,6 +68,9 @@ class ValidationTests(unittest.TestCase):
         record = caught.exception.record()
         self.assertEqual((record["code"], record["subject"], record["problem_count"]), ("validation_failed", "/f", 30))
         self.assertEqual(len(record["problems"]), lite.MAX_PROBLEMS)
+        with self.assertRaises(FleetError) as stored:
+            lite.validate(schema, ["x"], "/f", "file_invalid")
+        self.assertEqual(stored.exception.code, "file_invalid")
 
 
 class SchemaDefinitionTests(unittest.TestCase):

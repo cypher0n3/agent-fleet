@@ -8,15 +8,15 @@ import unittest
 
 from agent_fleet_lib import machine_tables as tables
 from agent_fleet_lib.errors import FleetError
-from agent_fleet_lib.machine import Machine, MachineDefinitionError, Transition, rule
+from agent_fleet_lib.machine import ABSENT, Machine, MachineDefinitionError, Transition, rule
 
 
 def small():
     """A three-state machine with a guarded exit from its final state."""
     return Machine("small", ("a", "b", "c"), ("c",),
-                   [rule("a", ("b", "c"), "go"), rule("b", "a", "back"), rule("b", "c", "end"),
-                    rule("c", "a", "reopen")], waiting={"b": "someone acts"}, guarded=("reopen",),
-                   entries=[("create", "a")])
+                   [rule(ABSENT, "a", "create"), rule("a", ("b", "c"), "go"), rule("b", "a", "back"),
+                    rule("b", "c", "end"), rule("c", "a", "reopen", guarded=True)],
+                   waiting={"b": "someone acts"})
 
 
 class FrameworkTests(unittest.TestCase):
@@ -26,17 +26,16 @@ class FrameworkTests(unittest.TestCase):
         machine = small()
         self.assertEqual(machine.allowed("a"), ("b", "c"))
         self.assertEqual(machine.allowed("c"), ())
-        self.assertEqual(machine.check("a", "b"), Transition("a", "b", "go"))
+        self.assertEqual(machine.check("a", "b"), Transition("a", "b", "go", False))
         self.assertTrue(machine.known("a"))
         self.assertFalse(machine.known("z"))
 
     def test_refusal_names_current_requested_and_allowed(self):
         machine = small()
         with self.assertRaises(FleetError) as caught:
-            machine.check("a", "a", subject={"kind": "x", "id": 1}, exit_code=15)
+            machine.check("a", "a", subject={"kind": "x", "id": 1})
         error = caught.exception
-        self.assertEqual(error.code, "transition_refused")
-        self.assertEqual(error.exit_code, 15)
+        self.assertEqual((error.code, error.exit_code, error.retryable), ("transition_refused", 10, True))
         record = error.record()
         self.assertEqual((record["current"], record["requested"], record["allowed"]), ("a", "a", ["b", "c"]))
         self.assertEqual(record["subject"], {"kind": "x", "id": 1})
@@ -89,8 +88,8 @@ class FrameworkTests(unittest.TestCase):
             "final not a state": lambda: Machine("m", ("a",), ("z",), []),
             "waiting final": lambda: Machine("m", ("a", "b"), ("b",), [rule("a", "b", "e")], waiting={"b": "x"}),
             "rule outside table": lambda: Machine("m", ("a", "b"), ("b",), [rule("a", "z", "e")]),
-            "entry outside table": lambda: Machine("m", ("a", "b"), ("b",), [rule("a", "b", "e")],
-                                                   entries=[("e", "z")]),
+            "entry outside table": lambda: Machine("m", ("a", "b"), ("b",),
+                                                   [rule("a", "b", "e"), rule(ABSENT, "z", "make")]),
             "final with a way out": lambda: Machine("m", ("a", "b"), ("a", "b"), [rule("a", "b", "e")]),
             "no way out": lambda: Machine("m", ("a", "b"), (), [rule("a", "b", "e")]),
             "self loop is not a way out": lambda: Machine("m", ("a", "b"), ("b",), [rule("a", "a", "e")]),

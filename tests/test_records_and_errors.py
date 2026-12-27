@@ -24,15 +24,21 @@ class ErrorTests(unittest.TestCase):
     def test_record_fields_in_order(self):
         error = FleetError("old_format", "old", subject="/x", remedies=[remedy("fix", ["a", "b"], skill="s")],
                            candidates=["p", "q"], extra=1)
-        self.assertEqual(list(error.record()), ["code", "message", "subject", "candidates", "remedies", "extra"])
+        self.assertEqual(list(error.record()),
+                         ["code", "retryable", "message", "subject", "candidates", "remedies", "extra"])
+        self.assertFalse(error.record()["retryable"])
         self.assertEqual(error.record()["remedies"], [{"label": "fix", "command": ["a", "b"], "skill": "s"}])
-        self.assertEqual(error.exit_code, 80)
+        self.assertEqual((error.exit_code, error.reason), (11, "old_format"))
 
     def test_minimal_record_and_exit_codes(self):
         error = FleetError("file_missing", "gone")
-        self.assertEqual(error.record(), {"code": "file_missing", "message": "gone", "remedies": []})
-        self.assertEqual(error.exit_code, 1)
-        self.assertEqual(FleetError("file_missing", "gone", exit_code=33).exit_code, 33)
+        self.assertEqual(error.record(), {"code": "file_missing", "retryable": True, "message": "gone",
+                                          "remedies": []})
+        self.assertEqual(error.exit_code, 10)
+        self.assertEqual(FleetError("file_unreadable", "x").exit_code, 1)
+        self.assertEqual(FleetError("skill_missing", "x").exit_code, 13)
+        self.assertEqual(FleetError("lock_timeout", "x").exit_code, 12)
+        self.assertEqual(FleetError("ndjson_invalid", "x").exit_code, 16)
         self.assertEqual(UsageError("bad", "x").exit_code, 2)
         self.assertEqual(remedy("just a label"), {"label": "just a label"})
 
@@ -55,6 +61,10 @@ class RecordTests(unittest.TestCase):
         self.assertEqual(records.note("defaulted", switch="--x", old=1, new=2),
                          {"code": "defaulted", "switch": "--x", "from": 1, "to": 2})
         self.assertEqual(records.note("created", file="/f"), {"code": "created", "file": "/f"})
+        self.assertEqual(records.note("repaired", switch="--x", old="A", new="a", step="case_fold"),
+                         {"code": "repaired", "step": "case_fold", "switch": "--x", "from": "A", "to": "a"})
+        with self.assertRaises(ValueError):
+            records.note("repaired", step="guess")
         with self.assertRaises(ValueError):
             records.note("whatever")
 
@@ -99,12 +109,12 @@ class EmitTests(unittest.TestCase):
     def test_error_goes_to_stdout_and_only_a_terminal_hears_it_on_stderr(self):
         error = FleetError("file_missing", "gone", subject="/f")
         out, err = io.StringIO(), io.StringIO()
-        self.assertEqual(records.emit_error(error, out, err), 1)
+        self.assertEqual(records.emit_error(error, out, err), 10)
         self.assertEqual(yaml_subset.loads(out.getvalue())["error"]["code"], "file_missing")
         self.assertEqual(err.getvalue(), "")
         out, err = io.StringIO(), Terminal()
         records.emit_error(error, out, err)
-        self.assertEqual(err.getvalue(), "Error: gone\n")
+        self.assertEqual(err.getvalue(), "Error: gone; exit 10 (refused_retryable)\n")
 
     def test_run(self):
         out, err = io.StringIO(), io.StringIO()
@@ -119,3 +129,10 @@ class EmitTests(unittest.TestCase):
 
         self.assertEqual(records.run(fail, out, err), 2)
         self.assertIn("code: usage", out.getvalue())
+
+        def interrupt():
+            raise KeyboardInterrupt
+
+        out = io.StringIO()
+        self.assertEqual(records.run(interrupt, out, err), 130)
+        self.assertEqual(yaml_subset.loads(out.getvalue())["error"]["code"], "interrupted")

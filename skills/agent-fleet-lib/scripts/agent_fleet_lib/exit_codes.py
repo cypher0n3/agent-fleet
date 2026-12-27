@@ -1,43 +1,40 @@
 """The shared exit-code table, loaded and checked.
 
-Satisfies R-STATE-036 (0, 1, 2 universal; one block per tool), R-OUT-015 (published as data), R-STATE-017
-(one meaning per code).
+Satisfies R-STATE-036 (one meaning per code across the suite; owner ruling OQ-06: one table coded by reason,
+not by tool), R-OUT-015 (published as data, each row with its reason, meaning, and remedy), R-STATE-017.
 """
 
 from __future__ import annotations
 
 from .assets import load_asset
 
-UNIVERSAL = {0: "ok", 1: "error", 2: "usage"}
+FIXED = {0: "success", 1: "general_error", 2: "usage_error", 130: "interrupted", 143: "terminated"}
+REASONS = ("refused_retryable", "old_format", "lock_held", "missing_skill", "target_not_ready", "budget_refused",
+           "integrity_failure")
+FIELDS = ("code", "reason", "meaning", "remedy")
 
 
 def validate(table: dict) -> dict[str, int]:
-    """Check a table and return every code by name; raise ValueError naming the first defect.
+    """Check a table and return every code by reason; raise ValueError naming the first defect.
 
-    The codes 0, 1, 2 are `ok`, `error`, `usage`; every other code lies inside the block of its tool; blocks
-    start above 2 and do not overlap; each name and number appears once.
+    Each row has a code from 0 to 255, a reason, a meaning, and a remedy; the fixed codes carry their fixed
+    reasons; the reasons of OQ-06 are all present; no code or reason is repeated.
     """
-    blocks = table["blocks"]
-    spans = sorted((block["first"], block["last"], tool) for tool, block in blocks.items())
-    for first, last, tool in spans:
-        if first <= 2 or last < first:
-            raise ValueError(f"{tool}: the block {first}-{last} is not a range above 2")
-    for (_, last, tool), (first, _, other) in zip(spans, spans[1:]):
-        if first <= last:
-            raise ValueError(f"the block of {other} overlaps the block of {tool}")
     found: dict[str, int] = {}
-    for entry in table["codes"]:
-        name, code, tool = entry["name"], entry["code"], entry["tool"]
-        if name in found or code in found.values():
-            raise ValueError(f"{name} = {code} repeats a name or a number")
-        if code in UNIVERSAL:
-            if tool != "all" or UNIVERSAL[code] != name:
-                raise ValueError(f"code {code} must be {UNIVERSAL[code]}, shared by every tool")
-        elif tool not in blocks or not blocks[tool]["first"] <= code <= blocks[tool]["last"]:
-            raise ValueError(f"{name} = {code} is outside the block of {tool}")
-        found[name] = code
-    if sorted(found[name] for name in UNIVERSAL.values() if name in found) != [0, 1, 2]:
-        raise ValueError("the table must define ok, error, and usage")
+    for row in table["codes"]:
+        if set(row) != set(FIELDS):
+            raise ValueError(f"a row holds {', '.join(FIELDS)}: {row}")
+        code, reason = row["code"], row["reason"]
+        if not isinstance(code, int) or not 0 <= code <= 255:
+            raise ValueError(f"{reason}: {code!r} is not an exit status")
+        if reason in found or code in found.values():
+            raise ValueError(f"{reason} = {code} repeats a reason or a code")
+        if code in FIXED and FIXED[code] != reason:
+            raise ValueError(f"code {code} must be {FIXED[code]}")
+        found[reason] = code
+    missing = [reason for reason in (*FIXED.values(), *REASONS) if reason not in found]
+    if missing:
+        raise ValueError(f"the table lacks {', '.join(missing)}")
     return found
 
 

@@ -13,7 +13,7 @@ that name to the table, and the owning module imports its table from here.
 
 from __future__ import annotations
 
-from .machine import ANY, Machine, rule
+from .machine import ABSENT, ANY, Machine, rule
 
 SEAT_STATE = Machine(
     "seat_state",
@@ -73,6 +73,7 @@ WAKE_RECORD = Machine(
     ("ambiguous", "acknowledged", "superseded", "abandoned"),
     ("acknowledged", "abandoned"),
     [
+        rule(ABSENT, "ambiguous", "send_ambiguous"),
         rule("ambiguous", "acknowledged", "retry_delivered_same_reasons"),
         rule("ambiguous", "superseded", "different_reasons"),
         rule(("ambiguous", "superseded"), "acknowledged", "ack"),
@@ -83,7 +84,6 @@ WAKE_RECORD = Machine(
         "ambiguous": "a retry delivers, an acknowledgement arrives, or a different reason set replaces it",
         "superseded": "an acknowledgement arrives, or the retention period ends",
     },
-    entries=[("send_ambiguous", "ambiguous")],
 )
 
 _TASK_FINAL = ("done", "cancelled", "superseded", "duplicate")
@@ -98,13 +98,12 @@ TASK = Machine(
         rule("in_progress", ("in_review", "done", "blocked", "pending", *_TASK_NOT_DONE), "status_set"),
         rule("blocked", ("pending", "in_progress", *_TASK_NOT_DONE), "status_set"),
         rule("in_review", ("done", "in_progress"), "status_set"),
-        rule(_TASK_FINAL, "pending", "reopen"),
+        rule(_TASK_FINAL, "pending", "reopen", guarded=True),
     ],
     waiting={
         "blocked": "an operator or the captain changes its status",
         "in_review": "the reviewer's verdict moves it to done or back to in_progress",
     },
-    guarded=("reopen",),
 )
 
 _CARD_FINAL = ("answered", "withdrawn", "superseded", "duplicate")
@@ -117,13 +116,12 @@ CARD = Machine(
         rule("open", ("interim", "deferred", *_CARD_FINAL), "status_set"),
         rule("interim", _CARD_FINAL, "status_set"),
         rule("deferred", ("open", "answered", "withdrawn", "superseded"), "status_set"),
-        rule("answered", "open", "owner_reopens"),
+        rule("answered", "open", "owner_reopens", guarded=True),
     ],
     waiting={
         "interim": "the owner answers, or the card is withdrawn, superseded, or marked duplicate",
         "deferred": "the time revisit_at passes, after which the card is reported as due",
     },
-    guarded=("owner_reopens",),
 )
 
 PUBLISHED = {

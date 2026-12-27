@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from .errors import FleetError
 
 ANY = "*"
+ABSENT = "absent"
 
 
 class MachineDefinitionError(ValueError):
@@ -25,40 +26,44 @@ class MachineDefinitionError(ValueError):
 
 @dataclass(frozen=True)
 class Transition:
-    """One allowed change from `source` to `target`, caused by `event`."""
+    """One allowed change from `source` to `target`, caused by `event`; a guarded one needs its guard named."""
 
     source: str
     target: str
     event: str
+    guarded: bool = False
 
 
-def rule(sources: str | Iterable[str], targets: str | Iterable[str], event: str) -> tuple:
-    """Return one table rule: every source to every target on `event`; `*` stands for every state."""
+def rule(sources: str | Iterable[str], targets: str | Iterable[str], event: str, guarded: bool = False) -> tuple:
+    """Return one table rule: every source to every target on `event`; `*` stands for every state.
+
+    The source `absent` marks an entry: the way a new item gets its first state. A guarded rule is taken only
+    when the caller names its event as the guard, as a reopen is.
+    """
     one = (sources,) if isinstance(sources, str) else tuple(sources)
     two = (targets,) if isinstance(targets, str) else tuple(targets)
-    return one, two, event
+    return one, two, event, guarded
 
 
 class Machine:
     """A closed set of states and transitions; build it once, in one module."""
 
-    def __init__(self, name: str, states: Iterable[str], final: Iterable[str], rules: Iterable[tuple], *,
-                 waiting: dict[str, str] | None = None, entries: Iterable[tuple[str, str]] = (),
-                 guarded: Iterable[str] = ()) -> None:
+    def __init__(self, name: str, states: Iterable[str], final: Iterable[str], rules: Iterable[tuple],
+                 waiting: dict[str, str] | None = None) -> None:
         self.name = name
         self.states = tuple(states)
         self.final = frozenset(final)
         self.waiting = dict(waiting or {})
-        self.guarded = frozenset(guarded)
-        self.entries = frozenset(entries)
-        self.transitions = frozenset(self._expand(rules))
+        expanded = list(self._expand(rules))
+        self.entries = frozenset((item.event, item.target) for item in expanded if item.source == ABSENT)
+        self.transitions = frozenset(item for item in expanded if item.source != ABSENT)
         self._validate()
 
     def _expand(self, rules: Iterable[tuple]) -> Iterable[Transition]:
-        for sources, targets, event in rules:
+        for sources, targets, event, guarded in rules:
             for source in self.states if ANY in sources else sources:
                 for target in self.states if ANY in targets else targets:
-                    yield Transition(source, target, event)
+                    yield Transition(source, target, event, guarded)
 
     def _validate(self) -> None:
         known = set(self.states)
@@ -76,7 +81,7 @@ class Machine:
                 raise MachineDefinitionError(f"{self.name}: an entry targets {target!r}, which is not a state")
         for state in self.states:
             ordinary = [item for item in self.transitions
-                        if item.source == state and item.target != state and item.event not in self.guarded]
+                        if item.source == state and item.target != state and not item.guarded]
             if state in self.final and ordinary:
                 raise MachineDefinitionError(f"{self.name}: the final state {state} has a way out")
             if state not in self.final and not ordinary:
@@ -89,7 +94,7 @@ class Machine:
     def allowed(self, current: str) -> tuple[str, ...]:
         """Return the sorted states that may follow `current` without a guard."""
         return tuple(sorted({item.target for item in self.transitions
-                             if item.source == current and item.event not in self.guarded}))
+                             if item.source == current and not item.guarded}))
 
     def require_known(self, value: object, subject: object = None) -> str:
         """Return a stored state value, or raise `state_unknown_value` naming the subject and the allowed states."""
@@ -104,30 +109,27 @@ class Machine:
             if entry_event == event:
                 return target
         raise FleetError("transition_refused", f"{self.name} has no entry on {event}", subject=subject,
-                         current="absent", requested=event, allowed=sorted(name for name, _ in self.entries))
+                         current=ABSENT, requested=event, allowed=sorted(name for name, _ in self.entries))
 
-    def check(self, current: str, requested: str, *, subject: object = None, guard: str | None = None,
-              exit_code: int = 1) -> Transition:
+    def check(self, current: str, requested: str, *, subject: object = None, guard: str | None = None) -> Transition:
         """Return the transition from `current` to `requested`, or raise `transition_refused`.
 
-        A guarded transition is taken only when `guard` names its event. The refusal holds the subject,
-        the current and requested states, and the sorted states that are allowed next.
+        A guarded transition is taken only when `guard` names its event. The refusal holds the subject, the
+        current and requested states, and the sorted states that are allowed next, and it is retryable.
         """
         self.require_known(current, subject)
         for item in self.transitions:
-            if item.source == current and item.target == requested and (
-                    item.event not in self.guarded or item.event == guard):
+            if item.source == current and item.target == requested and (not item.guarded or item.event == guard):
                 return item
-        guarded = sorted({item.target for item in self.transitions
-                          if item.source == current and item.event in self.guarded})
+        guarded = sorted({item.target for item in self.transitions if item.source == current and item.guarded})
         details = {"guarded": guarded} if guarded else {}
         raise FleetError("transition_refused", f"{self.name} cannot change from {current} to {requested}",
-                         subject=subject, exit_code=exit_code, current=current, requested=requested,
+                         subject=subject, current=current, requested=requested,
                          allowed=list(self.allowed(current)), **details)
 
     def transition(self, item: dict, requested: str, *, field: str = "state", subject: object = None,
-                   guard: str | None = None, exit_code: int = 1) -> Transition:
+                   guard: str | None = None) -> Transition:
         """Move `item[field]` to `requested` when the table allows it; a refusal writes nothing."""
-        taken = self.check(item.get(field), requested, subject=subject, guard=guard, exit_code=exit_code)
+        taken = self.check(item.get(field), requested, subject=subject, guard=guard)
         item[field] = requested
         return taken

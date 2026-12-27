@@ -75,23 +75,19 @@ def parse_machine(lines):
 
 
 def exit_code_rows(text):
-    """Return `(code, name, tool, meaning)` rows of the published exit-code section."""
+    """Return `(code, reason, meaning, remedy)` rows of the published exit-code section."""
     section = text[text.index("## Exit Codes"):text.index("## Kickoff Document")]
-    tool, rows = "all", []
-    owners = (("Shared block", "agent-fleet-lib"), ("Herdr block", "herdr"), ("Agent fleet block", "agent-fleet"),
-              ("Decision log block", "decision-log"))
+    rows = []
     for line in section.splitlines():
-        for prefix, owner in owners:
-            if line.startswith(prefix):
-                tool = owner
-        named = re.match(r"- `(\d+)`: `(\w+)`, (.*)\.$", line)
-        universal = re.match(r"- `([012])`: (.*)\.$", line)
-        if named:
-            rows.append((int(named.group(1)), named.group(2), tool, named.group(3)))
-        elif universal:
-            code = int(universal.group(1))
-            rows.append((code, exit_codes.UNIVERSAL[code], "all", universal.group(2)))
+        match = re.match(r"- `(\d+)`: `(\w+)`, (.*); remedy: (.*)\.$", line)
+        if match:
+            rows.append((int(match.group(1)), match.group(2), match.group(3), match.group(4)))
     return sorted(rows)
+
+
+def lower_first(text):
+    """Return text with its first letter in lowercase, the way the specification writes a sentence part."""
+    return text[0].lower() + text[1:]
 
 
 FIXTURE = """# Doc
@@ -161,8 +157,8 @@ class PublishedTableTests(unittest.TestCase):
 
     def test_exit_code_table_equals_the_published_one(self):
         text = (SPECS / "output-contracts.md").read_text(encoding="utf-8")
-        code_rows = sorted((entry["code"], entry["name"], entry["tool"], entry["meaning"])
-                           for entry in exit_codes.TABLE["codes"])
+        code_rows = sorted((row["code"], row["reason"], lower_first(row["meaning"]), lower_first(row["remedy"]))
+                           for row in exit_codes.TABLE["codes"])
         self.assertEqual(exit_code_rows(text), code_rows)
 
     def test_file_kinds_equal_the_published_list(self):

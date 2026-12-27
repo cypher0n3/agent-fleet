@@ -6,7 +6,8 @@ Cites R-FMT-026, R-FMT-020, R-OUT-015, R-STATE-036, R-STATE-017.
 import copy
 import unittest
 
-from agent_fleet_lib import closed_lists, exit_codes, file_kinds
+from agent_fleet_lib import closed_lists, exit_codes, exit_help, file_kinds
+from agent_fleet_lib.errors import FleetError
 
 
 class ClosedListTests(unittest.TestCase):
@@ -34,36 +35,69 @@ class ClosedListTests(unittest.TestCase):
 
 
 class ExitCodeTests(unittest.TestCase):
-    """The shared exit-code table."""
+    """The shared exit-code table (owner ruling OQ-06)."""
 
-    def test_the_shipped_table_is_valid(self):
-        self.assertEqual((exit_codes.CODES["ok"], exit_codes.CODES["error"], exit_codes.CODES["usage"]), (0, 1, 2))
-        self.assertEqual(exit_codes.CODES["old_format"], 80)
-        self.assertEqual(exit_codes.CODES["unsupported_file"], 81)
+    def test_the_shipped_table(self):
+        codes = exit_codes.CODES
+        self.assertEqual({r: codes[r] for r in exit_codes.FIXED.values()},
+                         {"success": 0, "general_error": 1, "usage_error": 2, "interrupted": 130, "terminated": 143})
+        for reason in exit_codes.REASONS:
+            self.assertIn(reason, codes)
+        for row in exit_codes.TABLE["codes"]:
+            self.assertTrue(row["meaning"] and row["remedy"])
+        self.assertIn("agent-fleet-migrate", [r["remedy"] for r in exit_codes.TABLE["codes"]
+                                              if r["reason"] == "old_format"][0])
 
     def test_defects_are_named(self):
-        base = exit_codes.TABLE
-        cases = {}
+        def with_rows(change):
+            table = copy.deepcopy(exit_codes.TABLE)
+            change(table["codes"])
+            return table
 
-        def broken(name, change):
-            table = copy.deepcopy(base)
-            change(table)
-            cases[name] = table
-
-        broken("low block", lambda t: t["blocks"]["herdr"].update(first=2))
-        broken("backwards block", lambda t: t["blocks"]["herdr"].update(last=5))
-        broken("overlap", lambda t: t["blocks"]["agent-fleet"].update(first=20))
-        broken("repeat number", lambda t: t["codes"].append(
-            {"code": 10, "name": "other", "tool": "herdr", "meaning": "x"}))
-        broken("repeat name", lambda t: t["codes"].append(
-            {"code": 28, "name": "refused_busy", "tool": "herdr", "meaning": "x"}))
-        broken("outside block", lambda t: t["codes"].append(
-            {"code": 90, "name": "far", "tool": "herdr", "meaning": "x"}))
-        broken("unknown tool", lambda t: t["codes"].append(
-            {"code": 28, "name": "far", "tool": "nobody", "meaning": "x"}))
-        broken("universal renamed", lambda t: t["codes"][0].update(name="fine"))
-        broken("universal owned", lambda t: t["codes"][1].update(tool="herdr"))
-        broken("universal missing", lambda t: t["codes"].pop(2))
-        for name, table in cases.items():
+        cases = {
+            "repeat code": lambda rows: rows.append({**rows[3], "reason": "other"}),
+            "repeat reason": lambda rows: rows.append({**rows[3], "code": 99}),
+            "fixed renamed": lambda rows: rows[0].update(reason="fine"),
+            "not a status": lambda rows: rows[3].update(code=256),
+            "not an int": lambda rows: rows[3].update(code="10"),
+            "extra field": lambda rows: rows[3].update(extra=1),
+            "missing field": lambda rows: rows[3].pop("remedy"),
+            "missing reason": lambda rows: rows.pop(4),
+        }
+        for name, change in cases.items():
             with self.subTest(name=name), self.assertRaises(ValueError):
-                exit_codes.validate(table)
+                exit_codes.validate(with_rows(change))
+
+    def test_every_error_code_maps_to_a_reason_and_says_whether_it_is_retryable(self):
+        for code, entry in closed_lists.ERROR_TABLE.items():
+            with self.subTest(code=code):
+                self.assertIn(entry["exit"], exit_codes.CODES)
+                self.assertIsInstance(entry["retryable"], bool)
+                self.assertEqual(set(entry), {"code", "retryable", "exit"})
+
+    def test_permanent_codes_are_integrity_or_operator_conditions(self):
+        permanent = {c for c, e in closed_lists.ERROR_TABLE.items() if not e["retryable"]}
+        self.assertEqual(permanent, {"agent_types_unavailable", "file_invalid", "file_unreadable", "ndjson_invalid",
+                                     "old_format", "output_folder_unsafe", "skill_missing", "unsupported_file",
+                                     "yaml_invalid"})
+        for code in ("input_unrecognized", "validation_failed", "transition_refused", "state_unknown_value",
+                     "identity_invalid", "time_invalid", "pattern_invalid", "usage", "file_missing"):
+            self.assertTrue(closed_lists.ERROR_TABLE[code]["retryable"], code)
+
+
+class ExitHelpTests(unittest.TestCase):
+    """The shared `help exit-codes` lookup."""
+
+    def test_all_rows_by_code_and_by_name(self):
+        self.assertEqual(len(exit_help.lookup()), len(exit_codes.TABLE["codes"]))
+        self.assertEqual(exit_help.lookup("11")[0]["reason"], "old_format")
+        self.assertEqual(exit_help.lookup("Old-Format")[0]["code"], 11)
+        self.assertEqual(exit_help.help_document("0")["exit_codes"][0]["reason"], "success")
+        self.assertEqual(set(exit_help.lookup("lock_held")[0]), {"code", "reason", "meaning", "remedy"})
+
+    def test_an_unknown_query_is_refused_with_the_choices(self):
+        with self.assertRaises(FleetError) as caught:
+            exit_help.lookup("nope")
+        record = caught.exception.record()
+        self.assertEqual((record["code"], record["retryable"]), ("input_unrecognized", True))
+        self.assertIn("11 old_format", record["candidates"])

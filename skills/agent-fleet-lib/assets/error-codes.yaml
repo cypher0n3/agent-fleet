@@ -1,0 +1,70 @@
+# Error record codes (R-OUT-008) with the exit reason of each and whether a corrected call can succeed
+# (owner ruling OQ-05). Retryable means bad input or a passing condition; permanent is reserved for
+# integrity failures and conditions only the operator can clear. A tool adds its own codes here.
+codes:
+  - code: agent_type_unknown
+    retryable: true
+    exit: refused_retryable
+  - code: agent_types_unavailable
+    retryable: false
+    exit: general_error
+  - code: file_invalid
+    retryable: false
+    exit: integrity_failure
+  - code: file_missing
+    retryable: true
+    exit: refused_retryable
+  - code: file_unreadable
+    retryable: false
+    exit: general_error
+  - code: identity_invalid
+    retryable: true
+    exit: refused_retryable
+  - code: input_unrecognized
+    retryable: true
+    exit: refused_retryable
+  - code: interrupted
+    retryable: true
+    exit: interrupted
+  - code: lock_timeout
+    retryable: true
+    exit: lock_held
+  - code: ndjson_invalid
+    retryable: false
+    exit: integrity_failure
+  - code: old_format
+    retryable: false
+    exit: old_format
+  - code: output_folder_unsafe
+    retryable: false
+    exit: integrity_failure
+  - code: pattern_invalid
+    retryable: true
+    exit: refused_retryable
+  - code: reserved_name
+    retryable: true
+    exit: refused_retryable
+  - code: skill_missing
+    retryable: false
+    exit: missing_skill
+  - code: state_unknown_value
+    retryable: true
+    exit: refused_retryable
+  - code: time_invalid
+    retryable: true
+    exit: refused_retryable
+  - code: transition_refused
+    retryable: true
+    exit: refused_retryable
+  - code: unsupported_file
+    retryable: false
+    exit: integrity_failure
+  - code: usage
+    retryable: true
+    exit: usage_error
+  - code: validation_failed
+    retryable: true
+    exit: refused_retryable
+  - code: yaml_invalid
+    retryable: false
+    exit: integrity_failure

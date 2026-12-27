@@ -112,56 +112,29 @@ The gate's test suite includes a guard that fails when a reader module applies a
 
 Traces To: R-STATE-036, R-OUT-015, R-STATE-017, R-STATE-020, R-STATE-007
 
-The exit codes are listed once, in the data file `skills/agent-fleet-lib/assets/exit-codes.yaml`, with a `code`, a `name`, a `meaning`, and an owning `tool` for each, and the code reads that file.
+One small table lists every exit code of the suite, coded by reason and not by tool (owner ruling OQ-06).
+It is in the data file `skills/agent-fleet-lib/assets/exit-codes.yaml`, with a `code`, a `reason`, a `meaning`, and a `remedy` for each row, and the code reads that file.
 This section publishes the same table, and the gate's table test fails when the two differ.
-The codes `0`, `1`, and `2` mean success, error, and usage error in every tool.
-Every other code has one meaning across the suite, from the block reserved for its tool.
+The codes `0`, `1`, `2`, `130`, and `143` are fixed, and every other code has one meaning across the suite.
 
-The shared codes:
+- `0`: `success`, the command succeeded, or there was nothing to do; remedy: none needed.
+- `1`: `general_error`, the command failed for a reason with no code of its own; remedy: read the error record's code and message.
+- `2`: `usage_error`, the command line was wrong; remedy: fix the arguments, and run the command with --help.
+- `10`: `refused_retryable`, the command refused its input or the item's state, and a corrected call can succeed; remedy: read the error record's remedies and candidates, correct the input, and run the command again.
+- `11`: `old_format`, a file is in an old format, and the file was not changed; remedy: convert the file with the agent-fleet-migrate skill.
+- `12`: `lock_held`, another process holds the file's lock; remedy: wait, and run the command again.
+- `13`: `missing_skill`, a skill of the suite is not installed; remedy: install the whole suite through the host skills collection.
+- `14`: `target_not_ready`, the target agent cannot take input now; remedy: wait until the target is ready, or read its pane, and try again.
+- `15`: `budget_refused`, a budget rule refused the action; remedy: wait for the budget window, or ask the quartermaster or admiral for a grant.
+- `16`: `integrity_failure`, a file or a stored state failed an integrity check; remedy: do not retry; an operator must inspect the file the error record names.
+- `130`: `interrupted`, the command was interrupted; remedy: run the command again.
+- `143`: `terminated`, the command was terminated; remedy: run the command again once the cause is cleared.
 
-- `0`: success, or nothing to do.
-- `1`: an error; the error record's `code` says which.
-- `2`: a usage error.
-
-Shared block `80` to `89`, owned by `agent-fleet-lib`:
-
-- `80`: `old_format`, a file is in an old format (see [Old-Format Refusal](old-format-refusal.md)).
-- `81`: `unsupported_file`, a file has a newer schema than the tool reads, or a kind that the tool does not accept.
-
-Herdr block `10` to `29`:
-
-- `10`: `refused_busy`, a retryable refusal of the input box, such as typed text.
-- `11`: `refused_blocked`, a blocked dialog is open.
-- `12`: `refused_not_ready`, the target is not ready.
-- `13`: `target_missing`, no agent matches the target.
-- `14`: `not_in_herdr`, the caller is outside herdr.
-- `15`: `refused_permanent`, a refusal that waiting cannot fix, such as no profile.
-- `16`: `target_invalid`, the target can never be used by this call.
-- `17`: `message_dead`, a saved message died.
-- `18`: `uncertain`, delivery may have happened.
-- `20`: `herdr_error`, a herdr command failed.
-- `21`: `invalid_input`, the text, a header part, or a file is invalid.
-
-Agent fleet block `30` to `49`:
-
-- `30`: `needs_trust`, a launch stopped at a trust dialog and the agent was left running.
-- `31`: `agent_check_differences`, the agent check found differences.
-- `32`: `stale_heartbeat`, the fleet monitor's heartbeat is stale or a watchdog alert is open.
-- `33`: `already_running`, a second instance of a single-instance tool was refused.
-- `34`: `allocation_refused`, a backend allocation was refused.
-- `35`: `config_fatal`, the daemon's own policy or state is unusable, which a service manager must not restart.
-
-Decision log block `50` to `59`:
-
-- `50`: `answered`, `check` found the card answered.
-- `51`: `closed_without_answer`, `check` found the card withdrawn, superseded, or a duplicate.
-- `52`: `card_missing`, `check` found no card with the letter.
-
-Task management block `60` to `69` and work log block `70` to `79`: no code beyond `0`, `1`, and `2` is in use, and each block is reserved.
-
-The old code `3`, which meant six unrelated things, is retired and is not reused, and so are `4`, `78`, and `124`.
-The service unit of the fleet monitor changes its restart-prevention code from `78` to `35` and adds `80`, which the monitor uses when its own policy or state file is in an old format, in the same change.
-The block boundaries and the numbers are the specification's proposal for the owner's confirmation, listed in [Open Questions](open-questions.md).
+The fine-grained code of a failure stays in the `code` field of the error record, and each error code names the exit reason it maps to and says whether a corrected call can succeed.
+The shared function `exit_help.help_document(query)` answers `help exit-codes [code|name]` for every tool that exposes it.
+When standard error is a terminal, the one line there ends with `exit <code> (<reason>)`.
+The old per-tool blocks, and the old codes `3`, `4`, `78`, and `124`, are retired and are not reused.
+The service unit of the fleet monitor changes its restart-prevention code from `78` to `16`, `integrity_failure`, and uses `11`, `old_format`, when its own policy or state file is in an old format, in the same change.
 
 ## Kickoff Document
 
