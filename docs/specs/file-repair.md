@@ -77,11 +77,11 @@ Drift is repairable only when exactly one meaning is plausible, and the helper r
   Each tool that writes a kind with a schema writes its keys in this same order, so a file the current tools wrote is never reported as drift.
 - Case of an enumerated value: a string equal, ignoring case, to exactly one `enum` value or `const` of its schema becomes that value.
   A string that equals two is an ambiguity.
-- Close match of an enumerated value: a string of at least five characters that is one edit away (Damerau distance 1, an adjacent swap counting as one) from exactly one `enum` value or `const` of its schema becomes that value, with a `normalized` note whose `step` is `close_match`, by the rules of [Close Match](cli-tolerance.md#close-match).
+- Close match of an enumerated value: a string of at least five characters that is one edit away (Damerau distance 1, an adjacent swap counting as one) from exactly one `enum` value or `const` of its schema becomes that value, with a `repaired` note whose `step` is `close_match`, by the rules of [Close Match](cli-tolerance.md#close-match).
   A field that holds an id, an agent name, or a fleet name never takes it, and a string one edit away from two values is an ambiguity.
 - Timestamp form: a timestamp that [`parse_timestamp`](cli-tolerance.md#timestamps) accepts and that is not in the [stored time form](file-formats.md#time-forms) becomes that form, the same instant in the local offset, with a `normalized` note.
   A value outside the accepted forms is an ambiguity.
-- A renamed key: an old `kind` key that did not name a file format becomes the key that names its content, with a `normalized` note whose `from` is the old key and whose `to` is the new one:
+- A renamed key: an old `kind` key that did not name a file format becomes the key that names its content, with a `repaired` note whose `step` is `key_synonym`, whose `from` is the old key and whose `to` is the new one:
   `tui` in an agent entry, a seat record, an identity record, and a notional seat, `type` in a work log entry or append, a budget record or alert, an evidence record, a backend load record, a mapping of an item, and a typed reference (a task `refs` entry, a work log `refs` entry, and a card's `blocks` entry), and `state` in an input box reading.
   The settings keys `ref_kinds` `card_ref_kinds`, and `evidence_kinds` are read as `ref_types`, `card_ref_types`, and `evidence_types` with the same note, and the switches `--ref-kind` and `--remove-ref-kind` resolve to `--ref-type` and `--remove-ref-type` (see [CLI Tolerance](cli-tolerance.md)).
   The old `tuis` map was the `kinds` map, and a configuration file that holds `kinds` is read as `tuis` with the same note.
