@@ -49,6 +49,15 @@ These choices fill a gap that the requirements leave, and each can change withou
 13. The convention that a check tool whose result needs attention, such as a stale heartbeat, an open alert, an over-cap repository, or a missing need, exits `1` (`general_error`) with the findings in the document and no error record, as the decision log's `check` does, where each tool used its own number `3` before, and that a bad policy exits `integrity_failure` (16) and a bad fleet name or argument exits `usage_error` (2).
 14. The decision log's `set-status` command, which makes the `interim` and `deferred` transitions, and its switches `--supersedes`, `--duplicate-of`, `--revisit-at`, and `--interim-result`, since the requirements name the states and not the commands.
 15. The monitor state keys `readings`, `notional`, `notes`, and `send_exceptions`, their record shapes, their owning modules, and the `event_log.py exception` command, which store what the budget gate, the meter reader, the agent notes, and the send-exception audit read back from the event log today (R-STATE-026, R-STATE-040).
+16. OQ-11 and Q-KIND imply renames for the other fields called `kind`.
+    The agent entry's `kind` and the configuration key `kinds` become `tui` and `tuis`, with `--tui` on `entry add` and a `tuis` list in the backend registry.
+    The input box reading's `kind` becomes `state`.
+    The notional gate's `--kind` and `data.kind` become `--tui` and `data.tui`, because they hold the TUI.
+    The check tool's `--expect-kind` becomes `--expect-tui`.
+    The evidence `where`, the output item, and the backend load `kind` become `type`.
+    Repair accepts old `kind` keys with a `normalized` note (File Repair).
+17. Closed: the typed reference's `kind`, `ref_kinds`, `card_ref_kinds`, the error code `unknown_ref_kind`, and the switches `--ref-kind` and `--remove-ref-kind` became `type`, `ref_types`, `card_ref_types`, `unknown_ref_type`, `--ref-type`, and `--remove-ref-type`, and old names repair with a `normalized` note (item 16, File Repair).
+    The file names `agent-kinds.yaml`, which the old-format refusal names, and herdr's own `--kind` switch are not renamed.
 
 ## Carried Material
 

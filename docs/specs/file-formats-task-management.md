@@ -5,7 +5,7 @@
 This document specifies the on-disk format of the task file kept by the `task-management` skill.
 It applies the rules of [File Formats](file-formats.md) and meets the [On-Disk Format Requirements](../requirements/on-disk-format-requirements.md).
 The status machine is in [Task Management State Machines](state-machines-task-management.md).
-The schema file `skills/task-management/assets/todos-schema.json` stays the one definition of field types, and it changes as this document says.
+The schema file `skills/task-management/assets/todos-schema.yaml` stays the one definition of field types, and it changes as this document says.
 
 ## File Layout
 
@@ -86,9 +86,9 @@ The assignee is one identity record (P-06) in place of a scalar name or a kind-s
 
 - `name`: the agent's name, the lane's name, or the person's name.
 - `fleet`: the fleet name, required for every identity, a person included, because R-FMT-032 writes the operator and every person as `name@<fleet>`, such as `operator@demo`.
-- `type`: an agent type from the closed list of [Addresses and Identities](file-formats.md#addresses-and-identities), `lane`, or `human`.
-  It never holds an agent's name or its TUI name.
-- `tui`: the TUI name, when known.
+- `type`: a built-in type (`captain`, `admiral`, `watcher`, `human`, or `lane`) or an agent type from the closed list of [Addresses and Identities](file-formats.md#addresses-and-identities).
+  It never holds an agent's name or its TUI kind.
+- `tui`: the TUI, when known, from the same names as herdr's `--tui`.
 - `requires_human_review`: optional, a boolean, valid for an agent only.
 
 The command line still accepts a bare name and resolves it to the record before it writes.

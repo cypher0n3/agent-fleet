@@ -55,8 +55,8 @@ The seat record holds the state of one watched seat (R-STATE-012) and the data t
 - `state`, `blocked_cause`, and `unknown_cause`, per [Seat State](state-machines.md#seat-state).
 - `herdr_status`: the raw herdr status string, kept only when it was outside the known list.
 - `output_hash` and `since`: the hash of the seat's output and the time it was first seen.
-- `pane` and `kind`: the seat's herdr pane id and its TUI kind.
-- `anchor`: `server_instance`, `pane_id`, `terminal_id`, `kind`, `cwd`, and `session`, the seat's identity for restoring its name.
+- `pane` and `tui`: the seat's herdr pane id and its TUI.
+- `anchor`: `server_instance`, `pane_id`, `terminal_id`, `tui`, `cwd`, and `session`, the seat's identity for restoring its name.
 - `session`: `state` (`known`, `pending`, or `unknown`) and `id`, the agent's last session id.
   This is the only stored record of an agent's session (R-STATE-057).
 - `watch`: `state` and `misses`, the one stored miss counter of the name (R-STATE-038).
@@ -70,10 +70,14 @@ The captain record holds the state of one captain the monitor wakes (R-STATE-013
 - `stuck`: `state`, `draft_hash`, `ticks`, and `card_key`.
 
 The reading record of a pool holds `latest`, the newest reading, `latest_ok`, the newest readable reading, `latest_live`, the newest reading that was not a dry run, `latest_settled`, the newest readable reading of a window that was not pending, `last_no_drift`, the newest reading whose window drift was `none`, `day_start`, the first reading of the local day, and `recent`, a list of the readings whose value changed in the last 24 hours, oldest first.
-A reading is a record of `read_at`, `result` (`ok` or `unreadable`), `dry_run`, and, for `ok`, `type`, the value type from the closed list `used_percent`, `used_amount`, and `balance_amount`, as [Windows and Readings](fleet-budget.md#windows-and-readings) defines, `used`, `start`, `resets`, `drift`, `early_reset`, and the optional `free_resets`, `applicable`, and `free_expires`, or, for `unreadable`, `error`.
+A reading is a record of `read_at`, `result` (`ok` or `unreadable`), `dry_run`, and, for `ok`, `type`, the value type from the closed list `used_percent`, `used_amount`, and `balance_amount`, as [Windows and Readings](fleet-budget.md#windows-and-readings) defines, `used`, `start`, `resets`, `drift`, `early_reset`, and the optional `free_resets`, `applicable`, and `free_expires`.
+An `unreadable` reading holds `error` in place of those, a code from the closed list of meter error codes (`command_failed`, `command_timeout`, and `invalid_output`).
 Each field holds a reading or null, and nothing in the log is read to find any of them.
 
-The notional gate's record of a pool holds `seats`, a map from a seat name to `kind`, `model`, `effort`, `started_at`, `used`, and `resets`, written when the gate allows the seat and removed when the seat's task leaves `in_progress`, `burn_check`, null or a record of `started_at`, `used`, and `resets`, and `burn`, a map from a model to a map from an effort to a list of the last ten measured points per hour, oldest first.
+The notional gate's record of a pool holds `seats`, `burn_check`, and `burn`.
+`seats` is a map from a seat name to `tui`, `model`, `effort`, `started_at`, `used`, and `resets`; a record is written when the gate allows the seat, kept while the seat's task is `blocked`, and removed when the task reaches a final status.
+`burn_check` is null or a record of `started_at`, `used`, and `resets`.
+`burn` is a map from a model to a map from an effort to a list of the last ten measured points per hour, oldest first.
 
 The notes record holds `last_shown`, a map from a note level to the time of the last note shown at that level, `held`, a list of records of `key`, `at`, and `cause` (`rate_limit` or `quiet_hours`) for the notes held since the last note shown, and `recent`, a list of records of `at`, `level`, and `result` for the notes of the last 24 hours, oldest first.
 
@@ -97,7 +101,7 @@ seats:
   worker1@demo:
     state: working
     pane: w1:p2
-    kind: claude
+    tui: claude
     session:
       state: known
       id: 0f3c9a52
@@ -150,7 +154,7 @@ The event names are these.
 - Agents lane and rename changes: `agent_lane_move`, `agent_lane_map`, `agent_lane_board`, `agent_lane_watch`, `agent_rename_move`, `agent_rename_map`, `agent_rename_policy`, `agent_rename_watch`, `agent_trust`, and `agent_entry_change`.
 - Backends: `backend_add`, `backend_set`, `backend_unset`, `backend_remove`, `backend_limit_set`, `backend_limit_move`, `backend_limit_remove`, and `over_allocation`.
 - Agents and seats: `agent_launch`, `agent_relaunch`, `agent_stop`, `seat_new`, `seat_gone`, `watch_miss`, `watch_drop`, and `watch_drop_failed`.
-- Wakes and checks: `miss`, `checked`, `outcome`, `review_wake`, `review_retry`, `ack`, `wake_delayed`, and `backend_check`.
+- Wakes and checks: `miss`, `checked`, `review_wake`, `review_retry`, `ack`, `wake_delayed`, and `backend_check`.
 - Health and notices: `degraded`, `recovered`, `notify`, `delivery`, `alert_opened`, `alert_closed`, `note`, and `send_exception`.
 
 The list is the initial closed list, and [Open Questions](open-questions.md) asks that it be checked against every line family that the code writes today.
@@ -159,8 +163,8 @@ The detail of an entry is free text and no tool reads a value from it.
 A reader that needs a value reads `data`.
 
 An agent may add a `note` event, whose only content is its `detail`, and no tool reads meaning from a note (R-FMT-030).
-A captain's acknowledgement of a wake is an `ack` event with `data.wake_id`, `data.outcome` from the closed list `read`, `acting`, `deferred`, and `declined`, and an optional `detail` (R-FMT-031).
-The `ack` and `outcome` commands of the event-log tool also set the wake or check state in the monitor state file, so no tool reads these events back to learn a state (see [Uncertain Wake](state-machines-agent-fleet.md#uncertain-wake)).
+A captain's acknowledgement of a wake is an `ack` event with `data.wake_id`, an optional `data.outcome` from the closed list `read`, `acting`, `deferred`, `declined`, `acted`, `escalated`, and `none_needed`, absent in an old ack that has only `data.wake_id`, and an optional `detail` (R-FMT-031).
+The one `ack` command of the event-log tool, `ack WAKE_ID [--outcome CODE]`, records receipt at once and adds the outcome with the ack or later, and it also sets the wake or check state in the monitor state file, so no tool reads these events back to learn a state (see [Uncertain Wake](state-machines-agent-fleet.md#uncertain-wake)).
 
 The log's rotation carries no line forward, because no ladder state lives in the log.
 A rotated file's name holds a compact time for sorting only, and no tool reads a time from it.
@@ -200,7 +204,7 @@ An operator alert is one inbox file in the operator's inbox, with `kind: agent-f
 It replaces the old header line, the appended trailer line, and the file name suffix.
 Its front matter has the fields of [Inbox Files](#inbox-files) and the fields below, and the alert's text is the body.
 
-- `id`: an opaque id, which is also the file stem, with a compact time.
+- `id`: the inbox id of [Inbox Files](#inbox-files), which is also the file stem, such as `20261227T150405-0500-fleet-monitor-captain-missing`.
 - `key`: the episode's key, which is a stored field and is never read back from the file name.
 - `class`: the episode class, set when the alert opens.
 - `state`: `open`, `closed`, or `damaged` as [Operator Alert](state-machines-agent-fleet.md#operator-alert) defines, where `damaged` is only ever read and never written.
@@ -218,8 +222,11 @@ Every inbox file has `kind: agent-fleet-message`, one schema, and a `message_kin
 The common front matter fields, in order, are `schema`, `kind`, `message_kind`, `id`, `from`, `to`, `sent`, `subject`, `in_reply_to`, and `pane`.
 A message has `message_kind: message` and only the common fields.
 
-- `id`: unique within the fleet, built as the compact local time, the sender's name, and the recipient's name, joined with hyphens, with `-<n>` after a clash.
-  It is also the file stem, so the file is `<id>.md`.
+- `id`: unique within the fleet, built as the compact local time, the sender's name, and the slug of the message title, which is the `subject`, joined with hyphens, and it names no recipient (OQ-17e).
+  The slug is deterministic: the title in lowercase, each run of characters outside `a-z` and `0-9` replaced by one `-`, leading and trailing `-` trimmed, and cut to at most 40 characters with a trailing `-` trimmed again; a message with no title, or a title that leaves nothing, has the slug `message`.
+  Two messages in the same second with the same sender and slug get `-2`, `-3`, and so on, after the slug.
+  The id is also the file stem, so the file is `<id>.md`.
+  This one id form covers all three message kinds, since they are one file kind (OQ-11, OQ-17e): the slug of a wake or an alert with no `subject` is built from its first reason code for a wake, such as `routine-duties` for `routine_duties`, and from its `class` for an alert, with the same rules, and is `message` when that is empty too.
 - `from` and `to`: `name@fleet` addresses, with the forms of [Addresses and Identities](file-formats.md#addresses-and-identities).
 - `sent`: the send time.
 - `subject`: omitted when none is given.
@@ -227,7 +234,7 @@ A message has `message_kind: message` and only the common fields.
 - `pane`: the sender's herdr pane, when known.
 
 A message is never changed after it is written, and its read state is the folder that holds it, `read/` for read and the inbox top for unread (R-FMT-013).
-A wake file has `message_kind: wake`, and beside the common fields it has `expires`, `reasons` (a list of `code` and `subject` records), and `state`; its `id` is the wake id.
+A wake file has `message_kind: wake`, and beside the common fields it has `expires`, `reasons` (a list of `code` and `subject` records), and `state`; its `id`, in the form of [Inbox Files](#inbox-files), is the wake id.
 The wake id is the file stem, and `state` is one of the wake file states of [Wake File](state-machines-agent-fleet.md#wake-file) (P-05).
 The body of a wake file is the wake text and may stay free text.
 An example message:
@@ -237,7 +244,7 @@ An example message:
 schema: 1
 kind: agent-fleet-message
 message_kind: message
-id: 20261227T150405-0500-captain-worker1
+id: 20261227T150405-0500-captain-review-needed
 from: captain@demo
 to: worker1@demo
 sent: 2026-12-27T15:04:05-05:00

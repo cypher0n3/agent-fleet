@@ -32,7 +32,7 @@ kinds: {}
 - `root`: the agent root directory, relative to the work root.
 - `layout.agents_file`: the path template of an agent's `AGENTS.md`, relative to the work root.
 - `layout.inbox`: the path template of an agent's inbox directory, relative to the work root.
-- `kinds`: the agent-kinds map, in the form the former override's `agent_kinds` section had, merged key by key over the built-in kinds.
+- `tuis`: the map of TUI definitions, in the form the former override's `agent_kinds` section had, merged key by key over the built-in TUIs (Q-KIND).
 - `roles`: project role definitions merged over the [shipped role catalog](fleet-roles.md#project-roles).
 - `fleet`: an optional fleet identity override, separate from agent names, under [Fleet Identity](fleet-roles.md#fleet-identity).
 - `setup`: setup answers, including `envoy: declined` and `fleet_monitor: declined` under [Fleet Setup Check](fleet-setup-check.md).
@@ -44,7 +44,7 @@ kinds: {}
 - `work_log`: the optional block of [Work Log](work-log.md#storage) settings; its one key, `root`, an absolute path or a path starting with `~/`, is the work log root, the default root when unset.
 
 An unknown top-level key, an unknown `layout` key, or an unknown key inside an agent entry is a configuration error.
-The schema `skills/agent-fleet/references/agent-kinds.schema.json` keeps validating the merged `kinds` map.
+The schema `skills/agent-fleet/references/agent-tuis-schema.yaml` keeps validating the merged `tuis` map.
 
 The lane placement in [Agent Folders and Lanes](#agent-folders-and-lanes) applies to these templates.
 
@@ -149,7 +149,7 @@ The per-user directory is `${XDG_CONFIG_HOME:-~/.config}/agent-fleet/`, as [Flee
 It holds `fleet-config.yaml` for one fleet or `fleets.yaml` for several; the tracked equivalents are `agents/fleet-config.yaml` and `agents/fleets.yaml`.
 The per-user file is preferred, and setup suggests it for several fleets.
 A selected file wins whole, including `agents`; do not merge it with the lower-priority file.
-An omitted key uses its built-in default; `kinds` still merges over built-in kinds, not over another configuration file.
+An omitted key uses its built-in default; `tuis` still merges over built-in TUIs, not over another configuration file.
 A named file that does not exist, or a selected configuration that fails validation, reports an error record and exits `1`.
 A removed `agent-kinds.yaml` at the work root, under the configured agent root, or selected explicitly is refused with an error record directing the user to move its kinds into `fleet-config.yaml`; no legacy kinds or identities are inferred.
 
@@ -180,7 +180,7 @@ The lookup is the shared reader's, and `agent_mail.py` keeps its own order, whic
 ## Shared Reader
 
 The reader lives in the shared skill, as the package `fleet_config` in `skills/agent-fleet-lib/scripts/`, so the `agent-fleet` and `decision-log` skills resolve the layout the same way and neither imports the other.
-It takes the flag value, the environment, cwd, and the work root, and returns the work root, the effective `root`, `layout.agents_file`, `layout.inbox`, `kinds`, and the selected file's `agents` map.
+It takes the flag value, the environment, cwd, and the work root, and returns the work root, the effective `root`, `layout.agents_file`, `layout.inbox`, `tuis`, and the selected file's `agents` map.
 Every tool that needs an agent's home, lane, identity, or inbox gets it from this reader; there is no second path resolver.
 `decision-log` reads shared paths and agent identity, including the map and lane folders, and ignores kinds and launch settings.
 
@@ -220,19 +220,19 @@ agents:
       Implements one scoped change at a time, with tests.
       Never reviews its own work.
     captain: FleetLead
-    kind: codex
+    tui: codex
     model: example-model
     effort: high
   builder2:
     lane: builders
     purpose: Implements one scoped change at a time, with tests.
     captain: FleetLead
-    kind: claude
+    tui: claude
     model: sonnet
   LocalTester:  # herdr name: localtester
     purpose: Runs test suites and reports failures with their causes.
     captain: FleetLead
-    kind: pi
+    tui: pi
     model: example-local-model
     backend: example-backend
     args: ["--example-flag"]
@@ -243,7 +243,7 @@ The fields are:
 - `purpose`: a required string of at most 300 characters.
   It says what the agent is for, in a sentence or two, so a captain can choose whom to dispatch.
   The agent's own `AGENTS.md` stays the authority for its instructions and wins when the two disagree (R-FLEET-129).
-- `kind`: a required string.
+- `tui`: a required string, the name of a TUI in the merged `tuis` map.
   It names a kind in the merged agent kinds.
 - `model`: an optional string, passed to the kind as written.
   When it is absent, the runtime's own default applies.
@@ -312,16 +312,16 @@ Setup dry runs write nothing and report a note record of code `would_create`, na
 
 ## Schema File
 
-`skills/agent-fleet/references/fleet-config.schema.json` is a JSON Schema, draft 2020-12, for the whole `fleet-config.yaml`, including `agents` (R-FLEET-127).
+`skills/agent-fleet/references/fleet-config-schema.yaml` is a schema in the YAML form of the [schema subset](yaml-lite.md#schema-subset) for the whole `fleet-config.yaml`, including `agents` (R-FLEET-127).
 Every tool that reads the file validates against it first.
 An editor may use the same file to check the YAML while it is edited.
 The schema fixes the required keys, the types, the 300-character limit on `purpose`, and the closed sets of keys, and it refuses unknown keys.
-It uses only keywords the repository's schema validator accepts, the same limit as `skills/agent-fleet/references/agent-kinds.schema.json`.
+It uses only keywords the repository's schema validator accepts, the same limit as `skills/agent-fleet/references/agent-tuis-schema.yaml`.
 Agent names are free within the folder restrictions of [Agent Folders and Lanes](#agent-folders-and-lanes); the schema adds no numbered-name rule.
 Names that differ only in case are rejected in code, because a schema cannot compare two keys.
 
 The kinds schema gains `start_args`, `session_args`, `setting_args`, and `launch`, and it refuses `relaunch_command`.
-Rules that need another file, or a comparison between keys, stay in code: names that differ only in case, whether `kind`, `captain`, and `backend` exist, whether the kind has a template for each value the entry sets, and the lane checks of [Lane Validation](#lane-validation).
+Rules that need another file, or a comparison between keys, stay in code: names that differ only in case, whether `tui`, `captain`, and `backend` exist, whether the TUI has a template for each value the entry sets, and the lane checks of [Lane Validation](#lane-validation).
 `fleet_agents.py entry validate` runs the schema and those checks and names the key and the rule for each error.
 
 ## Generated Commands
@@ -333,7 +333,7 @@ Nobody writes or stores that command.
 Most kinds share one form:
 
 ```text
-herdr agent start <name> --pane <pane> --kind <kind> -- <start_args> <session_args> <setting_args> <args>
+herdr agent start <name> --pane <pane> --kind <tui> -- <start_args> <session_args> <setting_args> <args>
 ```
 
 `<name>` is the lowercase herdr name.
@@ -408,7 +408,7 @@ Any other placeholder in a template is a configuration error that names the temp
 `entry` commands:
 
 - `entry list [--captain NAME]` and `entry show NAME` print the entries, each with its resolved home and inbox.
-- `entry add NAME --purpose TEXT --kind KIND [--model M] [--effort E] [--backend B] [--captain NAME] [--seat-dir PATH] [--lane LANE] [--role ROLE] [--lifetime persistent|on-call] [--specializations TEXT-OR-LIST] [--arg VALUE ...]` adds an entry.
+- `entry add NAME --purpose TEXT --tui TUI [--model M] [--effort E] [--backend B] [--captain NAME] [--seat-dir PATH] [--lane LANE] [--role ROLE] [--lifetime persistent|on-call] [--specializations TEXT-OR-LIST] [--arg VALUE ...]` adds an entry.
 - `entry set NAME KEY VALUE` sets one value, `entry set NAME args --arg VALUE [--arg VALUE ...]` replaces the args list, and `entry unset NAME KEY` removes a key.
 - `entry remove NAME` deletes the entry only.
   The agent, its home, and its inbox stay.
@@ -576,7 +576,7 @@ The same way the budget grant check does, this guards against mistakes and is no
   This is information and not a fault, since some agents run only on demand.
 - `wrong_kind`: the live kind differs from the entry.
 - `wrong_home`: the live working directory is not the agent's home.
-- `unmapped`: an agent folder with no map entry (R-FLEET-212), with its `folder` and the command `entry add NAME --purpose TEXT --kind KIND`; moving the folder aside settles it too.
+- `unmapped`: an agent folder with no map entry (R-FLEET-212), with its `folder` and the command `entry add NAME --purpose TEXT --tui TUI`; moving the folder aside settles it too.
   The check reports it instead of stopping, so the rest of the map is still checked.
 
 Herdr does not report a model or an effort, so the check lists both as `unverified` and never claims they match.

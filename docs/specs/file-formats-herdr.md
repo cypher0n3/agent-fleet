@@ -10,10 +10,13 @@ The state machine behind the saved message is in [Herdr State Machines](state-ma
 
 Traces To: R-FMT-027, R-FMT-016, R-FMT-017, R-STATE-014, R-STATE-021, R-FMT-024, R-FMT-032
 
-A saved send message is a short record that only agents read, so it is NDJSON (R-FMT-027): one JSON object on one line, in the file `<id>.ndjson` under the target pane's folder in the send state folder.
+A saved send message is a short record that only agents read, so the store is NDJSON (R-FMT-027): one file, `saved-messages.ndjson`, in the send state folder, with one JSON object on one line for each message and a `pane` field that names the target pane.
 The send state folder is `$HERDR_SEND_STATE_DIR`, else `$XDG_STATE_HOME/herdr-send`, with the usual fallback.
-The folder holds one flat list of records for a pane, and no `sent/` or `dead/` folder, because the record's `state` is the only state (P-13).
-The file ends with a newline, and a tool refuses a file with more than one line.
+There is no folder for a pane and no `sent/` or `dead/` folder, because the record's `state` is the only state (P-13).
+A new record is appended to the file under the file's lock.
+A change of a record's state rewrites the whole file through a temporary file and an atomic rename, under the same lock, so a crash leaves the old file or the new one.
+The sweep removes finished records, as [Saved Message](state-machines-herdr.md#saved-message) says.
+The file ends with a newline, and a tool refuses a line that is not one JSON object.
 
 The fields of the object, with `schema` and `kind` first, are these.
 
@@ -38,6 +41,13 @@ The fields of the object, with `schema` and `kind` first, are these.
 - `refusal_reason`: the refusal that killed it, present only when `dead_reason` is `failed`.
 - `reported_at`: the time a dead message was reported, or null.
 - `tier`: the send tier.
+- `tui`: the TUI profile name the caller gave with `--tui`, or null.
+- `disable_working`: a boolean, true when the send ignored a `working` status.
+- `raw_fallback`: a boolean, true when the caller allowed the raw send for a target with no profile.
+- `ended_at`: the time the message reached `sent`, `dropped`, `dead_unsent`, or `dead_possibly_delivered`, in the stored time form, and null while it is `waiting` or `claimed`.
+  `sent_at` and `ended_at` are the same time for a sent message.
+
+`tui`, `disable_working`, `raw_fallback`, and `ended_at` are maintainer additions from the herdr build.
 
 An example, shown wrapped for reading but stored on one line:
 
@@ -47,14 +57,15 @@ An example, shown wrapped for reading but stored on one line:
  "digest": "e3b0c442", "created_at": "2026-12-27T15:04:05-05:00", "expires_at": "2026-12-27T15:14:05-05:00",
  "claimed_at": null, "sent_at": null, "attempts": 1,
  "last_refusal": {"at": "2026-12-27T15:04:06-05:00", "status": "idle", "reason": "typed_text", "detail": ""},
- "tier": 1, "reported_at": null}
+ "tier": 1, "tui": null, "disable_working": false, "raw_fallback": false, "ended_at": null,
+ "reported_at": null}
 ```
 
 ## Deliverer Log
 
 Traces To: R-OUT-018, R-FMT-004, R-FMT-024, R-OUT-013
 
-The deliverer log, kind `agent-fleet-deliverer-log`, is an append-only YAML file named `deliverer.yaml`, with a `records` list, in the pane's folder of the send state folder (P-03), in place of the old `deliverer.log`.
+The deliverer log, kind `agent-fleet-deliverer-log`, is an append-only YAML file named `deliverer.yaml`, with a `records` list, one file in the send state folder for every pane (P-03), in place of the old `deliverer.log`, and each record's `pane` field says which pane it is about.
 Each record holds `at`, `pane`, `event`, and `detail`.
 The event is one of the [deliverer events](state-machines-herdr.md#closed-lists), and the detail is a mapping of typed values, such as `message_id` and `reason`.
 A person reads the log, and no tool reads a value from it.
