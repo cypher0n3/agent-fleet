@@ -266,13 +266,12 @@ Use an argv invocation with no shell interpolation, the same header and content 
 Do not use a non-submitting `send-text` alone.
 
 Save the raw call in a file with `fleet-send-exception: <id>` on its line, using a unique id for this attempt.
-After the attempt, append one event through `event_log.py append --fleet <fleet> TEXT`, containing only the exception's `id`, `target`, `wrapper_error`, and `result` in addition to the event writer's timestamp.
-Encode those four fields in `TEXT` as `fleet-send-exception: <id>; target: <target>; wrapper_error: <error>; result: <result>`, quoting field values with YAML double-quote escaping so delimiters inside values are unambiguous.
+After the attempt, record it with `event_log.py exception --fleet <fleet> --id ID --target TARGET --wrapper-error ERROR --result RESULT`, which stores the record in the `send_exceptions` map of the monitor state file and writes a `send_exception` event as the audit copy, each with those four fields and the writer's timestamp, as typed fields and not as encoded text.
 Results are `delivered`, `not-delivered`, or `unknown`; only the first two are final.
 An unknown result requires reconciliation before another send; a later final observation may be appended under the same id without rewriting history.
 A retry needs a new id and fresh input checks.
 Kickoff's audit returns YAML lists `unexplained` and `documented_exceptions`, with `path:line`, id when present, and the classification reason for each hit.
-Look up the marker's id in the fleet event log and retained rotations: a matching complete entry with a final result makes the hit documented; otherwise it is unexplained.
+Look up the marker's id in the `send_exceptions` map of the monitor state file: a matching complete record with a final result makes the hit documented; otherwise it is unexplained.
 A failed log append or a crash before logging leaves the hit unexplained; merely mentioning `herdr_send.py` does not suppress it.
 Documented launch commands remain a distinct exclusion, and ordinary wrapper internals stay out of scope.
 The audit classifies the record; reviewers still check that the wrapper failure and input checks justified the exception.
@@ -821,7 +820,7 @@ Built in the agent-fleet skill, each a script in `skills/agent-fleet/scripts/` (
   In a work root whose fleet configuration has a `meta` block, the repositories it counts are the children of [Inventory](meta-repos.md#inventory) instead of `repos/<name>/`, so a child's worktrees in any layout count against its cap; a child that is not initialized is a count that fails, with a pointer to the `sync` recipe.
   The counter loads each work root's configuration with the `--fleet` name, and a configuration it cannot load is an error record, exit `integrity_failure` (16).
   It is read-only, and kickoff's per-repo hygiene counts use the same library.
-- Event log writer, `event-log append`.
+- Event log writer, `event-log append`, which also has the `exception`, `ack`, and `outcome` commands that store the state they record.
 - Hang watch: folded into the fleet-monitor daemon as described there, with the captain-keyed watch list and its writer, multi-captain instances through the `captains` list, miss handling, and batched wakes limited to one per captain per interval.
 - Quartermaster wake instance: a daemon instance with a `quartermaster` object and a duty `schedule` in policy.
 
@@ -1197,14 +1196,14 @@ The command prints YAML with these keys:
 - `window_start`: local-offset timestamp.
 - `resets_at`: local-offset timestamp, later than `window_start`.
 
-The reader records each reading as one `meter` event in the fleet event log, through the event log writer and without a new state file (R-FLEET-037): with `data.pool`, `data.read_at`, `data.result` (`ok` or `unreadable`), and, for `ok`, `data.used`, `data.start`, and `data.resets`, or, for `unreadable`, an error code in `data.error` and the text in `detail`.
+The reader stores each reading in the pool's record of the `readings` map of the monitor state file, as [Monitor State File](file-formats-agent-fleet.md#monitor-state-file) defines, and writes it as one `meter` event in the fleet event log as an audit copy (R-FLEET-037), with `data.pool`, `data.read_at`, `data.result` (`ok` or `unreadable`), and, for `ok`, `data.used`, `data.start`, and `data.resets`, or, for `unreadable`, an error code in `data.error` and the text in `detail`.
 `read_at` is the reader's own local-offset timestamp, read from the clock before the line is written.
-The reader writes a `METER` line only when the gate makes a decision for that pool or when the reading differs from the pool's last `METER` line, and not on every tick, so the log is not flooded.
+The reader stores a reading, and writes its `meter` event, only when the gate makes a decision for that pool or when the reading differs from the pool's stored `latest`, and not on every tick, so the log is not flooded.
 It exits `0` for `ok`, `target_not_ready` (14) for `unreadable`, `usage_error` (2) for a bad fleet or pool name, and `integrity_failure` (16) for a bad policy.
 
 A reading is unreadable when the command exits non-zero, times out, prints invalid YAML, omits a key, or reports a value out of range.
-The most recent `METER` line for the pool older than the pool's `meter.max_age_seconds` is stale and is treated as unreadable, and so is a pool with no `METER` line, such as after a rotation.
-The gate and the admiral (or a configured quartermaster) run `meter-read` at decision time, so they do not act on an old line; the `METER` lines are an audit trail and not a cache, and the budget pace check and an external budget ledger can read the same lines later.
+The stored `latest_ok` reading of the pool older than the pool's `meter.max_age_seconds` is stale and is treated as unreadable, and so is a pool with no stored reading.
+The gate and the admiral (or a configured quartermaster) run `meter-read` at decision time, so they do not act on an old reading; the `meter` events are an audit trail and not a cache, and an external budget ledger can read the same events later.
 
 The mark is the straight line from `window_start` to `resets_at`: `mark = 100 * (now - window_start) / (resets_at - window_start)`, limited to 0 through 100.
 The budget pace check and the gate both take the mark from one shared function, and neither projects from a rate over a short interval, since meters move in whole-percent steps.
@@ -1244,11 +1243,11 @@ The captain SHALL open the seat with exactly the facts it declared.
    A task whose tags are malformed (Board Tag Handling) counts the same way.
    When none runs, one is allowed.
    A board task maps to a seat by its assignee name, and a notional task with no assignee, or with an assignee that matches no local entry, counts as non-local.
-   When the gate allows a cloud seat, it writes a `notional_start` event with `data.pool`, `data.seat`, `data.kind`, `data.model`, `data.effort`, `data.read_at`, and `data.used` to the event log, recording the declared facts, and the log supplies only start times, usage, and those facts.
-   The check starts at the earliest `NOTIONAL-START` among the seats of the running tasks, and it resets when no task runs or when the pool's `resets_at` changes from the one in that entry's reading.
+   When the gate allows a cloud seat, it stores the seat in the pool's `seats` map of the `notional` key of the monitor state file, with the declared facts and the reading's `used`, `resets`, and read time, and writes a `notional_start` event with `data.pool`, `data.seat`, `data.kind`, `data.model`, `data.effort`, `data.read_at`, and `data.used` as the audit copy; the stored record supplies the start times, usage, and those facts, and no tool reads the event back.
+   The check starts at the earliest `started_at` among the stored seat records of the running tasks, it is stored as the pool's `burn_check`, and it resets when no task runs or when the pool's `resets` changes from the one in that record.
    After `burn_check_minutes`, the burn is the rise in `used_percent` since the check's start divided by the seats that ran, with a rise of zero taken as one whole-percent step.
    Another seat is allowed only when `used_percent + burn * (seats running + 1)` stays below the line from rule 7, which projects one more check period of burn; otherwise the gate denies.
-   A running task with no `NOTIONAL-START` line, such as after a rotation, means the burn check has not passed for that pool, so the gate allows no further seat there until that task ends.
+   A running task with no stored seat record means the burn check has not passed for that pool, so the gate allows no further seat there until that task ends.
    A grant whose entry is `started` with no baseline is treated as fully spent: no notional work runs under it, and it is never given a new baseline.
 
 A denial by rule 4 carries the `grant_command` of [Budget Allowance Policy](#budget-allowance-policy).

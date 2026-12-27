@@ -621,7 +621,7 @@ Argument errors, each a usage error with exit code `2`: a grant record's amount 
 ### Fleet Tools With Only Tool-Wide Synonyms
 
 `meter_reader.py`, `event_log.py`, `fleet_monitor_watchdog.py`, and `seat_watch.py` add `--fleet-name`, resolving to `--fleet`, and nothing else; `--fleet` from `FLEET_MONITOR_FLEET` or the work root's `fleet` key ([Fleet Name](fleet-config.md#fleet-name)) is reported with `note_default` when used.
-`event_log.py` declares `--fleet` on its `append` command only, so `--fleet NAME append TEXT` is made valid by relocation.
+`event_log.py` declares `--fleet` on its `append` and `exception` commands only, so `--fleet NAME append TEXT` is made valid by relocation.
 Its free-text argument is the `TEXT` of `append`, which is read as [Escaped Line Breaks](#escaped-line-breaks) orders and then folded as [Single-Line Text](#single-line-text) orders.
 
 `fleet_monitor.py` adds `--fleet-name`, resolving to `--fleet`, and `--agents-dir`, resolving to `--agents-root`; its `status` command name is folded.

@@ -544,7 +544,7 @@ A window that closes with no visible outcome SHALL be a miss, and the daemon SHA
 3. Third miss, or a captain pane that is hung or unreadable: alert the operator.
 
 A captain SHALL have one ladder across qualifying delivered wakes and reminder content, a miss SHALL be recorded once per outcome window and not per delivery attempt, and an undelivered reminder SHALL remain pending until the next eligible wake.
-A rotation of the event log SHALL NOT restart a ladder below its last recorded rung, and each rotation SHALL carry each ladder's newest miss or outcome-check line forward into the new log, marked as carried and otherwise unchanged.
+A rotation of the event log SHALL NOT restart a ladder below its last recorded rung, because the rung and the miss count are stored in the check's record of the monitor state file and the rotation carries nothing forward.
 The daemon SHALL NOT answer an approval dialog, which is a blocked state carded to the operator.
 A captain or quartermaster pane SHALL count as hung or unreadable when herdr reports it blocked or unknown, or a read fails, continuously for one outcome window.
 A captain pane that is hung or unreadable for one outcome window before any delivered wake, so with no outcome check open, SHALL raise the same operator alert, once per episode, unless the captain is missing, which has its own alert.
@@ -558,11 +558,11 @@ Before a captain counts as missing, the daemon SHALL fall back to matching the c
 A wake that finds a captain or a watched seat only by fallback or missing by name SHALL carry the herdr rename fix for the captain to run, and the fix SHALL end once the names are fixed.
 The missing-captain alert and the wake SHALL give the rename remedy only when the installed herdr has `herdr agent rename`, and otherwise SHALL say to restart the agent under the name.
 A visible outcome SHALL reset the ladder, and every rung SHALL be written to the fleet event log.
-The miss count SHALL be read back from the fleet event log, where the daemon records each review wake and its outcome.
+The miss count SHALL be stored in the check's record of the monitor state file, and the fleet event log SHALL hold the history of each review wake and its outcome as an audit copy that no tool reads back.
 
 Rationale: Escalating by steps gives a captain one firmer chance before a human is pulled in.
 
-Amended by: R-STATE-027.
+Amended by: R-STATE-027, R-STATE-026.
 
 ### R-FLEET-050: Quartermaster Outcome Checks
 
@@ -679,12 +679,14 @@ Rationale: Spending money or working blind on usage, or with no one watching, ne
 
 ### R-FLEET-059: Budget Meter Reader
 
-Each budget pool in the policy SHALL name the command that prints its usage, and the fleet SHALL provide one meter reader that runs it within a timeout and records the reading with a timestamp as an entry in the fleet event log, without adding a state file.
+Each budget pool in the policy SHALL name the command that prints its usage, and the fleet SHALL provide one meter reader that runs it within a timeout and stores the reading with a timestamp in the monitor state file and records it as an audit entry in the fleet event log.
 The pace gate, the budget pace check, and the admiral (or a configured quartermaster) SHALL share that reader.
 A failed command, or a reading older than a configured age, SHALL count as unreadable, meaning no notional work on that pool.
 Usage SHALL be read from each provider's own meter, and pace decisions SHALL use the window's straight-line mark and not the short-term rate, because meters move in whole-percent steps.
 
 Rationale: A guessed or stale reading can overspend a budget the operator did not open.
+
+Amended by: R-STATE-026.
 
 ## Liveness and Board Integrity Requirements
 
@@ -1136,30 +1138,30 @@ That echo is the command this tool ran, quoted the same way as the start, at the
 The fresh echo omits the session arguments, and the resume echo includes them.
 The last line that is either echo is the anchor, including when that line is also a quit line.
 A quit id SHALL be a match after that anchor.
-When the event log's last launch or relaunch for that pane records a resume of an id, that id is the session unless a quit line after that resume's echo names a different id.
+When the seat's session record for that pane holds a resume of an id, that id is the session unless a quit line after that resume's echo names a different id.
 When that record is a fresh start, a quit line after the fresh echo is required, and none means no session.
-Those two readings apply before the text-only anchor, and the text-only anchor applies only when the log has no start for that pane.
+Those two readings apply before the text-only anchor, and the text-only anchor applies only when the seat's session record holds no start for that pane.
 An up relaunch SHALL take herdr's agent_session when the kind trusts herdr and herdr has one, otherwise the quit line, and it SHALL NOT start when that line has none.
 A longer line that only begins with that command SHALL NOT count as the echo.
 A resume line before that echo SHALL NOT count, including one an alternate screen hid from the before snapshot.
 An id that also appears before the echo SHALL still count on the resume line after it.
 When the history has no such echo, that exit has no resume line.
-When the line is missing or does not parse, the event log SHALL show the session as unknown, and the tool SHALL start clean with the note of R-STATE-074 and SHALL report that the agent was down, its pane, the pane's last lines, and both `agent relaunch NAME --session ID` and `agent relaunch NAME --clean`.
+When the line is missing or does not parse, the seat's session record SHALL show the session as unknown, and the tool SHALL start clean with the note of R-STATE-074 and SHALL report that the agent was down, its pane, the pane's last lines, and both `agent relaunch NAME --session ID` and `agent relaunch NAME --clean`.
 A kind whose `quit_line` sets `herdr: false` SHALL NOT resume herdr's agent_session, including the session read after `--wait`.
 Claude SHALL take its session from `--session` or from that quit line.
-When the agent has already exited, a relaunch SHALL skip the exit and SHALL take the session from `--session`, or else from the event log.
+When the agent has already exited, a relaunch SHALL skip the exit and SHALL take the session from `--session`, or else from the seat's session record.
 A recorded session of `pending` SHALL be refused, and one of `unknown` or `from the exit line` SHALL count as no session and SHALL start clean with the note, as R-STATE-074 says.
 The session field SHALL change only on a start or a resume.
-`agent stop` SHALL log herdr's session when the kind trusts herdr and herdr has one.
-Otherwise it SHALL log the quit line this exit printed, when the kind has one.
+`agent stop` SHALL store herdr's session when the kind trusts herdr and herdr has one.
+Otherwise it SHALL store the quit line this exit printed, when the kind has one.
 Otherwise it SHALL carry the last session field forward, unchanged.
-`unknown` SHALL be that field only when the log holds no id, which is already the record after `--clean` or a fresh launch.
-A stop of a kind whose `quit_line` sets `herdr: false` SHALL NOT log herdr's agent_session.
-`--clean`, and a launch whose id is not known yet, SHALL log `unknown` before the start, and that SHALL replace the older id.
+`unknown` SHALL be that field only when the seat's session record holds no id, which is already the record after `--clean` or a fresh launch.
+A stop of a kind whose `quit_line` sets `herdr: false` SHALL NOT store herdr's agent_session.
+`--clean`, and a launch whose id is not known yet, SHALL store `unknown` before the start, and that SHALL replace the older id.
 A `--clean` relaunch that stops before the start finishes, including `needs_trust`, SHALL leave `unknown`, and the next down relaunch SHALL have no session.
-When that launch reaches ready and herdr has a session the kind trusts, the tool SHALL append that id.
+When that launch reaches ready and herdr has a session the kind trusts, the tool SHALL store that id.
 A launch that stops at needs_trust, a ready timeout, a failed naming send, or agent_not_ready SHALL leave `unknown` as the last session.
-A relaunch record that names a session SHALL be appended only after that start succeeds.
+A relaunch record that names a session SHALL be stored only after that start succeeds.
 A failed start SHALL append a record that says it failed, and that record SHALL NOT replace the last good session.
 A start the agent rejects at once, by returning to the shell or by printing `No conversation found`, SHALL fail with that pane text and SHALL NOT wait out the bound.
 A naming send that does not take SHALL be a failed step, and the error SHALL include that command.
@@ -1180,7 +1182,7 @@ A kind whose `ready` is `unverified` SHALL fail the ready wait at once with that
 `--session ID` and a parsed quit line SHALL log that id.
 A down relaunch SHALL still read only the last record.
 
-Amended by: R-STATE-073, R-STATE-074.
+Amended by: R-STATE-073, R-STATE-074, R-STATE-026.
 
 ### R-FLEET-224: Start Echo and Quit Line Behind Any Shell Prompt
 

@@ -19,7 +19,7 @@ It is Python with the standard library only, and its logic lives in the agent-fl
 Pools are declared once, in the policy of the quartermaster's own fleet, since a vendor pool is an account shared by the fleets one quartermaster manages and a fleet is a scope and a set of seats, not a pool's owner.
 The tool reads the quartermaster's policy and the pools in it, and one `watch` runs per quartermaster.
 Every subcommand takes `--fleet <name>`, which names the quartermaster's fleet and defaults to `$FLEET_MONITOR_FLEET`, and every budget line goes to the quartermaster's event log, so the budget history has one source.
-That covers `meter`, `burn`, `notional_start`, `grant_start`, `budget_add`, `budget_end`, and every watch alert, including the lines a captain fleet's notional work gate produces, and the gate reads its burn-check starts and readings from that log, and its grant baselines from the `grants` map of the monitor state file.
+That covers `meter`, `burn`, `notional_start`, `grant_start`, `budget_add`, `budget_end`, and every watch alert, including the lines a captain fleet's notional work gate produces, as an audit trail only: no tool reads a value back from them, and the gate reads its readings, burn-check starts, and burn measurements from the `readings` and `notional` maps of the monitor state file, and its grant baselines from the `grants` map ([Monitor State File](file-formats-agent-fleet.md#monitor-state-file)).
 Its subcommands are:
 
 - `add TYPE POOL [VALUE]`: append one record.
@@ -190,7 +190,7 @@ The [Meter Reader](agent-fleet.md#meter-reader) changes in these ways.
 
 ### Window Objects
 
-A pool's window is derived from its current reading and the last `meter` event of a window that was not pending, called the previous reading here, and is printed by `window`:
+A pool's window is derived from its current reading and the pool's `latest_settled` reading in the monitor state `readings` map, called the previous reading here, and is printed by `window`:
 
 ```yaml
 pool: example
@@ -214,23 +214,23 @@ A window that has just reset on a fixed schedule also reads as pending for its f
 `early_reset` is true when `start` is later than the previous reading's `start` by more than the tolerance while the read time is more than the tolerance before the previous reading's `resets_at`.
 It is not drift: the new window is in force at once, and [Early and Free Resets](#early-and-free-resets) reports it.
 
-`drift` is the first that holds of these, and `none` when neither does:
+`drift` is the closed-list state `none`, `moved`, or `mismatch`, and it is the first that holds of these, `none` when neither does; `early_reset` is not a drift state and is its own field of the window:
 
-1. `length`: `resets_at` minus `start` differs from `window_hours` by more than the tolerance; this is how a meter that reports another window than the pool's is found.
+1. `mismatch`: `resets_at` minus `start` differs from `window_hours` by more than the tolerance; this is how a meter that reports another window than the pool's is found.
 2. `moved`: `resets_at` differs from the previous reading's by more than the tolerance while `start` does not.
 
-A pool with no `window_hours` skips `length`.
+A pool with no `window_hours` skips `mismatch`.
 A drift is an alarm: the watch records a `window_drift` event with the fields `pool`, `drift`, `start`, `resets` once for each distinct drift and sends it to the quartermaster, and the pace flag `reset_mismatch` is set on the pool until a reading shows `none`.
 
 A drift never leaves a pool without a line (R-FLEET-189).
-While it lasts, the window in force is the last window that showed no drift, kept in the `meter` event, until its `resets_at` passes.
+While it lasts, the window in force is that of the pool's `last_no_drift` reading, until its `resets_at` passes.
 After that, or when there is none, it is `window_hours` long and ends at the reported `resets_at`, or is the reported window when the pool has no `window_hours`.
 `check-in` prints the window in force with the drift beside it.
 
 ### Unreadable and Stale Pools
 
 A pool whose newest reading is unreadable, or whose last readable reading is older than `meter.max_age_seconds`, has `status: unknown` or `status: stale` in the check-in and the watch result, with its last readable `used`, the age of that reading, and the reason.
-The last readable reading is the newer of the pool's last readable the `meter` event and its `last_sample` in `budget-watch.yaml`, since a live watch tick moves `last_sample` while it logs no the `meter` event for an unchanged value.
+The last readable reading is the newer of the pool's `latest_ok` reading in the monitor state `readings` map and its `last_sample` in `budget-watch.yaml`, since a live watch tick moves `last_sample` while it stores no new reading for an unchanged value.
 The pool is never dropped from a result, and its usage is never taken as zero or as the last value without the marker.
 The watch counts each pool's failed reads in a row in `budget-watch.yaml`, and a readable, fresh reading sets the count to 0.
 When the count reaches `meter_down_reads`, the watch records a `meter_down` event with the fields `pool`, `reason`, tells the quartermaster, and marks the pool down, once for each outage (R-FLEET-205).
@@ -253,8 +253,8 @@ One module computes the lines for the watch, the check-in, and the gate, so no t
 A day line is computed for a percent pool with an effective target T and a window in force, in this order:
 
 1. The day's start B is the last local midnight, or the window's start when that is later.
-   The day's start value S is `0` when B is the window's start, and else the pool's usage in its first the `meter` event of the local day, which the watch writes.
-   When that line is more than 15 minutes after B, the result is marked `late_start`.
+   The day's start value S is `0` when B is the window's start, and else the `used` of the pool's `day_start` reading, which the reader stores at the first reading of each local day.
+   When that reading is more than 15 minutes after B, the result is marked `late_start`.
 2. The day's end E is the next local midnight, or the pool's `resets_at` when that comes first.
 3. The aim P is the target's due time, or `resets_at` when there is no due time or it is later than the reset (R-FLEET-188).
 4. The weight W of an interval is its length less the hours inside `budget.quiet_hours` and the whole of any date in `budget.quiet_days`.
@@ -276,7 +276,7 @@ The result raises `over_pace` or `behind_pace` against `budget.over_pace_percent
 
 A projection is a range for the pool's usage at E and at `resets_at`, from the rate over the last three hours:
 
-- The baseline is the `meter` event in force three hours ago, since lines are written whenever the value changes and a value holds until the next line; when the log has no line that far back, it is the earliest line since the day's start.
+- The baseline is the reading in force three hours ago, taken from the pool's `recent` readings, since a reading is stored whenever the value changes and a value holds until the next one; when `recent` has no reading that far back, it is the earliest reading since the day's start.
 - The rate range is `(used - baseline - step) / hours` to `(used - baseline + step) / hours`, with `step` from `meter.step`, because a meter that shows a whole percent can hide up to one step either way.
   A rate below 0 is 0.
 - The projected range is `used + low * remaining_hours` to `used + step + high * remaining_hours`.
@@ -329,7 +329,7 @@ alerts_today: []
 - `records` lists every active record with its expiry, so every quartermaster check-in shows the rules in force.
 - `pools` has one entry for every pool in the policy, with `status` `ok`, `stale`, or `unknown`, and `flags` from `over_pace`, `behind_pace`, `reset_mismatch`, `stale`, `unknown`, `early_reset`, and `stop_pending`.
 - `shared: true` and `note: usage includes use outside the fleet` are present for a shared pool.
-- `last_window` is the pool's newest `window_end` line of [Shortfall Lines](#shortfall-lines), as `{at, used, target, short}`, or null when the log has none.
+- `last_window` is the pool's `last_window` of the watch file, the shortfall of [Shortfall Lines](#shortfall-lines), as `{at, used, target, short}`, or null when none has been recorded.
 - `free_resets` is present when the pool's last readable reading reports any of the free reset values, with `available`, `applicable`, and `expires_at`, each null when the meter did not print it.
 - `stop_pending` is set for a pool at or past D whose `stop` marker the watch has not set, so a blocked or failed delivery shows in the next check-in as an action.
 - `alerts_today` lists the alerts the watch logged today, with each one's recipients and outcomes.
@@ -346,7 +346,7 @@ It reads the policy and the records, then handles each pool in policy order, so 
 
 The tick order for one percent pool is:
 
-1. Read the meter through the meter reader, writing a `meter` event when the reading differs from the last `meter` event, and writing one at the first tick of each local day whatever the value, so the day's start value is always on the log.
+1. Read the meter through the meter reader, which stores the reading in the monitor state `readings` map when the value differs from the stored `latest` and at the first tick of each local day whatever the value, so the day's start value is always stored, and writes a `meter` event as the audit copy.
    An unreadable or stale pool follows [Unreadable and Stale Pools](#unreadable-and-stale-pools) and ends the pool's tick.
 2. Compute the window object, then [Early and Free Resets](#early-and-free-resets) and the drift alarm.
 3. Compute the effective target, cap, and the day line of [Day Lines](#day-lines).
@@ -446,6 +446,7 @@ The watch records how much of each window and day was left unused, since unused 
 - `window_end`: when the window in force of a pool starts later than the one of the watch's previous sample by more than the window tolerance, at a normal or an early reset alike, and that previous window was not pending, the watch records a `window_end` event with `data.pool`, `data.used`, `data.target`, and `data.short`, with `used` the usage of that previous sample, `target` the effective target in force at it, and `short` the larger of 0 and the target minus the usage.
 - `day_end`: at the first tick whose local date differs from the previous sample's, the watch records a `day_end` event with `data.pool`, `data.used`, and `data.day_target` for a percent pool, with `used` the usage of that previous sample and `day_target` the day's target in force at it.
 
+The watch stores each `window_end` result as the pool's `last_window` in the watch file.
 The previous sample keeps the T and D in force when it was taken, so each event states the rule the window or day was judged by.
 An amount pool's u is the amount spent, and a pool with no effective target logs no `window_end`.
 Both lines are log lines only, sent to nobody, and a dry run logs neither.
@@ -463,10 +464,10 @@ The state keeps the book and the markers of today and yesterday only.
 `watch --dry-run` decides everything a tick decides and sends nothing, so the watch can be compared with another watcher before it takes over (R-FLEET-192).
 It prints one YAML mapping with `generated_at` and `alerts`, each alert with its type, pool, values, text, and the recipients it would prompt, and marks an alert the watch has already sent today as `already_sent: true`.
 It prompts no seat, writes no operator inbox file, runs no `urgent_push`, logs no alert line, and leaves `budget-watch.yaml` and the record store as they are.
-It does write the `meter` event a tick writes, since they are readings and not alerts, and a day line needs the day's first one.
+It stores the readings a tick stores and writes the `meter` event a tick writes, since they are readings and not alerts, and a day line needs the day's first one.
 It does not move the watch state's `last_sample`, so the next live tick judges a jump from the sample before the dry run, and a rise seen first by a dry run is still alerted.
-A the `meter` event a dry run writes ends with the word `dry-run`; every reader takes it as a reading like any other.
-With no watch state, a jump is judged against the pool's previous `meter` event that does not carry `data.dry_run: true`, so a rise a first dry run records is still alerted by the next live tick.
+A reading a dry run stores carries `dry_run: true`, and every reader takes it as a reading like any other, except for the jump baseline below.
+With no watch state, a jump is judged against the pool's `latest_live` reading, so a rise a first dry run records is still alerted by the next live tick.
 It takes the same lock as a live tick and uses the same exit codes.
 
 ### Log Lines
@@ -513,27 +514,17 @@ The [Notional Work Gate Changes](#notional-work-gate-changes) apply the same hol
 
 A `cost_hint` record states the points of the pool one seat of a model and effort spends in an hour.
 `hints POOL` prints, for each model and effort the pool's `cheap_models` or records name, the active record's value when there is one, and else the learned value, with `source: record` or `source: learned`.
-The learned value is the median of the last ten `burn` events for that model and effort; the burn check of rule 8 records a `burn` event with `data.pool`, `data.model`, `data.effort`, and `data.points_per_hour` in the event log each time it measures one, using the rise divided by the seats that ran and the hours of the check period.
-A model and effort with no record and no `burn` line has no hint, and the output says so and does not estimate.
+The learned value is the median of the pool's stored `burn` list for that model and effort, the last ten measurements; the burn check of rule 8 appends one measurement to that list each time it measures one, using the rise divided by the seats that ran and the hours of the check period, and writes a `burn` event with `data.pool`, `data.model`, `data.effort`, and `data.points_per_hour` as the audit copy.
+A model and effort with no record and no stored measurement has no hint, and the output says so and does not estimate.
 A shared pool has no learned value, because its rises include use outside the fleet, so only its `cost_hint` records give hints.
 The gate shows the hint when it answers, and a captain may run `hints` before it declares a seat.
 Learning from directed seats needs a seat to pool attribution that the fleet does not have, so only the burn check of notional seats feeds the learned value.
 
 ## Event Log Rotation
 
-The quartermaster's event log carries every fleet's budget lines, and a rotation never turns a rule in force into a lost one.
-When `event-log append` rotates the log, it carries forward, through the same mechanism that carries each ladder's newest `miss` or `checked` line, these lines of the old log into the new one, in log order, each with the `carried-from <backup name>` suffix, one suffix only:
-
-- the newest `meter` line of every pool, and its newest `window_end` line;
-- the `notional_start` line of every notional seat still running on a pool, which the burn check's start reads, and the newest `burn` line for each model and effort of a pool;
-- the first `meter` line of the local day for every pool, the day's start value;
-- the last `meter` line of every pool whose window showed no drift, and its newest one that was not pending;
-- the day's markers of the watch's state: the newest `budget_add` line of each active record, and, for the local day, each `stop`, `breach`, `floor`, `carried`, `amount`, `amount_warn`, `amount_stop`, and `early_reset` line.
-
-A carried line reads like its original: parsers strip the suffix as they do for ladder lines, and the line keeps its original stamp, so a baseline keeps its time.
-Which records and grants are active at the rotation is read from the record store, which is the one source of truth for that, and no expiry is copied into a log line to infer it.
-The carry runs before the old log is renamed or pruned, and a rotation that cannot read the store, or cannot write the carried lines, fails and leaves the log as it was.
-A grant's baseline is in the monitor state file and not in a log line, so a rotation never affects it.
+The quartermaster's event log carries every fleet's budget lines as an audit trail, and no tool reads a value from it, so a rotation never turns a rule in force into a lost one.
+Every value that a budget rule needs is stored: the readings, the burn-check starts and measurements, and the notional seats in the monitor state file, the grant status and baseline in its `grants` map, the active records in the record store, and the watch's markers and book in `budget-watch.yaml`.
+The rotation therefore carries no budget line forward, and a rotation changes no decision of the gate or the watch.
 
 ## Meter Commands
 
@@ -556,7 +547,7 @@ A pool's `meter.command` is run as the user on every tick, so who may set it is 
 These parts are speculative, and each can be cut without touching the rest:
 
 - `quiet_days` in [Pools in Policy](#pools-in-policy) and its weight in [Day Lines](#day-lines).
-- The learned value of [Cost Hints](#cost-hints) and the `burn` line; the manual `cost_hint` record stays.
+- The learned value of [Cost Hints](#cost-hints) and the stored `burn` measurements; the manual `cost_hint` record stays.
 - `balance_amount` in [Windows and Readings](#windows-and-readings); an amount pool then reports `used_amount` only.
 - `--until reset` in [Writing Records](#writing-records).
 - The `moved` drift of [Window Objects](#window-objects).

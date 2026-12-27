@@ -84,5 +84,7 @@ Rationale: A notification that only points to a card makes the operator open the
 
 ### R-FLEET-171: Note Recording
 
-Each note SHALL write its `NOTIFY` event-log line as card notifications do, and `fleet-monitor status` SHALL count the notes sent and held in the last 24 hours.
-A count or rate limit whose window reaches past the start of the current event log SHALL read the newest rotated backup too, and a damaged note card SHALL be skipped and SHALL NOT stop a send or a daemon tick.
+Each note SHALL write its `NOTIFY` event-log line as card notifications do, as an audit copy, and SHALL store its result, level, and time in the monitor state, and `fleet-monitor status` SHALL count the notes sent and held in the last 24 hours from that stored state.
+A count or rate limit SHALL read the stored state and never the event log, and a damaged note card SHALL be skipped and SHALL NOT stop a send or a daemon tick.
+
+Amended by: R-STATE-026.

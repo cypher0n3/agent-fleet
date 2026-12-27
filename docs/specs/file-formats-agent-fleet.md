@@ -39,6 +39,14 @@ The top-level keys are these.
   Owner: `fleet_monitor.py` for the conditions of the component `fleet-monitor`, and `seat_watch.py` for those of the component `seat-watch`.
 - `notifications`: a map from a notification key to its record.
   Owner: `fleet_notify.py`.
+- `readings`: a map from a pool name to the pool's readings, as the reading record below.
+  Owner: `meter_reader.py`.
+- `notional`: a map from a pool name to the notional gate's record for it, as below.
+  Owner: `fleet_monitor_policy.py`, whose `notional-gate` command is the gate.
+- `notes`: the agent notes' counters, as below.
+  Owner: `fleet_notify.py`.
+- `send_exceptions`: a map from an exception id to its record of `target`, `wrapper_error`, `result`, and `at`.
+  Owner: `event_log.py`, whose `exception` command writes it.
 - `grants`: a map from a grant record id to the grant's `status`, `started_at`, and `baseline`, the pool's `used` value at the grant's first use, with the last two null until the status is `started`, per [Grants](state-machines.md#grants).
   Owner: `fleet_backends.py`.
 
@@ -60,6 +68,14 @@ The captain record holds the state of one captain the monitor wakes (R-STATE-013
 - `routine_duties`: `state` and `last_wake_at`.
 - `cadence`: `duty_at` and `hang_at`, the times of the last delivered duty and hang wakes.
 - `stuck`: `state`, `draft_hash`, `ticks`, and `card_key`.
+
+The reading record of a pool holds `latest`, the newest reading, `latest_ok`, the newest readable reading, `latest_live`, the newest reading that was not a dry run, `latest_settled`, the newest readable reading of a window that was not pending, `last_no_drift`, the newest reading whose window drift was `none`, `day_start`, the first reading of the local day, and `recent`, a list of the readings whose value changed in the last 24 hours, oldest first.
+A reading is a record of `read_at`, `result` (`ok` or `unreadable`), `dry_run`, and, for `ok`, `used`, `start`, `resets`, `drift`, `early_reset`, and the optional `free_resets`, `applicable`, and `free_expires`, or, for `unreadable`, `error`.
+Each field holds a reading or null, and nothing in the log is read to find any of them.
+
+The notional gate's record of a pool holds `seats`, a map from a seat name to `kind`, `model`, `effort`, `started_at`, `used`, and `resets`, written when the gate allows the seat and removed when the seat's task leaves `in_progress`, `burn_check`, null or a record of `started_at`, `used`, and `resets`, and `burn`, a map from a model to a map from an effort to a list of the last ten measured points per hour, oldest first.
+
+The notes record holds `last_shown`, a map from a note level to the time of the last note shown at that level, `held`, a list of records of `key`, `at`, and `cause` (`rate_limit` or `quiet_hours`) for the notes held since the last note shown, and `recent`, a list of records of `at`, `level`, and `result` for the notes of the last 24 hours, oldest first.
 
 A reload that changes a captain's work area or name removes that captain's record.
 An example, shortened:
@@ -101,6 +117,13 @@ episodes:
   missing_captain: {}
 degraded: {}
 notifications: {}
+readings: {}
+notional: {}
+notes:
+  last_shown: {}
+  held: []
+  recent: []
+send_exceptions: {}
 grants: {}
 ```
 
@@ -128,7 +151,7 @@ The event names are these.
 - Backends: `backend_add`, `backend_set`, `backend_unset`, `backend_remove`, `backend_limit_set`, `backend_limit_move`, `backend_limit_remove`, and `over_allocation`.
 - Agents and seats: `agent_launch`, `agent_relaunch`, `agent_stop`, `seat_new`, `seat_gone`, `watch_miss`, `watch_drop`, and `watch_drop_failed`.
 - Wakes and checks: `miss`, `checked`, `outcome`, `review_wake`, `review_retry`, `ack`, `wake_delayed`, and `backend_check`.
-- Health and notices: `degraded`, `recovered`, `notify`, `delivery`, `alert_opened`, `alert_closed`, and `note`.
+- Health and notices: `degraded`, `recovered`, `notify`, `delivery`, `alert_opened`, `alert_closed`, `note`, and `send_exception`.
 
 The list is the initial closed list, and [Open Questions](open-questions.md) asks that it be checked against every line family that the code writes today.
 
@@ -230,11 +253,12 @@ Traces To: R-FMT-024, R-OUT-012, R-STATE-040, R-FMT-025
 The budget watch file, kind `agent-fleet-budget-watch`, holds `pools`, a map from pool name to the pool's watch state, and each pool state holds these keys.
 
 - `last_sample`: the previous reading, a record of `used`, `read_at`, `window`, and the optional `target`, `day_target`, and `spent`.
+- `last_window`: the pool's newest window shortfall, a record of `at`, `used`, `target`, and `short`, or null before the first window ends.
 - `down` and `failures`: whether the meter is marked down, and the count of consecutive unreadable reads.
 - `book`: a map from an alert's key to the alert record of [Budget Reading and Alert](state-machines-agent-fleet.md#budget-reading-and-alert), kept for today and yesterday only.
 - `amount_markers`: a list of marker records, kept for today and yesterday only.
 
-A window is the record `{start, resets, read_at, drift}` wherever one is stored, in place of the string `<start>|<resets_at>` (P-09).
+A window is the record `{start, resets, read_at, drift, early_reset}` wherever one is stored, in place of the string `<start>|<resets_at>` (P-09).
 `start` and `resets` are times, `read_at` is the time of the reading that showed the window, and `drift` is the closed-list state of the window's drift, one of `none`, `moved`, `early_reset`, and `mismatch`.
 A degraded key is `degraded: {component, condition}`, two fields, in place of `<component>: <what>` (P-09).
 

@@ -19,12 +19,12 @@ Each entry names the owning tool, the commands whose run repairs the file, and t
   Its kind is `skills/decision-log/assets/decision-log-schema.json`, and its key order is that of the [Card Schema](decision-log.md#card-schema).
 - The todos file, owned by `todos.py`: mutating commands except `init`.
   Its kind is `skills/task-management/assets/todos-schema.json`.
-- The fleet-monitor policy, `policy.yaml`, owned by `fleet_monitor_policy.py`: `set` and mutating `grant` commands.
+- The fleet-monitor policy, `policy.yaml`, owned by `fleet_monitor_policy.py`: `set`.
   Its kind is the policy schema, `skills/agent-fleet/references/policy-schema.yaml`.
 - The hang watch list, owned by `fleet_monitor_policy.py watch`: `watch add` and `watch remove`.
   Its kind is a mapping of captain name to a list of unique agent names, and it has no schema.
-- The event log, owned by `event_log.py`: `append`.
-  Its kind is a list of strings, each written as a double-quoted scalar, and it has no schema.
+- The event log, owned by `event_log.py`: `append`, `exception`, `ack`, and `outcome`.
+  Its kind is `agent-fleet-event-log`, with the schema of [Agent Fleet Files](file-formats-agent-fleet.md#event-log).
 
 The herdr pending queue is not in scope: each saved message is one NDJSON record, with its header, that only `herdr_send.py` writes and that an agent has no reason to open, and the tool already skips a record it cannot read.
 The daemon's `state.yaml` and the operator's own configuration files, the fleet configuration and the backend registry, are not in scope either, because no tool run repairs a file its tool does not own.
