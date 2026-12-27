@@ -1,0 +1,349 @@
+"""The command line of `fleet_budget.py`: `add`, `end`, `list`, and `window` over the budget record store.
+
+Satisfies R-FLEET-101 to R-FLEET-105 and R-FLEET-188 to R-FLEET-191 (records, their words, their guard, expiry,
+`due`, and the `day_target`), R-FLEET-099 (`add grant POOL AMOUNT --until TIME`), R-FLEET-106 (`window POOL`),
+R-FLEET-077 to R-FLEET-093 and BR-02 (position-free switches, synonyms, and an unknown switch refused,
+since `add` and `end` change something), R-FLEET-151 to R-FLEET-156 (`--input` documents and piped batches),
+R-OUT-001 (one YAML document on standard output), R-STATE-036 (the exit status comes from the error).
+
+The commands `check-in`, `watch`, and `hints` are not built here. Every outside thing the commands need comes in
+through `Process`: the environment, the clock, standard input, the herdr seats, the event log writer, the monitor
+state file, and the meter runner.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import sys
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import TextIO
+
+from agent_fleet_lib import exit_help, fleet_config, records, time_forms, tolerant_cli
+from agent_fleet_lib.errors import FleetError, UsageError, remedy
+from agent_fleet_lib.input_repair import CommandSpec, Field
+from agent_fleet_lib.tolerant_cli import Cli, Command
+
+from . import budget_policy, budget_records, budget_windows, grant_state, meter
+from .owned_state import StateAccess
+
+COMMON = ("fleet", "dry_run")
+LIST_CAP = 20
+_FLEET_ENVIRONMENT = fleet_config.FLEET_VARIABLE
+TABLE = {
+    "add": ("Append a budget record: TYPE POOL [VALUE]",
+            "type pool value source source_date until stop_scope warn due day scope_fleet agent model effort",
+            "quartermaster_call", "model", "type pool value"),
+    "end": ("End one active record by its ID, or by POOL TYPE", "id type source source_date", "", "", "id type"),
+    "list": ("List the active records, or every record with --all", "", "all", "", ""),
+    "window": ("Print a pool's window", "pool", "", "", "pool"),
+}
+SYNONYMS = {"list": {"full": "all"}}
+_DURATION = re.compile(r"(\d+(?:\.\d+)?)([smhdw])")
+_UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}
+Audit = Callable[[str, dict], None]
+
+
+def _ignore_audit(_event: str, _data: dict) -> None:
+    """The default event writer: it writes nothing, until the event log writer is given."""
+
+
+REQUIRED = {"add": ("type", "pool"), "window": ("pool",), "end": ("id",)}
+
+
+def _command(name: str) -> Command:
+    summary, strings, flags, lists, positionals = TABLE[name]
+    flag_names = (*flags.split(), "dry_run")
+    names = dict.fromkeys((*strings.split(), *flag_names, "fleet"))
+    fields = tuple(Field(item, allowed=budget_records.TYPES if item == "type" else None,
+                         required=item in REQUIRED.get(name, ())) for item in names)
+    spec = CommandSpec(name, fields, SYNONYMS.get(name, {}), changes=name in ("add", "end"))
+    return Command(spec, frozenset(flag_names), frozenset(lists.split()), tuple(positionals.split()),
+                   summary=summary)
+
+
+CLI = Cli(tuple(_command(name) for name in TABLE))
+
+
+@dataclass
+class Seams:
+    """What a run reads from outside the budget: herdr seats, the event log writer, the state file, the meter."""
+
+    live: budget_records.LiveSeats | None = None
+    audit: Audit = _ignore_audit
+    state: Callable[[Mapping[str, str], str], StateAccess] | None = None
+    run: meter.Run = meter.run_command
+    kind_timeouts: Mapping[str, int] = field(default_factory=dict)
+
+
+@dataclass
+class Process:
+    """What the run reads from the process: environment, clock, standard input, and the outside seams."""
+
+    environ: Mapping[str, str] = field(default_factory=lambda: os.environ)
+    clock: Callable[[], datetime] = time_forms.now_datetime
+    stdin: TextIO = field(default_factory=lambda: sys.stdin)
+    seams: Seams = field(default_factory=Seams)
+
+
+def state_access(process: Process, fleet: str) -> StateAccess:
+    """Return the fleet's monitor state file: the state module's, else `<state>/fleet-monitor/<fleet>/state.yaml`."""
+    if process.seams.state is not None:
+        return process.seams.state(process.environ, fleet)
+    base = process.environ.get("XDG_STATE_HOME", "").strip()
+    home = process.environ.get("HOME", "").strip()
+    root = Path(base) if base else Path(home or Path.home()) / ".local" / "state"
+    return StateAccess(root / "fleet-monitor" / fleet / "state.yaml")
+
+
+@dataclass(frozen=True)
+class Loaded:
+    """A fleet's quartermaster policy, read: its budget, its role holders, and the fleet name."""
+
+    fleet: str
+    budget: budget_policy.Budget
+    roles: budget_records.Roles
+
+
+def load_policy(arguments: dict, process: Process) -> Loaded:
+    """Read the quartermaster's policy for `--fleet`, else `$FLEET_MONITOR_FLEET`."""
+    fleet = arguments.get("fleet") or process.environ.get(_FLEET_ENVIRONMENT)
+    if not fleet:
+        raise UsageError(f"name the fleet: --fleet NAME or {_FLEET_ENVIRONMENT}", subject="fleet")
+    folder = fleet_config.config_folder(process.environ)
+    budget, body = budget_policy.load(budget_policy.policy_path(folder, str(fleet)), process.seams.kind_timeouts)
+    names = {role: (body.get(role) or {}).get("name") for role in ("quartermaster", "admiral")}
+    return Loaded(str(fleet), budget, budget_records.Roles(str(fleet), names["quartermaster"], names["admiral"]))
+
+
+def when(text: str, now: datetime, switch: str) -> datetime:
+    """Read a timestamp (no zone is UTC) or a duration such as `24h` or `1h30m`, counted from now."""
+    given = text.strip()
+    pieces = _DURATION.findall(given)
+    if pieces and "".join(number + unit for number, unit in pieces) == given:
+        return now + timedelta(seconds=sum(float(number) * _UNITS[unit] for number, unit in pieces))
+    try:
+        moment = datetime.fromisoformat(given)
+    except ValueError as error:
+        raise UsageError(f"--{switch} {text!r} is not a timestamp or a duration such as 24h", subject=switch) from error
+    if not re.search(r"[Tt ]\d", given):
+        raise UsageError(f"--{switch} {text!r} needs a time of day, or a duration such as 24h", subject=switch)
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
+def _number(text: object, switch: str, notes: list[dict]) -> float:
+    given = str(text)
+    plain = given.removesuffix("%")
+    try:
+        number = float(plain)
+    except ValueError as error:
+        raise UsageError(f"{switch} {given!r} is not a number", subject=switch) from error
+    if plain != given:
+        notes.append(records.note("normalized", switch=switch, old=given, new=plain))
+    return int(number) if number.is_integer() else number
+
+
+def _words(text: str, notes: list[dict]) -> str:
+    folded = re.sub(r"\s*[\r\n]+\s*", " / ", text.strip())
+    if not folded:
+        raise UsageError("the operator's words are empty", subject="source")
+    if folded != text:
+        notes.append(records.note("folded_breaks", switch="source"))
+    return folded
+
+
+def _source(arguments: dict, in_pane: bool, now: datetime, notes: list[dict]) -> dict:
+    """Return the record's `source`: the words and their date, `quartermaster call`, or the operator's command line."""
+    today = now.astimezone().date().isoformat()
+    text, date = arguments.get("source"), arguments.get("source_date")
+    if arguments.get("quartermaster_call"):
+        if text is not None or date is not None:
+            raise UsageError("give --quartermaster-call or the operator's words, not both", subject="source")
+        return {"text": budget_records.QUARTERMASTER_CALL, "date": today}
+    if text is None and in_pane:
+        raise UsageError("a pane caller records the operator's words: give --source TEXT", subject="source")
+    if date is None:
+        notes.append(records.note("defaulted", switch="source_date", new=today))
+    if text is None:
+        notes.append(records.note("defaulted", switch="source", new=budget_records.OPERATOR_LINE))
+    return {"text": budget_records.OPERATOR_LINE if text is None else _words(str(text), notes),
+            "date": str(date or today)}
+
+
+def _due(text: str, now: datetime) -> str:
+    start = re.fullmatch(r"start\+(.+)", text.strip(), re.IGNORECASE)
+    if start is None:
+        return time_forms.format_instant(when(text, now, "due"))
+    seconds = (when(start.group(1), now, "due") - now).total_seconds()
+    return f"start+{round(seconds / 3600)}h"
+
+
+def _day(arguments: dict, now: datetime, notes: list[dict]) -> str | None:
+    if arguments.get("type") != "day_target":
+        return arguments.get("day")
+    today = now.astimezone().date()
+    given = arguments.get("day")
+    if given is None:
+        notes.append(records.note("defaulted", switch="day", new=today.isoformat()))
+        return today.isoformat()
+    try:
+        day = datetime.fromisoformat(str(given)).date()
+    except ValueError as error:
+        raise UsageError(f"--day {given!r} is not a date YYYY-MM-DD", subject="day") from error
+    if day < today:
+        raise UsageError("--day is not in the past", subject="day")
+    return day.isoformat()
+
+
+def _scope(arguments: dict) -> dict:
+    scope = {"fleet": arguments.get("scope_fleet"), "agent": arguments.get("agent"),
+             "model": arguments.get("model"), "effort": arguments.get("effort")}
+    return {key: value for key, value in scope.items() if value}
+
+
+def _until(arguments: dict, day: str | None, now: datetime) -> datetime | None:
+    """Return the expiry: the end of the day for a `day_target`, else `--until`."""
+    until = arguments.get("until")
+    if day is not None:
+        if until is not None:
+            raise UsageError("a day_target ends with its day: leave out --until", subject="until")
+        return (datetime.fromisoformat(day) + timedelta(days=1)).astimezone()
+    return None if until is None else when(str(until), now, "until")
+
+
+def _request(arguments: dict, loaded: Loaded, now: datetime, in_pane: bool,
+             notes: list[dict]) -> budget_records.Request:
+    value, warn, due = arguments.get("value"), arguments.get("warn"), arguments.get("due")
+    day = _day(arguments, now, notes)
+    extra = budget_records.Extra(None if due is None else _due(str(due), now), day, arguments.get("stop_scope"),
+                                 None if warn is None else _number(warn, "warn", notes))
+    return budget_records.Request(
+        arguments["type"], loaded.budget.pool(str(arguments["pool"])),
+        None if value is None else _number(value, "value", notes), _scope(arguments), _until(arguments, day, now),
+        _source(arguments, in_pane, now, notes), extra)
+
+
+def _event_name(record: dict) -> str:
+    return record["set_by"]["address"].partition("@")[0]
+
+
+def _add(arguments: dict, loaded: Loaded, process: Process, notes: list[dict]) -> dict:
+    now = process.clock()
+    in_pane = bool(process.environ.get("HERDR_PANE_ID"))
+    request = _request(arguments, loaded, now, in_pane, notes)
+    path = budget_records.store_path(process.environ)
+    writer = budget_records.Writer(path, loaded.roles, loaded.budget, process.environ, process.seams.live)
+    written = budget_records.add(writer, request, now, notes, bool(arguments.get("dry_run")))
+    if arguments.get("dry_run"):
+        return {"result": records.result_record("unchanged", "budget_record", written[0]["id"], str(path)),
+                "records": written}
+    state = state_access(process, loaded.fleet)
+    for item in written:
+        if item["type"] == "grant" and state.path.exists():
+            state.update("grants", lambda grants, record=item: grant_state.ensure(grants, record["id"]))
+        process.seams.audit("budget_add", {"id": item["id"], "type": item["type"], "pool": item["pool"],
+                                           "value": item.get("value"), "name": _event_name(item)})
+    return {"result": records.result_record("created", "budget_record", written[0]["id"], str(path)),
+            "records": written}
+
+
+def _end(arguments: dict, loaded: Loaded, process: Process, notes: list[dict]) -> dict:
+    now = process.clock()
+    in_pane = bool(process.environ.get("HERDR_PANE_ID"))
+    selector = [str(arguments["id"])] + ([str(arguments["type"])] if arguments.get("type") else [])
+    path = budget_records.store_path(process.environ)
+    writer = budget_records.Writer(path, loaded.roles, loaded.budget, process.environ, process.seams.live)
+    ended = budget_records.end(writer, selector, _source(arguments, in_pane, now, notes), now,
+                               bool(arguments.get("dry_run")))
+    if arguments.get("dry_run"):
+        return {"result": records.result_record("unchanged", "budget_record", ended["supersedes"], str(path)),
+                "records": [ended]}
+    state = state_access(process, loaded.fleet)
+    if ended["type"] == "grant" and state.path.exists():
+        everything = budget_records.load(path)
+        state.update("grants", lambda grants: grant_state.settle(grants, everything, now))
+    process.seams.audit("budget_end", {"id": ended["supersedes"], "name": _event_name(ended)})
+    change = records.change("until", None, ended["until"])
+    return {"result": records.result_record("updated", "budget_record", ended["supersedes"], str(path), [change]),
+            "records": [ended]}
+
+
+def _listing(arguments: dict, loaded: Loaded, process: Process) -> dict:
+    now = process.clock()
+    path = budget_records.store_path(process.environ)
+    everything = budget_records.load(path)
+    state = state_access(process, loaded.fleet)
+    entries: dict = {}
+    if state.path.exists():
+        state.update("grants", lambda grants: grant_state.settle(grants, everything, now))
+        entries = state.read().get("grants", {})
+    found = everything if arguments.get("all") else budget_records.active(everything, now)
+    shown = [{**item, **({"status": budget_records.status_of(item, entries.get(item["id"]), everything, now)}
+                         if item["type"] == "grant" else {})} for item in found]
+    document: dict = {"records": shown[:LIST_CAP]}
+    if len(shown) > LIST_CAP:
+        document["left_out"] = len(shown) - LIST_CAP
+        document["source"] = str(path)
+        document["remedies"] = [remedy("list every record", ["fleet_budget.py", "list", "--all"])]
+    label = "records" if arguments.get("all") else "active records"
+    document["summary"] = {"text": f"{len(shown)} {label}", "counts": {"records": len(shown)}}
+    return document
+
+
+def _window(arguments: dict, loaded: Loaded, process: Process) -> dict:
+    pool = loaded.budget.pool(str(arguments["pool"]))
+    stored = state_access(process, loaded.fleet).read().get("readings", {}).get(pool.name, {})
+    reading = stored.get("latest_ok")
+    if reading is None:
+        raise FleetError("meter_unreadable", f"no readable reading of {pool.name} is stored", subject=pool.name,
+                         remedies=[remedy("read the meter", ["meter_reader.py", "--fleet", loaded.fleet, pool.name])])
+    return budget_windows.window_object(pool.name, reading, pool.window_hours)
+
+
+def _handle(operation: tolerant_cli.Parsed, process: Process, notes: list[dict]) -> dict:
+    arguments = operation.arguments
+    loaded = load_policy(arguments, process)
+    if operation.command == "add":
+        return _add(arguments, loaded, process, notes)
+    if operation.command == "end":
+        return _end(arguments, loaded, process, notes)
+    if operation.command == "list":
+        return _listing(arguments, loaded, process)
+    return _window(arguments, loaded, process)
+
+
+def run(argv: list[str], process: Process) -> tuple[dict, int]:
+    """Run one call and return its document and exit status."""
+    if [part.lower().replace("_", "-") for part in argv[:2]] == ["help", "exit-codes"]:
+        return exit_help.help_document(argv[2] if len(argv) > 2 else None), 0
+    resolved = tolerant_cli.resolve(CLI, argv, process.stdin, process.environ,
+                                    fleet_config.config_folder(process.environ))
+    if resolved.help is not None:
+        return resolved.help, 0
+
+    def one(operation: tolerant_cli.Parsed) -> dict:
+        notes = [*resolved.notes, *operation.notes]
+        document = _handle(operation, process, notes)
+        return {**document, **({"notes": notes} if notes else {})}
+
+    if len(resolved.operations) == 1:
+        return one(resolved.operations[0]), 0
+    return tolerant_cli.run_batch(resolved.operations, one)
+
+
+def main(argv: list[str] | None = None, stdout: TextIO | None = None, stderr: TextIO | None = None,
+         process: Process | None = None) -> int:
+    """Run the command line; every failure is an error record on standard output, and the status is its exit code."""
+    stdout, stderr = stdout or sys.stdout, stderr or sys.stderr
+    status: list[int] = []
+
+    def command() -> dict:
+        document, code = run(sys.argv[1:] if argv is None else argv, process or Process())
+        status.append(code)
+        return document
+
+    failed = records.run(command, stdout, stderr)
+    return failed or (status[0] if status else 0)

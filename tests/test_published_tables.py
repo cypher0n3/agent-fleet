@@ -26,8 +26,7 @@ PENDING = {
     "reasons.ROUTINE_DUTIES": "agent-fleet",
     "alerts.ALERT": "agent-fleet", "noidle.CHECK": "agent-fleet", "noidle.EPISODE": "agent-fleet",
     "captain_cards.STUCK_INPUT": "agent-fleet", "degraded.DAEMON": "agent-fleet", "watchlist.WATCH": "agent-fleet",
-    "notify.NOTIFICATION": "agent-fleet", "board.POOL_UNIT": "agent-fleet", "trust.TRUST": "agent-fleet",
-    "budget_watch_state.READING": "agent-fleet", "budget_watch_state.ALERT": "agent-fleet",
+    "trust.TRUST": "agent-fleet",
     "outcomes.SEND_OUTCOME": "herdr", "pending.SAVED_MESSAGE": "herdr", "handoff.DELIVERER": "herdr",
     "claims.CLAIM": "task-management",
 }

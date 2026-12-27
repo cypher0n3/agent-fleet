@@ -11,6 +11,9 @@ codes:
   - code: agent_types_unavailable
     retryable: false
     exit: general_error
+  - code: budget_decision_refused
+    retryable: true
+    exit: refused_retryable
   - code: caller_unknown
     retryable: true
     exit: refused_retryable
@@ -65,6 +68,9 @@ codes:
   - code: message_not_found
     retryable: true
     exit: general_error
+  - code: meter_unreadable
+    retryable: true
+    exit: target_not_ready
   - code: old_format
     retryable: false
     exit: old_format
@@ -74,6 +80,15 @@ codes:
   - code: pattern_invalid
     retryable: true
     exit: refused_retryable
+  - code: policy_invalid
+    retryable: false
+    exit: integrity_failure
+  - code: pool_unknown
+    retryable: true
+    exit: usage_error
+  - code: record_not_found
+    retryable: true
+    exit: usage_error
   - code: reserved_name
     retryable: true
     exit: refused_retryable
