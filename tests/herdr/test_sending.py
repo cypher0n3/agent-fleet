@@ -231,11 +231,25 @@ class QueueTests(SendingCase):
         second, _ = self.prompt(again=True)
         self.assertEqual(second["dead_reported"], [])
 
-    def test_a_stray_file_in_the_pane_folder_is_a_warning(self):
-        self.saved("old", created=EPOCH - 10)
-        (self.state / "w1-p2" / "stray.ndjson").write_text("junk\n", encoding="utf-8")
-        report, _ = self.prompt()
+    def test_a_file_that_breaks_after_the_send_is_a_warning_in_the_report(self):
+        marked = pending.Store.mark_sent
+
+        def mark_then_break(store, *args, **fields):
+            found = marked(store, *args, **fields)
+            (self.state / "saved-messages.ndjson").write_text("junk\n", encoding="utf-8")
+            return found
+        with mock.patch.object(pending.Store, "mark_sent", mark_then_break):
+            report, _ = self.prompt()
         self.assertEqual(report["warnings"][0]["code"], "old_format")
+
+    def test_an_unreadable_saved_file_stops_the_send_and_is_left_as_it_was(self):
+        self.saved("old", created=EPOCH - 10)
+        path = self.state / "saved-messages.ndjson"
+        path.write_text("junk\n", encoding="utf-8")
+        with self.assertRaises(FleetError) as caught:
+            self.prompt()
+        self.assertEqual(caught.exception.code, "ndjson_invalid")
+        self.assertEqual((path.read_text(encoding="utf-8"), self.herdr.sent), ("junk\n", []))
 
 
 class FailureTests(SendingCase):

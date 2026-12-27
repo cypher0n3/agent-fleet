@@ -85,6 +85,8 @@ Saved messages keep the sender's `--from`, and `pending list` and `pending drop 
 A bulk drop claims each message under its lock, so a message that another caller is sending at that moment is skipped.
 An identical `prompt` within 60 seconds returns the existing `message_id`, and `--again` sends a new copy.
 Saved messages are changed only with `herdr_send.py` and never by editing or deleting the files.
+A saved message also keeps the send options it needs for a later attempt, so the deliverer sends it as the first call would have: `tui`, the TUI profile the caller named or null, and the booleans `disable_working` and `raw_fallback` (maintainer additions).
+It records `ended_at` when it reaches `sent`, `dropped`, or a dead state, the time that its life ended, and null before then.
 
 ## Background Delivery
 
@@ -112,6 +114,7 @@ The header of a message is `[agent <name>@<fleet> (<role>)@<pane>, not operator]
 Fleet identity uses the configuration's `fleet`, else the selected fleet's name, else the workspace name in lowercase.
 The `pending` commands never check that the caller is inside herdr, and dead messages are reported once, to the next `prompt` for that target, with the sender's pane (R-SEND-016).
 The check for the caller's pane prevents mistakes and is not a security boundary.
+A message whose later line starts like that header is refused as a usage error with the reason `header_lookalike`, exit 2, because the target could take the line for a second sender, and its message names the line number and says to reword it or send one line (maintainer addition).
 
 ## Sending Without a Header
 

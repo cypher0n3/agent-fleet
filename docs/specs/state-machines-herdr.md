@@ -99,6 +99,8 @@ The report's `reason` is always one of these, and its detail text is a separate 
 - `herdr_error`: `herdr_error`, retry can succeed.
 - `invalid_input`, `missing_header_part`, and `unreadable_file`: `invalid_input`, no retry can succeed.
 - `external_caller_misuse`, `reserved_sender`, and `no_header_not_slash_command`: `usage_error`, no retry can succeed.
+- `header_lookalike`: `usage_error` with `retryable: true`, as every bad-input usage error has, because the agent can fix the input; the fix is rewording the message or sending one line, and resending the identical text fails again.
+  It is a maintainer addition: a later line of the message starts like a sender header, which the target could take as a second sender (R-SEND-014).
 
 The `stop` field is true for `refused_permanent`, `target_invalid`, `usage_error`, `not_in_herdr`, and `invalid_input`, and false for every other outcome.
 The list is the specification's initial closed list, and the classification of `unknown_state` and `missing_field` follows the owner's ruling (OQ-05).

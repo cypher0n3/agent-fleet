@@ -1,11 +1,12 @@
-"""Tests of the saved messages: one NDJSON file each, the saved message machine, and the sweep.
+"""Tests of the saved messages: one flat NDJSON record each in one file, the saved message machine, and the sweep.
 
-Cites R-FMT-027 (a saved message is one NDJSON record), R-FMT-016 and R-FMT-017 (one flat list for a pane; the record's
-`state` is the only state), R-FMT-024 (a record is checked before it is written and when it is read), R-STATE-014 and
-R-STATE-021 (the saved message machine and its dead reasons; a claim is taken under the record's lock), R-SEND-009 (a
+Cites R-FMT-027 (a saved message is one NDJSON record), R-FMT-016 and R-FMT-017 and OQ-17d (one flat record per
+message appended to one file under its lock, no folders; the record's `state` is the only state), R-FMT-024 (a record
+is checked before it is written and when it is read), R-STATE-014 and
+R-STATE-021 (the saved message machine and its dead reasons; a claim is taken under the file's lock), R-SEND-009 (a
 claim older than 60 seconds is read as interrupted), R-SEND-016 (a 60 second repeat window, a 20 character minimum),
 R-FMT-014 (stored times are ISO 8601 with the local offset), R-COMPAT-002 (an unreadable or old file is reported and
-never changed), R-OUT-012 (a stray file is a warning).
+never changed), R-OUT-012 (an unreadable file is a warning).
 """
 
 import json
@@ -66,16 +67,30 @@ class NameTests(unittest.TestCase):
 class SaveTests(StoreCase):
     """Saving and reading."""
 
-    def test_a_saved_message_is_one_ndjson_line_with_its_header_and_private_modes(self):
+    def test_saved_messages_are_flat_ndjson_lines_in_one_file_with_private_modes(self):
         self.saved()
-        path = self.state / "w1-p2" / "a.ndjson"
-        text = path.read_text(encoding="utf-8")
-        self.assertEqual(text.count("\n"), 1)
-        document = json.loads(text)
-        self.assertEqual((document["schema"], document["kind"], document["state"]), (1, "agent-fleet-saved-message",
-                                                                                     "waiting"))
+        self.saved("b", created=EPOCH + 1)
+        other = pending.Store(self.state, "w3:p1")
+        other.save(self.record("c", pane="w3:p1"))
+        path = self.state / "saved-messages.ndjson"
+        lines = path.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(lines), 3)
+        document = json.loads(lines[0])
+        self.assertEqual((document["schema"], document["kind"], document["state"]),
+                         (1, "agent-fleet-saved-message", "waiting"))
         self.assertEqual(path.stat().st_mode & 0o777, 0o600)
         self.assertEqual(path.parent.stat().st_mode & 0o777, 0o700)
+        self.assertEqual([item.name for item in self.state.iterdir() if item.is_dir()], [])
+        self.assertEqual([r["id"] for r in self.store.records()], ["a", "b"])
+        self.assertEqual([r["id"] for r in other.records()], ["c"])
+
+    def test_a_change_rewrites_the_record_in_place_and_keeps_the_others(self):
+        self.saved()
+        self.saved("b", created=EPOCH + 1)
+        self.store.claim("a", EPOCH + 2)
+        ids = [json.loads(line)["id"] for line in (self.state / "saved-messages.ndjson").read_text().splitlines()]
+        self.assertEqual(ids, ["a", "b"])
+        self.assertEqual(self.store.get("b")["state"], "waiting")
 
     def test_a_saved_message_reads_back_without_its_header(self):
         self.saved()
@@ -89,20 +104,14 @@ class SaveTests(StoreCase):
         self.assertEqual([r["id"] for r in self.store.waiting()], ["a", "b"])
         self.assertEqual(self.store.in_state("sent"), [])
 
-    def test_a_store_with_no_folder_has_no_records(self):
+    def test_a_store_with_no_file_has_no_records(self):
         self.assertEqual(self.store.records(), [])
 
-    def test_a_file_that_vanishes_between_the_listing_and_the_read_is_skipped(self):
+    def test_a_file_that_vanishes_before_the_read_has_no_records_and_no_warning(self):
         self.saved()
         with mock.patch.object(pending.envelope, "load_records", side_effect=FleetError("file_missing", "gone")):
             self.assertEqual(self.store.records(), [])
         self.assertEqual(self.store.warnings, [])
-
-    def test_an_id_with_a_folder_part_is_refused(self):
-        for bad in ("../x", "a/b", ""):
-            with self.assertRaises(FleetError) as caught:
-                self.store.path(bad)
-            self.assertEqual(caught.exception.code, "message_unknown")
 
     def test_a_record_that_breaks_the_schema_is_not_written(self):
         with self.assertRaises(FleetError) as caught:
@@ -117,20 +126,35 @@ class SaveTests(StoreCase):
         self.assertEqual(second, f"{first}-2")
         self.assertEqual(first[:8], "20270115")
 
-    def test_a_bad_file_is_a_warning_and_is_never_changed_or_dropped(self):
+    def test_an_unreadable_file_is_a_warning_and_is_never_changed(self):
         self.saved()
-        bad = self.state / "w1-p2" / "bad.ndjson"
-        bad.write_text("not json\n", encoding="utf-8")
-        two = self.state / "w1-p2" / "two.ndjson"
-        two.write_text((self.state / "w1-p2" / "a.ndjson").read_text() * 2, encoding="utf-8")
-        old = self.state / "w1-p2" / "old.ndjson"
-        old.write_text('{"message_id": "x"}\n', encoding="utf-8")
-        self.assertEqual([r["id"] for r in self.store.records()], ["a"])
-        self.assertEqual(len(self.store.warnings), 3)
+        path = self.state / "saved-messages.ndjson"
+        good = path.read_text(encoding="utf-8")
+        path.write_text(good + "not json\n", encoding="utf-8")
+        broken = path.read_text(encoding="utf-8")
+        self.assertEqual(self.store.records(), [])
+        self.assertEqual(self.store.panes(), [])
+        self.assertEqual(len(self.store.warnings), 2)
         self.assertTrue(all({"code", "subject", "message"} <= set(w) for w in self.store.warnings))
         self.store.sweep(EPOCH + 10 ** 9)
-        self.assertEqual(bad.read_text(encoding="utf-8"), "not json\n")
-        self.assertTrue(two.exists() and old.exists())
+        self.assertEqual(path.read_text(encoding="utf-8"), broken)
+
+    def test_an_unreadable_file_refuses_a_save_or_a_change_and_stays_as_it_was(self):
+        self.saved()
+        path = self.state / "saved-messages.ndjson"
+        path.write_text("not json\n", encoding="utf-8")
+        with self.assertRaises(FleetError):
+            self.store.save(self.record("b"))
+        with self.assertRaises(FleetError):
+            self.store.claim("a", EPOCH)
+        self.assertEqual(path.read_text(encoding="utf-8"), "not json\n")
+
+    def test_a_record_of_a_file_of_another_kind_is_refused(self):
+        path = self.state / "saved-messages.ndjson"
+        path.parent.mkdir(parents=True)
+        path.write_text('{"message_id": "x"}\n', encoding="utf-8")
+        self.assertEqual(self.store.records(), [])
+        self.assertEqual(len(self.store.warnings), 1)
 
 
 class MachineTests(StoreCase):
@@ -151,11 +175,6 @@ class MachineTests(StoreCase):
     def test_a_missing_message_cannot_be_claimed_or_changed(self):
         self.assertIsNone(self.store.claim("nope", EPOCH))
         self.assertIsNone(self.store.drop("nope", EPOCH))
-
-    def test_an_unreadable_message_cannot_be_claimed(self):
-        self.saved()
-        (self.state / "w1-p2" / "a.ndjson").write_text("garbage\n", encoding="utf-8")
-        self.assertIsNone(self.store.claim("a", EPOCH))
 
     def test_a_waiting_message_dies_unsent_and_a_claimed_one_possibly_delivered(self):
         self.saved("a")
@@ -264,7 +283,6 @@ class SweepTests(StoreCase):
         self.assertEqual([r["id"] for r in self.store.records()], ["dead"])
         self.store.sweep(EPOCH + 7 * 86400 + 1)
         self.assertEqual(self.store.records(), [])
-        self.assertEqual(list((self.state / "w1-p2").glob("*.lock")), [])
 
     def test_a_dead_message_is_reported_once(self):
         self.saved()
@@ -274,13 +292,16 @@ class SweepTests(StoreCase):
         self.assertEqual(self.store.unreported_dead(EPOCH + 6), [])
         self.assertEqual(self.store.get("a")["reported_at"], instant(EPOCH + 5))
 
-    def test_every_pane_folder_is_a_store_and_other_folders_are_not(self):
+    def test_every_pane_with_a_message_is_a_store_and_a_missing_or_broken_file_is_none_or_a_warning(self):
         self.saved()
-        (self.state / "w2-p3").mkdir()
-        (self.state / "default").mkdir()
-        (self.state / "note.txt").write_text("x", encoding="utf-8")
-        self.assertEqual([s.pane for s in pending.all_stores(self.state)], ["w1:p2", "w2:p3"])
-        self.assertEqual(pending.all_stores(self.root / "missing"), [])
+        other = pending.Store(self.state, "w2:p3")
+        other.save(self.record("z", pane="w2:p3"))
+        stores, warnings = pending.all_stores(self.state)
+        self.assertEqual(([s.pane for s in stores], warnings), (["w1:p2", "w2:p3"], []))
+        self.assertEqual(pending.all_stores(self.root / "missing"), ([], []))
+        (self.state / "saved-messages.ndjson").write_text("junk\n", encoding="utf-8")
+        stores, warnings = pending.all_stores(self.state)
+        self.assertEqual((stores, len(warnings)), ([], 1))
 
 
 if __name__ == "__main__":

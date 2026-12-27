@@ -4,8 +4,8 @@ Satisfies R-STATE-014 (the deliverer machine `DELIVERER`: idle until a hand-off,
 R-STATE-016 (the outcome `queued` when a deliverer takes a refused message), R-FMT-004 and R-FMT-024 (the log is a
 checked YAML file of kind `agent-fleet-deliverer-log`), R-OUT-018 (one record for each event of the closed list
 `deliverer_events`), R-OUT-013 (a person reads the log; no tool reads a value from it), R-IMPL-003 (a log failure
-never stops delivery). The running deliverer holds an exclusive lock on the pane's `deliverer.lock` for as long as
-it runs; the operating system drops it when the process ends, so a crashed deliverer leaves no stale lock.
+never stops delivery). The running deliverer holds an exclusive lock on the pane's `deliverer-<pane>.lock` for as
+long as it runs; the operating system drops it when the process ends, so a crashed deliverer leaves no stale lock.
 """
 
 from __future__ import annotations
@@ -22,7 +22,6 @@ from .context import Context
 from .pending import Store
 from .stamps import instant, seconds_of
 
-LOCK_NAME = "deliverer.lock"
 LOG_NAME = "deliverer.yaml"
 LOG_ROTATE = 500
 LOG_KEEP_DAYS = 7
@@ -30,8 +29,8 @@ SCHEMA_PATH = Path(__file__).resolve().parents[2] / "assets" / "deliverer-log-sc
 
 
 def log_path(store: Store) -> Path:
-    """Return the log of the pane: `deliverer.yaml` in the pane's folder."""
-    return store.dir / LOG_NAME
+    """Return the one deliverer log, `deliverer.yaml` in the send state folder; each record names its pane."""
+    return store.root / LOG_NAME
 
 
 def log(ctx: Context, store: Store, event: str, **detail: object) -> None:
@@ -39,7 +38,7 @@ def log(ctx: Context, store: Store, event: str, **detail: object) -> None:
     path = log_path(store)
     record = {"at": instant(ctx.clock()), "pane": store.pane, "event": event, "detail": detail}
     try:
-        store.dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        store.root.mkdir(parents=True, exist_ok=True, mode=0o700)
         schema = schema_lite.load_schema(SCHEMA_PATH)
         envelope.update(path, schema, lambda body: _append(body, record, ctx.clock()),
                         create=lambda: {"records": []})
@@ -60,7 +59,7 @@ class PaneLock:
     """The pane's deliverer lock, held by the one running deliverer."""
 
     def __init__(self, store: Store) -> None:
-        self.path = store.dir / LOCK_NAME
+        self.path = store.lock_file()
         self.descriptor: int | None = None
 
     def acquire(self) -> bool:
@@ -96,6 +95,6 @@ def start(ctx: Context, store: Store) -> str:
     """Start the pane's deliverer unless one runs; return `running` or `started`. Raises OSError."""
     if running(store):
         return "running"
-    ctx.spawn([*ctx.interpreter(), "deliver", store.pane], store.dir / "deliverer.err")
+    ctx.spawn([*ctx.interpreter(), "deliver", store.pane], store.lock_file().with_suffix(".err"))
     log(ctx, store, "started")
     return "started"

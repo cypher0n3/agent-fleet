@@ -16,7 +16,10 @@ from .support import HerdrCase, write_fleet
 
 
 class FakeMail:
-    """The mail module's send path, as the herdr skill calls it."""
+    """The mail module's send path, as the herdr skill calls it.
+
+    Fake because the agent-fleet skill (unit 4) is not built yet; the API is listed in `long_message`.
+    """
 
     def __init__(self):
         self.calls = []

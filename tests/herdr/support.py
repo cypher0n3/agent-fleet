@@ -128,14 +128,18 @@ class HerdrCase(unittest.TestCase):
 FLEET_CONFIG = """schema: 1
 kind: agent-fleet-config
 fleet: demo
+agent_types:
+  source: {types}
 agents:
   Worker:
     purpose: Builds.
     kind: claude
     role: builder
+    type: builder
   Captain:
     purpose: Leads.
     kind: claude
+    type: leader
 """
 
 
@@ -144,7 +148,11 @@ def write_fleet(case: HerdrCase, home: str = "Worker") -> None:
     agents = case.root / "agents"
     for name in ("Worker", "Captain"):
         (agents / name).mkdir(parents=True, exist_ok=True)
-    (agents / "fleet-config.yaml").write_text(FLEET_CONFIG, encoding="utf-8")
+    types = case.root / "agent_sources"
+    types.mkdir(exist_ok=True)
+    for name in ("builder", "leader"):
+        (types / f"{name}.md").write_text(f"# {name}\n", encoding="utf-8")
+    (agents / "fleet-config.yaml").write_text(FLEET_CONFIG.format(types=types), encoding="utf-8")
     case.ctx = case.make_context(cwd=agents / home)
 
 

@@ -1,17 +1,18 @@
-"""Saved send messages: one NDJSON file per message in the target pane's folder, delivered oldest first.
+"""Saved send messages: one flat NDJSON record per message in one file, delivered oldest first.
 
-Satisfies R-FMT-027 (a short agent-only record is NDJSON), R-FMT-016 and R-FMT-017 (one flat list per pane; the
-record's `state` is the only state, with no `sent/` or `dead/` folder), R-FMT-024 (every record is checked against its
-schema before it is written and when it is read), R-STATE-014 (the saved message machine `SAVED_MESSAGE`; a claim is
-taken under the record's lock, so a message is either sent or killed, never both), R-STATE-021 (the dead reasons),
+Satisfies R-FMT-027 (a short agent-only record is NDJSON), R-FMT-016 and R-FMT-017 and owner ruling OQ-17d (one flat
+record per message, appended to the one file `saved-messages.ndjson` under its lock, with no folders and no
+rename-claims; the record's `state` is the only state), R-FMT-024 (every record is checked against its schema before
+it is written and when it is read), R-STATE-014 (the saved message machine `SAVED_MESSAGE`; a claim is taken under the
+file's lock, so a message is either sent or killed, never both), R-STATE-021 (the dead reasons),
 R-SEND-009 (a claim older than 60 seconds is read as interrupted, and its message is never sent again), R-SEND-016
 (a 20-character minimum and a 60 second window for the repeat check), R-FMT-014 (stored times are ISO 8601 with the
-local offset), R-COMPAT-002 (an old-format file is reported and never changed), R-OUT-012 (a stray file is a warning).
+local offset), R-COMPAT-002 (a file that cannot be read is reported and never changed), R-OUT-012 (an unreadable
+file is a warning).
 """
 
 from __future__ import annotations
 
-import contextlib
 import hashlib
 import re
 from pathlib import Path
@@ -19,7 +20,7 @@ from pathlib import Path
 from agent_fleet_lib import envelope, ndjson, schema_lite
 from agent_fleet_lib.errors import FleetError
 from agent_fleet_lib.fileio import write_text_atomic
-from agent_fleet_lib.locked_file import lock_path, locked
+from agent_fleet_lib.locked_file import locked
 from agent_fleet_lib.machine_tables import SAVED_MESSAGE
 from agent_fleet_lib.time_forms import unique_compact
 
@@ -33,7 +34,7 @@ SENT_KEEP = 3600.0
 DEAD_KEEP = 7 * 86400.0
 REPEAT_WINDOW = 60.0
 MIN_REPEAT_LENGTH = 20
-SUFFIX = ".ndjson"
+FILE_NAME = "saved-messages.ndjson"
 _DIR_NAME = re.compile(r"^(w[0-9A-Za-z]+)-(p[0-9A-Za-z]+)$")
 DEAD_STATES = ("dead_unsent", "dead_possibly_delivered")
 FINAL_STATES = ("sent", "dropped", *DEAD_STATES)
@@ -45,12 +46,12 @@ def schema() -> schema_lite.Schema:
 
 
 def dir_name(pane: str) -> str:
-    """Return the folder name of a pane id: `w1:p2` is stored as `w1-p2`."""
+    """Return the file-name form of a pane id: `w1:p2` is `w1-p2`."""
     return pane.replace(":", "-").replace("/", "-")
 
 
 def pane_of(name: str) -> str:
-    """Return the pane id a folder holds, so a report shows the `w1:p2` form."""
+    """Return the pane id of a file-name form, so a report shows the `w1:p2` form."""
     match = _DIR_NAME.match(name)
     return f"{match.group(1)}:{match.group(2)}" if match else name
 
@@ -71,42 +72,47 @@ def summarize(record: dict) -> dict:
 
 
 class Store:
-    """The saved messages of one target pane."""
+    """The saved messages of one target pane, kept in the one file of the send state folder."""
 
     def __init__(self, root: Path, pane: str) -> None:
-        """Open the store of a pane given as a pane id (`w1:p2`) or as its folder name (`w1-p2`)."""
+        """Open the store of a pane given as a pane id (`w1:p2`) or in its file-name form (`w1-p2`)."""
         self.pane = pane_of(pane)
-        self.dir = root / dir_name(self.pane)
+        self.root = root
+        self.file = root / FILE_NAME
         self.warnings: list[dict] = []
 
-    def path(self, message_id: str) -> Path:
-        """Return the file of a message id; an id with a folder part is refused."""
-        if Path(message_id).name != message_id or not message_id:
-            raise FleetError("message_unknown", f"{message_id!r} is not a message id", subject=message_id)
-        return self.dir / f"{message_id}{SUFFIX}"
+    def lock_file(self) -> Path:
+        """Return the file the pane's one deliverer locks."""
+        return self.root / f"deliverer-{dir_name(self.pane)}.lock"
 
-    def _read(self, path: Path) -> dict | None:
-        """Read one file; a file that cannot be read is a warning and None, and it is never changed."""
+    def _load(self) -> list[dict]:
+        """Return every record of every pane; an unreadable file raises and is never changed."""
         try:
-            records = envelope.load_records(path, schema())
-            if len(records) != 1:
-                raise FleetError("ndjson_invalid", f"{path} must hold exactly one record", subject=str(path))
+            return envelope.load_records(self.file, schema())
         except FleetError as error:
             if error.code == "file_missing":
-                return None
-            self.warnings.append({"code": error.code, "subject": str(path), "message": error.message})
-            return None
-        return records[0]
+                return []
+            raise
+
+    def _everyone(self) -> list[dict]:
+        """Read every record; a file that cannot be read is a warning and no records."""
+        try:
+            return self._load()
+        except FleetError as error:
+            self.warnings.append({"code": error.code, "subject": str(self.file), "message": error.message})
+            return []
+
+    def panes(self) -> list[str]:
+        """Return the panes that have a saved message."""
+        return sorted({record["pane"] for record in self._everyone()})
 
     def get(self, message_id: str) -> dict | None:
-        """Return one message, or None when it is gone or unreadable."""
-        return self._read(self.path(message_id))
+        """Return one message of this pane, or None when it is gone or the file is unreadable."""
+        return next((record for record in self.records() if record["id"] == message_id), None)
 
     def records(self) -> list[dict]:
-        """Return every readable message, oldest first."""
-        if not self.dir.is_dir():
-            return []
-        found = [record for record in (self._read(path) for path in sorted(self.dir.glob(f"*{SUFFIX}"))) if record]
+        """Return every readable message of this pane, oldest first."""
+        found = [record for record in self._everyone() if record["pane"] == self.pane]
         return sorted(found, key=lambda record: (seconds_of(record["created_at"]), record["id"]))
 
     def in_state(self, *states: str) -> list[dict]:
@@ -117,42 +123,44 @@ class Store:
         """Return the messages waiting for delivery, oldest first."""
         return self.in_state("waiting")
 
-    def _write(self, path: Path, record: dict) -> None:
-        document = {"schema": 1, "kind": KIND, **record}
-        schema_lite.check(schema(), document, str(path))
-        write_text_atomic(path, ndjson.dumps_line(document) + "\n", 0o600)
+    def _rewrite(self, records: list[dict]) -> None:
+        """Replace the file with `records`, each checked, in one atomic write under the held lock."""
+        lines = []
+        for record in records:
+            document = {"schema": 1, "kind": KIND, **record}
+            schema_lite.check(schema(), document, str(self.file))
+            lines.append(ndjson.dumps_line(document) + "\n")
+        write_text_atomic(self.file, "".join(lines), 0o600)
 
     def new_id(self, now: float) -> str:
         """Return a message id: the compact local time, with `-<n>` after a clash in the same second."""
-        taken = {path.name.removesuffix(SUFFIX) for path in self.dir.glob(f"*{SUFFIX}")} if self.dir.is_dir() else set()
-        return unique_compact(moment(now), taken)
+        return unique_compact(moment(now), {record["id"] for record in self._everyone()})
 
     def save(self, record: dict) -> None:
-        """Save a new waiting message (the entry `save` of the machine)."""
+        """Append a new waiting message (the entry `save` of the machine)."""
         record["state"] = SAVED_MESSAGE.enter("save", record["id"])
-        self.dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-        self.dir.chmod(0o700)
-        with locked(self.path(record["id"])):
-            self._write(self.path(record["id"]), record)
+        self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        envelope.append_record(self.file, schema(), record)
+        self.file.chmod(0o600)
 
     def change(self, message_id: str, fields: dict, *, state: str | None = None,
                source: tuple[str, ...] = ()) -> dict | None:
-        """Change a message under its lock and return it; None when it is gone or not in one of `source`.
+        """Change a message under the file's lock and return it; None when it is gone or not in one of `source`.
 
         With `state`, the machine must allow the move from the stored state.
         """
-        path = self.path(message_id)
-        if not path.exists():
+        if not self.file.exists():
             return None
-        with locked(path) as real:
-            record = self._read(real)
+        with locked(self.file):
+            records = self._load()
+            record = next((item for item in records if item["id"] == message_id and item["pane"] == self.pane), None)
             if record is None or source and record["state"] not in source:
                 return None
             if state is not None:
                 SAVED_MESSAGE.check(record["state"], state, subject=message_id)
                 record["state"] = state
             record.update(fields)
-            self._write(real, record)
+            self._rewrite(records)
         return record
 
     def claim(self, message_id: str, now: float) -> dict | None:
@@ -202,6 +210,7 @@ class Store:
 
     def sweep(self, now: float) -> None:
         """Expire old waiting messages, retire stale claims, and remove old finished records."""
+        old = []
         for record in self.records():
             state, stamp = record["state"], seconds_of(record["created_at"])
             if state == "waiting" and seconds_of(record["expires_at"]) <= now:
@@ -212,19 +221,18 @@ class Store:
                 ended = seconds_of(record.get("ended_at") or record["sent_at"] or record["created_at"])
                 keep = DEAD_KEEP if state in DEAD_STATES else SENT_KEEP
                 if now - max(ended, stamp) > keep:
-                    self._remove(record["id"])
+                    old.append(record["id"])
+        if old:
+            self._remove(old)
 
-    def _remove(self, message_id: str) -> None:
-        path = self.path(message_id)
-        with contextlib.suppress(FileNotFoundError):
-            path.unlink()
-        with contextlib.suppress(FileNotFoundError):
-            lock_path(path).unlink()
+    def _remove(self, message_ids: list[str]) -> None:
+        """Remove finished records of this pane under the lock."""
+        with locked(self.file):
+            records = self._load()
+            self._rewrite([item for item in records if not (item["pane"] == self.pane and item["id"] in message_ids)])
 
 
-def all_stores(root: Path) -> list[Store]:
-    """Return a store for every pane folder (`w1-p2`) under the state folder; any other folder is not a pane's."""
-    if not root.is_dir():
-        return []
-    return [Store(root, entry.name) for entry in sorted(root.iterdir())
-            if entry.is_dir() and _DIR_NAME.match(entry.name)]
+def all_stores(root: Path) -> tuple[list[Store], list[dict]]:
+    """Return a store for every pane that has a saved message, and the warnings of reading the file."""
+    reader = Store(root, "")
+    return [Store(root, pane) for pane in reader.panes()], reader.warnings

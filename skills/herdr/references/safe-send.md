@@ -6,7 +6,7 @@ This page covers what it checks, what its answers mean, and when you may overrid
 ## What a Send Does
 
 1. It repairs the input where the fix is exact (case, a stray space, `\n` typed for a line break) and notes each repair under `notes`.
-2. It saves the message under the state folder, one file per message.
+2. It saves the message as one record in the saved-messages file of the state folder.
 3. It runs every check: the target exists, is not your own pane, is not blocked or working, and shows an empty input box.
 4. It delivers any older saved message for that target first, then yours, then reports.
 

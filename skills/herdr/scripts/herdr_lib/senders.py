@@ -76,10 +76,8 @@ def resolve(ctx: Context, given: str | None) -> Sender:
     if given is None:
         if config is None:
             raise _missing("no fleet configuration was found to name the caller")
-        fleet = fleet_name(ctx)
-        if fleet is None:
-            raise _missing("no fleet name is known")
-        name = caller.agent_name(config, ctx.cwd).lower()
+        who = caller.identify(config, ctx.cwd, notes=ctx.notes)
+        name, fleet = who.name, who.fleet
     else:
         name, _, fleet = given.partition("@")
         fleet = fleet or fleet_name(ctx) or ""

@@ -2,7 +2,8 @@
 
 Cites R-STATE-014 (the deliverer machine: one deliverer per pane, held by a lock the kernel drops), R-FMT-004 and
 R-FMT-024 (the log is a checked YAML file of kind `agent-fleet-deliverer-log`), R-OUT-018 (one record for each
-event), R-IMPL-003 (a log failure never stops delivery).
+event), R-IMPL-003 (a log failure never stops delivery), OQ-17d (no folders: the lock and the log are files of the state
+folder).
 """
 
 import contextlib
@@ -58,15 +59,14 @@ class LogTests(HandoffCase):
         self.assertEqual([item["event"] for item in self.records()], ["claimed", "sent"])
 
     def test_a_failure_to_log_goes_to_standard_error_and_does_not_raise(self):
-        self.state.mkdir(parents=True)
-        (self.state / "w1-p2").write_text("a file where the folder should be", encoding="utf-8")
+        self.state.write_text("a file where the folder should be", encoding="utf-8")
         errors = io.StringIO()
         with contextlib.redirect_stderr(errors):
             handoff.log(self.ctx, self.store, "started")
         self.assertIn("deliverer log failed", errors.getvalue())
 
     def test_a_log_that_breaks_its_schema_is_reported_the_same_way(self):
-        self.store.dir.mkdir(parents=True)
+        self.state.mkdir(parents=True)
         handoff.log_path(self.store).write_text("schema: 1\nkind: agent-fleet-deliverer-log\nrecords: 3\n",
                                                 encoding="utf-8")
         errors = io.StringIO()

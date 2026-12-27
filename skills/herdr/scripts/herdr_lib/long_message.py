@@ -6,8 +6,16 @@ cannot be resolved, a missing skill, or refused names stop the send before anyth
 the would-be path and creates nothing), R-MAIL-007 (the send path runs in-process, through this module), R-PKG-007
 (a missing skill is the error `skill_missing`), R-FMT-019 (the sender is the full `name@fleet`).
 
-The call into the mail module is `mail.deliver(config, recipient, sender, text, subject=None, dry_run=False)`,
-where `recipient` and `sender` are `name@fleet` addresses; it returns the path of the message file as text.
+PENDING ON UNIT 4 (the agent-fleet skill, which is not built yet): the call below is built to an API that unit
+must provide, and the tests run it against a fake module. The API this file needs:
+
+- A module named `mail`, importable once `require_skill("agent-fleet", ...)` has put the skill's `scripts` folder on
+  the module search path.
+- `mail.deliver(config, recipient, sender, text, subject=None, dry_run=False) -> path`, where `config` is the loaded
+  `FleetConfig`, `recipient` and `sender` are `name@fleet` addresses, and `text` is the whole message.
+- It writes `text` as one inbox message for `recipient`, from `sender`, and returns the path of the message file (a
+  string or a `Path`); with `dry_run` it writes nothing and returns the path it would have written.
+- It raises `FleetError` for a recipient it cannot place or a refused name, before writing anything.
 """
 
 from __future__ import annotations

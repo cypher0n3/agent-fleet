@@ -85,7 +85,7 @@ class ParseTests(CliCase):
 
     def test_a_changing_command_refuses_an_unknown_switch_and_check_strips_it(self):
         document, status = self.call("prompt", "worker", "hello there my friend", "--bogus", "1")
-        self.assertEqual((status, document["error"]["code"]), (10, "input_unrecognized"))
+        self.assertEqual((status, document["error"]["code"]), (2, "unknown_switch"))
         self.assertEqual(self.herdr.sent, [])
         document, status = self.call("check", "worker", "--bogus", "1")
         self.assertEqual((status, document["result"]), (0, "ready"))

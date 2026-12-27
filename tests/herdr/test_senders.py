@@ -92,7 +92,7 @@ class ResolveTests(HerdrCase):
         senders.resolve(self.ctx, "worker@demo")
         self.assertEqual(len(self.ctx.notes), 1)
 
-    def test_a_default_with_no_fleet_name_is_refused(self):
+    def test_a_default_with_no_fleet_name_is_the_libs_caller_unknown(self):
         write_fleet(self)
         self.herdr.workspaces = []
         self.ctx = self.make_context(cwd=self.root / "agents" / "Worker")
@@ -102,7 +102,20 @@ class ResolveTests(HerdrCase):
         self.ctx = self.make_context(cwd=self.root / "agents" / "Worker")
         with self.assertRaises(FleetError) as caught:
             senders.resolve(self.ctx, None)
-        self.assertEqual(caught.exception.code, "missing_header_part")
+        self.assertEqual(caught.exception.code, "caller_unknown")
+
+    def test_a_default_with_no_agent_types_folder_is_the_libs_error_not_a_bypass(self):
+        write_fleet(self)
+        (self.root / "agent_sources" / "builder.md").unlink()
+        with self.assertRaises(FleetError) as caught:
+            senders.resolve(self.ctx, None)
+        self.assertEqual(caught.exception.code, "agent_type_unknown")
+        for item in (self.root / "agent_sources").iterdir():
+            item.unlink()
+        (self.root / "agent_sources").rmdir()
+        with self.assertRaises(FleetError) as caught:
+            senders.resolve(self.ctx, None)
+        self.assertEqual(caught.exception.code, "agent_types_unavailable")
 
     def test_a_bad_fleet_name_is_an_identity_error(self):
         with self.assertRaises(FleetError) as caught:

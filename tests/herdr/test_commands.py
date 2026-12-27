@@ -160,9 +160,9 @@ class PendingListTests(StoreCase):
     def test_the_command_does_not_need_herdr_and_warnings_are_shown(self):
         self.environ.pop("HERDR_ENV")
         self.saved("a")
-        (self.state / "w1-p2" / "stray.ndjson").write_text("junk\n", encoding="utf-8")
+        (self.state / "saved-messages.ndjson").write_text("junk\n", encoding="utf-8")
         report, _ = self.list()
-        self.assertEqual(report["warnings"][0]["code"], "old_format")
+        self.assertEqual((report["panes"], report["warnings"][0]["code"]), ([], "old_format"))
 
     def test_an_unknown_target_name_is_a_failure_report(self):
         report, code = self.list(target="nobody")

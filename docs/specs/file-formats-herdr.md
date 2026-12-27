@@ -38,6 +38,13 @@ The fields of the object, with `schema` and `kind` first, are these.
 - `refusal_reason`: the refusal that killed it, present only when `dead_reason` is `failed`.
 - `reported_at`: the time a dead message was reported, or null.
 - `tier`: the send tier.
+- `tui`: the TUI profile name the caller gave with `--tui`, or null.
+- `disable_working`: a boolean, true when the send ignored a `working` status.
+- `raw_fallback`: a boolean, true when the caller allowed the raw send for a target with no profile.
+- `ended_at`: the time the message reached `sent`, `dropped`, `dead_unsent`, or `dead_possibly_delivered`, in the stored time form, and null while it is `waiting` or `claimed`.
+  `sent_at` and `ended_at` are the same time for a sent message.
+
+`tui`, `disable_working`, `raw_fallback`, and `ended_at` are maintainer additions from the herdr build.
 
 An example, shown wrapped for reading but stored on one line:
 
@@ -47,7 +54,8 @@ An example, shown wrapped for reading but stored on one line:
  "digest": "e3b0c442", "created_at": "2026-12-27T15:04:05-05:00", "expires_at": "2026-12-27T15:14:05-05:00",
  "claimed_at": null, "sent_at": null, "attempts": 1,
  "last_refusal": {"at": "2026-12-27T15:04:06-05:00", "status": "idle", "reason": "typed_text", "detail": ""},
- "tier": 1, "reported_at": null}
+ "tier": 1, "tui": null, "disable_working": false, "raw_fallback": false, "ended_at": null,
+ "reported_at": null}
 ```
 
 ## Deliverer Log

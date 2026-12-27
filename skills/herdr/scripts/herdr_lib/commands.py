@@ -83,13 +83,13 @@ def _run(ctx: Context, args: argparse.Namespace) -> tuple[Report, int]:
     return report, 0
 
 
-def _stores(ctx: Context, target: str | None) -> list[Store]:
-    """Return the stores a command acts on: every pane's, or the one `target` names."""
+def _stores(ctx: Context, target: str | None) -> tuple[list[Store], list[dict]]:
+    """Return the stores a command acts on, every pane's or the one `target` names, and the warnings of finding them."""
     if not target:
         return all_stores(ctx.state_dir)
     if PANE_ID.match(target):
-        return [Store(ctx.state_dir, target)]
-    return [Store(ctx.state_dir, resolve(ctx, target, None).pane)]
+        return [Store(ctx.state_dir, target)], []
+    return [Store(ctx.state_dir, resolve(ctx, target, None).pane)], []
 
 
 def sent_by(record: dict, sender: str | None, fleet: str | None) -> bool:
@@ -109,8 +109,9 @@ def run_pending_list(ctx: Context, args: argparse.Namespace) -> tuple[Report, in
 
 def _list(ctx: Context, args: argparse.Namespace) -> tuple[Report, int]:
     fleet = senders.fleet_name(ctx) if args.from_ else None
-    panes, warnings, totals = [], [], {"waiting": 0, "dead": 0, "sent": 0}
-    for store in _stores(ctx, args.target):
+    stores, warnings = _stores(ctx, args.target)
+    panes, totals = [], {"waiting": 0, "dead": 0, "sent": 0}
+    for store in stores:
         store.sweep(ctx.clock())
         mine = [record for record in store.records() if sent_by(record, args.from_, fleet)]
         groups = {"waiting": [r for r in mine if r["state"] in ("waiting", "claimed")],
@@ -147,7 +148,7 @@ def _drop(ctx: Context, args: argparse.Namespace) -> tuple[Report, int]:
         raise refuse("invalid_input", "name message ids to drop, or pass --target with --all or --from")
     fleet = senders.fleet_name(ctx) if args.from_ else None
     dropped, missing = [], list(ids)
-    for store in _stores(ctx, args.target):
+    for store in _stores(ctx, args.target)[0]:
         for record in store.waiting():
             selected = record["id"] in missing or bulk and sent_by(record, args.from_, fleet)
             # `drop` changes only a waiting message under its lock, so one another caller is sending is skipped.
