@@ -125,6 +125,14 @@ class BootstrapTests(LayoutCase):
     def test_running_the_source_finds_the_real_library(self):
         self.assertIn("_LIB_FOLDERS", runpy.run_path(str(BOOTSTRAP)))
 
+    def test_running_the_source_without_the_library_reports_it_and_exits_13(self):
+        out = io.StringIO()
+        with mock.patch("pathlib.Path.is_file", return_value=False), mock.patch("sys.stdout", out):
+            with self.assertRaises(SystemExit) as caught:
+                runpy.run_path(str(BOOTSTRAP))
+        self.assertEqual(caught.exception.code, 13)
+        self.assertEqual(yaml_subset.loads(out.getvalue())["error"]["code"], "skill_missing")
+
     def test_found_in_each_layout(self):
         for tool in (self.tool, self.per_skill_links(), self.whole_folder_link(), self.partial_install()):
             with self.subTest(tool=str(tool)):
