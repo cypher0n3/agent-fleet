@@ -1,0 +1,286 @@
+kind: agent-fleet-decision-log
+root:
+  type: map
+  required:
+    - meta
+    - cards
+  fields:
+    meta:
+      type: map
+      required:
+        - id
+        - created
+        - updated
+        - last_ruling
+      fields:
+        id:
+          type: str
+        title:
+          type: str
+        created:
+          type: instant
+        updated:
+          type: instant
+        last_ruling:
+          type: int
+          id_counter: true
+    cards:
+      type: list
+      items:
+        type: map
+        required:
+          - letter
+          - type
+          - blocking
+          - question
+          - status
+          - created
+          - history
+        fields:
+          letter:
+            type: str
+          type:
+            type: enum
+            values:
+              - decision
+              - question
+              - note
+          blocking:
+            type: bool
+          key:
+            type: str
+          session:
+            type: str
+          ask:
+            type: str
+          parent:
+            type: str
+          follows:
+            type: str
+          supersedes:
+            type: str
+          question:
+            type: str
+          context:
+            type: str
+          owner:
+            type: address
+          options:
+            type: list
+            items:
+              type: map
+              required:
+                - id
+                - text
+              fields:
+                id:
+                  type: str
+                text:
+                  type: str
+          option_history:
+            type: list
+            items:
+              type: map
+              required:
+                - at
+                - options
+                - given
+              fields:
+                at:
+                  type: instant
+                options:
+                  type: list
+                  items:
+                    type: map
+                    required:
+                      - id
+                      - text
+                    fields:
+                      id:
+                        type: str
+                      text:
+                        type: str
+                given:
+                  type: str
+          recommendation:
+            type: map
+            required:
+              - option
+              - reason
+            fields:
+              option:
+                type: str
+              reason:
+                type: str
+          status:
+            type: enum
+            values:
+              - open
+              - interim
+              - deferred
+              - answered
+              - withdrawn
+              - superseded
+              - duplicate
+          requester:
+            type: address
+          blocks:
+            type: list
+            items:
+              type: map
+              required:
+                - kind
+                - id
+              fields:
+                kind:
+                  type: enum
+                  closed: ref_kinds
+                id:
+                  type: str
+                tracker:
+                  type: str
+                url:
+                  type: str
+          note:
+            type: map
+            required:
+              - level
+            fields:
+              level:
+                type: enum
+                values:
+                  - urgent
+                  - fyi
+              link:
+                type: str
+              captain:
+                type: address
+          created:
+            type: instant
+          historical:
+            type: bool
+          recorded_at:
+            type: instant
+          interim:
+            type: map
+            required:
+              - option
+              - reason
+              - applied_by
+              - applied_at
+            fields:
+              option:
+                type: str
+              reason:
+                type: str
+              applied_by:
+                type: address
+                nullable: true
+              applied_at:
+                type: instant
+          revisit_at:
+            type: instant
+          answer:
+            type: map
+            required:
+              - evidence
+              - recorded_by
+              - at
+            fields:
+              option:
+                type: str
+              note:
+                type: str
+              by:
+                type: address
+              ruling:
+                type: int
+              record:
+                type: str
+              interim_result:
+                type: enum
+                values:
+                  - confirms
+                  - overrides
+              evidence:
+                type: map
+                required:
+                  - quote
+                  - where
+                  - when
+                fields:
+                  quote:
+                    type: str
+                  where:
+                    type: map
+                    required:
+                      - kind
+                      - ref
+                    fields:
+                      kind:
+                        type: enum
+                        closed: evidence_kinds
+                      ref:
+                        type: str
+                  when:
+                    type: instant
+              recorded_by:
+                type: map
+                required:
+                  - agent
+                  - pane
+                fields:
+                  agent:
+                    type: address
+                    nullable: true
+                  pane:
+                    type: str
+                    nullable: true
+              at:
+                type: instant
+          closed:
+            type: map
+            required:
+              - note
+              - at
+            fields:
+              note:
+                type: str
+              at:
+                type: instant
+              superseded_by:
+                type: str
+              duplicate_of:
+                type: str
+          history:
+            type: list
+            items:
+              type: map
+              required:
+                - status
+                - at
+                - by
+              fields:
+                status:
+                  type: enum
+                  values:
+                    - open
+                    - interim
+                    - deferred
+                    - answered
+                    - withdrawn
+                    - superseded
+                    - duplicate
+                at:
+                  type: instant
+                by:
+                  type: address
+                  nullable: true
+                note:
+                  type: str
+          archived_at:
+            type: instant
+            nullable: true
+          followed_up_at:
+            type: instant
+            nullable: true
