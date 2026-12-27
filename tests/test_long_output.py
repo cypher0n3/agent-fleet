@@ -8,6 +8,7 @@ import shutil
 import tempfile
 import time
 import unittest
+from unittest import mock
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -39,9 +40,8 @@ class LongOutputTests(unittest.TestCase):
         folder = self.base / f"agent-fleet-output-{os.getuid()}"
         folder.mkdir(mode=0o755)
         folder.chmod(0o755)
-        with self.assertRaises(FleetError) as caught:
-            long_output.private_folder(self.base)
-        self.assertEqual(caught.exception.code, "output_folder_unsafe")
+        self.assertEqual(long_output.private_folder(self.base), folder)  # ours, so set back to private
+        self.assertEqual(folder.stat().st_mode & 0o777, 0o700)
         folder.rmdir()
         elsewhere = self.base / "elsewhere"
         elsewhere.mkdir(mode=0o700)
@@ -81,6 +81,19 @@ class LongOutputTests(unittest.TestCase):
         self.assertFalse(old.exists())
         self.assertTrue(recent.exists())
         self.assertTrue((folder / "sub").exists())
+
+    def test_days_come_from_the_environment(self):
+        for env, days in (({}, 30), ({"AGENT_TOOL_OUTPUT_DAYS": "7"}, 7), ({"AGENT_TOOL_OUTPUT_DAYS": " 3 "}, 3),
+                          ({"AGENT_TOOL_OUTPUT_DAYS": "0"}, 30), ({"AGENT_TOOL_OUTPUT_DAYS": "x"}, 30)):
+            self.assertEqual(long_output.keep_days(env), days, env)
+        with mock.patch.dict(os.environ, {"AGENT_TOOL_OUTPUT_DAYS": "5"}):
+            self.assertEqual(long_output.keep_days(), 5)
+            folder = long_output.private_folder(self.base)
+            old = folder / "old.yaml"
+            old.write_text("x")
+            os.utime(old, (time.time() - 6 * 86400,) * 2)
+            long_output.save("y\n", base=self.base, moment=MOMENT)
+            self.assertFalse(old.exists())
 
     def test_prune_counts(self):
         folder = long_output.private_folder(self.base)

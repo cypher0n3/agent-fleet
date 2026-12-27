@@ -38,6 +38,9 @@ codes:
   - code: input_unrecognized
     retryable: true
     exit: refused_retryable
+  - code: internal_error
+    retryable: false
+    exit: general_error
   - code: interrupted
     retryable: true
     exit: interrupted
@@ -65,6 +68,9 @@ codes:
   - code: state_unknown_value
     retryable: true
     exit: refused_retryable
+  - code: terminated
+    retryable: true
+    exit: terminated
   - code: time_invalid
     retryable: true
     exit: refused_retryable

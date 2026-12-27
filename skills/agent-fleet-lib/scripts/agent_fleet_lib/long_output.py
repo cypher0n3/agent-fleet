@@ -1,6 +1,7 @@
 """Long output goes to a private per-user folder; files older than 30 days are deleted on each save.
 
-Satisfies R-KEEP-004 (a private folder, 30-day pruning on each save), R-OUT-006 (the saved-output
+Satisfies R-KEEP-004 (a private folder, 30-day pruning on each save, or `AGENT_TOOL_OUTPUT_DAYS`),
+R-OUT-006 (the saved-output
 record: path and number of lines), R-FMT-035 (the file name starts with the compact local time).
 """
 
@@ -10,6 +11,7 @@ import os
 import stat
 import tempfile
 import time
+from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
 
@@ -19,19 +21,30 @@ from .errors import FleetError
 LINE_LIMIT = 200
 KEEP_DAYS = 30
 FOLDER_NAME = "agent-fleet-output"
+DAYS_VARIABLE = "AGENT_TOOL_OUTPUT_DAYS"
 
 
 def private_folder(base: Path | None = None) -> Path:
     """Return the per-user output folder under `base` (default: the system temporary folder), creating it private.
 
-    A folder that exists but is a link, is not ours, or is open to others is refused with `output_folder_unsafe`.
+    A folder of ours that is open to others is set back to 0700; one that is a link or is not ours is refused with
+    `output_folder_unsafe`.
     """
     folder = (base or Path(tempfile.gettempdir())) / f"{FOLDER_NAME}-{os.getuid()}"
     folder.mkdir(mode=0o700, exist_ok=True)
     info = folder.lstat()
+    if stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid() and info.st_mode & 0o077:
+        folder.chmod(0o700)
+        info = folder.lstat()
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
         raise FleetError("output_folder_unsafe", f"{folder} is not a private folder of this user", subject=str(folder))
     return folder
+
+
+def keep_days(environ: Mapping[str, str] | None = None) -> int:
+    """Return the days to keep saved files: `AGENT_TOOL_OUTPUT_DAYS` when it is a whole number of 1 or more."""
+    text = (os.environ if environ is None else environ).get(DAYS_VARIABLE, "").strip()
+    return int(text) if text.isdigit() and int(text) >= 1 else KEEP_DAYS
 
 
 def prune(folder: Path, now: float, keep_days: int = KEEP_DAYS) -> int:
@@ -59,7 +72,7 @@ class _Saved:
 def save(text: str, *, base: Path | None = None, moment: datetime | None = None, name: str = "output") -> dict:
     """Save text in the private folder after pruning old files; return `{path, lines}` for the saved-output record."""
     folder = private_folder(base)
-    prune(folder, time.time())
+    prune(folder, time.time(), keep_days())
     stamp = time_forms.unique_compact(moment or time_forms.now_datetime(), _Saved(folder, name))
     path = folder / f"{stamp}-{name}.yaml"
     with open(path, "x", encoding="utf-8") as handle:

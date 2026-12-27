@@ -4,6 +4,9 @@ Cites R-OUT-001 to R-OUT-006, R-OUT-008 to R-OUT-011, R-OUT-019, R-OUT-020, R-ST
 """
 
 import io
+import os
+import signal
+import time
 import unittest
 from unittest import mock
 
@@ -136,3 +139,42 @@ class EmitTests(unittest.TestCase):
         out = io.StringIO()
         self.assertEqual(records.run(interrupt, out, err), 130)
         self.assertEqual(yaml_subset.loads(out.getvalue())["error"]["code"], "interrupted")
+
+        def crash():
+            raise KeyError("boom")
+
+        out = io.StringIO()
+        self.assertEqual(records.run(crash, out, err), 1)
+        error = yaml_subset.loads(out.getvalue())["error"]
+        self.assertEqual((error["code"], error["retryable"]), ("internal_error", False))
+        self.assertIn("KeyError", error["message"])
+
+    def test_sigterm_is_terminated_and_the_handler_is_restored(self):
+        before = signal.getsignal(signal.SIGTERM)
+        out = io.StringIO()
+
+        def term():
+            os.kill(os.getpid(), signal.SIGTERM)
+            time.sleep(1)
+
+        self.assertEqual(records.run(term, out, io.StringIO()), 143)
+        self.assertEqual(yaml_subset.loads(out.getvalue())["error"]["code"], "terminated")
+        self.assertIs(signal.getsignal(signal.SIGTERM), before)
+
+    def test_an_unsaveable_long_document_is_printed_whole_with_a_note(self):
+        out, err = io.StringIO(), io.StringIO()
+
+        def unsafe(_text):
+            raise FleetError("output_folder_unsafe", "not private")
+
+        def broken(_text):
+            raise OSError("disk full")
+
+        for saver in (unsafe, broken):
+            out, err = io.StringIO(), io.StringIO()
+            records.emit({"items": list(range(10))}, out, limit=3, saver=saver, stderr=err)
+            self.assertIn("- 9", out.getvalue())
+            self.assertTrue(err.getvalue().startswith("Note: the output could not be saved"))
+        with mock.patch("sys.stderr", err):
+            records.emit({"items": list(range(10))}, io.StringIO(), limit=3, saver=broken)
+        self.assertIn("disk full", err.getvalue())

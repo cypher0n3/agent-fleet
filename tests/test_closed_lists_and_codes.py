@@ -77,9 +77,10 @@ class ExitCodeTests(unittest.TestCase):
 
     def test_permanent_codes_are_integrity_or_operator_conditions(self):
         permanent = {c for c, e in closed_lists.ERROR_TABLE.items() if not e["retryable"]}
-        self.assertEqual(permanent, {"agent_types_unavailable", "config_conflict", "config_invalid", "file_invalid",
-                                     "file_unreadable", "force_required", "ndjson_invalid", "old_format",
-                                     "output_folder_unsafe", "skill_missing", "unsupported_file", "yaml_invalid"})
+        expected = {"agent_types_unavailable", "config_conflict", "config_invalid", "file_invalid", "file_unreadable",
+                    "force_required", "internal_error", "ndjson_invalid", "old_format", "output_folder_unsafe",
+                    "skill_missing", "unsupported_file", "yaml_invalid"}
+        self.assertEqual(permanent, expected)
         for code in ("input_unrecognized", "validation_failed", "transition_refused", "state_unknown_value",
                      "identity_invalid", "time_invalid", "pattern_invalid", "usage", "file_missing"):
             self.assertTrue(closed_lists.ERROR_TABLE[code]["retryable"], code)

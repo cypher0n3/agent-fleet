@@ -29,8 +29,8 @@ def lock_path(path: Path) -> Path:
 def locked(path: Path, timeout: float = 30.0) -> Iterator[Path]:
     """Hold the exclusive lock for path while the block runs; yield the resolved path.
 
-    The operating system drops the lock when the holder ends, so no stale lock exists. Temporary files a dead writer left
-    beside the file are removed once the lock is held. A caller that
+    The operating system drops the lock when the holder ends, so no stale lock exists. Temporary files a
+    dead writer left beside the file are removed once the lock is held. A caller that
     cannot take the lock within `timeout` seconds gets `lock_timeout` and nothing changes.
     """
     sidecar = lock_path(path)

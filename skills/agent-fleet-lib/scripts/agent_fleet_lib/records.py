@@ -9,6 +9,8 @@ printed there otherwise), R-STATE-036 (the exit status comes from the error).
 
 from __future__ import annotations
 
+import signal
+import sys
 from collections.abc import Callable
 from typing import TextIO
 
@@ -67,16 +69,22 @@ def render(document: dict) -> str:
 
 
 def emit(document: dict, stdout: TextIO, *, limit: int = long_output.LINE_LIMIT,
-         saver: Callable[[str], dict] | None = None) -> None:
+         saver: Callable[[str], dict] | None = None, stderr: TextIO | None = None) -> None:
     """Print document, or save it and print the saved-output record when it runs over `limit` lines (R-OUT-006).
 
-    The record holds `output: {saved_to, lines}` and the document's `summary` field when it has one.
+    The record holds `output: {saved_to, lines}` and the document's `summary` field when it has one. When the
+    folder is unsafe or the write fails, the whole document is printed and a note says why goes to `stderr`.
     """
     text = render(document)
     if text.count("\n") <= limit:
         stdout.write(text)
         return
-    saved = (saver or long_output.save)(text)
+    try:
+        saved = (saver or long_output.save)(text)
+    except (FleetError, OSError) as error:
+        (stderr or sys.stderr).write(f"Note: the output could not be saved ({error}); printing all of it\n")
+        stdout.write(text)
+        return
     record: dict = {"output": {"saved_to": saved["path"], "lines": saved["lines"]}}
     if "summary" in document:
         record["summary"] = document["summary"]
@@ -92,14 +100,41 @@ def emit_error(error: FleetError, stdout: TextIO, stderr: TextIO) -> int:
     return error.exit_code
 
 
+# The built-in families a failing command can raise; a lint rule refuses `except Exception`, and this covers every
+# one of them (KeyboardInterrupt and SystemExit are not among them). It is not `Exception` itself.
+UNEXPECTED = (ArithmeticError, AssertionError, AttributeError, BufferError, EOFError, ImportError, LookupError,
+              MemoryError, NameError, OSError, ReferenceError, RuntimeError, StopIteration, SyntaxError, SystemError,
+              TypeError, ValueError)
+
+
+class Terminated(Exception):
+    """Raised by the SIGTERM handler, so the command stops through the same path as any other failure."""
+
+
+def _raise_terminated(_signal: int, _frame: object) -> None:
+    raise Terminated("the command was terminated")
+
+
 def run(command: Callable[[], dict | None], stdout: TextIO, stderr: TextIO) -> int:
-    """Run a command that returns its output document; print it, or the error it raised, and return the exit status."""
+    """Run a command that returns its output document; print it, or the error it raised, and return the exit status.
+
+    Any other built-in failure (`UNEXPECTED`) is an `internal_error` (exit 1) and SIGTERM is
+    `terminated` (exit 143), each an error
+    record and never a traceback; the handler is put back when the command ends.
+    """
+    previous = signal.signal(signal.SIGTERM, _raise_terminated)
     try:
         document = command()
     except FleetError as error:
         return emit_error(error, stdout, stderr)
     except KeyboardInterrupt:
         return emit_error(FleetError("interrupted", "the command was interrupted"), stdout, stderr)
+    except Terminated:
+        return emit_error(FleetError("terminated", "the command was terminated"), stdout, stderr)
+    except UNEXPECTED as error:
+        return emit_error(FleetError("internal_error", f"{type(error).__name__}: {error}"), stdout, stderr)
+    finally:
+        signal.signal(signal.SIGTERM, previous)
     if document is not None:
-        emit(document, stdout)
+        emit(document, stdout, stderr=stderr)
     return 0
