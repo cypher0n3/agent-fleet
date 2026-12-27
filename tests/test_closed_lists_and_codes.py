@@ -35,7 +35,7 @@ class ClosedListTests(unittest.TestCase):
 
     def test_reserved_names_and_types(self):
         self.assertEqual(closed_lists.RESERVED_NAMES, {"operator", "fleet-monitor"})
-        self.assertEqual(closed_lists.ADDRESS_TYPES, {"human", "lane"})
+        self.assertEqual(closed_lists.ADDRESS_TYPES, {"human", "lane", "captain", "admiral", "watcher"})
 
     def test_no_value_is_listed_twice(self):
         for name, values in closed_lists.ALL.items():

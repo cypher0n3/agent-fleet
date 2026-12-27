@@ -131,15 +131,22 @@ class CommandRulesTests(unittest.TestCase):
                          (True, True, ["bob"]))
 
     def test_an_attached_value_or_a_bundle_with_a_valued_letter_is_refused_on_a_changing_command(self):
-        for argv in (["new", "-dVALUE", "bob"], ["new", "-dm", "bob"], ["new", "-mx", "bob"], ["new", "-zz", "bob"]):
+        for argv in (["new", "-dVALUE", "bob"], ["new", "-dm", "bob"], ["new", "-zz", "bob"]):
             with self.subTest(argv=argv), self.assertRaises(FleetError) as caught:
                 tc.parse(self.CLI, argv)
             self.assertEqual(caught.exception.code, "unknown_switch")
 
+    def test_an_attached_value_of_a_declared_valued_switch_is_read_as_that_switch(self):
+        parsed = tc.parse(self.CLI, ["new", "-mhello", "bob"])
+        self.assertEqual((parsed.arguments["note"], parsed.arguments["names"]), ("hello", ["bob"]))
+        folds = [n for n in parsed.notes if n["step"] == "separator_fold"]
+        self.assertEqual((folds[0]["from"], folds[0]["to"]), ("-mhello", "-m hello"))
+        self.assertEqual(tc.parse(self.CLI, ["see", "-n5", "x"]).arguments, {"number": "5", "id": "x"})
+
     def test_an_attached_value_is_stripped_with_a_note_on_a_read_only_command(self):
-        parsed = tc.parse(self.CLI, ["see", "-nVALUE", "x"])
+        parsed = tc.parse(self.CLI, ["see", "-zzz", "x"])
         self.assertEqual(parsed.arguments, {"id": "x"})
-        self.assertEqual([n["step"] for n in parsed.notes], ["unknown_key_stripped"])
+        self.assertEqual([(n["step"], n["switch"]) for n in parsed.notes], [("unknown_key_stripped", "-zzz")])
 
     def test_a_batch_checks_each_operation_by_its_own_command(self):
         with tempfile.TemporaryDirectory() as folder:

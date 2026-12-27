@@ -30,10 +30,13 @@ reserved_names:
   - operator
   - fleet-monitor
 
-# The `type` of an identity besides an agent type from the agent definitions (R-FMT-034).
+# The built-in `type` values of an identity, which have no agent definition file (R-FMT-034, OQ-TYPES).
 address_types:
   - human
   - lane
+  - captain
+  - admiral
+  - watcher
 
 # The outcome of a command that changes something (R-OUT-003).
 outcomes:
