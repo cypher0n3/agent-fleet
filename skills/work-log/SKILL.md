@@ -12,6 +12,7 @@ Send questions to `decision-log` and work still to do to `task-management`.
 
 - Change the log only with `scripts/work_log.py`; never edit its files.
 - Add an entry when the thing happens: `add "TITLE" --type done|progress|finding|handoff|note`.
+- Use `add-history DATE` only to backfill what a past day's log is missing; use `add` for what happens now.
 - Add to an entry, or correct it, with `append ID --text TEXT`.
 - Never run `delete` without the user's explicit approval for that one delete; it is permanent.
 - Never run `timezone NAME --force` without the user's explicit approval; it moves every future day boundary.
