@@ -53,7 +53,9 @@ These requirements define what a valid task file is and when the tool checks it.
 
 ### R-TODOS-009: File Structure
 
-A task file SHALL be a YAML mapping with a `todos` list of task mappings, an optional `meta` mapping, and an optional `config` mapping of board settings, as `todos-schema.json` defines.
+A task file SHALL be a YAML mapping with a `todos` list of task mappings, an optional `meta` mapping, and an optional `config` mapping of board settings, as `todos-schema.yaml` defines.
+
+Amended by: R-FMT-024.
 
 ### R-TODOS-010: Malformed Structure Refused on Load
 

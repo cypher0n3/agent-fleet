@@ -219,8 +219,10 @@ Every inbox file has `kind: agent-fleet-message`, one schema, and a `message_kin
 The common front matter fields, in order, are `schema`, `kind`, `message_kind`, `id`, `from`, `to`, `sent`, `subject`, `in_reply_to`, and `pane`.
 A message has `message_kind: message` and only the common fields.
 
-- `id`: unique within the fleet, built as the compact local time, the sender's name, and the recipient's name, joined with hyphens, with `-<n>` after a clash.
-  It is also the file stem, so the file is `<id>.md`.
+- `id`: unique within the fleet, built as the compact local time, the sender's name, and the slug of the message title, which is the `subject`, joined with hyphens, and it names no recipient (OQ-17e).
+  The slug is deterministic: the title in lowercase, each run of characters outside `a-z` and `0-9` replaced by one `-`, leading and trailing `-` trimmed, and cut to at most 40 characters with a trailing `-` trimmed again; a message with no title, or a title that leaves nothing, has the slug `message`.
+  Two messages in the same second with the same sender and slug get `-2`, `-3`, and so on, after the slug.
+  The id is also the file stem, so the file is `<id>.md`.
 - `from` and `to`: `name@fleet` addresses, with the forms of [Addresses and Identities](file-formats.md#addresses-and-identities).
 - `sent`: the send time.
 - `subject`: omitted when none is given.
@@ -238,7 +240,7 @@ An example message:
 schema: 1
 kind: agent-fleet-message
 message_kind: message
-id: 20261227T150405-0500-captain-worker1
+id: 20261227T150405-0500-captain-review-needed
 from: captain@demo
 to: worker1@demo
 sent: 2026-12-27T15:04:05-05:00

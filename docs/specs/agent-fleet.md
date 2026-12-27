@@ -144,7 +144,7 @@ Two shared in-repository resources replace the third-party packages the task-man
   It preserves comments and key order on rewrite and rejects anything outside that subset with a clear error rather than misreading it.
   It grew from the parser in `.ci_scripts/agent_front_matter.py`, and [YAML Lite and Schema Lite](yaml-lite.md) defines the subset.
   It is not `ruamel.yaml`, which is not vendored.
-- A small hand-written validator for the JSON Schema subset the fleet schemas use, kept beside the YAML library, since `jsonschema` cannot be vendored (its `rpds-py` dependency is Rust).
+- A small hand-written validator for the YAML schema subset of `yaml_lite` that the fleet schemas use, kept beside the YAML library, since `jsonschema` cannot be vendored (its `rpds-py` dependency is Rust).
 
 The shared library is the skill `agent-fleet-lib`, which every tool reaches through `require_skill` as [Locating Sibling Skills](packaging.md#locating-sibling-skills) defines.
 The task-management `todos.py` tool uses the same library and has no `requirements.txt`.
@@ -393,7 +393,7 @@ When a reload changes a captain's `work_area` or `name`, the daemon resets that 
 
 XDG layout:
 
-- Config: `~/.config/agent-fleet/fleets/<fleet>/policy.yaml` (plus seeded `policy.schema.json`), in the folder of [Fleet Configuration Folder](config-paths.md)
+- Config: `~/.config/agent-fleet/fleets/<fleet>/policy.yaml` (plus seeded `policy-schema.yaml`), in the folder of [Fleet Configuration Folder](config-paths.md)
 - State: `state.yaml` (per-agent output hashes keyed by agent name with a pane-ID fallback, cadence timestamps, cooldown and rate-limit clocks) and the decision log `wake_log.yaml` under `~/.local/state/fleet-monitor/<fleet>/`
 - Systemd user template unit `fleet-monitor@<fleet>.service` (`After=herdr.service`, `Restart=on-failure`, `RestartPreventExitStatus=11 16`), started by hand and not enabled at login by default.
   Fleet setup does not install or enable the unit, because a user service persists across sessions and starting a daemon should be an explicit operator choice, not a side effect of setup.

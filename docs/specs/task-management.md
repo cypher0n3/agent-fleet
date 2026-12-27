@@ -7,7 +7,7 @@ Traces To: R-TODOS-001
 The standalone task tool is implemented; lane assignment and claims are the approved extension specified below.
 The requirements are in [Task Management Requirements](../requirements/task-management-requirements.md).
 
-This specification describes the task-management skill and its lane extension: the entry point `todos.py`, the `todos_lib` package beside it, the schema `todos-schema.json`, and the example `todos-example.yaml`.
+This specification describes the task-management skill and its lane extension: the entry point `todos.py`, the `todos_lib` package beside it, the schema `todos-schema.yaml`, and the example `todos-example.yaml`.
 The agent-facing instructions are in `SKILL.md`.
 The tool uses only the standard library and the packages of the shared skill `agent-fleet-lib`.
 

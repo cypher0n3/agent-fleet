@@ -44,7 +44,7 @@ kinds: {}
 - `work_log`: the optional block of [Work Log](work-log.md#storage) settings; its one key, `root`, an absolute path or a path starting with `~/`, is the work log root, the default root when unset.
 
 An unknown top-level key, an unknown `layout` key, or an unknown key inside an agent entry is a configuration error.
-The schema `skills/agent-fleet/references/agent-kinds.schema.json` keeps validating the merged `kinds` map.
+The schema `skills/agent-fleet/references/agent-kinds-schema.yaml` keeps validating the merged `kinds` map.
 
 The lane placement in [Agent Folders and Lanes](#agent-folders-and-lanes) applies to these templates.
 
@@ -312,11 +312,11 @@ Setup dry runs write nothing and report a note record of code `would_create`, na
 
 ## Schema File
 
-`skills/agent-fleet/references/fleet-config.schema.json` is a JSON Schema, draft 2020-12, for the whole `fleet-config.yaml`, including `agents` (R-FLEET-127).
+`skills/agent-fleet/references/fleet-config-schema.yaml` is a schema in the YAML form of the [schema subset](yaml-lite.md#schema-subset) for the whole `fleet-config.yaml`, including `agents` (R-FLEET-127).
 Every tool that reads the file validates against it first.
 An editor may use the same file to check the YAML while it is edited.
 The schema fixes the required keys, the types, the 300-character limit on `purpose`, and the closed sets of keys, and it refuses unknown keys.
-It uses only keywords the repository's schema validator accepts, the same limit as `skills/agent-fleet/references/agent-kinds.schema.json`.
+It uses only keywords the repository's schema validator accepts, the same limit as `skills/agent-fleet/references/agent-kinds-schema.yaml`.
 Agent names are free within the folder restrictions of [Agent Folders and Lanes](#agent-folders-and-lanes); the schema adds no numbered-name rule.
 Names that differ only in case are rejected in code, because a schema cannot compare two keys.
 
