@@ -4,7 +4,9 @@ Satisfies R-OUT-011 (a value the tool defaulted, normalized, or repaired is a no
 document), R-FMT-018 and R-FMT-019 (a bare name is resolved to `name@fleet` before it is stored), R-FLEET-075
 (the pane that recorded a change comes from `HERDR_PANE_ID`).
 
-The fleet of a bare name is `FLEET_MONITOR_FLEET`, else the log's own identifier when that is a valid fleet name.
+The fleet of a bare name is `FLEET_MONITOR_FLEET`, else the fleet of the selected fleet configuration (R-FLEET-218),
+else the log's own identifier when that is a valid fleet name. The recording agent (`recorded_by.agent`) is the
+agent whose home holds the working directory, found by the shared `caller` module (R-FLEET-069).
 """
 
 from __future__ import annotations
@@ -14,7 +16,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from agent_fleet_lib import identity, records, time_forms
+from agent_fleet_lib import caller, fleet_config, identity, records, time_forms
 from agent_fleet_lib.errors import FleetError
 
 NO_FLEET = "no fleet is known for this log; write the name as name@fleet"
@@ -29,6 +31,8 @@ class Session:
     clock: Callable[[], datetime] = time_forms.now_datetime
     notes: list[dict] = field(default_factory=list)
     log_id: str | None = None
+    config: fleet_config.FleetConfig | None = None
+    cwd: Path | None = None
 
     def now(self) -> datetime:
         """Return the current instant."""
@@ -45,7 +49,7 @@ class Session:
 
     def fleet(self) -> str | None:
         """Return the fleet that completes a bare name, or None when none is known."""
-        named = self.environ.get("FLEET_MONITOR_FLEET")
+        named = self.environ.get("FLEET_MONITOR_FLEET") or (self.config.fleet if self.config else None)
         if named:
             return named
         return self.log_id if self.log_id and identity.NAME_PATTERN.fullmatch(self.log_id) else None
@@ -68,6 +72,18 @@ class Session:
     def recorder(self, by: str | None) -> str | None:
         """Return who recorded a change: the `--by` address, or None when nobody said."""
         return self.address(by, "--by") if by else None
+
+    def agent(self) -> str | None:
+        """Return the `name@fleet` address of the agent whose home holds the working directory, else None."""
+        if self.cwd is None:
+            return None
+        try:
+            config = self.config or fleet_config.load(None, self.environ, self.cwd)
+            if config.fleet is None and self.fleet():
+                config = fleet_config.FleetConfig(config.work_root, config.path, self.fleet(), config.body)
+            return caller.identify(config, self.cwd).address
+        except FleetError:
+            return None
 
     def pane(self) -> str | None:
         """Return the herdr pane id of the caller, or None outside herdr."""

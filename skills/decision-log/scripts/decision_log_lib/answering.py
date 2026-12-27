@@ -8,8 +8,8 @@ whether it confirms or overrides the interim ruling), R-STATE-023 and R-STATE-02
 card table, with history), R-FLEET-080 (`--evidence-where` and `--evidence-when` are derived when absent),
 OQ-05 (a missing part that cannot be derived is a retryable refusal).
 
-The recorded agent address (`recorded_by.agent`) is the caller's name@fleet once the shared `caller` module
-lands; until then it is null and the pane is recorded.
+The recorded agent address (`recorded_by.agent`) is the caller's name@fleet from the shared `caller` module, left
+out when the working directory is in no agent home (R-FLEET-069).
 """
 
 from __future__ import annotations
@@ -110,8 +110,9 @@ def _stamp_answer(session: Session, body: dict, card: dict, args: argparse.Names
         full["record"] = args.record
     if result:
         full["interim_result"] = result
-    full.update({"evidence": _evidence(session, args), "recorded_by": {"agent": None, "pane": session.pane()},
-                 "at": session.stamp()})
+    agent = session.agent()
+    recorded_by = {**({"agent": agent} if agent else {}), "pane": session.pane()}
+    full.update({"evidence": _evidence(session, args), "recorded_by": recorded_by, "at": session.stamp()})
     return full
 
 

@@ -18,7 +18,8 @@ Run `decision_log.py COMMAND --help` for every option.
 - Every command prints the `file` and the `log` id.
   Cite a card as `LOG:LETTER` and a ruling as `LOG:NUMBER`.
 - A literal `\n` in free text is read as a line break.
-- A call with a fixable mistake, such as a wrong case or a misspelled value that has one meaning, is repaired and reported in `notes`; any other mistake is a retryable error that names the fix.
+- Several operations go in one document: `--input FILE`, or the same document on standard input.
+- A call with a fixable mistake, such as a wrong case, a synonym for a switch, or an unknown switch, is repaired and reported in `notes`; any other mistake is a retryable error that names the fix.
 
 ## Record Before You Report
 
@@ -27,7 +28,7 @@ Run `decision_log.py COMMAND --help` for every option.
 - A question card (`--type question`) takes `--owner` and `--context` instead.
   Group a session's questions with `--session NAME`, add `--parent LETTER` for a sub-question and `--follows LETTER` for a follow-up, and run `promote LETTER` when a question becomes a decision.
 - A note card (`--type note --note-level urgent|fyi`) records something to know, with no answer owed.
-- Add `--blocking` when the card blocks work, `--blocks REF` to name what it blocks, and `--key KEY` so a repeated `add` returns the open card.
+- Add `--blocking` when the card blocks work, `--blocks REF` (repeat it) to name what it blocks, and `--key KEY` so a repeated `add` returns the open card.
 - A card has no default and no deadline; a later reader sees only what the owner decided.
 
 ## Checking and Answering

@@ -22,10 +22,12 @@ from agent_fleet_lib import records, text_matcher
 from agent_fleet_lib.time_forms import parse as parse_instant
 
 from . import cards, fixes, output, states, store, when
+from .fixes import refuse
 from .session import Session
 
 DEFAULT_LIMIT = 20
 DEFAULT_INTERIM_MAX_AGE = 604800
+MAX_AGE_VARIABLE = "DECISION_LOG_INTERIM_MAX_AGE_SECONDS"
 LISTED = ("open", "interim")
 
 
@@ -171,13 +173,24 @@ def _verdict(card: dict | None, now: datetime, max_age: int) -> tuple[str, str]:
     return "open", "refused_retryable" if aged else "success"
 
 
+def _seconds(value: object, source: str) -> int:
+    """Return a count of seconds of zero or more; a value that is not one is refused, retryably."""
+    try:
+        seconds = int(str(value).strip())
+    except ValueError:
+        seconds = -1
+    if seconds < 0:
+        raise refuse(f"{source} {value!r} must be a whole number of seconds", source, switch=source)
+    return seconds
+
+
 def check(session: Session, args: argparse.Namespace) -> dict:
     """Report whether a letter names a card a blocker may still wait for, and exit by the verdict."""
     body = store.view(session)
     letter = fixes.letter(session, "LETTER", args.letter)
     card = next((held for held in body["cards"] if held["letter"] == letter), None)
-    max_age = args.interim_max_age if args.interim_max_age is not None else int(
-        session.environ.get("DECISION_LOG_INTERIM_MAX_AGE_SECONDS") or DEFAULT_INTERIM_MAX_AGE)
+    max_age = _seconds(args.interim_max_age, "--interim-max-age") if args.interim_max_age is not None else _seconds(
+        session.environ.get(MAX_AGE_VARIABLE) or DEFAULT_INTERIM_MAX_AGE, MAX_AGE_VARIABLE)
     result, reason = _verdict(card, session.now(), max_age)
     report = {"letter": letter, "exists": card is not None, "status": card["status"] if card else None,
               "result": result}

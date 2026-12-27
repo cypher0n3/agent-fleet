@@ -7,9 +7,8 @@ are checked on every load and before every write), R-COMPAT-001 to R-COMPAT-005 
 header and never written), R-FMT-022 (`meta.updated` is rewritten on every write), R-STATE-026 (state is read
 from the file), R-FLEET-020 (one writer at a time, under the file's lock).
 
-The work root is found here with the default root folder name `agents`. The shared `fleet_config` module
-(`--config`, `AGENT_FLEET_CONFIG`, discovery, the configured root) replaces `_work_root` when it lands; this
-function is the one seam.
+The work root, the configured root folder, and the fleet name come from the shared `fleet_config` module
+(`--config`, `AGENT_FLEET_CONFIG`, discovery, precedence), as R-FLEET-070 and R-FLEET-218 require.
 """
 
 from __future__ import annotations
@@ -19,7 +18,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from agent_fleet_lib import envelope, file_check, schema_lite, yaml_subset
+from agent_fleet_lib import envelope, file_check, file_repair, fleet_config, schema_lite, yaml_subset
 from agent_fleet_lib.errors import FleetError, remedy
 from agent_fleet_lib.fileio import read_text
 from agent_fleet_lib.locked_file import locked
@@ -32,7 +31,7 @@ from .session import Session
 
 KIND = "agent-fleet-decision-log"
 SCHEMA = schema_lite.load_schema(Path(__file__).resolve().parents[2] / "assets" / "decision-log-schema.yaml")
-ROOT_NAME = "agents"
+WORK_ROOT_VARIABLE = fleet_config.WORK_ROOT_VARIABLE
 DATA_FOLDER = "_data"
 FILE_NAME = "decisions.yaml"
 PER_USER_LOG_ID = "quartermaster"
@@ -46,19 +45,26 @@ class Location:
     path: Path
     work_root: Path | None = None
     per_user: bool = False
+    config: fleet_config.FleetConfig | None = None
 
 
-def _work_root(environ: Mapping[str, str], cwd: Path) -> Path | None:
-    named = environ.get("AGENT_WORK_ROOT")
-    if named:
-        if not (Path(named) / ROOT_NAME).is_dir():
-            raise FleetError("no_work_root", f"AGENT_WORK_ROOT {named} holds no {ROOT_NAME}/ folder",
-                             subject=named)
-        return Path(named)
-    return next((folder for folder in (cwd, *cwd.parents) if (folder / ROOT_NAME).is_dir()), None)
+def _fleet_config(config_flag: str | None, environ: Mapping[str, str], cwd: Path) -> fleet_config.FleetConfig | None:
+    """Return the selected fleet configuration, or None when no work root is found; other failures are raised."""
+    try:
+        found = fleet_config.load(config_flag, environ, cwd)
+    except FleetError as error:
+        if error.code == "work_root_not_found":
+            return None
+        raise
+    named = environ.get(WORK_ROOT_VARIABLE, "").strip()
+    if named and not (found.work_root / found.root).is_dir():
+        raise FleetError("no_work_root", f"{WORK_ROOT_VARIABLE} {named} holds no {found.root}/ folder", subject=named,
+                         remedies=[remedy("name the file", ["--file", "PATH"])])
+    return found
 
 
-def locate(file: str | None, environ: Mapping[str, str], cwd: Path, strict: bool) -> Location:
+def locate(file: str | None, environ: Mapping[str, str], cwd: Path, strict: bool,
+           config_flag: str | None = None) -> Location:
     """Return where the log is: `--file`, `DECISION_LOG_FILE`, the fleet's log, or the per-user log.
 
     `strict` (`--fleet` or `DECISION_LOG_FLEET`) refuses the per-user log when no work root is found.
@@ -66,9 +72,9 @@ def locate(file: str | None, environ: Mapping[str, str], cwd: Path, strict: bool
     named = file or environ.get("DECISION_LOG_FILE")
     if named:
         return Location(Path(named))
-    root = _work_root(environ, cwd)
-    if root is not None:
-        return Location(root / ROOT_NAME / DATA_FOLDER / FILE_NAME, root)
+    config = _fleet_config(config_flag, environ, cwd)
+    if config is not None:
+        return Location(config.work_root / config.root / DATA_FOLDER / FILE_NAME, config.work_root, config=config)
     if strict or environ.get("DECISION_LOG_FLEET"):
         raise FleetError("no_work_root", "no work root was found, so no fleet log applies", subject=str(cwd),
                          remedies=[remedy("name the file", ["--file", "PATH"])])
@@ -80,7 +86,9 @@ def derive_log_id(location: Location, environ: Mapping[str, str]) -> str:
     """Return the identifier a new log takes: the per-user name, the fleet name, or the folder's name, cleaned."""
     if location.per_user:
         return PER_USER_LOG_ID
-    source = environ.get("FLEET_MONITOR_FLEET") or (location.work_root or location.path.resolve().parent).name
+    configured = location.config.fleet if location.config else None
+    source = environ.get("FLEET_MONITOR_FLEET") or configured or (location.work_root
+                                                                  or location.path.resolve().parent).name
     cleaned = re.sub(r"[^a-z0-9._-]+", "-", source.lower()).strip("-._")
     if not cleaned:
         raise refuse(f"no log id can be made from {source!r}", source, [remedy("give the id", ["--log-id", "ID"])])
@@ -95,17 +103,19 @@ def check_log_id(value: str) -> str:
     return value
 
 
-def parse(text: str, path: Path) -> tuple[dict, list[str]]:
-    """Return the checked body of a log's text and what was repaired; refuse an old file, or a body left invalid."""
+def parse(text: str, path: Path) -> tuple[dict, list[dict]]:
+    """Return the checked body of a log's text and a note for each repair; refuse an old file or an invalid body."""
     file_check.check_text(text, path, KIND)
     try:
         data = yaml_subset.loads(text)
     except yaml_subset.YamlError as error:
         raise FleetError("yaml_invalid", f"{path}: {error}", subject=str(path), line=error.line) from error
-    body, repairs = repair.repair({key: value for key, value in data.items() if key not in ("schema", "kind")})
-    schema_lite.validate(SCHEMA, body, str(path), "file_invalid")
+    mine, found = repair.repair(data)
+    document, shared = file_repair.repair_document(SCHEMA.root, mine)
+    schema_lite.check(SCHEMA, document, str(path), "file_invalid")
+    body = {key: value for key, value in document.items() if key not in ("schema", "kind")}
     checks.validate(body, str(path), "file_invalid")
-    return body, repairs
+    return body, [*(note("repaired", file=str(path), new=what) for what in found), *shared]
 
 
 def _read(path: Path) -> str:
@@ -143,7 +153,7 @@ def mutate(session: Session, change: Callable[[dict], None]) -> dict:
         change(body)
         if repairs:
             copy = repair.save_copy(text, session.path.name, session.now())
-            session.notes.extend(note("repaired", file=str(session.path), new=what) for what in repairs)
+            session.notes.extend(repairs)
             session.notes.append(note("created", file=str(copy)))
         _write(session, body)
     return body

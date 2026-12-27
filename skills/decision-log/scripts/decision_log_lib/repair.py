@@ -5,9 +5,10 @@ every repair, in a private folder under the temporary directory, never beside th
 ambiguity is never guessed: whatever is left is refused by the schema), R-FMT-014 (a time outside the stored
 form is rewritten in it), OQ-05 (repair first, then refuse).
 
-The repairs are: key order, the case of `type` and `status` values, a time in another form, a missing
-`archived_at` and `followed_up_at` (null), a missing `history` (one entry from the status and the creation
-time), and a counter `meta.last_ruling` that is absent or lower than a held ruling.
+The repairs here are only the ones that belong to this file: key order, a time in another form, a missing
+`history` (one entry from the status and the creation time), and a counter `meta.last_ruling` that is absent or
+lower than a held ruling. Aliased or differently cased values and declared defaults are repaired by the shared
+stored-file repair (`file_repair`), which `store` runs next.
 """
 
 from __future__ import annotations
@@ -28,7 +29,6 @@ from .states import STATUSES
 META_ORDER = ("id", "title", "created", "updated", "last_ruling")
 _STORED = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d")
 _TIME_FIELDS = ("created", "recorded_at", "revisit_at", "archived_at", "followed_up_at")
-_ENUMS = {"type": ("decision", "question", "note"), "status": STATUSES}
 
 
 def _in_order(mapping: dict, order: tuple[str, ...]) -> dict:
@@ -63,15 +63,6 @@ def _answer_times(answer: object, where: str, found: list[str]) -> None:
 
 def _card(card: dict, found: list[str]) -> dict:
     where = f"card {card.get('letter', '?')}"
-    for name, values in _ENUMS.items():
-        match = [value for value in values if isinstance(card.get(name), str) and value == card[name].casefold()]
-        if match and match[0] != card[name]:
-            found.append(f"read {name} {card[name]} as {match[0]} in {where}")
-            card[name] = match[0]
-    for name in ("archived_at", "followed_up_at"):
-        if name not in card:
-            card[name] = None
-            found.append(f"added {name} null in {where}")
     if "history" not in card and card.get("status") in STATUSES and "created" in card:
         card["history"] = [{"status": card["status"], "at": card["created"], "by": None}]
         found.append(f"added the history from the status in {where}")
@@ -102,7 +93,7 @@ def repair(body: object) -> tuple[object, list[str]]:
     if not isinstance(meta.get("last_ruling"), int) or meta["last_ruling"] < held:
         meta["last_ruling"] = held
         found.append(f"set last_ruling to {held} in meta")
-    return {"meta": _in_order(meta, META_ORDER), "cards": cards}, found
+    return {**body, "meta": _in_order(meta, META_ORDER), "cards": cards}, found
 
 
 def save_copy(original: str, name: str, moment: datetime) -> Path:
