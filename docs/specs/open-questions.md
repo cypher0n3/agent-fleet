@@ -12,11 +12,10 @@ Each item names the requirement or specification it blocks.
 These details are not decided anywhere, and each needs a decision before the code is written.
 
 1. The exact members of every closed list that the requirements name and do not enumerate (R-OUT-012, R-FMT-004):
-   the skip codes, the event names, the degraded conditions, the wake `ack` outcomes `read`, `acting`, `deferred`, `declined`, `acted`, `escalated`, and `none_needed`, the notes codes, the error codes, the evidence `where` kinds, and the send reasons with their retry and stop flags.
+   the skip codes, the event names, the degraded conditions, the wake `ack` outcomes `read`, `acting`, `deferred`, `declined`, `acted`, `escalated`, and `none_needed`, the notes codes, the error codes, the `evidence_types`, and the send reasons with their retry and stop flags.
    The lists in the specifications are initial lists derived from the code audits, and each must be checked against every place the code writes such a value.
    Each error code must also be classified as retryable or permanent by R-OUT-022.
-2. How the bounded did-you-mean candidates of R-FLEET-253 are chosen without edit-distance matching.
-   The specification does not choose a method, and prefix and alias-dictionary matches are the likely ones.
+2. Closed by Q-DYM: the did-you-mean candidates of R-FLEET-253 come from `difflib`, and a single-edit close match is applied as the `close_match` step ([Close Match](cli-tolerance.md#close-match)).
 3. The carried role-free `agents` map fallback, which finds a captain and an envoy by name when no entry has a `role` key.
    R-COMPAT-001 reads only the new formats, so the fallback may be an old format, and the specification keeps it until the owner rules.
 
@@ -52,7 +51,9 @@ These choices fill a gap that the requirements leave, and each can change withou
     The check tool's `--expect-kind` becomes `--expect-tui`.
     The evidence `where`, the output item, and the backend load `kind` become `type`.
     Repair accepts old `kind` keys with a `normalized` note (File Repair).
-14. The typed reference's `kind` and the `ref_kinds` and `card_ref_kinds` lists still use the word kind, and so do the file names `agent-kinds.yaml`, which the old-format refusal names, and the herdr switch `--kind`, which is herdr's own; the specification has not renamed them, since the owner has not ruled on them.
+14. Closed: the typed reference's `kind`, `ref_kinds`, `card_ref_kinds`, the error code `unknown_ref_kind`, and the switches `--ref-kind` and `--remove-ref-kind` became `type`, `ref_types`, `card_ref_types`, `unknown_ref_type`, `--ref-type`, and `--remove-ref-type`, and old names repair with a `normalized` note (item 13, File Repair).
+    The file names `agent-kinds.yaml`, which the old-format refusal names, and herdr's own `--kind` switch are not renamed.
+15. Closed: the exit reason `approval_required`, status `17`, and the error code `force_required` come from the maintainer's direction, and the exit table of [Output Contracts](output-contracts.md#exit-codes) now lists them.
 
 ## Carried Material
 

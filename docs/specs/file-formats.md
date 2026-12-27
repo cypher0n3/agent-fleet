@@ -114,7 +114,8 @@ A pane is never part of an address, and it is stored in its own `pane` field whe
 
 A tool that accepts a bare name resolves it to `name@fleet` with the one resolver `identity.resolve()` before it stores or prints it, and a name with no resolvable fleet is a usage error.
 The reserved sender names, `operator` and every name beginning `operator`, and `fleet-monitor`, are one closed list in the module `identity`, and they are compared without regard to case.
-Names are matched without regard to case on input, and the stored name keeps the spelling of its key in the agents map.
+Names are matched without regard to case on input, and a stored address is lowercase (OQ-12).
+The lookup of an agent's folder still uses the spelling of the agents-map key.
 
 An identity record has `name`, `fleet`, and `type`, and `tui` when the TUI is known, named as herdr's `--tui` names it (Q-KIND).
 The `name@fleet` string is also the form of command input and display.
@@ -194,10 +195,10 @@ Traces To: R-FMT-029
 
 Traces To: R-FMT-029, R-TODOS-089, R-TODOS-090, R-TODOS-091
 
-A reference to another item is a record of `kind`, `id`, and optionally `tracker` and `url`, the shape the task file already uses for `refs`.
-The work log's `refs` and the decision log's `blocks` take this shape (P-10), and the decision log's `blocks` takes its kinds from the separate closed list `card_ref_kinds` of [Card References](file-formats-decision-log.md#card-references).
-The built-in kinds are these, `other` covering anything not listed.
-This list and the `ref_kinds` setting below are the only definition of a reference kind, and the task file and the work log use it; the decision log does not.
+A reference to another item is a record of `type`, `id`, and optionally `tracker` and `url`, the shape the task file already uses for `refs`.
+The work log's `refs` and the decision log's `blocks` take this shape (P-10), and the decision log's `blocks` takes its types from the separate closed list `card_ref_types` of [Card References](file-formats-decision-log.md#card-references).
+The built-in types are these, `other` covering anything not listed.
+This list and the `ref_types` setting below are the only definition of a reference type, and the task file and the work log use it; the decision log does not.
 
 - Agile and tracker units: `initiative`, `epic`, `feature`, `story`, `task`, `subtask`, `bug`, `spike`, `issue`, `pr` for a pull or merge request, `milestone`, `release`, `sprint`, `requirement`, and `spec`.
 - Generic structure: `project`, `component`, `module`, `area`, `system`, `document`, and `section`.
@@ -205,5 +206,5 @@ This list and the `ref_kinds` setting below are the only definition of a referen
 - Games: `level`, `quest`, `mechanic`, `asset`, `encounter`, and `build`, with `character` shared with writing.
 - `other`.
 
-The settings key `ref_kinds`, a list of unique kind names in the board's `config` mapping and in the user's settings file, adds kinds to the built-in list, as [Settings](task-management.md#settings) describes.
-A kind that is in neither the built-in list nor `ref_kinds` is refused with the error code `unknown_ref_kind`, as [Ref Kinds](task-management.md#ref-kinds) describes, and the work log's `--ref` switch resolves a kind the same way.
+The settings key `ref_types`, a list of unique type names in the board's `config` mapping and in the user's settings file, adds types to the built-in list, as [Settings](task-management.md#settings) describes.
+A type that is in neither the built-in list nor `ref_types` is refused with the error code `unknown_ref_type`, as [Ref Types](task-management.md#ref-types) describes, and the work log's `--ref` switch resolves a type the same way.

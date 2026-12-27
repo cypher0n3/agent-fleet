@@ -63,6 +63,7 @@ note_codes:
 repair_steps:
   - alias_dictionary
   - case_fold
+  - close_match
   - default_filled
   - key_synonym
   - null_stripped

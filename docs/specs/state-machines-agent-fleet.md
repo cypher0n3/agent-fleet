@@ -261,8 +261,8 @@ Traces To: R-STATE-001, R-STATE-002, R-STATE-004, R-STATE-015, R-STATE-031, R-FM
 Machine: `mail.WAKE_FILE`.
 Inventory machine 6.
 A wake file is a front-matter file in the captain's inbox (see [Inbox Files](file-formats-agent-fleet.md#inbox-files)).
-Its front matter field `state` is the truth, and the inbox folder is a hint that the tools keep in step with it: a file in `read/` holds `read`, `superseded`, or `expired`.
-Where the two differ, the field wins.
+The file has no `state` field and is never rewritten (R-FMT-013), so the folder that holds it is the record of `unread` or not: a file at the top of the inbox is `unread`, and a file in `read/` is `read`, `superseded`, or `expired`.
+Which of those three put it in `read/` is not in the file, and the daemon's wake record and the event log hold it.
 
 The states are:
 
@@ -284,7 +284,7 @@ The transitions are:
 - `read` or `superseded` or `expired` to `deleted` on `retention_passed`: older than the retention days.
 
 A tidy never moves or deletes a file whose wake record is protected (see [Uncertain Wake](#uncertain-wake)).
-The `state` change and the folder move are written in the same step, and the state field records which of the three reasons put the file in `read/`.
+The folder move is the whole change to the file, and the reason for it is written to the event log in the same step.
 
 ## Inbox Message
 
