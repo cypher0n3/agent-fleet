@@ -110,10 +110,10 @@ A value from an open-ended list that a tool checks itself, such as a configurabl
 
 1. A value in `choices` is returned as it is.
 2. A value equal to one choice ignoring case is that choice.
-3. Otherwise the choice whose `difflib.SequenceMatcher` ratio with the folded value is highest, and at least 0.75, is the choice; two choices tied at that ratio raise `ValueError` with `ambiguous WHAT 'VALUE': could be A or B`.
-4. Otherwise it returns `None`, and the tool reports the unknown value.
+3. Otherwise the choice that the value equals once underscore and hyphen are treated alike, then the choice that the [alias dictionary](#deterministic-repair-policy) gives for the value, when exactly one choice results; two choices from one step raise `ValueError` with `ambiguous WHAT 'VALUE': could be A or B`.
+4. Otherwise it returns `None`, and the tool refuses with the unknown value and at most five known choices as `candidates`; no similarity score is computed, and a candidate is never applied.
 
-A fix in step 2 or 3 is reported with `note_fix` as `read VALUE as CHOICE`.
+A fix in step 2 or 3 is reported with `note_fix` as a `normalized` note with `from` the given value and `to` the choice.
 A fixed `choices` list uses `fold_choice` and the parser instead, as [Case Folding](#case-folding) describes.
 
 ## Escaped Line Breaks
@@ -165,7 +165,7 @@ Any later rule the tool applies to the value, such as the decision log's refusal
 
 The `--at` switch of `decision_log.py add` and of `todos.py` `add`, `update`, `done`, and `start` backdates what the command records, and declares the metavar `TIMESTAMP`.
 Its value goes through `normalise_timestamp`, after a plain date `YYYY-MM-DD` is read as the start of that UTC day.
-A moment after the tool's current time is a usage error with exit code 1; unlike evidence, a backfill gets no allowance for clock skew.
+A moment after the tool's current time is a usage error with exit code 2; unlike evidence, a backfill gets no allowance for clock skew.
 
 ## Derived Defaults
 
@@ -200,8 +200,8 @@ The shared file-repair helper uses the same steps for file input, and its drift 
 ## Usage Errors
 
 A usage error is any error reported through the parser's `error`, including the missing-value error of [Derived Defaults](#derived-defaults) and the conflict of [Argument Rewrite](#argument-rewrite).
-An argument error that a tool detects itself after parsing, such as a question card missing `--owner` or `--context`, is also a usage error and is reported through the parser's `error` with the exit code the tool already uses for it, so that code is unchanged: `2` only where it already was `2`.
-The helper's `error` therefore takes an optional exit code, defaulting to the `2` that `argparse` uses.
+An argument error that a tool detects itself after parsing, such as a question card missing `--owner` or `--context`, is also a usage error and is reported through the parser's `error` with the exit reason `usage_error` (2), the one exit code of every usage error in the suite (R-STATE-036).
+The earlier per-tool exit code `1` for such an error is retired.
 A refused state change or other failure that is not about the arguments is not a usage error and is unchanged.
 A tool reports such an error through the root parser's `error`, with `argparse`'s own wording where one fits: `argument <switch>: invalid ...` for a rejected value, and `the following arguments are required: <switch>` for a missing one, so the example below can correct it.
 The overridden `error` reports an error record with exit code 2 (R-OUT-008) that holds, in order:
@@ -468,10 +468,12 @@ Tool-wide synonyms:
 
 Command synonyms:
 
-- `add` and `promote`: `--choice` resolves to `--option`, `--why` to `--reason`, `--recommendation` to `--recommend`, `--silent-default` to `--default`, and `--due` to `--deadline`.
+- `add` and `promote`: `--choice` resolves to `--option`, `--why` to `--reason`, and `--recommendation` to `--recommend`.
 - `add` only: `--asker` resolves to `--requester`.
 - `answer`: `--choice` and `--chosen` resolve to `--option`; `--quote` and `--words` to `--evidence`; `--where` to `--evidence-where`; `--when` to `--evidence-when`; `--comment` to `--note`; `--answered-by` to `--by`; `--ref` to `--record`.
-- `close`: `--why` resolves to `--reason`, and `--replaced-by` to `--superseded-by`.
+- `close`: `--why` resolves to `--reason`, `--replaced-by` to `--superseded-by`, and `--same-as` to `--duplicate-of`.
+- `add`: `--replaces` resolves to `--supersedes`.
+- `set-status`: `--when` resolves to `--revisit-at`.
 - `list`: `--query` resolves to `--search`, and `--state` to `--status`; `--search`, with `-e` and `--regexp`, is the pattern switch of [The Matcher](fleet-search.md#the-matcher), whose other switches `list` takes too.
 
 Letter arguments:
@@ -479,7 +481,10 @@ Letter arguments:
 - `add`: `--parent` and `--follows`.
 - `promote`: `LETTER`.
 - `answer`: `LETTER`.
-- `close`: `LETTER` and `--superseded-by`.
+- `close`: `LETTER`, `--superseded-by`, and `--duplicate-of`.
+- `add`: also `--supersedes`.
+- `set-status`: `LETTER`.
+- `followed-up`: each `LETTER`.
 - `check`: `LETTER`.
 - `archive`: each `LETTER`.
 - `show`: `CITATION`.
@@ -493,27 +498,27 @@ Free-text switches: the `QUESTION` of `add`, `--context`, `--reason`, `--note`, 
 Derived defaults, for `answer`, which declares both switches not required:
 
 - `--evidence-when` is the tool's current time, in the host's local offset.
-- `--evidence-where` is `herdr pane <id>`, where `<id>` is the value of the environment variable `HERDR_PANE_ID` when it is set and non-empty.
+- `--evidence-where` is the pair `pane:<id>`, where `<id>` is the value of the environment variable `HERDR_PANE_ID` when it is set and non-empty.
   The source is that one variable, the one the answer's `recorded_by.pane` already uses, so the two agree.
   When it is unset or empty nothing is derived, and the missing switch is a usage error.
 - `--evidence` is never derived, since it is the operator's own words.
 
 `--evidence-where` is derived before `--evidence-when`, so a missing pane is reported before any note is recorded.
 
-Timestamps: `--evidence-when` and the timestamp form of `--deadline` go through `parse_timestamp`, and both declare the metavar `TIMESTAMP`; a `--deadline` that is a duration such as `24h` is read as a duration first, as before.
+Timestamps: `--evidence-when` and `--revisit-at` go through `parse_timestamp`, and both declare the metavar `TIMESTAMP`.
 The `list --since` and `--until` bounds use that same timestamp parser under the [Decision Log listing contract](decision-log.md#list), with metavar `WHEN` for its timestamp, date, and duration forms.
 The `--at` of `add` follows [Past Times](#past-times).
 The [Evidence](decision-log.md#evidence) rule on timestamps still applies to the normalised value.
 
-Argument errors are usage errors that keep exit code `1`:
+Argument errors are usage errors with exit code `2`:
 
 - a question card missing `--owner` or `--context`, and `--superseded-by` with `--key`.
 - a timestamp outside the accepted forms or more than 5 minutes in the future.
-- the option rules of a card: at least two `--option` for a decision, between 2 and 26 options, `--recommend` with `--reason`, a recommendation naming one of the options, `--deadline` with `--default`, and no silent default on a question.
+- the option rules of a card: at least two `--option` for a decision, between 2 and 26 options, `--recommend` with `--reason`, and a recommendation naming one of the options.
 - an answer without `--option` or `--note`, an answer that would add an option to a card holding 26, and an `--option` or `--recommend` that is a letter, or a letter prefix with no text, that the card lacks, which lists the card's options.
 - an invalid citation, a citation of another log, a ruling where a letter is needed, a letter where a ruling is needed, and an invalid `--log-id`.
 
-An error about the log's state, such as an unknown letter or a card that is not open, is not a usage error.
+An error about the log's state, such as an unknown letter or a card whose status does not allow the change, is not a usage error.
 
 ### `work_log.py`
 
@@ -525,7 +530,8 @@ Tool-wide synonyms:
 
 Command synonyms:
 
-- `add`, `add-history`, and `append`: `--type` resolves to `--kind`.
+- `add`, `add-history`, and `append`: `--kind` resolves to `--type`.
+- `list`: `--kind` resolves to `--type`, and `--append-kind` to `--append-type`.
 - `append`: `--message` and `--note` resolve to `--text`.
 - `list` and `export`: `--query` resolves to `--search`, `--since` to `--from`, `--until` to `--to`, and `--day` to `--date`; `--search` takes the switches of [The Matcher](fleet-search.md#the-matcher).
 - `show` and `delete`: `--day` resolves to `--date`.
@@ -535,6 +541,7 @@ Free-text switches: the `TITLE` of `add` and `add-history`, `--body`, and `--tex
 Derived defaults: `--to` of `list` and `export` is today in the root's zone when `--from` is given without it, and the `agent` of `add` and `add-history` and the `by` of `append` are the agent whose home holds the working directory.
 
 `--force` of `delete` and `timezone` is never derived; [Work Log](work-log.md#commands) says why.
+A missing `--force` is the permanent refusal `force_required` with the exit reason `approval_required` (R-OUT-024).
 
 `refresh_timezone_codes.py` uses the shared rules alone.
 
@@ -555,7 +562,7 @@ A line break in the text follows the delivery path, as [Safe-Send Integration](a
 Derived default: `--from` uses the caller pane's unique configured agent name and workspace fleet identity; an external caller still supplies it.
 The removed `--from-role` and `--role` flags are usage errors.
 The `-` token that reads standard input is a positional and is never treated as a switch.
-Usage errors keep the exit code `2`.
+Usage errors exit `2`.
 
 ### `todos.py`
 
@@ -574,7 +581,7 @@ Derived defaults: none beyond the existing `$TODOS_FILE` default.
 Timestamps: the `--created` of `update` and `meta` goes through `parse_timestamp` and is stored in the local-offset form; an empty value still clears the field.
 The `--at` of `add`, `update`, `done`, and `start` follows [Past Times](#past-times).
 `--due` stays a calendar date, `YYYY-MM-DD`, since a due date has no time of day.
-Argument errors, each a usage error that keeps exit code `1`: `move` without exactly one of `--parent` and `--root`, a `--created` outside the accepted forms, a `--due` that is not a calendar date, `--blocked-reason` with a `--status` other than `blocked`, and on `update`, `--at` with no status change or with `--created`.
+Argument errors, each a usage error with exit code `2`: `move` without exactly one of `--parent` and `--root`, a `--created` outside the accepted forms, a `--due` that is not a calendar date, `--blocked-reason` with a `--status` other than `blocked`, and on `update`, `--at` with no status change or with `--created`.
 The existing singular list-field aliases, such as `--add-tag` for `--add-tags`, stay as `argparse` aliases and are not repeated in a table.
 The ref switches of `add` and `update` take a mapping through `takes_mapping`, and ref kinds and tracker names go through `correct_choice`, as [Task Management](task-management.md#refs) describes.
 `refs` adopts [Agent-Friendly Output](#agent-friendly-output) as that specification's [Refs Command](task-management.md#refs-command) describes.
@@ -607,10 +614,10 @@ Command synonyms:
 
 Letter arguments: none.
 Derived defaults: `--fleet` from `FLEET_MONITOR_FLEET`, else the work root's `fleet` key ([Fleet Name](fleet-config.md#fleet-name)), reported with `note_default` when used.
-Argument errors, each a usage error that keeps exit code `1`: a `notional-gate` seat name, `--kind`, `--model`, or `--effort` that is not one word of printable characters.
-A `set` with an odd number of KEY VALUE arguments, or with `--file` and anything but one key, is a usage error that keeps exit code `1`.
+Argument errors, each a usage error with exit code `2`: a `notional-gate` seat name, `--kind`, `--model`, or `--effort` that is not one word of printable characters.
+A `set` with an odd number of KEY VALUE arguments, or with `--file` and anything but one key, is a usage error with exit code `2`.
 The tool declares `--fleet` on the root parser only, so `show --fleet NAME` is made valid by relocation.
-Argument errors, each a usage error that keeps exit code `1`: a `grant add` amount outside 1 to 100, an unknown pool, and an `--until` that is not in the future; the guard's refusal is a refused state change and not a usage error.
+Argument errors, each a usage error with exit code `2`: a `grant add` amount outside 1 to 100, an unknown pool, and an `--until` that is not in the future; the guard's refusal is a refused state change and not a usage error.
 
 ### Fleet Tools With Only Tool-Wide Synonyms
 
@@ -634,8 +641,8 @@ Its `--arg` takes the next word as its value even when that word starts with a d
 Its `note` command declares its message switches as `--body`, which takes the text, and `-`, which reads standard input, so piped plain text is the body, and a piped mapping whose keys are all `note` options, one of them `body`, is a document, as [Message on Standard Input](#message-on-standard-input) orders.
 Letter arguments: none.
 Free-text switches: `--body`.
-Argument errors, each a usage error with exit code `1`: an empty or over-long title or body, and a link that is neither an existing local path nor an `https://` URL.
-An error the parser itself reports, and any problem in a document, keeps exit code `2`.
+Argument errors, each a usage error with exit code `2`: an empty or over-long title or body, and a link that is neither an existing local path nor an `https://` URL.
+An error the parser itself reports, and any problem in a document, also exits `2`.
 
 ### `agent_mail.py`
 
@@ -649,7 +656,7 @@ Command synonyms:
 Letter arguments: none.
 Free-text switches: `--text`, read as [Escaped Line Breaks](#escaped-line-breaks) orders.
 Agent names are folded to their `agents` map key, with a `normalized` note, as [Naming Agents](agent-mail.md#naming-agents) says.
-Usage errors keep exit code `2`; a refused name or a missing id exits `1`.
+Usage errors exit `2`; a refused name or a missing id exits `1`.
 
 ### `fleet_search.py`
 
@@ -694,4 +701,4 @@ It adopts [Agent-Friendly Output](#agent-friendly-output): its `summary` field g
 - [R-FLEET-180: Problems First and Fine Items Counted](../requirements/cli-output-requirements.md#r-fleet-180-problems-first-and-fine-items-counted)
 - [R-FLEET-181: The Summary Is a Field](../requirements/cli-output-requirements.md#r-fleet-181-the-summary-is-a-field)
 - [R-FLEET-182: Large Output Is Saved to a File](../requirements/cli-output-requirements.md#r-fleet-182-large-output-is-saved-to-a-file)
-- [R-FLEET-183: Notes on Standard Error and No Terminal Decoration](../requirements/cli-output-requirements.md#r-fleet-183-notes-on-standard-error-and-no-terminal-decoration)
+- [R-FLEET-183: Notes in the Document and No Terminal Decoration](../requirements/cli-output-requirements.md#r-fleet-183-notes-in-the-document-and-no-terminal-decoration)

@@ -37,18 +37,20 @@ The transitions are:
 - `open` to `interim` or `deferred` or `answered` or `withdrawn` or `superseded` or `duplicate` on `status_set`.
 - `interim` to `answered` or `withdrawn` or `superseded` or `duplicate` on `status_set`.
 - `deferred` to `open` or `answered` or `withdrawn` or `superseded` on `status_set`.
-- `answered` to `open` on `owner_reopens`.
+- `answered` to `superseded` on `replaced`, when a replacement card is named.
 
 The table has no other transition, so `withdrawn`, `superseded`, and `duplicate` have no way out.
-`answered` is final because it resolves the card, and its one exit is the owner's reopen, a guarded transition.
-A reopen needs the switch `--owner-reopens` and a note, and it clears nothing: the earlier answer moves to the card's `revisions`.
+`answered` is final: no command reopens it, revises its answer, or clears it, and the owner changes an answer only by opening a new card.
+The one move out of `answered` is to `superseded`, on `replaced`, when the new card is added with `--supersedes LETTER`.
+The new card records `supersedes` with the old card's letter, the old card records `closed.superseded_by` with the new letter, both in the same locked write, and the old card keeps its answer.
+A card that is not `answered` is superseded the same way by `close --superseded-by`.
 A refused change gives the `transition_refused` error of [Refused Transitions](state-machines.md#refused-transitions).
 
 ### History
 
 Traces To: R-STATE-023, R-STATE-011
 
-Every status change appends one entry to the card's `history`: `status`, `at`, `by` (the recorder's address), and an optional `note`.
+Every status change appends one entry to the card's `history`: `status`, `at`, `actor` (the recorder's identity record), and an optional `note`.
 No command edits or removes a history entry.
 The card's current `status` always equals the last history entry's status.
 The file validation checks that equality.
@@ -57,7 +59,7 @@ The file validation checks that equality.
 
 Traces To: R-STATE-048, R-STATE-049, R-STATE-050
 
-An agent that acts on its own ruling for an open card moves the card to `interim` and records an `interim` mapping of `option` (an option id), `reason`, `by`, and `at`.
+An agent that acts on its own ruling for an open card moves the card to `interim` and records an `interim` mapping of `option` (an option id), `reason`, `applied_by` (an identity record), and `at`.
 Only the owner's answer, or the status `withdrawn`, `superseded`, or `duplicate`, closes an `interim` card.
 An answer to a card that holds an interim record carries `interim_result`, `confirms` or `overrides`, and a missing value is a usage error.
 A card has no silent default, no default deadline, and no defaulted status, so the `silent_default` key and the switches that set it are removed from the schema and the commands.

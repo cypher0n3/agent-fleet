@@ -150,8 +150,8 @@ It holds `fleet-config.yaml` for one fleet or `fleets.yaml` for several; the tra
 The per-user file is preferred, and setup suggests it for several fleets.
 A selected file wins whole, including `agents`; do not merge it with the lower-priority file.
 An omitted key uses its built-in default; `kinds` still merges over built-in kinds, not over another configuration file.
-A named file that does not exist, or a selected configuration that fails validation, prints an `Error:` line and exits nonzero.
-A removed `agent-kinds.yaml` at the work root, under the configured agent root, or selected explicitly is refused with an `Error:` directing the user to move its kinds into `fleet-config.yaml`; no legacy kinds or identities are inferred.
+A named file that does not exist, or a selected configuration that fails validation, reports an error record and exits `1`.
+A removed `agent-kinds.yaml` at the work root, under the configured agent root, or selected explicitly is refused with an error record directing the user to move its kinds into `fleet-config.yaml`; no legacy kinds or identities are inferred.
 
 A repository must not track both filenames, and setup never creates either when the other exists.
 The same exclusivity holds in the per-user directory; report both paths when both exist.
@@ -433,7 +433,7 @@ A kind with `verified: false` gets that dry-run output only.
 2. Use PANE when it is given, and that pane must be at a shell prompt.
    Otherwise use the agent's existing tab, or else a new tab named after the agent.
 3. Read the kind's trust step before starting.
-   A `trusted_workspaces` kind is refused when its home is not listed in the kind's record, and the `Error:` names the home, the record, and the step.
+   A `trusted_workspaces` kind is refused when its home is not listed in the kind's record, and the error record names the home, the record, and the step.
    The tool reads that record, and writes it only under `--trust`.
    A `none` kind starts without a trust check; when its `start_args` carry the kind's own trust flag, the kind writes its record, and the tool writes none except under `--trust`.
    A `prompt_per_folder` kind whose record already lists the home starts as usual, and it does not wait on dialog chrome.
@@ -521,7 +521,7 @@ The checks before an exit:
 - No dialog is open.
 - For a relaunch, the kind's trust record covers the home, as [Prompts and Trust Around the Exit](#prompts-and-trust-around-the-exit) describes.
 - A resume has a session value.
-  Without one, and when the kind's session comes only from herdr, the tool stops with an `Error:` line that says `--fresh` needs direction to start without context, and it asks the operator.
+  Without one, and when the kind's session comes only from herdr, the tool stops with an error record that says `--fresh` needs direction to start without context, and it asks the operator.
   That error names the agent, says nothing was closed, and names both `--session ID` and `--fresh`.
   The tool does not send the exit.
   agy does not take a session from the quit line.
@@ -581,7 +581,7 @@ The same way the budget grant check does, this guards against mistakes and is no
   The check reports it instead of stopping, so the rest of the map is still checked.
 
 Herdr does not report a model or an effort, so the check lists both as `unverified` and never claims they match.
-It exits 3 when it finds `unlisted`, `wrong_kind`, `wrong_home`, or `unmapped`, and 0 otherwise.
+It exits `1` (`general_error`) when it finds `unlisted`, `wrong_kind`, `wrong_home`, or `unmapped`, with the findings in the document, and `0` otherwise.
 
 ### Start Echo Behind a Prompt
 
@@ -609,7 +609,7 @@ Only claude sets it, for the prompt that says background work is running; its `n
 The tool reads the visible screen before the exit, then looks for the prompt on every poll while the exit lands, once more before the `--again` resend, and on every poll while it waits for the process to leave.
 The prompt shows when a line added to the screen since that first read matches `exit_prompt`, or when herdr reports a seat of a kind with `exit_prompt` as blocked, which covers a prompt whose text the pattern misses.
 A line that was on the screen before the exit does not count, so transcript text that quotes the prompt is not one.
-The tool then stops with the last step `exit sent`, the remaining commands, and an `Error:` line that quotes the matched line, names the pane, and says to keep the session open in that pane, let the background work finish or stop it, and run the command again.
+The tool then stops with the last step `exit sent`, the remaining commands, and an error record that quotes the matched line, names the pane, and says to keep the session open in that pane, let the background work finish or stop it, and run the command again.
 It types nothing more.
 The resend also passes `herdr_send.py`'s own proof of an empty input box.
 
@@ -630,7 +630,7 @@ For a `prompt_per_folder` kind, an up relaunch reads the kind's trust record for
 - `not checked`: the kind's `record` names no file this tool can read, and the relaunch goes on.
 
 Otherwise the relaunch refuses, in a dry run too, and nothing is closed.
-The `Error:` line gives the operator's way forward: in another pane, create the home and start the kind there, accept the dialog, exit it, and run the relaunch again.
+The error record gives the operator's way forward: in another pane, create the home and start the kind there, accept the dialog, exit it, and run the relaunch again.
 When that start shows no dialog, the kind trusts the home in a way its record does not show, and the line names `agent stop NAME` and then `agent relaunch NAME`, which starts without this check and stops at `needs_trust` if a dialog does show.
 A down relaunch has nothing to exit, so it does not refuse; it stops at the dialog as `agent launch` does.
 
@@ -654,7 +654,7 @@ A bare repository, a home outside any repository, a failed git command, or a mis
 **The proof.**
 The kind's record must list that main checkout itself, by the same path rules as the home check below: an ancestor of the main checkout does not count.
 A missing, unreadable, or unparsable record is not a proof.
-The `Error:` line names the main checkout as the folder to trust, the kind, and the record, and says to start the kind there, accept its dialog, exit it, and run the command again.
+The error record names the main checkout as the folder to trust, the kind, and the record, and says to start the kind there, accept its dialog, exit it, and run the command again.
 
 The proof reads, and the home check reads, per record:
 
@@ -671,7 +671,7 @@ The proof reads, and the home check reads, per record:
 
 **The grant.**
 When the home is already trusted, the result says `already trusted` and nothing is added.
-An exact entry for the home that is present with a value other than trusted refuses, for codex, and the `Error:` says to change it by hand.
+An exact entry for the home that is present with a value other than trusted refuses, for codex, and the error record says to change it by hand.
 A claude entry whose `hasTrustDialogAccepted` is `false` is the default claude writes for a folder it has seen, not a refusal, and it counts as no entry.
 A home that is not trusted yet is handled per kind:
 
@@ -680,7 +680,7 @@ A home that is not trusted yet is handled per kind:
 - claude sets `projects."<home>".hasTrustDialogAccepted` to `true`.
 - codex appends a `[projects."<home>"]` table with `trust_level = "trusted"`, and only when `projects` has no such entry; the new text must parse, and must equal the old content plus that one entry.
 - `trusted_workspaces` appends the home to `trustedWorkspaces`.
-- cursor is refused with an `Error:`: the tool does not know what `.workspace-trusted` must contain beyond its existence, so it writes no guess; the operator accepts the dialog once in the folder.
+- cursor is refused with an error record: the tool does not know what `.workspace-trusted` must contain beyond its existence, so it writes no guess; the operator accepts the dialog once in the folder.
 - A kind with a trust record of another form is refused the same way.
 
 The home is the resolved agent home, never its parent and never the repository, and the key written is that resolved path.
@@ -764,19 +764,19 @@ This applies to an up relaunch that resumes, so not to `--fresh` or to a down re
 
 1. Before the exit, read the seat's `cwd` from `herdr agent list`.
    A move is planned when the kind's `session_scope` is `start_folder`, the `cwd` is set, and it resolves to a folder other than the resolved home.
-2. A planned move for a kind with no `session_files` stops before the exit, with an `Error:` line that says nothing was closed and names `agent relaunch NAME --fresh`.
+2. A planned move for a kind with no `session_files` stops before the exit, with an error record that says nothing was closed and names `agent relaunch NAME --fresh`.
 3. `--dry-run` and the pre-exit checks show `session_move` with the `from` folder and the `to` home.
    When the session id is known before the exit, they also show `source`, the transcripts folder the move takes the session from (step 7).
 4. When the session id is known before the exit, the tool runs the checks of steps 6 and 7 before it sends anything to the pane (R-FLEET-214).
    For a `start_folder` kind with `session_files`, it runs them even when no move is planned, with the home as the old folder, so a missing transcript is caught for an agent already in its home.
    When the one transcript found is already in the home's `transcripts`, no move is needed: the relaunch resumes as one without a move, and the pre-exit checks show `session_move` with that `source` only when a move was planned.
-   A failed check stops with an `Error:` line, sends nothing, records nothing, and leaves the agent running.
+   A failed check stops with an error record, sends nothing, records nothing, and leaves the agent running.
    When the id comes from the exit line, it is not known until after the exit, so these checks run only after it.
 5. After the exit, and once the session id is known, the tool confirms that [the old process is gone](#the-old-process-is-gone).
 6. The id must have the UUID form 8-4-4-4-12 of hex digits, so it cannot name another path.
 7. The source is `<id>.jsonl` in the old folder's `transcripts`, with the `<id>/` folder beside it when one exists.
    When that file does not exist, the tool looks for `<id>.jsonl` in every folder the `transcripts` template names, with `{folder}` matching any one folder name, such as `~/.claude/projects/*/<id>.jsonl` (R-FLEET-215).
-   Exactly one match is the source; no match, or more than one, stops the relaunch, and the `Error:` line names each match.
+   Exactly one match is the source; no match, or more than one, stops the relaunch, and the error record names each match.
    The target is the same names in the home's `transcripts`.
    A source that is the target needs no move; otherwise a target file or folder that already exists stops the relaunch.
    The move checks these again after the exit.
@@ -787,10 +787,10 @@ This applies to an up relaunch that resumes, so not to `--fresh` or to a down re
    The record is written by the process and removed when it exits, so a match is the started agent.
 
 A stop at steps 5 through 8 comes after the exit, so the tool appends `agents stop NAME pane=PANE session=ID` first; a later `agent relaunch NAME` then resumes that id as a down relaunch, which does not move files or copy memory.
-The `Error:` line names the path at fault and the remedy, and no session file is overwritten or deleted.
+The error record names the path at fault and the remedy, and no session file is overwritten or deleted.
 
 A confirmed resume reports the session, as before, and adds `moved` with the `from` and `to` transcript folders.
-An unconfirmed start logs `session=unknown`, reports `session: null` and `resumed: false`, and exits 1 with an `Error:` line that names `agent relaunch NAME --session ID`.
+An unconfirmed start logs `session=unknown`, reports `session: null` and `resumed: false`, and exits `target_not_ready` (14) with an error record whose remedy is the command `agent relaunch NAME --session ID`.
 
 ### Memory Copy
 

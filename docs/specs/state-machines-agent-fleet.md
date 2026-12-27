@@ -164,7 +164,7 @@ Backoff doubling is capped by the tick length, one hour, and the outcome window,
 Traces To: R-STATE-060, R-STATE-061, R-STATE-062, R-STATE-063, R-STATE-069, R-STATE-070, R-STATE-040
 
 The fleet's wake cadence is the policy setting `prompting.duty_seconds`, in seconds, defaulting to 14400, and it is the one period of the routine-duties wake (R-STATE-063).
-The policy has no separate backlog-review period and stores no preset name.
+The policy has no separate check-in period, no separate backlog-review period, and no stored preset name.
 
 Fleet setup asks the operator the cadence question with three presets and an other option.
 Each option is a record of `id`, `text`, `seconds`, and `recommended`, in this order.
@@ -176,11 +176,12 @@ Each option is a record of `id`, `text`, `seconds`, and `recommended`, in this o
 
 Setup stores the seconds in the fleet's policy with the policy command.
 
-The regular check-in wake is delayed, not skipped, while the captain is working.
-The delay is a wake delay record in the `wake_delayed` event, with `data.wake` set to `check_in`, `data.reason` set to `captain_working`, and `data.due_at`.
+The routine-duties wake is one combined wake per cadence period, and it carries the check-in and the routine duties together (R-STATE-060).
+It is delayed, not skipped, while the captain is working.
+The delay is a wake delay record in the `wake_delayed` event, with `data.wake` set to `routine_duties`, `data.reason` set to `captain_working`, and `data.due_at`.
 The monitor sends the delayed wake on the first tick at which the captain is idle.
 Once `prompting.check_in_delay_bound_seconds`, which defaults to the cadence, has passed since `data.due_at`, it sends the wake whatever the captain's state, and the wake's `reasons` hold the `delay_bound` code with the original due time as the subject.
-The routine-duties wake is never delayed and never skipped for the captain's work (R-STATE-070).
+The routine-duties wake is never skipped (R-STATE-070).
 It still follows the checks that protect the captain's input box, which defer a send and do not skip the duty.
 
 ## Backlog Review
@@ -189,7 +190,7 @@ Traces To: R-STATE-060, R-STATE-063, R-STATE-070, R-STATE-040, R-STATE-001, R-ST
 
 Machine: `reasons.ROUTINE_DUTIES`.
 Inventory machine 4.
-The routine-duties wake carries the backlog review, which is the backlog cleanup and the search for new work.
+The routine-duties wake carries the check-in and the routine duties, which include the backlog review, the backlog cleanup and the search for new work.
 The state is stored in the captain's entry as `routine_duties.state`, with the time of the last delivered routine-duties wake as `routine_duties.last_wake_at`.
 The `last_wake_at` field is read by this machine, so no unread field remains (R-STATE-040).
 
@@ -207,7 +208,7 @@ The transitions are:
 - `due` to `delivered` on `routine_duties_wake_delivered`: stamp `routine_duties.last_wake_at`.
 - `delivered` to `idle` on `wake_stamped`.
 
-The wake is never delayed or skipped for the captain's work or for the fleet's activity (R-STATE-070), and there is one stamp and one gate.
+The wake is delayed only while the captain works and only up to the bound, and it is never skipped (R-STATE-062, R-STATE-069, R-STATE-070), and there is one stamp and one gate.
 The backlog review is carried by this wake alone, so no second source exists, and the code `backlog_review` does not exist.
 The periodic clocks `cadence.duty_at` and `cadence.hang_at` stay as they are, and `clock.backlog` is removed.
 Whether the hang window is open is derived each tick and is not stored.

@@ -21,6 +21,7 @@ The document is a mapping with these top-level keys, each present only when it a
 - `truncated`: the record of what a capped list left out.
 - `summary`: the summary of the result, as the next section says.
 - `notes`: the list of [Note Records](#note-records).
+- `warnings`: a list of records of `code`, `subject`, and `message`, for a condition the caller should see that does not fail the command, such as a configuration that could not be read; it is never an `Error:` line on standard error.
 - `error`: the [Error Record](#error-records), present on a failed command.
 - Other keys that the command's own contract names, such as `file` and `log` for the decision log.
 

@@ -26,7 +26,7 @@ Each entry names the owning tool, the commands whose run repairs the file, and t
 - The event log, owned by `event_log.py`: `append`.
   Its kind is a list of strings, each written as a double-quoted scalar, and it has no schema.
 
-The herdr pending queue is not in scope: each saved message is a JSON file that only `herdr_send.py` writes and that an agent has no reason to open, and the tool already skips a record it cannot read.
+The herdr pending queue is not in scope: each saved message is one NDJSON record, with its header, that only `herdr_send.py` writes and that an agent has no reason to open, and the tool already skips a record it cannot read.
 The daemon's `state.yaml` and the operator's own configuration files, the fleet configuration and the backend registry, are not in scope either, because no tool run repairs a file its tool does not own.
 Read commands never rewrite their input files, acquire writer locks, or create repair copies.
 The fleet-monitor daemon and every other non-owning reader keep refusing a file that is invalid as it stands, as [R-FLEET-020](../requirements/agent-fleet-requirements.md#r-fleet-020-one-validating-writer-per-structured-file) already requires.
@@ -90,7 +90,7 @@ Drift is repairable only when exactly one meaning is plausible, and the helper r
 
 The helper never guesses and never drops content.
 It fails with exit code `1` and writes nothing, in the same all-or-nothing way as a refused state change.
-The error is one line on standard error: `Error: <file>:<line>: <what is wrong>; <remedy>`.
+The error is an error record with the `file` and `line` as its `subject`, what is wrong as its `message`, and the remedy as its `remedies`.
 The line is that of the offending key or item, found with `yaml_lite`'s own line numbers, or, when the kind's check fails without naming a key, the line its `locate` function finds in the text, else line 1, and the remedy names the one edit that makes the file valid, such as `keep one of the two values of status and delete the other`.
 These are ambiguities:
 

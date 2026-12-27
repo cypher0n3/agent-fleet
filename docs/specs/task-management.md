@@ -37,7 +37,7 @@ Every run goes through the same steps in this order.
 
 1. `cli_tolerance.parse` rewrites and parses the arguments, as [Tolerant CLI](cli-tolerance.md#todospy) describes for this tool.
    A parser rejection exits with code 2.
-2. `check_arguments` reports the errors the parser cannot express, each through the parser's `error` with exit code 1: `move` without exactly one of `--parent` and `--root`, `--blocked-reason` with a `--status` other than `blocked` on `add` or `update`, a `--due` that is not a calendar date on `add` or `update`, a `--created` outside the accepted timestamp forms on `update` or `meta`, and the `--at` errors of [Past Times](#past-times).
+2. `check_arguments` reports the errors the parser cannot express, each through the parser's `error` with the exit reason `usage_error` (2): `move` without exactly one of `--parent` and `--root`, `--blocked-reason` with a `--status` other than `blocked` on `add` or `update`, a `--due` that is not a calendar date on `add` or `update`, a `--created` outside the accepted timestamp forms on `update` or `meta`, and the `--at` errors of [Past Times](#past-times).
    A `--created` that parses is rewritten to the stored time form, local offset to the second (R-FMT-014), with a note record when the text changed; an empty string passes through to clear the field.
 3. The path is `--file`, else `$TODOS_FILE`, else `todos.yaml` in the current directory.
 4. For every command but `init`, when the file exists, `file_repair.load_repaired` repairs it as [Repair](#repair) describes.
@@ -47,8 +47,9 @@ Every run goes through the same steps in this order.
 6. `list` and `show` run unlocked; every other command runs inside the file lock, as [Locking and Writing](#locking-and-writing) describes.
 
 A handler returns its exit code; [Exit Codes](#exit-codes) lists them.
-Every error is one line on standard error that starts `Error:`, except the usage errors of steps 1 and 2, which print the parser's usage line, the message, and a corrected example.
-A missing file is `Error: File not found: PATH` from the load in each handler, and no handler creates a file except `init`.
+Every error is an error record in the one output document, as [Output Contracts](output-contracts.md#error-records) defines, and on a terminal it is also one line `Error: <message>` ending with `exit <code> (<reason>)` on standard error.
+The usage errors of steps 1 and 2 carry the parser's usage line, the message, and a corrected example in the record.
+A missing file is the error code `file_not_found` with the path as its `subject`, from the load in each handler, and no handler creates a file except `init`.
 
 ## File Format
 
@@ -78,12 +79,12 @@ Both run these steps.
 1. Read the file once through `file_repair.load_held`, so the file is parsed once and the lock is not taken twice.
    `load_view` reads in dry-run mode with the repair notes discarded and takes no lock.
    `editing` reads under the lock it holds, and writes the repair first, as [Repair](#repair) describes, unless the command is a dry run; `update` and its shortcuts read in dry-run mode and persist the repair themselves once their change is valid.
-2. Run `validate_todos_structure` with missing dependencies allowed, whose errors print as `Error: MESSAGE`.
+2. Run `validate_todos_structure` with missing dependencies allowed, whose errors are error records with the code `invalid_file`.
    Then `drop_missing_dependencies` in `models.py` collects every dependency, at any depth, that names no task and removes it with `prune_dependencies`; each task changed gets a note record of code `dropped`, with the task in `file`, and the dependency IDs that name no task in `from`.
    The command works on the pruned data, so its write, if it makes one, keeps the drop, and a command that writes nothing leaves the file as it was.
 3. Delete every `tags: null`, at any depth, since a null means no tags, as [Board Tag Handling](agent-fleet.md#board-tag-handling) states.
 4. Run `check_data`, the check of a write: the schema, then `validate_todos_structure` again.
-   A failure prints `Error: Validation failed: REASON; changes not written to preserve file integrity`.
+   A failure is the error code `validation_failed`, whose message gives the reason and says that the changes were not written to preserve file integrity.
 
 Any failure exits with code 1 and leaves the file unchanged.
 `validate_todos_structure` checks these, in order.
@@ -94,7 +95,7 @@ Any failure exits with code 1 and leaves the file unchanged.
 - A task ID seen twice, at any depth, is `Duplicate todo ID: ID`.
 - The dependency graph, as [Dependencies](#dependencies) describes.
 
-A parse error and a read error each print `Error:` and exit with code 1.
+A parse error and a read error are each an error record, with the codes `parse_error` and `read_error`, and exit `general_error` (1).
 
 ## Locking and Writing
 
@@ -102,7 +103,7 @@ Traces To: R-TODOS-012, R-TODOS-013, R-TODOS-014, R-TODOS-076, R-TODOS-077, R-TO
 
 Each mutating command handler runs inside `editing`, and `init` inside `lock`, which holds `locked_file.locked(path)`, so the lock covers the load, the change, and the write, and `init`'s existence check too.
 The lock, its wait of 30 seconds, and its stale-lock handling are those of [Locked File Writes](yaml-lite.md#locked-file-writes).
-A lock that cannot be taken, including by timeout, is `Error: cannot lock PATH: REASON` with exit code 1.
+A lock that cannot be taken, including by timeout, is the error code `lock_held` with the path as its `subject`, and exits `lock_held` (12).
 Read-only commands take no lock and read whichever whole file the last rename left.
 
 `write_data` is the one write path, and it runs these steps.
@@ -110,21 +111,21 @@ Read-only commands take no lock and read whichever whole file the last rename le
 1. Run `check_data`, as step 4 of [Loading and Validation](#loading-and-validation) describes, which raises when it fails.
 2. Put the keys in the schema's order with `file_repair.schema_order`.
 3. Write with `yaml_lite.dump_checked`, which writes a temporary file, parses it back, keeps the last good copy in the state directory, and renames it over the file, as [yaml-lite](yaml-lite.md#locked-file-writes) and R-FLEET-066 describe.
-   A write error is `Error writing file: REASON` with exit code 1.
+   A write error is the error code `write_failed`, and exits `general_error` (1).
 
-A handler changes the loaded data in memory and calls `commit` once at the end, which runs `check_data` and prints the handler's `Dry run:` line under `--dry-run` and calls `write_data` otherwise, so an error before that point leaves the file as it was.
-Every failure raises a `TodosError`, a `cli_tolerance.ToolError`, which `main` reports once through `cli_tolerance.report_tool_error`; a read failure is printed as `Error loading YAML: REASON` and a write failure as `Error writing file: REASON`.
+A handler changes the loaded data in memory and calls `commit` once at the end, which runs `check_data` and, under `--dry-run`, prints the would-be result and stops, and calls `write_data` otherwise, so an error before that point leaves the file as it was.
+Every failure raises a `TodosError`, a `cli_tolerance.ToolError`, which `main` reports once through `cli_tolerance.report_tool_error`; a read failure is the error record `read_error` and a write failure is `write_failed`.
 `touch_meta` sets `meta.updated` to the current local-offset time, creating `meta`, immediately before each write that a handler makes.
 
 ## Repair
 
 Traces To: R-FLEET-094, R-FLEET-095, R-FLEET-096
 
-The todos file is a kind of the shared repair helper, with its table in `repair.py`: the schema, a check that is `validate_todos_structure` with missing dependencies allowed, a `locate` function, the timestamp keys `created`, `updated`, and `completed`, and the `todos.py` forms of [Repairable Drift](file-repair.md#repairable-drift), with `dump_yaml` as its writer and `locked_file.locked` as its lock.
+The todos file is a kind of the shared repair helper, with its table in `repair.py`: the schema, a check that is `validate_todos_structure` with missing dependencies allowed, a `locate` function, the timestamp keys `created`, `updated`, and each `status_history` `at`, and the `todos.py` forms of [Repairable Drift](file-repair.md#repairable-drift), with `dump_yaml` as its writer and `locked_file.locked` as its lock.
 `locate` finds the `id:` line of the first task ID a check message names, the start of a loop or a quoted ID.
 `editing` calls the helper for an explicit mutation except `init`, under the lock it already holds, with the command's `--dry-run` value.
 `list`, `show`, and `meta --show` or `meta` without an update only load the in-memory view and never rewrite the source file or take its writer lock.
-A repair error is `Error: MESSAGE` with exit code 1, and the command does not run.
+A repair error is an error record with the code `repair_failed`, exit `general_error` (1), and the command does not run.
 The read-only view can contain normalised data; only an explicit mutation persists those repairs.
 
 ## IDs
@@ -138,7 +139,7 @@ A generated ID is built from the title in this order.
 3. Cut to 30 characters; an empty result becomes `task`.
 4. While the candidate is in the set of every ID in the file, subtasks included, append `-1`, then `-2`, and so on to the cut text.
 
-`add --id` skips generation and skips the retried-add match, and an ID already in the file is `Error: Task ID 'ID' already exists`.
+`add --id` skips generation and skips the retried-add match, and an ID already in the file is the error code `task_exists` with the id as its `subject`.
 `add` without `--id` first looks for a task at the same parent, or at the top level without `--parent`, whose title equals the given one after trimming and whose status is not `done` or `cancelled`.
 A match returns `id` and `created: false` with a note record, and writes nothing, as [Retried Commands](cli-tolerance.md#retried-commands) and R-FLEET-091 describe.
 Otherwise `add` writes and prints the YAML mapping `id` and `created: true`.
@@ -147,7 +148,7 @@ Otherwise `add` writes and prints the YAML mapping `id` and `created: true`.
 An empty value is `--new-id must not be empty`.
 It refuses an ID that another task has, sets the new ID, and rewrites `depends_on` entries equal to the old ID in every task at any depth.
 A new ID equal to the old one is reported as a rename.
-An unknown ID for `show`, `update`, `done`, `start`, `remove`, or `move` is `Error: Task 'ID' not found`.
+An unknown ID for `show`, `update`, `done`, `start`, `remove`, or `move` is the error code `task_not_found` with the id as its `subject` and the closest ids as `candidates`.
 
 ## Subtasks and Moving
 
@@ -155,24 +156,24 @@ Traces To: R-TODOS-021, R-TODOS-022, R-TODOS-023, R-TODOS-024, R-TODOS-025, R-TO
 
 A task's `subtasks` list holds its subtasks, to any depth.
 `add --parent ID` finds the parent by ID anywhere in the tree and appends to its `subtasks`, creating the list; the field flags are applied to the new task first, so a field error is reported before a missing parent.
-A missing parent is `Error: Parent task 'ID' not found`.
+A missing parent is the error code `parent_not_found` with the id as its `subject`.
 
 `move` runs these checks in order.
 
-1. The task is found, else `Error: Task 'ID' not found`.
-2. For `--root`: a task already in the top-level list prints `Task 'ID' is already at root level` and exits with code 0.
-3. For `--parent`: the new parent is found, else `Error: Parent task 'ID' not found`.
-4. A parent that is the task or any task in the task's own subtree is `Error: Cannot move task 'ID' under itself or its subtask 'PARENT'`, exit code 1, with no change.
+1. The task is found, else the error code `task_not_found`.
+2. For `--root`: a task already in the top-level list is a result with outcome `unchanged` and exits with code 0.
+3. For `--parent`: the new parent is found, else the error code `parent_not_found`.
+4. A parent that is the task or any task in the task's own subtree is the error code `move_into_subtree`, exit code 1, with no change.
    This check is made on the full subtree of the moved task, at any depth.
-5. A task already in the parent's `subtasks` prints `Task 'ID' is already a subtask of 'PARENT'` and exits with code 0.
-6. Under `--dry-run`, the command prints its `Dry run:` line and stops.
+5. A task already in the parent's `subtasks` is a result with outcome `unchanged` and exits with code 0.
+6. Under `--dry-run`, the command prints its result with the outcome `would_update` and stops.
 7. The task leaves its old list and joins the end of the new one, then every `subtasks` list left empty, at any depth, is deleted, and the file is written.
 
 ## Removing and Cleaning
 
 Traces To: R-TODOS-028, R-TODOS-029, R-TODOS-030, R-TODOS-033, R-TODOS-034, R-TODOS-035, R-TODOS-083
 
-`remove` finds the task, and a task with subtasks and no `--recursive` is `Error: Task 'ID' has subtasks. Use --recursive.`.
+`remove` finds the task, and a task with subtasks and no `--recursive` is the error code `has_subtasks`, whose remedy is the same command with `--recursive`.
 It removes the task from its list, collects the IDs of the task and of every task beneath it, and prunes those IDs from every remaining `depends_on` list.
 `prune_dependencies` walks every task at any depth, drops the listed IDs, and deletes a `depends_on` list that is left empty.
 The parent's `subtasks` list is not deleted when it empties through `remove`.
@@ -215,7 +216,7 @@ Loading drops a dependency on a task removed by hand, as [Loading and Validation
 Traces To: R-TODOS-005, R-TODOS-056
 
 `add` builds a task with `id`, `title`, and `created`, then applies the field flags to it through the same `apply_field_updates` that `update` uses, so one set of rules covers both.
-`apply_field_updates` runs these steps in order, and a `ValueError` from any step prints `Error: MESSAGE`, exits with code 1, and discards every change made so far, because nothing has been written.
+`apply_field_updates` runs these steps in order, and a `ValueError` from any step is an error record with the code `invalid_value`, exits with code 1, and discards every change made so far, because nothing has been written.
 
 1. Rename, as [IDs](#ids) describes.
 2. Check the dependencies being added.
@@ -226,7 +227,7 @@ Traces To: R-TODOS-005, R-TODOS-056
 7. File entries.
 8. The dependency graph check, when dependencies were added.
 
-Each step returns a description of its changes; `update` joins them for its confirmation line, and an empty result is `No updates specified` with exit code 0.
+Each step returns a description of its changes; `update` reports them as the `changes` of its result, and an empty result is a result with outcome `unchanged` and exit code 0.
 `add` ignores the descriptions.
 
 ### Status
@@ -374,7 +375,7 @@ The built-in kinds are these, `other` covering anything not listed:
 
 The known kinds are these together with the `ref_kinds` of the user's settings file and of the board, as [Settings](#settings) describes.
 A kind is resolved with `cli_tolerance.correct_choice`, as [Choice Slips](cli-tolerance.md#choice-slips) describes, against the known kinds.
-An unknown kind is `Unknown ref kind 'KIND'; add it with 'todos.py config --ref-kind KIND' (board config) or 'config --user --ref-kind KIND' (PATH), or use 'other'`, where `PATH` is the user's settings file.
+An unknown kind is the error code `unknown_ref_kind` with the kind as its `subject` and the known kinds as `candidates`, and its `remedies` are the commands `todos.py config --ref-kind KIND` for the board, `todos.py config --user --ref-kind KIND` for the user's settings file at its path, and the kind `other`.
 The same resolution applies to the kind of every `list --ref` and `refs` query.
 
 ### Trackers
@@ -383,7 +384,7 @@ Traces To: R-TODOS-095, R-TODOS-096, R-TODOS-097, R-TODOS-098
 
 A tracker has a `type`, one of `github`, `gitlab`, `jira`, and `other`, and an optional `url`, a link template.
 The built-in trackers are `github`, type `github`, URL `https://github.com/{repo}/issues/{number}`; `gitlab`, type `gitlab`, URL `https://gitlab.com/{repo}/-/issues/{number}`; and `jira`, type `jira`, with no URL, since every Jira site has its own host.
-A tracker named in a ref is resolved with `correct_choice` against the effective trackers; an unknown one is `Unknown tracker 'NAME'; add it with 'todos.py config --tracker NAME --type TYPE'`.
+A tracker named in a ref is resolved with `correct_choice` against the effective trackers; an unknown one is the error code `unknown_tracker` with the name as its `subject`, and its `remedies` is the command `todos.py config --tracker NAME --type TYPE`.
 
 A ref given with no tracker has one inferred from its ID, among the trackers that the board's settings and the user's settings file define; the built-in trackers are not candidates, because both forges are always built in.
 
@@ -418,7 +419,7 @@ A tracker takes the definition of the first layer that names it.
 Traces To: R-TODOS-102
 
 `config` targets the board's `config` section, or the user's file with `--user`.
-Without a change flag it prints the effective settings as YAML and exits with code 0: `board` and `user_file` paths, `ref_kinds` as `board`, `user`, and `built_in` lists, and `trackers` as one mapping per tracker with `type`, `url` when set, and `from`, one of `board`, `user`, and `built-in`, then a `Summary:` line counting kinds and trackers.
+Without a change flag it prints the effective settings as YAML and exits with code 0: `board` and `user_file` paths, `ref_kinds` as `board`, `user`, and `built_in` lists, and `trackers` as one mapping per tracker with `type`, `url` when set, and `from`, one of `board`, `user`, and `built-in`, then a `summary` field counting kinds and trackers.
 
 The change flags are these, applied to the target in this order.
 
@@ -431,7 +432,7 @@ Names are folded to lower case and must fit the name form of [Refs](#refs), else
 An empty `ref_kinds`, `trackers`, or `config` is deleted.
 The board is changed under its lock through `editing` and `write_data`, with `meta.updated` set; the user's file is changed under `locked_file.locked` and written with `yaml_lite.dump_checked`, creating its folder, after the result passes the schema.
 A user file that exists but cannot be read is an error for `config --user` with a change flag, so the write never replaces it.
-The success line is `Updated TARGET config: CHANGES`, and a flag that changes nothing prints `No config changes`.
+The result is a record with outcome `updated` and the `changes` list, and a flag that changes nothing gives the outcome `unchanged`.
 
 ### Inheritance
 
@@ -445,7 +446,7 @@ Every reader passes the ancestors' effective refs down the walk, so nothing inhe
 
 Traces To: R-TODOS-096, R-TODOS-104
 
-`show` prints `Refs:` and one dashed line per effective ref of the task shown, `KIND[@TRACKER]:ID`, then the link when there is one, then `(from PARENT)` for an inherited ref.
+`show` prints `refs`, a list with one record per effective ref of the task shown, with `ref` as `KIND[@TRACKER]:ID`, `link` when there is one, and `from` as the parent's id for an inherited ref.
 The subtasks printed under it show only their own refs, since their place in the tree already shows what they inherit.
 
 ### Ref Queries
@@ -465,10 +466,10 @@ Traces To: R-TODOS-108, R-TODOS-109
 `refs` reads the board without the lock, walks every task at any depth whatever its status, and prints YAML through `cli_tolerance.output`, taking `--all`, with `--full` as an alias, as [Agent-Friendly Output](cli-tolerance.md#agent-friendly-output) describes.
 
 Without a spec it prints `refs`, a list with one item per distinct ref, `ref` in the short form, `open` the number of tasks carrying it whose status is `pending`, `in_progress`, or `blocked`, and `done` the number whose status is `done`, sorted by the short form and passed through `cap` with the board as the pointer.
-The summary is `Summary: N refs in use`, or `Summary: no refs in use`.
+The `summary` field holds the count of refs in use and a `text` line for people.
 
 With a spec, in any form of [Ref Queries](#ref-queries), it prints `ref`, the spec as resolved; `link` when the spec is an exact ref with a link; `tasks`, `done`, and `open`, counted as above over every matching task; and `items`, one per matching task in tree order with `id`, `status`, `title`, and `from` when the match is inherited, passed through `cap`.
-The summary is `Summary: SPEC has N tasks, D done`, with no second colon and space, so the whole output stays one YAML document.
+The `summary` field holds the spec, the task count, and the done count, and a `text` line for people.
 A task with no matching ref is not listed, and no match prints the counts as zero with an empty list.
 
 ## Lane Assignment and Claims
@@ -486,7 +487,7 @@ A fleet `start` uses the shared reader's cwd identity and the existing file lock
 1. Load the current task while holding the task lock.
 2. Confirm the caller is the named agent or a peer of the assigned lane.
 3. Refuse an `in_progress` task whose `claim.by` names another peer, naming that claimant and writing nothing.
-4. Set `status: in_progress` and `claim` to the caller's own `name@fleet` address and the current time in the same locked write.
+4. Set `status: in_progress` and `claim` to the caller's own identity record and the current time in the same locked write.
 5. Permit the same claimant to start again, including after compaction.
 
 An individually assigned task is claimed the same way; only its assigned agent can start it, so the competing-peer case cannot occur.
@@ -508,7 +509,7 @@ Subtasks are visited when a status filter is given, whatever their parent's stat
 A match is printed flat, with no nesting.
 
 The order is priority from critical to low, with an unknown value counted as medium, then `created` from oldest, with a missing or unreadable time last, then ID.
-Times are read from the forms of [Timestamps](cli-tolerance.md#timestamps), and a time with no offset is taken as UTC.
+Times are read from the forms of [Timestamps](cli-tolerance.md#timestamps), and a time with no offset is read as the form of R-FLEET-081 says, as UTC, and stored with the host's local offset.
 
 The output is one YAML document (R-OUT-001) with `filters`, a mapping of each filter given, `tasks`, a list of one record for each match, and `summary`.
 A task record holds `priority`, `status`, `id`, `title`, `assignee` as its identity record or null, and `blocked_reason` when set.
@@ -518,15 +519,15 @@ The list is cut as [Lists, Summaries, and Saved Output](output-contracts.md#list
 `show ID` prints the task in the first-line form, then each field that is set, in this order, each line indented two spaces past the task.
 The fields are `Description`, `BLOCKED`, `Depends on`, `Acceptance criteria` as a dashed list, `Tags`, `Repos`, `Refs` as [Showing Refs](#showing-refs) describes, `Lands together: Yes`, `Due`, `Requires human review: Yes`, `Created`, `Historical: recorded TIME`, `Completed`, `Status history` as a dashed list of `STATUS at TIME (historical, recorded TIME)`, and `Files` as a dashed list of `path (op) -> renamed_to: reason`.
 Each subtask follows after a blank line, indented one level deeper than its parent, with the same layout, to any depth.
-A task with no `title`, or with a `tags` or `repos` value that is not a list of strings, fails the schema check of [Loading and Validation](#loading-and-validation), so `list` and `show` refuse the file with exit code 1.
+A task with no `title`, or with a `tags` or `repos` value that is not a list of strings, fails the schema check of [Loading and Validation](#loading-and-validation), so `list` and `show` refuse the file with the error code `validation_failed`, exit code 1.
 
 ## Meta
 
 Traces To: R-TODOS-071, R-TODOS-072
 
-With `--show` it prints `Meta:` and one `KEY: VALUE` line per key, or `No meta section`, and ignores any other flag.
-Otherwise `--title` and `--created` go through `set_or_clear`; when either changes the file, `meta` creates `meta` if needed, sets `updated`, writes, and prints `Updated meta: CHANGES`.
-With no change it prints `No action specified. Use --show, --title, or --created` and exits with code 0, without writing.
+With `--show` it prints the `meta` record, empty when there is no meta section, and ignores any other flag.
+Otherwise `--title` and `--created` go through `set_or_clear`; when either changes the file, `meta` creates `meta` if needed, sets `updated`, writes, and prints a result with outcome `updated` and the `changes` list.
+With no change it prints a result with outcome `unchanged` and a note that names the three switches, and exits with code 0, without writing.
 `--created` takes any time that [Timestamps](cli-tolerance.md#timestamps) accepts and stores the canonical form.
 
 ## Dry Run
@@ -535,25 +536,19 @@ Traces To: R-TODOS-073, R-TODOS-074, R-TODOS-075
 
 `--dry-run` exists on `add`, `update`, `done`, `start`, `remove`, `move`, and `clean`; `init`, `list`, `show`, and `meta` have none.
 A dry run loads the repaired data, runs the same checks as the real command, makes the change in memory, and runs `check_data` on the result, but does not call `write_data`.
-It therefore fails as the real command does for an unknown task, a missing parent, a refused move, a refused remove, an invalid field value, and a result that fails the check of a write, with that error, exit code 1, and no `Dry run:` line.
+It therefore fails as the real command does for an unknown task, a missing parent, a refused move, a refused remove, an invalid field value, and a result that fails the check of a write, with that error, exit code 1, and no result with the outcome `would_update`.
 Its repair step reports `would_repair` notes and writes nothing, as [Repair Procedure](file-repair.md#repair-procedure) orders.
 The lock is still taken.
 
-The `Dry run:` lines are these.
-
-- `add`: `Dry run: would add task 'ID' at root level`, or `as subtask of PARENT`.
-- `update`, `done`, `start`: `Dry run: would update task 'ID': CHANGES`.
-- `remove`: `Dry run: would remove task 'ID'`, with `and N subtask(s)` when it has any.
-- `move`: `Dry run: would move task 'ID' to root level`, or `to be subtask of 'PARENT'`.
-- `clean`: the lines of [Removing and Cleaning](#removing-and-cleaning), then its closing `Dry run:` line.
-
-A dry run of an `add` that the retried-add match answers prints the match, not a `Dry run:` line.
+A dry run prints the result record that the real command would print, with the outcome `would_create`, `would_update`, or `would_remove` in place of the real outcome, the `changes` it would make, and nothing written (R-OUT-003).
+A `remove` that would take subtasks lists them in `removed_subtasks`, and a `clean` lists what it would remove, as [Removing and Cleaning](#removing-and-cleaning) says.
+A dry run of an `add` that the retried-add match answers prints the match with `created: false`, not a `would_create` result.
 
 ## Output
 
 Traces To: R-TODOS-004, R-TODOS-007, R-TODOS-008, R-TODOS-079
 
-Standard output is one YAML document, errors are error records on standard error, and notes are note records on standard error (R-OUT-001, R-OUT-008, R-OUT-011).
+Standard output is one YAML document, and errors and notes are records in it (R-OUT-001, R-OUT-008, R-OUT-011).
 Each command that changes something reports a result record as [Result Records](output-contracts.md#result-records) defines.
 
 - `init`: outcome `created` with the path, after writing the header, `meta` with the optional title and `created` and `updated` set to the same time, and an empty `todos` list; an existing path is the error record `already_exists`, exit code 1, with the check made under the lock.
@@ -568,9 +563,13 @@ Each command that changes something reports a result record as [Result Records](
 
 Traces To: R-TODOS-003, R-TODOS-004, R-TODOS-005, R-TODOS-006
 
-- 0: the command did what was asked, or found nothing to do, including a no-op `move`, an `update` with no change, a `clean` with nothing to remove, a `meta` with no action, a retried `add`, and an empty `list`.
-- 1: every error a handler or `main` reports, including a missing file, a structure error, a validation failure, a lock failure, a repair error, and the argument errors of step 2 of [Command Flow](#command-flow).
-- 2: a rejection by the argument parser, as the parser's own `error` reports it.
+Every command exits with a reason of the shared [exit-code table](output-contracts.md#exit-codes).
+
+- `0`, `success`: the command did what was asked, or found nothing to do, including a no-op `move`, an `update` with no change, a `clean` with nothing to remove, a `meta` with no action, a retried `add`, and an empty `list`.
+- `1`, `general_error`: every other error a handler or `main` reports, including a missing file, a structure error, a validation failure, a repair error, and a write error.
+- `2`, `usage_error`: a rejection by the argument parser, and the argument errors of step 2 of [Command Flow](#command-flow).
+- `11`, `old_format`: the file is in an old format, as [Old-Format Refusal](old-format-refusal.md) says.
+- `12`, `lock_held`: a lock that could not be taken.
 
 ## Tests
 

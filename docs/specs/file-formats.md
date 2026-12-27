@@ -47,9 +47,7 @@ The kinds are one closed list in the module `file_kinds` of `agent-fleet-lib`, o
 - `agent-fleet-monitor-state`: the monitor state file.
 - `agent-fleet-wake-log`: the wake log.
 - `agent-fleet-event-log`: the event log.
-- `agent-fleet-alert`: an operator alert file.
-- `agent-fleet-message`: an inbox message.
-- `agent-fleet-wake`: a wake file in an inbox.
+- `agent-fleet-message`: an inbox file, whatever its message kind.
 - `agent-fleet-backend-registry`: the host-wide backend registry.
 - `agent-fleet-budget-watch`: the budget watch file.
 - `agent-fleet-todo`: a task file.
@@ -65,8 +63,8 @@ The kinds are one closed list in the module `file_kinds` of `agent-fleet-lib`, o
 - `agent-fleet-hang-watch`: the hang watch list.
 - `agent-fleet-fleet-rename`: the record of a fleet rename in progress.
 
-The inbox kinds `agent-fleet-message`, `agent-fleet-wake`, and `agent-fleet-alert` are also the message kinds of R-FMT-011.
-The mail tool's `kind` value for an item is the file kind, so one field and one list serve both requirements, and the choice is recorded in [Open Questions](open-questions.md).
+Every inbox file has the one kind `agent-fleet-message` and one schema, and a separate field `message_kind` holds its message kind from the closed list `message`, `wake`, and `alert` (R-FMT-011, OQ-11).
+The field `kind` names only the file format, in every file.
 
 ## Closed Lists
 
@@ -92,7 +90,8 @@ A task's `due` stays a date, `YYYY-MM-DD`, with no time of day.
 A file holds an instant once.
 A record never holds the same instant in two fields or two forms, so the herdr saved message drops its second expiry field.
 
-A time field that a record may lack is null only on a record marked `migrated: true`, which only the migration skill writes for an instant it could not recover, and a tool refuses a null time on any other record.
+A required time field is never null, and no record is exempt from the schema because it was migrated (R-MIG-004).
+A field that is null in the formats above is optional by design, such as `closed_at` while an alert is open.
 A tool reads a time from a timestamp field, and from nothing else.
 It never reads a time from an id or a file name, and it never reads a time from the name of a backup file.
 
@@ -107,7 +106,8 @@ A work log entry's instants carry the root's offset at that moment.
 
 Traces To: R-FMT-018, R-FMT-019, R-FMT-020, R-FMT-032, R-FMT-033, R-FMT-034, R-FMT-028
 
-A stored reference to an agent is the string `name@fleet`.
+A stored reference to an agent for plain attribution, which says who sent or who wrote, is the string `name@fleet`.
+A stored reference for assignment or acting, which says who is assigned or who acted, is an identity record (R-FMT-018, R-FMT-033, OQ-12).
 The operator is `operator@<fleet>`, the fleet monitor is `fleet-monitor@<fleet>`, and a lane is `<lane>@<fleet>`.
 A pane is never part of an address, and it is stored in its own `pane` field when it is known.
 
@@ -115,9 +115,12 @@ A tool that accepts a bare name resolves it to `name@fleet` with the one resolve
 The reserved sender names, `operator` and every name beginning `operator`, and `fleet-monitor`, are one closed list in the module `identity`, and they are compared without regard to case.
 Names are matched without regard to case on input, and the stored name keeps the spelling of its key in the agents map.
 
-Where a stored item needs more than an address, it holds the identity as a record with `name`, `fleet`, and `type`, and `kind` when the TUI kind is known.
-The `name@fleet` string is the form of command input and display, and the reference form of items that need only the address, such as `from`, `to`, `by`, and `claim.by`.
-Which items hold a record is in each file's section, and the owner is asked to confirm the reading in [Open Questions](open-questions.md).
+An identity record has `name`, `fleet`, and `type`, and `kind` when the TUI kind is known.
+The `name@fleet` string is also the form of command input and display.
+
+These fields hold the string, as plain attribution: a message's `from` and `to`, the event log's `actor`, a decision card's `requester`, `owner`, `answer.by`, and `recorded_by`, a work log entry's `agent` and each append's `by`, a saved message's `from`, and the `recipient` of a budget alert.
+These fields hold the record, as assignment or acting: a task's `assignee`, a task's `claim.by`, the `actor` of every entry in a task's `status_history` and in a decision card's `history`, and the `applied_by` of a card's `interim` mapping.
+A field of any other file holds the form of its own section.
 
 The `type` of an identity is an agent type, `human`, or `lane`.
 The agent types are the closed list read from the host skills collection's agent definitions, whose file stems are the type names, such as `researcher`, `reviewer`, `coder`, and `investigator`.
@@ -173,7 +176,7 @@ Traces To: R-FMT-029
 - P-05: [Inbox Files](file-formats-agent-fleet.md#inbox-files).
 - P-06: [Task File](file-formats-task-management.md#assignee).
 - P-07: [Decision Log File](file-formats-decision-log.md#evidence).
-- P-08: [Decision Log File](file-formats-decision-log.md#kinds-and-notes).
+- P-08: [Decision Log File](file-formats-decision-log.md#types-and-blocking).
 - P-09: [Budget Watch File](file-formats-agent-fleet.md#budget-watch-file).
 - P-10: [Typed References](#typed-references).
 - P-11: [Budget Watch File](file-formats-agent-fleet.md#budget-watch-file).

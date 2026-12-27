@@ -159,18 +159,18 @@ Every other field keeps its name and meaning.
 
 ## Alert File
 
-Traces To: R-STATE-001, R-FMT-024
+Traces To: R-STATE-001, R-FMT-024, R-FMT-011
 
-An operator alert is one YAML file in the operator's inbox, kind `agent-fleet-alert` (P-04).
+An operator alert is one inbox file in the operator's inbox, with `kind: agent-fleet-message` and `message_kind: alert` (P-04).
 It replaces the old header line, the appended trailer line, and the file name suffix.
+Its front matter has the fields of [Inbox Files](#inbox-files) and the fields below, and the alert's text is the body.
 
 - `id`: an opaque id, which is also the file stem, with a compact time.
 - `key`: the episode's key, which is a stored field and is never read back from the file name.
 - `class`: the episode class, set when the alert opens.
 - `state`: `open`, `closed`, or `damaged` as [Operator Alert](state-machines-agent-fleet.md#operator-alert) defines, where `damaged` is only ever read and never written.
-- `opened_at` and `closed_at`: the times, with `closed_at` null while open.
-- `from` and `to`: addresses.
-- `text`: the alert's text for people.
+- `closed_at`: the time the alert closed, null while open.
+  The time it opened is the `sent` field, so no instant is stored twice (R-FMT-016).
 
 ## Inbox Files
 
@@ -179,7 +179,9 @@ Traces To: R-FMT-010, R-FMT-011, R-FMT-012, R-FMT-013, R-FMT-032, R-FMT-035, R-F
 Every inbox file is front matter and a body.
 A file's kind is in its front matter, so no file is classified by its name or by sniffing.
 
-A message, kind `agent-fleet-message`, has these front matter fields in order: `schema`, `kind`, `id`, `from`, `to`, `sent`, `subject`, `in_reply_to`, and `pane`.
+Every inbox file has `kind: agent-fleet-message`, one schema, and a `message_kind` field from the closed list `message`, `wake`, and `alert` (OQ-11).
+The common front matter fields, in order, are `schema`, `kind`, `message_kind`, `id`, `from`, `to`, `sent`, `subject`, `in_reply_to`, and `pane`.
+A message has `message_kind: message` and only the common fields.
 
 - `id`: unique within the fleet, built as the compact local time, the sender's name, and the recipient's name, joined with hyphens, with `-<n>` after a clash.
   It is also the file stem, so the file is `<id>.md`.
@@ -190,7 +192,7 @@ A message, kind `agent-fleet-message`, has these front matter fields in order: `
 - `pane`: the sender's herdr pane, when known.
 
 A message is never changed after it is written, and its read state is the folder that holds it, `read/` for read and the inbox top for unread (R-FMT-013).
-A wake file, kind `agent-fleet-wake`, has `schema`, `kind`, `id` (the wake id), `from`, `to`, `sent`, `expires`, `reasons` (a list of `code` and `subject` records), and `state`.
+A wake file has `message_kind: wake`, and beside the common fields it has `expires`, `reasons` (a list of `code` and `subject` records), and `state`; its `id` is the wake id.
 The wake id is the file stem, and `state` is one of the wake file states of [Wake File](state-machines-agent-fleet.md#wake-file) (P-05).
 The body of a wake file is the wake text and may stay free text.
 An example message:
@@ -199,6 +201,7 @@ An example message:
 ---
 schema: 1
 kind: agent-fleet-message
+message_kind: message
 id: 20261227T150405-0500-captain-worker1
 from: captain@demo
 to: worker1@demo
@@ -223,13 +226,13 @@ A window is the record `{start, resets, read_at, drift}` wherever one is stored,
 `start` and `resets` are times, `read_at` is the time of the reading that showed the window, and `drift` is the closed-list state of the window's drift, one of `none`, `moved`, `early_reset`, and `mismatch`.
 A degraded key is `degraded: {component, condition}`, two fields, in place of `<component>: <what>` (P-09).
 
-An alert record holds `day`, `kind`, `pool`, `window`, `scope`, `line`, `values`, `text`, `recipients`, `workers`, `worker_text`, `outcomes`, and `state`.
+An alert record holds `day`, `type`, `pool`, `window`, `scope`, `line`, `values`, `text`, `recipients`, `workers`, `worker_text`, `outcomes`, and `state`.
 
 - `recipients` and `workers` are lists of records, each with `recipient` as a `name@fleet` address, and an empty list is `[]` and never the word `nobody`.
 - `outcomes` is a list of records of `recipient`, `outcome`, and `exit_code`, with `outcome` from the closed list of [Budget Reading and Alert](state-machines-agent-fleet.md#budget-reading-and-alert) (P-11).
 - `state` and `steps_done` are the alert's delivery progression, in place of the booleans `complete`, `logged`, and `inbox`.
 
-A marker record holds `kind`, `window`, `scope`, `line`, and `day`, which are the four parts that the old key joined with a vertical bar and the day of its last sighting (P-09).
+A marker record holds `type`, `window`, `scope`, `line`, and `day`, which are the four parts that the old key joined with a vertical bar and the day of its last sighting (P-09).
 No stored key is a string that holds several fields.
 
 ## Budget Records File
@@ -239,7 +242,7 @@ Traces To: R-FMT-024, R-FMT-025, R-FMT-014, R-FMT-018
 The budget record store, kind `agent-fleet-budget-records`, is host-wide, in the quartermaster's state folder, and only `add` and `end` write it.
 It holds `records`, a list in the order written, and each record keeps the fields of [Writing Records](fleet-budget.md#writing-records) with these changes.
 
-- `id` is `<pool>-<kind>-<compact local time of set_at>`, with `-2`, `-3` added for two records of the same pool and kind in one second.
+- `id` is `<pool>-<type>-<compact local time of set_at>`, with `-2`, `-3` added for two records of the same pool and kind in one second.
 - `set_by` is a record of `address`, a `name@fleet` string, `role`, and `pane`, with the pane as its own field (R-FMT-032).
 - Every time follows the stored time form, and `until` and `due` may be absent.
 
@@ -302,7 +305,7 @@ The policy, kind `agent-fleet-policy`, and the fleet configuration, kind `agent-
 The policy keeps `prompting.duty_seconds`, the period of the routine-duties wake, and adds these optional keys.
 
 - `prompting.duty_seconds`: an integer of at least 60, in seconds, defaulting to 14400.
-- `prompting.check_in_delay_bound_seconds`: an integer of at least 60, in seconds, defaulting to the value of `prompting.duty_seconds`.
+- `prompting.check_in_delay_bound_seconds`: the longest time that the routine-duties wake waits for an idle captain; an integer of at least 60, in seconds, defaulting to the value of `prompting.duty_seconds`.
 - `backend_check`: a mapping with `every_seconds`, an integer of at least 60 defaulting to 900, and `limit_seconds`, an integer of at least 1 defaulting to 60.
 
 The policy command is the one validating writer, and its three validation points do not change.

@@ -157,6 +157,7 @@ Traces To: R-ROLE-014
 
 - The brief names a result file and the seat writes its result there.
 - The seat's last line of output is fixed: `RESULT WRITTEN <path> <verdict>`.
+  It is instruction text that the brief gives the seat and that the captain reads as a person would, so it is free text in the sense of R-OUT-017, and no tool reads a value from it or from the pane.
 - The captain reads the result file and never the pane.
   An idle or "done" pane is not finished: a seat stalled on capacity looks idle, so the captain checks that the result file exists and the last line was written.
 

@@ -24,7 +24,7 @@ fleet_setup_check.py [--config PATH] [--fleet NAME] [--dry-run]
 - The fleet configuration is the file `--config` or `AGENT_FLEET_CONFIG` names, else the per-user file under `${XDG_CONFIG_HOME:-~/.config}/agent-fleet/`, else the tracked file under the work root's `agents/`, as [Discovery and Precedence](fleet-config.md#discovery-and-precedence) defines; the per-user file wins whole.
   A `fleets.yaml` holds one configuration per fleet under its `fleets` map, and `--fleet`, else `FLEET_MONITOR_FLEET`, picks the entry; a file with one entry needs no name.
 - The shared reader `fleet_config` resolves layout and configuration discovery; the check adds the setup-specific checks defined here.
-- `--dry-run` creates nothing and reports each safe fix as a would-create Note.
+- `--dry-run` creates nothing and reports each safe fix as a `would_create` note record.
 - `--all`, or `--full`, lists every item, not only the problems.
 - It runs every check and keeps going after a failure, collecting findings with the `check_report` library.
 
@@ -152,11 +152,11 @@ For a captain whose `work_area` is this work root, the setup check uses the map 
 The setup check's item is `policy-captains.<N>.name`, or `policy-admiral.name` for an acting captain.
 
 - A name with an entry passes, the default name `captain` included.
-- A name with no entry in a map that has entries is an error: exit 1 in `check`, and `wrong` in the setup check.
+- A name with no entry in a map that has entries is an error record in `check`, with exit `1`, and `wrong` in the setup check.
   It names the work area and the fix, `fleet_monitor_policy.py --fleet <fleet> set captains.<N>.name <seat>`, or `set admiral.name <seat>` for an acting captain.
   `<seat>` is the map's own captain when it has one, and the error says when the name is a seeded placeholder (`captain`, `captain2`, and so on).
-- With no agents map, a placeholder name is a `Warning:` line in `check` and `info` in the setup check, and any other name passes.
-- A configuration that cannot be read is also a `Warning:` line in `check` and `info` in the setup check.
+- With no agents map, a placeholder name is a `warnings` record in `check` and `info` in the setup check, and any other name passes.
+- A configuration that cannot be read is also a `warnings` record in `check` and `info` in the setup check.
 
 The comparison is never part of the validation that `set`, the daemon, and other readers share, so a policy can be written before the map exists.
 

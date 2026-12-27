@@ -87,7 +87,7 @@ The report's `reason` is always one of these, and its detail text is a separate 
 - `blocked`: `refused_retryable`, retry can succeed once the dialog is closed.
 - `not_ready`: `refused_retryable`, retry can succeed.
 - `working`: `refused_retryable`, retry can succeed; it is raised only for a caller that passed `--disable-working`.
-- `unknown_state`: `refused_retryable`, a known alias or near-miss that resolves to one state is mapped with a note (R-OUT-023), and otherwise a retry can succeed.
+- `unknown_state`: `refused_retryable`, a case or separator variant or known alias that resolves to one state is mapped with a note (R-OUT-023), and otherwise a retry can succeed.
 - `not_interactive_ready`: `refused_retryable`, retry can succeed; this reason replaces the old use of `unknown_state` for the same case.
 - `no_profile`: `refused_permanent`, no retry can succeed until a profile or `--tui` is given.
 - `missing_field`: `refused_retryable`, the field is filled when it can be derived, with a note, and otherwise the refusal is retryable once the kind's state field is defined (R-OUT-023).

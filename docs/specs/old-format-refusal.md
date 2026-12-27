@@ -48,9 +48,12 @@ Such a command exits with code `11` when any file was refused as old, and otherw
 
 ## Boundary With the Migration Skill
 
-Traces To: R-MIG-001, R-MIG-002, R-MIG-003
+Traces To: R-MIG-001, R-MIG-002, R-MIG-003, R-MIG-004
 
 This repository contains no code that converts an old file or an old location to a new one, and no second reader of an old format.
 Its only knowledge of the old formats is the header check above.
 It publishes each new format's schema file and the [schema index](file-formats.md#schemas), so the separate `agent-fleet-migrate` skill can write files that the suite accepts and test them against the same schemas.
 The cut-over of a host, the removal of the old copies of the skills, and the restart of the fleet monitor are the host's own steps, outside this repository.
+
+The schemas have no exemption for a migrated record: every required field must hold a real value, so a file that the migration skill writes with a gap fails the same validation as any other file (R-MIG-004).
+The migration skill's plan lists each missing value, such as an agent type, an `applied_by`, a history `actor`, or an instant, with where it looked, and its apply step refuses until a supplied mapping covers them all, which is the skill's own contract and not code in this repository.

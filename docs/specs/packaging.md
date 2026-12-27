@@ -96,7 +96,7 @@ A test that needs herdr uses a fake of the herdr command line, and no test may u
 
 ## The Gate
 
-Traces To: R-IMPL-004, R-IMPL-005, R-IMPL-006, R-IMPL-007, R-IMPL-008, R-PKG-004, R-PKG-008, R-PKG-010, R-STATE-007
+Traces To: R-IMPL-004, R-IMPL-005, R-IMPL-006, R-IMPL-007, R-IMPL-008, R-PKG-004, R-PKG-008, R-PKG-010, R-PKG-011, R-STATE-007
 
 `just ci` is the one gate, and the hosted checks run exactly that recipe.
 It runs these checks in order and stops at the first failure.
@@ -107,7 +107,10 @@ It runs these checks in order and stops at the first failure.
 4. The private-detail scan over every tracked file.
    Committed patterns catch a home-folder path with a user name, such as `/home/<name>/` or `/Users/<name>/`.
    Patterns for a private repository name, a real agent name, a host name, and a real fleet name are never committed, since they would be the private detail itself.
-   The scan reads them from an untracked local file or from the environment, and the hosted gate supplies them as protected settings.
+   Locally, the scan reads them from `${XDG_CONFIG_HOME:-~/.config}/agent-fleet/private-patterns.txt`, one regular expression per line.
+   When that file exists the gate scans with it, and when it does not the gate prints a visible `skipped: no pattern file` note and goes on.
+   In hosted checks, an Actions secret holds the same patterns and the workflow runs the full scan.
+   Both places also run the generic home-path and user-name scan, and a pattern is never printed.
 5. The published-table check: for each state machine, each closed list, and the exit-code table, the specification's published table and the code's table must be equal (see [State Machines](state-machines.md#published-tables-and-their-test)).
 6. The traceability check: every requirement id in `docs/requirements/` appears in at least one `Traces To:` line of a specification, and at least one test cites it by id.
 7. The unit and acceptance tests, on Python 3.11 and on the latest Python release, with line and branch coverage measured over all skill code.
@@ -120,4 +123,4 @@ The skills-sync check lives in the host skills collection, where it reports how 
 
 Traces To: R-PKG-002, R-PKG-008
 
-[Open Questions](open-questions.md) lists the packaging decisions that are not settled, including where the private-detail patterns are kept.
+[Open Questions](open-questions.md) lists the packaging decisions that are not settled.

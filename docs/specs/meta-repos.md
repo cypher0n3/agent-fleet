@@ -102,10 +102,10 @@ A task's `repos` may name the meta repository, and every other name must be a ch
 Declared checkouts under `repos/<name>/` stay the inventory only for a fleet with no `meta` key, so the two never mix in one work root.
 `repo-hygiene` counts branches and worktrees for these children, as [Agent Fleet](agent-fleet.md) defines for the hygiene counter.
 
-`fleet_meta.py inventory` prints YAML: each child's name, path, initialized flag, and target branch.
+`fleet_meta.py inventory` prints one YAML document with `items`, a list of records of each child's `name`, `path`, `initialized`, and `target_branch`.
 The target branch of a child is the `branch` value of its `.gitmodules` entry, else `main`.
 When the child has an `origin` remote, the tools fetch it and use `origin/<branch>` as the tip of the target branch.
-A `branch` value that starts with `-` or that `git check-ref-format --branch` rejects is refused, with exit 1, before any git call uses it, and the fetch names an explicit refspec after `--`, so a `.gitmodules` value can never become a git option.
+A `branch` value that starts with `-` or that `git check-ref-format --branch` rejects is refused, with the error code `invalid_branch` and the exit reason `general_error` (1), before any git call uses it, and the fetch names an explicit refspec after `--`, so a `.gitmodules` value can never become a git option.
 
 ## Landing and Pin Order
 
@@ -138,21 +138,23 @@ fleet_meta.py pin --unit <task-id> [--child <name>=<sha> ...] [--dry-run]
 
 It is an ordered decision:
 
-1. Read `meta` and the inventory; stop with an error if the caller is not `pin_owner`, as the caller check below identifies it.
+1. Read `meta` and the inventory; refuse with the error code `not_pin_owner` if the caller is not `pin_owner`, as the caller check below identifies it.
 2. Read the unit from the task board.
    Its `repos` list is the landing order; skip the meta repository's own name, and every other name must be a child.
    Without `--child`, the SHA of each child is the tip of that child's target branch after a fetch; with it, the given SHA is used.
-3. For each child, check the SHA is reachable from the child's target branch, and that the unit's task holds gate evidence for exactly that SHA, as [Gate Evidence](#gate-evidence) says; stop with an error naming the child otherwise.
+3. For each child, check the SHA is reachable from the child's target branch, and that the unit's task holds gate evidence for exactly that SHA, as [Gate Evidence](#gate-evidence) says; refuse with an error record naming the child otherwise.
 4. Check the meta checkout is on `main`, clean, and holds no staged change, and stop otherwise.
    The staged check counts submodule pointers too, even for a submodule that sets `ignore = all`.
 5. Stage only the changed submodule pointers, and stop if the index then holds any other path.
 6. Commit with a message in the next paragraph, never with a trailer.
-7. Print YAML with the commit, each child and SHA, and `result: pinned`.
-   `--dry-run` prints the same without committing.
+7. Print one YAML document with a `result` record holding the commit, each child and SHA, and `outcome: pinned`.
+   `--dry-run` prints the same without committing, with `outcome: would_pin`.
 
 The message subject is `pin: <child>[, <child>] for <unit title>`.
 The body has one line per child, `<child> <short sha> <child commit subject>`, and a final line `unit: <task-id>`.
-It exits 0 on a commit or a dry run, 3 on any refusal in steps 1 to 4, and 1 on a usage error, so a captain can tell a refusal from a bad call.
+It exits `0` on a commit or a dry run.
+A refusal in steps 1 to 4 is an error record whose `code` names the step, and its exit reason is `refused_retryable` (10) when a corrected call or a later state can succeed, such as a child not yet landed, and `general_error` (1) otherwise.
+A usage error exits `usage_error` (2), so a captain can tell a refusal from a bad call.
 
 The caller check of step 1 reads `HERDR_PANE_ID`.
 When it is unset, the caller is the operator and is allowed.
@@ -174,7 +176,7 @@ Either form is a note the captain records on the unit's task, and the pin tool c
 - Passing request: for a child whose project lands changes through a pull or merge request, the note gives the child, the commit, and the request's address, and says the request passed.
   The tool does not query the forge; the captain checks the request before recording it.
 
-A note whose commit differs from the pinned SHA is not evidence, and the tool stops with an error that names the child and both commits.
+A note whose commit differs from the pinned SHA is not evidence, and the tool refuses with an error record that names the child and both commits.
 The meta-level checks of [Checks on Worktrees](#checks-on-worktrees) count in the first form, in the gate run of that child's worktree.
 
 The note is recorded with `fleet_meta.py evidence`:
@@ -184,11 +186,11 @@ fleet_meta.py evidence --unit <task-id> --child <name> --commit <sha> (--gate-co
 ```
 
 It appends one mapping to a `gate_evidence` list on that task in the board (`agents/_data/todos.yaml`), under the board lock and through the checked writer.
-A gate entry holds `child`, `commit`, `command`, `exit_status`, and `time`.
-A request entry holds `child`, `commit`, `request`, `passed: true`, and `time`.
+A gate entry holds `child`, `commit`, `command`, `exit_status`, and `at`, a local-offset time.
+A request entry holds `child`, `commit`, `request`, `passed: true`, and `at`.
 The pin reads the latest entry for each child.
 A gate entry's `command` must equal `meta.gates[child]`.
-A child with no `gates` entry stops a pin that needs a gate entry, with an error naming the child, and `check` lists a missing `gates` entry as a warning.
+A child with no `gates` entry stops a pin that needs a gate entry, with an error record naming the child, and `check` lists a missing `gates` entry as a warning.
 
 ## Lands-Together Failure
 
@@ -217,11 +219,11 @@ Each child is in one state, from the latest gate evidence of [Gate Evidence](#ga
 
 The result is one of these:
 
-- `hold`: some child is red or pending and none has landed; the reason `refused_retryable` (exit 10).
+- `hold`: some child is red or pending and none has landed; the exit reason `refused_retryable` (10).
 - `land` with `next: <child>`: every child is green or landed, and `next` is the first child in landing order that has not landed; exit 0.
-- `ready-to-pin`: every child has landed; exit 0.
-- `blocked`: some child has landed and another is red; exit 1.
-  The note text names the landed and the failed children, for the captain to set `blocked` with `todos.py` and file a decision card.
+- `ready_to_pin`: every child has landed; exit 0.
+- `blocked`: some child has landed and another is red; the exit reason `general_error` (1).
+  The `detail` of the result names the landed and the failed children, for the captain to set `blocked` with `todos.py` and file a decision card.
 
 A unit without `lands_together` uses the same rules.
 
@@ -236,7 +238,7 @@ A flagged or nested worktree is reported by the hygiene check and is not checked
 
 - The meta-level check recipes take the checked root as a parameter, and the runner calls each recipe once for the main checkout and once for each worktree.
 - A check that globs the meta checkout itself skips every `<child>_worktrees/` folder, so a worktree is never checked twice or as part of the meta tree.
-- Each result is reported per root as YAML-shaped lines naming the child, the worktree path, and its branch, for example `app app_worktrees/builder2-u12 (feat/u12)`; the main checkout is named by its branch too.
+- Each result is reported per root as a record with `child`, `path`, and `branch`, for example `{child: app, path: app_worktrees/builder2-u12, branch: feat/u12}`; the main checkout is a record with its branch too.
 - The landing gate uses the result: the worker's worktree must pass these checks before the captain lands the child commit, and the pin tool's step 3 reads that result as gate evidence.
 - A failing result in one worktree never stops the checks of another, as [Reporting Every Error](#reporting-every-error) requires.
 
@@ -244,7 +246,7 @@ This does not change the layout rules or the hygiene scan.
 Hygiene says where a worktree may be, this section says that an allowed worktree is checked, and a worktree that fails hygiene is not checked.
 
 `fleet_meta.py check --command <cmd>` runs this: each `--command` runs once per root, which is the meta checkout, each child's main checkout, and each allowed worktree, with that root as its working directory and `{root}` in the command replaced by the root's path.
-It runs through `check_report.run_command`, labelled `<child> <relative path> (<branch>)`, as [Meta Repository Needs](#meta-repository-needs) says.
+It runs through `check_report.run_command`, with the check named by the record of child, relative path, and branch, as [Meta Repository Needs](#meta-repository-needs) says.
 
 ## Reporting Every Error
 
@@ -252,7 +254,8 @@ Traces To: R-META-013
 
 Every lint, check, and test recipe of a meta repository runs all its checks and keeps going after a failure.
 Each error goes to a collector instead of ending the run, and the recipe prints all errors at its end.
-The output ends with errors, in order, then exactly one summary line:
+The output is the shared check report of [Check Reports](output-contracts.md#check-reports): one YAML document with `checks`, `warnings`, and `summary`, where `summary` is the last key and holds `errors`, `checks`, and `error_lines`, and each error is a record in `checks` with its `name`, `status`, and `output_tail`.
+The `--text` view prints the errors in order and then exactly one last line, generated from the document, which keeps the tail-friendly form for a reader that runs `tail`:
 
 ```text
 Summary: <errors> errors in <checks> checks; <lines> error lines above
@@ -260,18 +263,18 @@ Summary: <errors> errors in <checks> checks; <lines> error lines above
 
 - `<errors>` is the number of errors collected, each of one message.
 - `<checks>` is the number of distinct checks that reported at least one error; an error with no check name counts under one check named `(unnamed)`.
-- `<lines>` is the number of lines printed for errors, which are the lines directly above the summary, so `tail -n <lines + 1>` shows every error and the summary and nothing else.
+- `<lines>` is the number of lines printed for errors in the text view, which are the lines directly above the last line, so `tail -n <lines + 1>` shows every error and the last line and nothing else.
   A multi-line error prints its first line as `error: [<check>] <text>` and each further line indented by two spaces, and every one of those lines counts.
 - The words `errors`, `checks`, and `lines` are always plural, so the line has one form, and a clean run prints `Summary: 0 errors in 0 checks; 0 error lines above`.
-- Warnings print before the error lines, never count, and never change the exit status.
-- The exit status is 0 without errors and 1 with any; a usage error of the runner is 2.
+- Warnings print before the errors, never count, and never change the exit status.
+- The exit status is `0` without errors and `1` (`general_error`) with any; a usage error of the runner is `2`.
 
 This part, the library and its template script, is implemented.
 The library is `skills/agent-fleet-lib/scripts/check_report/`, a standard-library package laid out and tested like `skills/agent-fleet-lib/scripts/cli_tolerance/`, with its tests in `.ci_scripts/test_check_report.py`.
 The reference Check Report Usage tells agents how to use it and how to read the tail.
 
 - Library: `Collector` with `error(message, check="")`, `warning(message)`, an `error_lines` count, and `finish()`, which prints the warnings, each error line once, and the summary, and returns the exit status; `run_command` runs one command and records a failure.
-- Command line: `python3 -m check_report run -- "<command>" ["<command>" ...]` or `python3 -m check_report run --file <list>`, where the file is a YAML list read with `yaml_lite`, or a JSON list, of `name` and `command` entries.
+- Command line: `python3 -m check_report run -- "<command>" ["<command>" ...]` or `python3 -m check_report run --file <list>`, where the file is a YAML list read with `yaml_lite`, which also reads a JSON list as YAML, of `name` and `command` entries.
   It runs each command without a shell, with no input and a time limit (600 seconds by default, set by `--timeout` or per entry), records each failing or timed-out command with its output lines, keeps going, and ends with the same summary line.
   A Python check that raises is recorded by `run_check` and does not end the run.
 - Template: `skills/agent-fleet/scripts/meta_check_template.py` is the check script an agent copies into a meta repository.
@@ -307,7 +310,7 @@ Both layouts share these rules:
 The recipe calls `fleet_meta.py wt-add CHILD NAME BRANCH`.
 `NAME` is `<agent>-<unit>`, a lowercase safe name with a hyphen.
 The path is `<meta>/<child>_worktrees/<name>` under `child-worktrees-in-meta` and `../<child>_wt-<name>` under `siblings`.
-The tool refuses, with exit 1, an existing path, an uninitialized child, and, under `child-worktrees-in-meta`, a `<child>_worktrees/` folder that git does not ignore.
+The tool refuses, with the exit reason `general_error` (1), an existing path, an uninitialized child, and, under `child-worktrees-in-meta`, a `<child>_worktrees/` folder that git does not ignore.
 It creates the branch from the child checkout's `HEAD` when the branch does not exist.
 
 ## Meta Writes
@@ -350,10 +353,10 @@ Each is allowed or flagged by the layout:
   - a registered worktree whose folder is missing;
   - a folder in `<child>_worktrees/` that no repository lists as a worktree;
   - a `<child>_worktrees/` folder that `.gitignore` does not list;
-  - a child whose worktrees git cannot list, for example a `.git` file that points at a missing folder, as one `child-<name>` finding with status `wrong`; the scan of the other children goes on, and the checks on worktrees skip that child.
+  - a child whose worktrees git cannot list, for example a `.git` file that points at a missing folder, as one finding with the `code` `child_unlistable`, the child as its `subject`, and status `wrong`; the scan of the other children goes on, and the checks on worktrees skip that child.
 
-Each finding is a YAML entry with the path, the repository, and the rule broken.
-The check exits 3 when it flags anything, as `repo-hygiene` does for a cap.
+Each finding is a record with the path, the repository, and the rule broken.
+The check exits `1` when it flags anything, as `repo-hygiene` does for a cap, with the findings in the document and no error record.
 It reads, and never removes, so the captain or the worktree's owner deletes.
 The meta repository's own lint runs the same check, so a nested worktree fails the gate and is not swept into other lint tools.
 
@@ -395,10 +398,10 @@ A meta repository set up for a fleet has:
 - The three instruction files at the meta root, and the same in each child where the child's project uses them.
 
 The `agent-fleet` skill's Fleet Setup guide (`skills/agent-fleet/references/fleet-setup.md`) points here instead of repeating the list.
-A check, `fleet_meta.py check`, reports each need that is missing as a YAML entry and exits 3 when any is missing.
+A check, `fleet_meta.py check`, reports each need that is missing as a record in `items` and exits `1` when any is missing.
 It creates nothing except the known-agent paths of [Missing Inboxes](#missing-inboxes).
 
-`fleet_meta.py check [--command CMD ...] [--dry-run]` reports each missing need as a finding, a YAML entry with `id`, `status` (`missing` or `wrong`), `path`, and `detail`.
+`fleet_meta.py check [--command CMD ...] [--dry-run]` reports each missing need as a finding, a record with `code` from a closed list, `subject`, `status` (`missing` or `wrong`), `path`, and `detail`.
 The needs it checks are:
 
 - The meta checkout is missing or is not a git repository.
@@ -411,9 +414,9 @@ The needs it checks are:
 - A missing `meta.gates` entry for a child, which is a warning (see [Gate Evidence](#gate-evidence)).
 
 It also creates the missing inboxes as [Missing Inboxes](#missing-inboxes) says, and runs each `--command` on every root as [Checks on Worktrees](#checks-on-worktrees) says.
-The output is the YAML, then the `check_report` error lines and the summary line of [Reporting Every Error](#reporting-every-error).
+The output is the one document with the findings in `items`, then the `check_report` `checks` and `summary` of [Reporting Every Error](#reporting-every-error), and `--text` adds the tail form.
 
-The `meta` area of the setup check, `fleet_setup_check.py`, calls this same check in process and lists each finding as an item with the same `id`.
+The `meta` area of the setup check, `fleet_setup_check.py`, calls this same check in process and lists each finding as an item with the same `code` and `subject`.
 It skips the meta check's inbox step, because the `inboxes` area already creates them, so a created inbox is reported once.
 When the configuration has no `meta` block but the work root holds a `.gitmodules` file, the area has one `meta-block` item that is `missing`, with a step that asks whether this is a meta repository fleet.
 A clean check is one `meta-check` item that is `present`, and each warning of the check is an `info` item with the id `warning`.
@@ -426,7 +429,7 @@ Traces To: R-META-014
 For each path it creates it reports a `created` note record, and it lists the path in the YAML result under `created`.
 With `--dry-run` it creates nothing, reports a `would_create` note, and lists the paths under `would_create`.
 A missing inbox is therefore not an error and does not change the exit status.
-A folder that cannot be created, for example from a read-only parent, or a file where the inbox or its `read/` folder belongs, is a `wrong` finding `inbox-<name>` for that agent, and the check keeps going, as [Reporting Every Error](#reporting-every-error) requires.
+A folder that cannot be created, for example from a read-only parent, or a file where the inbox or its `read/` folder belongs, is a `wrong` finding with the `code` `inbox_unusable` and that agent as its `subject`, and the check keeps going, as [Reporting Every Error](#reporting-every-error) requires.
 The check never creates an inbox for a name that is not known, and it never removes or changes an existing inbox.
 Kickoff, setup, `herdr_send.py`, and `agent_mail.py` use the same helper.
 
