@@ -30,7 +30,7 @@ All modules are in the package `agent_fleet_lib` under `scripts/`.
 - `machine`, `machine_tables`: the state-machine framework and the tables of the machines the specification publishes.
 - `records`, `errors`, `exit_codes`, `exit_help`: the output document, error and note records, the one exit-code table coded by reason, and the shared `help exit-codes` lookup.
 - `input_repair`: deterministic repair of bad input (case and separator folding, the alias dictionary, key synonyms, declared defaults), with a note for each repair and a retryable refusal when none applies.
-- `tolerant_cli`: the tolerant command line on top of `input_repair`: switches in any position, synonyms, folded choices, an `--input` document or piped batch with the stdin wait, and batch results.
+- `tolerant_cli`: the tolerant command line on top of `input_repair`: switches in any position, case-kept one-letter switches a command declares (`short`), the shared `--help`, synonyms, folded choices, an `--input` document or piped batch with the stdin wait, and batch results.
 - `fleet_config`: finds the work root and the one selected fleet configuration (`--config`, `AGENT_FLEET_CONFIG`, per-user, tracked, defaults), reads it under the file envelope, and resolves paths from its layout.
 - `caller`: the calling agent from the working directory, matched to the agents map, as `name@fleet` and as an identity record with `type` and `kind`.
 - `text_matcher`, `long_output`: the rg-style matcher and the saved-output folder.
@@ -42,5 +42,5 @@ All modules are in the package `agent_fleet_lib` under `scripts/`.
 - `assets/exit-codes.yaml`: the one exit-code table, with a reason, meaning, and remedy for each code.
 - `assets/error-codes.yaml`: each error code with its exit reason and whether a corrected call can succeed.
 - `assets/aliases.yaml`: the versioned alias dictionary of input repair.
-- `assets/schemas.yaml`: the current schema version of each file kind.
+- `assets/schemas.yaml`: the current schema version of each file kind (`schemas`) and the repository-relative path of its schema file (`schema_files`); `file_kinds.schema_file(kind)` reads it.
 - `assets/entry_bootstrap.py`: the source copy of the entry bootstrap.

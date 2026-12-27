@@ -1,6 +1,7 @@
 """The tolerant command line: switches in any position, repaired as notes, and an input document or piped batch.
 
-Satisfies R-FLEET-077 through R-FLEET-093 (a clear intent is fixed and reported, only real ambiguity is an
+Satisfies R-FLEET-077 through R-FLEET-093 (one-letter switches keep their case; a shared `--help` lists commands and
+switches; a clear intent is fixed and reported, only real ambiguity is an
 error: switch synonyms, case-folded choices, switches in any position, repeated switches, no prefix
 abbreviation), R-FLEET-151 through R-FLEET-156 (command input: `--input FILE`, `--input -`, a document path as
 the first positional, a document piped on standard input under a wait, one-line file paths, every operation
@@ -16,17 +17,18 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import selectors
 import threading
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TextIO
 
 from . import yaml_subset
 from .errors import FleetError
 from .fileio import read_text
-from .input_repair import MAX_CANDIDATES, CommandSpec, fold, repair, resolve_field
+from .input_repair import MAX_CANDIDATES, MISSING, CommandSpec, Field, fold, repair, resolve_field
 from .records import note
 
 WAIT_VARIABLE = "AGENT_FLEET_CLI_STDIN_WAIT_SECONDS"
@@ -35,22 +37,37 @@ INPUT_SWITCH = "--input"
 CLI_FILE = "cli.yaml"
 STDIN_NAME = "standard input"
 _STEPS = ["case_fold", "separator_fold"]
+_SHORT = re.compile(r"-[A-Za-z](=.*)?", re.DOTALL)
 
 
 @dataclass(frozen=True)
 class Command:
-    """One command: its fields and synonyms, the fields that are bare switches or repeat, and its positionals."""
+    """One command: its fields and synonyms, the fields that are bare switches or repeat, and its positionals.
+
+    `short` maps one-letter switches to fields, with the case of the letter kept, so `-e` and `-E` are two
+    switches. `summary` is the line `--help` shows for the command.
+    """
 
     spec: CommandSpec
     flags: frozenset[str] = frozenset()
     lists: frozenset[str] = frozenset()
     positionals: tuple[str, ...] = ()
+    short: dict[str, str] = field(default_factory=dict)
+    summary: str = ""
 
     def __post_init__(self) -> None:
         names = {item.name for item in self.spec.fields}
         for group in (self.flags, self.lists, self.positionals):
             if not set(group) <= names:
                 raise ValueError(f"{self.spec.name}: {sorted(set(group) - names)} are not fields")
+        for letter, target in self.short.items():
+            if not _SHORT.fullmatch(f"-{letter}") or len(letter) != 1 or target not in names:
+                raise ValueError(f"{self.spec.name}: {letter!r} must be one letter naming a field")
+
+    def long_pairs(self, pairs: list[tuple[str, object]]) -> list[tuple[str, object]]:
+        """Return the switch pairs with each short switch (`-e`) read as its field; an undeclared one stays as is."""
+        return [(self.short.get(key[1], key) if len(key) == 2 and key[0] == "-" else key, value)
+                for key, value in pairs]
 
 
 @dataclass(frozen=True)
@@ -79,6 +96,10 @@ class Cli:
         """Return whether `key` is a bare switch of any command."""
         return any(resolve_field(command.spec, key) in command.flags for command in self.commands)
 
+    def is_short_flag(self, letter: str) -> bool:
+        """Return whether the one-letter switch `letter` is a bare switch of any command."""
+        return any(command.short.get(letter) in command.flags for command in self.commands)
+
 
 @dataclass(frozen=True)
 class Parsed:
@@ -91,10 +112,11 @@ class Parsed:
 
 @dataclass(frozen=True)
 class Resolved:
-    """Every operation to run, in order, and the notes of the input itself."""
+    """Every operation to run, in order, and the notes of the input itself; `help` is set instead for `--help`."""
 
     operations: list[Parsed]
     notes: list[dict]
+    help: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -150,11 +172,16 @@ def _split(cli: Cli, argv: list[str]) -> tuple[list[tuple[str, object]], list[st
         if token == "--":
             words.extend(argv[index:])
             break
-        if not token.startswith("--"):
+        if token.startswith("--"):
+            key, equals, value = token[2:].partition("=")
+            flag = cli.is_flag(key)
+        elif _SHORT.fullmatch(token):
+            key, equals, value = f"-{token[1]}", token[2:3] == "=", token[3:]
+            flag = cli.is_short_flag(token[1])
+        else:
             words.append(token)
             continue
-        key, equals, value = token[2:].partition("=")
-        if cli.is_flag(key):
+        if flag:
             pairs.append((key, _flag_value(value, key) if equals else True))
         elif equals:
             pairs.append((key, value))
@@ -207,7 +234,7 @@ def parse(cli: Cli, argv: list[str], dictionary: dict | None = None, partial: bo
     pairs, words = _split(cli, argv)
     command, rest, notes = _locate(cli, words)
     arguments: dict = {}
-    for raw, value in pairs:
+    for raw, value in command.long_pairs(pairs):
         _store(command, arguments, notes, raw, value)
     _take_positionals(command, arguments, rest, notes)
     repaired = repair(command.spec, arguments, dictionary, partial)
@@ -401,8 +428,10 @@ def _first_is_document(cli: Cli, word: str) -> bool:
 def _without_word(cli: Cli, argv: list[str]) -> list[str]:
     """Return argv without its first positional, the one that named the document, wherever it stands."""
     index = 0
-    while argv[index] != "--" and argv[index].startswith("--"):
-        index += 1 if "=" in argv[index] or cli.is_flag(argv[index][2:]) or index + 1 >= len(argv) else 2
+    while argv[index] != "--" and (argv[index].startswith("--") or _SHORT.fullmatch(argv[index])):
+        token = argv[index]
+        flag = cli.is_flag(token[2:]) if token.startswith("--") else cli.is_short_flag(token[1])
+        index += 1 if "=" in token or flag or index + 1 >= len(argv) else 2
     return [*argv[:index], *argv[index + 2:]] if argv[index] == "--" else [*argv[:index], *argv[index + 1:]]
 
 
@@ -419,7 +448,7 @@ def _switch_arguments(cli: Cli, command: Command, argv: list[str], dictionary: d
     """Return the switches of `argv` read as overrides for `command`, with the notes of every repair."""
     arguments: dict = {}
     notes: list[dict] = []
-    for raw, value in _split(cli, argv)[0]:
+    for raw, value in command.long_pairs(_split(cli, argv)[0]):
         _store(command, arguments, notes, raw, value)
     repaired = repair(command.spec, arguments, dictionary, True)
     return Parsed(command.spec.name, repaired.arguments, [*notes, *repaired.notes])
@@ -437,6 +466,47 @@ def _carried(cli: Cli, source: str | None, argv: list[str], stdin: TextIO,
     return Carried(text, STDIN_NAME) if text else None
 
 
+def _switch_help(command: Command, item: Field) -> dict:
+    """Return the help record of one switch of a command."""
+    shorts = [f"-{letter}" for letter, target in command.short.items() if target == item.name]
+    entry: dict = {"switch": "--" + item.name.replace("_", "-")}
+    if shorts:
+        entry["short"] = shorts[0]
+    entry["takes"] = "nothing" if item.name in command.flags else "a value, repeatable" if item.name in command.lists \
+        else "a value"
+    if item.required:
+        entry["required"] = True
+    if item.allowed:
+        entry["allowed"] = list(item.allowed)
+    if item.default is not MISSING:
+        entry["default"] = item.default
+    return entry
+
+
+def help_document(cli: Cli, argv: list[str]) -> dict | None:
+    """Return the `--help` document of a call, or None when `--help` is not in it.
+
+    The tool-level help lists the commands; `COMMAND --help` lists that command's switches and positionals.
+    """
+    if "--help" not in argv:
+        return None
+    words = _split(cli, [token for token in argv if token != "--help"])[1]
+    if cli.implicit or not words:
+        command = cli.commands[0] if cli.implicit else None
+    else:
+        command = cli.find(words[0])
+        if command is None:
+            raise _refuse(f"{words[0]!r} is not a command", "command", cli.names(), value=words[0])
+    if command is None:
+        return {"commands": [{"command": item.spec.name, "summary": item.summary} for item in cli.commands],
+                "help": "run COMMAND --help for the switches of one command"}
+    document: dict = {"command": command.spec.name, "summary": command.summary,
+                      "switches": [_switch_help(command, item) for item in command.spec.fields]}
+    if command.positionals:
+        document["positionals"] = list(command.positionals)
+    return document
+
+
 def resolve(cli: Cli, argv: list[str], stdin: TextIO, environ: Mapping[str, str], config_folder: Path | None,
             dictionary: dict | None = None) -> Resolved:
     """Return the operations of one call: the command line alone, or a document, or a piped batch.
@@ -444,6 +514,9 @@ def resolve(cli: Cli, argv: list[str], stdin: TextIO, environ: Mapping[str, str]
     Standard input is read without `--input` only when the command line names no operation, and only when it
     is a pipe or a file, so a command run inside a shell loop never takes the loop's input (R-FLEET-153).
     """
+    shown = help_document(cli, argv)
+    if shown is not None:
+        return Resolved([], [], shown)
     source, rest = _strip_input(argv)
     notes: list[dict] = []
 
