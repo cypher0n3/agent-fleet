@@ -166,6 +166,28 @@ class RefSiblingTests(unittest.TestCase):
         self.assertEqual((local["enum"], local["x-aliases"]), (["a"], "outer"))
         self.assertEqual(lite.resolve({"$ref": "#/$defs/s"}, root), root["$defs"]["s"])
 
+    def test_a_key_synonym_is_repaired_inside_a_record_or_null(self):
+        record = {"type": "object", "additionalProperties": False, "properties": {"tui": {"type": "string"}},
+                  "x-key-aliases": {"kind": "tui"}}
+        for keyword in ("oneOf", "anyOf"):
+            schema = {"type": "object", "properties": {"by": {keyword: [{"type": "null"}, record]}}}
+            document = {"by": {"kind": "pi"}}
+            notes = file_repair.repair_document(schema, document)
+            self.assertEqual(document, {"by": {"tui": "pi"}})
+            self.assertEqual([note["step"] for note in notes], ["key_synonym"])
+            empty = {"by": None}
+            self.assertEqual(file_repair.repair_document(schema, empty), [])
+            self.assertEqual(empty, {"by": None})
+        odd = {"oneOf": [{"enum": ["a"]}, {"type": "string"}]}
+        self.assertEqual(file_repair.repair_document({"type": "object", "properties": {"x": odd}}, {"x": 3}), [])
+
+    def test_a_one_edit_closed_value_is_applied_with_a_close_match_note(self):
+        schema = {"type": "object", "properties": {"outcome": {"$ref": "closed-lists#/outcomes"}}}
+        document = {"outcome": "updatd"}
+        notes = file_repair.repair_document(schema, document)
+        self.assertEqual(document, {"outcome": "updated"})
+        self.assertEqual([note["step"] for note in notes], ["close_match"])
+
     def test_an_alias_repair_applies_through_a_closed_list_ref(self):
         schema = {"type": "object",
                   "properties": {"outcome": {"$ref": "closed-lists#/outcomes", "x-aliases": "outcome"}}}
