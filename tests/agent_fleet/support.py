@@ -27,17 +27,17 @@ fleet: demo
 agents:
   Captain:
     purpose: Leads.
-    kind: claude
+    tui: claude
   worker1:
     purpose: Builds.
-    kind: claude
+    tui: claude
   worker2:
     purpose: Builds.
-    kind: claude
+    tui: claude
     lane: crew
   worker3:
     purpose: Builds.
-    kind: claude
+    tui: claude
     lane: crew
 """
 
