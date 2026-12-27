@@ -579,6 +579,7 @@ Tool-wide synonyms:
 Command synonyms:
 
 - `add`, `update`, and `list`: `--state` resolves to `--status`.
+- `config`: `--ref-kind` resolves to `--ref-type`, and `--remove-ref-kind` to `--remove-ref-type`.
 
 Letter arguments: none.
 Free-text switches: the `TITLE` of `add`, `--title` of `update` and `meta`, `--description`, and `--blocked-reason`.
@@ -589,7 +590,7 @@ The `--at` of `add`, `update`, `done`, and `start` follows [Past Times](#past-ti
 `--due` stays a calendar date, `YYYY-MM-DD`, since a due date has no time of day.
 Argument errors, each a usage error with exit code `2`: `move` without exactly one of `--parent` and `--root`, a `--created` outside the accepted forms, a `--due` that is not a calendar date, `--blocked-reason` with a `--status` other than `blocked`, and on `update`, `--at` with no status change or with `--created`.
 The existing singular list-field aliases, such as `--add-tag` for `--add-tags`, stay as `argparse` aliases and are not repeated in a table.
-The ref switches of `add` and `update` take a mapping through `takes_mapping`, and ref kinds and tracker names go through `correct_choice`, as [Task Management](task-management.md#refs) describes.
+The ref switches of `add` and `update` take a mapping through `takes_mapping`, and ref types and tracker names go through `correct_choice`, as [Task Management](task-management.md#refs) describes.
 `refs` adopts [Agent-Friendly Output](#agent-friendly-output) as that specification's [Refs Command](task-management.md#refs-command) describes.
 
 ### `kickoff.py`

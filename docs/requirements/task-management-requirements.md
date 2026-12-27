@@ -445,32 +445,32 @@ A command that changes the file SHALL print a line saying what it did.
 
 ## Ref Requirements
 
-These requirements define `refs`, the typed links from a task to the issues, stories, epics, chapters, and other units of work it belongs to, the settings that define their kinds and trackers, and the queries over them.
+These requirements define `refs`, the typed links from a task to the issues, stories, epics, chapters, and other units of work it belongs to, the settings that define their types and trackers, and the queries over them.
 The `tags` field keeps its meaning, and `refs` does not replace it.
 
 ### R-TODOS-088: Refs Field
 
-A task MAY carry `refs`, a list of entries that each hold a `kind` and an `id`, and optionally a `tracker` and a `url`, and every command SHALL exit with code 1 and change nothing when an entry lacks `kind` or `id` or holds any other key.
+A task MAY carry `refs`, a list of entries that each hold a `type` and an `id`, and optionally a `tracker` and a `url`, and every command SHALL exit with code 1 and change nothing when an entry lacks `type` or `id` or holds any other key.
 
-### R-TODOS-089: Ref Kinds Come From a Closed List
+### R-TODOS-089: Ref Types Come From a Closed List
 
-A ref's kind SHALL be one of the built-in kinds the [Task Management](../specs/task-management.md#ref-kinds) specification lists, which include `other`, or a kind added by the board's settings or the user's settings file.
+A ref's type SHALL be one of the built-in types the [Task Management](../specs/task-management.md#ref-types) specification lists, which include `other`, or a type added by the board's settings or the user's settings file.
 
-### R-TODOS-090: Kind Slips Are Repaired by Rule
+### R-TODOS-090: Type Slips Are Repaired by Rule
 
-A kind given to `add`, `update`, `list`, or `refs` SHALL be repaired only by the deterministic steps of R-FLEET-250 that resolve to exactly one known kind: a difference of case, a difference of separators, or a match in the alias dictionary, with a note record that names both.
-A value that matches two known kinds by a step SHALL be an error that names both, and a misspelling SHALL NOT be repaired by fuzzy or edit-distance matching (R-FLEET-251).
-Known kinds close to an unrepairable value MAY appear as candidates in the refusal, and SHALL NOT be applied.
+A type given to `add`, `update`, `list`, or `refs` SHALL be repaired only by the deterministic steps of R-FLEET-250 that resolve to exactly one known type: a difference of case, a difference of separators, or a match in the alias dictionary, with a note record that names both.
+A value that matches two known types by a step SHALL be an error that names both, and a misspelling SHALL NOT be repaired by fuzzy or edit-distance matching (R-FLEET-251).
+Known types close to an unrepairable value MAY appear as candidates in the refusal, and SHALL NOT be applied.
 
 Amended by: R-FLEET-250.
 
-### R-TODOS-091: Unknown Kind
+### R-TODOS-091: Unknown Type
 
-A kind that is neither known nor repaired by a deterministic step SHALL make the command exit with code 1 and change nothing, with an error that names the board's settings, the user's settings file, and the kind `other`.
+A type that is neither known nor repaired by a deterministic step SHALL make the command exit with code 1 and change nothing, with an error that names the board's settings, the user's settings file, and the type `other`.
 
 ### R-TODOS-092: Ref Input Forms
 
-`add` and `update` SHALL take a ref as the short form `KIND:ID` or `KIND@TRACKER:ID` and store it as a mapping, and SHALL also take it as a mapping, with an optional `url`, through [command input](cli-input-requirements.md#r-fleet-151-input-from-a-document).
+`add` and `update` SHALL take a ref as the short form `TYPE:ID` or `TYPE@TRACKER:ID` and store it as a mapping, and SHALL also take it as a mapping, with an optional `url`, through [command input](cli-input-requirements.md#r-fleet-151-input-from-a-document).
 
 ### R-TODOS-093: Ref Editing
 
@@ -483,7 +483,7 @@ A kind that is neither known nor repaired by a deterministic step SHALL make the
 ### R-TODOS-095: Trackers
 
 A ref's `tracker` SHALL name a tracker defined in the board's settings, the user's settings file, or the built-in trackers `github`, `gitlab`, and `jira`.
-A tracker name SHALL be repaired by rule as R-TODOS-090 does for kinds, and an unknown tracker SHALL make the command exit with code 1 and change nothing.
+A tracker name SHALL be repaired by rule as R-TODOS-090 does for types, and an unknown tracker SHALL make the command exit with code 1 and change nothing.
 
 ### R-TODOS-096: Tracker Links
 
@@ -495,28 +495,28 @@ When a ref given to `add` or `update` has no tracker, the tool SHALL store the o
 
 ### R-TODOS-098: Ambiguous Tracker
 
-When two or more defined trackers fit a ref's ID form, `add` and `update` SHALL exit with code 1 and change nothing, with an error that names the candidates and the `KIND@TRACKER:ID` form.
+When two or more defined trackers fit a ref's ID form, `add` and `update` SHALL exit with code 1 and change nothing, with an error that names the candidates and the `TYPE@TRACKER:ID` form.
 
 Rationale: The operator decides which tracker an ID belongs to; the tool asks rather than guesses.
 
 ### R-TODOS-099: Board Settings
 
-A task file's optional top-level `config` mapping, separate from `meta`, SHALL hold the board's `ref_kinds`, a list of kind names, and its `trackers`, a mapping of tracker name to its `type` and optional `url` template.
+A task file's optional top-level `config` mapping, separate from `meta`, SHALL hold the board's `ref_types`, a list of type names, and its `trackers`, a mapping of tracker name to its `type` and optional `url` template.
 
-Rationale: Settings stored with the board travel with it, so every teammate's tool accepts the board's kinds.
+Rationale: Settings stored with the board travel with it, so every teammate's tool accepts the board's types.
 
 ### R-TODOS-100: User Settings File
 
-The tool SHALL read the user's defaults from `${XDG_CONFIG_HOME:-~/.config}/agent-fleet/todos-config.yaml`, with the same `ref_kinds` and `trackers` keys, and SHALL ignore a missing file and, with a `Note:` line, a file it cannot read or that does not match those keys.
+The tool SHALL read the user's defaults from `${XDG_CONFIG_HOME:-~/.config}/agent-fleet/todos-config.yaml`, with the same `ref_types` and `trackers` keys, and SHALL ignore a missing file and, with a `Note:` line, a file it cannot read or that does not match those keys.
 
 ### R-TODOS-101: Settings Precedence
 
-The known kinds SHALL be the built-in kinds together with those of the user's settings file and of the board, and a tracker named in more than one place SHALL take the board's definition, else the user file's, else the built-in one.
+The known types SHALL be the built-in types together with those of the user's settings file and of the board, and a tracker named in more than one place SHALL take the board's definition, else the user file's, else the built-in one.
 
 ### R-TODOS-102: Config Command
 
-`config` SHALL print the effective kinds and trackers with where each comes from, and SHALL add and remove kinds and trackers in the board's settings, or in the user's settings file with `--user`, so that no one edits either file by hand.
-`config` SHALL exit with code 1 and change nothing for an invalid name or tracker type, or for a removal of a kind or tracker that the targeted settings do not hold.
+`config` SHALL print the effective types and trackers with where each comes from, and SHALL add and remove types and trackers in the board's settings, or in the user's settings file with `--user`, so that no one edits either file by hand.
+`config` SHALL exit with code 1 and change nothing for an invalid name or tracker type, or for a removal of a type or tracker that the targeted settings do not hold.
 
 ### R-TODOS-103: Refs Are Inherited
 
@@ -528,8 +528,8 @@ A subtask SHALL carry every ref of its ancestors, in addition to its own, wherev
 
 ### R-TODOS-105: Ref Filter
 
-`list --ref` SHALL match a task when one of its own or inherited refs matches: `KIND` any ref of that kind, `KIND:ID` that exact ID, and `KIND:PREFIX*` an ID that starts with `PREFIX`.
-`KIND@TRACKER` before the colon SHALL match only refs of that tracker, and a kind with no tracker SHALL match refs of any tracker.
+`list --ref` SHALL match a task when one of its own or inherited refs matches: `TYPE` any ref of that type, `TYPE:ID` that exact ID, and `TYPE:PREFIX*` an ID that starts with `PREFIX`.
+`TYPE@TRACKER` before the colon SHALL match only refs of that tracker, and a type with no tracker SHALL match refs of any tracker.
 
 ### R-TODOS-106: Ref Filters Combine
 

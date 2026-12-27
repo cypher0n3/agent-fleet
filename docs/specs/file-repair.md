@@ -79,7 +79,9 @@ Drift is repairable only when exactly one meaning is plausible, and the helper r
   A string that equals two is an ambiguity.
 - Timestamp form: a timestamp that [`parse_timestamp`](cli-tolerance.md#timestamps) accepts and that is not in the [stored time form](file-formats.md#time-forms) becomes that form, the same instant in the local offset, with a `normalized` note.
   A value outside the accepted forms is an ambiguity.
-- A renamed key: an old `kind` key that did not name a file format becomes the key that names its content, with a `normalized` note whose `from` is the old key and whose `to` is the new one: `tui` in an agent entry, a seat record, an identity record, and a notional seat, `type` in a work log entry or append, a budget record or alert, an evidence record, a backend load record, and a mapping of an item, and `state` in an input box reading.
+- A renamed key: an old `kind` key that did not name a file format becomes the key that names its content, with a `normalized` note whose `from` is the old key and whose `to` is the new one:
+  `tui` in an agent entry, a seat record, an identity record, and a notional seat, `type` in a work log entry or append, a budget record or alert, an evidence record, a backend load record, a mapping of an item, and a typed reference (a task `refs` entry, a work log `refs` entry, and a card's `blocks` entry), and `state` in an input box reading.
+  The settings keys `ref_kinds` and `card_ref_kinds` are read as `ref_types` and `card_ref_types` with the same note, and the switches `--ref-kind` and `--remove-ref-kind` resolve to `--ref-type` and `--remove-ref-type` (see [CLI Tolerance](cli-tolerance.md)).
   The old `tuis` map was the `kinds` map, and a configuration file that holds `kinds` is read as `tuis` with the same note.
   The header `kind` of a file is never renamed, and a file whose header lacks `schema` and `kind` is an old-format file instead.
 - Duplicate keys: a key given twice in a mapping with equal values becomes one key, at the first position.

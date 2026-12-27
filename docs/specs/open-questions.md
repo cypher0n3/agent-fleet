@@ -52,7 +52,8 @@ These choices fill a gap that the requirements leave, and each can change withou
     The check tool's `--expect-kind` becomes `--expect-tui`.
     The evidence `where`, the output item, and the backend load `kind` become `type`.
     Repair accepts old `kind` keys with a `normalized` note (File Repair).
-14. The typed reference's `kind` and the `ref_kinds` and `card_ref_kinds` lists still use the word kind, and so do the file names `agent-kinds.yaml`, which the old-format refusal names, and the herdr switch `--kind`, which is herdr's own; the specification has not renamed them, since the owner has not ruled on them.
+14. Closed: the typed reference's `kind`, `ref_kinds`, `card_ref_kinds`, the error code `unknown_ref_kind`, and the switches `--ref-kind` and `--remove-ref-kind` became `type`, `ref_types`, `card_ref_types`, `unknown_ref_type`, `--ref-type`, and `--remove-ref-type`, and old names repair with a `normalized` note (item 13, File Repair).
+    The file names `agent-kinds.yaml`, which the old-format refusal names, and herdr's own `--kind` switch are not renamed.
 
 ## Carried Material
 
