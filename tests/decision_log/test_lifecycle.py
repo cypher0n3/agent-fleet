@@ -94,7 +94,6 @@ class FinalAnswerTests(LogCase):
                 refused = self.run_log(*argv)
                 self.assertEqual(refused.error["code"], "input_invalid")
                 self.assertEqual(refused.error["remedies"][0]["command"], ["add", "QUESTION", "--supersedes", "A"])
-        self.assertEqual(self.run_log("reopen", "A", "--owner-reopens").status, 2)
         self.assertEqual(self.card("A")["status"], "answered")
 
     def test_a_new_card_supersedes_the_answered_one_and_links_back(self):

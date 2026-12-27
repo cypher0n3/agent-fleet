@@ -12,6 +12,8 @@ import sys
 from pathlib import Path
 from unittest import mock
 
+from agent_fleet_lib import yaml_subset
+
 from .support import LogCase, load
 
 queries, repair, store = load("queries"), load("repair"), load("store")
@@ -51,10 +53,28 @@ class EntryTests(LogCase):
 
     def test_no_command_is_a_usage_error_with_a_remedy(self):
         run = self.run_log()
-        self.assertEqual((run.status, run.error["code"]), (2, "usage"))
+        self.assertEqual((run.status, run.error["code"]), (10, "input_unrecognized"))
+        self.assertIn("init", run.error["candidates"])
+        self.assertEqual(self.run_log("lisst").error["candidates"][0], "init")
 
-    def test_an_unknown_switch_is_a_usage_error(self):
-        self.assertEqual(self.run_log("list", "--nope").status, 2)
+    def test_an_unknown_switch_is_stripped_with_a_note_and_the_command_runs(self):
+        self.init()
+        run = self.ok("list", "--nope", "x")
+        self.assertEqual([item["step"] for item in run.notes], ["unknown_key_stripped"])
+
+    def test_help_is_a_document_for_the_tool_and_for_one_command(self):
+        tool = self.ok("--help").doc
+        self.assertIn("add", [item["command"] for item in tool["commands"]])
+        one = self.ok("add", "-h").doc
+        self.assertEqual([item["command"] for item in one["commands"]], ["add"])
+        self.assertIn("--supersedes", one["commands"][0]["switches"])
+        self.assertNotIn("--kind", one["commands"][0]["switches"])
+
+    def test_help_exit_codes_is_the_shared_lookup(self):
+        run = self.run_log("help", "exit-codes", path=False)
+        self.assertTrue(yaml_subset.loads(run.out)["exit_codes"])
+        run = self.run_log("help", "exit_codes", "10", path=False)
+        self.assertEqual(yaml_subset.loads(run.out)["exit_codes"][0]["code"], 10)
 
 
 class SparseExportTests(LogCase):
@@ -110,3 +130,115 @@ class OddShapeTests(LogCase):
         self.assertNotEqual(run.status, 0)
         self.assertNotIn("init", str(run.error.get("remedies")))
         self.assertTrue(store.derive_log_id)
+
+
+class BatchTests(LogCase):
+    """Several operations in one document (R-FLEET-151 to R-FLEET-156)."""
+
+    def setUp(self):
+        super().setUp()
+        self.init()
+        self.env["DECISION_LOG_FILE"] = str(self.path)
+
+    def document(self, text):
+        """Write an input document and return its path."""
+        path = self.dir / "ops.yaml"
+        path.write_text(text, encoding="utf-8")
+        return str(path)
+
+    def test_operations_run_in_order_and_each_is_reported(self):
+        ops = self.document("""- add:
+    question: One?
+    type: question
+    owner: operator
+    context: c
+- add:
+    question: Two?
+    type: question
+    owner: operator
+    context: c
+""")
+        run = self.run_log("--input", ops, path=False)
+        self.assertEqual((run.status, [item["status"] for item in run.doc["operations"]]), (0, ["done", "done"]))
+        self.assertEqual([card["question"] for card in self.body()["cards"]], ["One?", "Two?"])
+
+    def test_the_first_failure_stops_the_rest_and_sets_the_exit(self):
+        ops = self.document("""- add:
+    question: One?
+    type: question
+    owner: operator
+    context: c
+- close:
+    letter: Z
+    reason: r
+- add:
+    question: Three?
+    type: question
+    owner: operator
+    context: c
+""")
+        run = self.run_log("--input", ops, path=False)
+        self.assertEqual(run.status, 10)
+        self.assertEqual([item["status"] for item in run.doc["operations"]], ["done", "failed", "skipped"])
+        self.assertEqual(run.doc["operations"][1]["code"], "card_unknown")
+        self.assertEqual(len(self.body()["cards"]), 1)
+
+    def test_a_document_on_standard_input_and_a_failing_exit_code_of_a_done_operation(self):
+        ops = ("- add:\n    question: One?\n    type: question\n    owner: operator\n    context: c\n"
+               "- check:\n    letter: A\n")
+        run = self.run_log(path=False, stdin=io.StringIO(ops))
+        self.assertEqual((run.status, [item["status"] for item in run.doc["operations"]]), (0, ["done", "done"]))
+        self.answer("A", "--operator")
+        both = self.document("- check:\n    letter: A\n- check:\n    letter: A\n")
+        self.assertEqual(self.run_log("--input", both, path=False).status, 10)
+
+
+class NotesTests(LogCase):
+    """Notes that reach the output, a named configuration, and the recording agent."""
+
+    def test_a_repaired_switch_on_init_is_a_note(self):
+        run = self.ok("init", "--Title", "T")
+        self.assertEqual([item["step"] for item in run.notes], ["case_fold"])
+
+    def test_a_named_configuration_that_does_not_exist_is_an_error(self):
+        run = self.run_log("list", "--config", str(self.dir / "nope.yaml"), path=False)
+        self.assertEqual(run.error["code"], "config_missing")
+
+    def test_seconds_must_be_whole_numbers(self):
+        self.init()
+        self.decision()
+        self.assertEqual(self.run_log("check", "A", "--interim-max-age", "soon").error["code"], "input_invalid")
+        self.env["DECISION_LOG_INTERIM_MAX_AGE_SECONDS"] = "-5"
+        self.assertEqual(self.run_log("check", "A").error["subject"], "DECISION_LOG_INTERIM_MAX_AGE_SECONDS")
+
+    def fleet_home(self, fleet_key):
+        """Create a work root with agent `ada` and return the agent's home folder."""
+        agents = self.dir / "agents"
+        (agents / "ada").mkdir(parents=True)
+        (agents / "fleet-config.yaml").write_text(
+            "schema: 1\nkind: agent-fleet-config\n" + fleet_key + "agents:\n  ada:\n    purpose: Builds.\n"
+            "    kind: claude\n", encoding="utf-8")
+        return agents / "ada"
+
+    def test_the_recording_agent_is_the_caller_whose_home_holds_the_working_directory(self):
+        home = self.fleet_home("fleet: alpha\n")
+        self.path = self.dir / "agents" / "_data" / "decisions.yaml"
+        self.ok("init")
+        self.decision()
+        run = self.run_log("answer", "A", "--evidence", "yes", "--note", "n", cwd=home, path=False)
+        self.assertEqual(run.status, 0, run.out)
+        self.assertEqual(self.card("A")["answer"]["recorded_by"], {"agent": "ada@alpha", "pane": "w1:p1"})
+
+    def test_the_fleet_comes_from_the_log_id_when_nothing_else_names_it(self):
+        home = self.fleet_home("")
+        self.env.pop("FLEET_MONITOR_FLEET")
+        self.path = self.dir / "agents" / "_data" / "decisions.yaml"
+        self.ok("init", "--log-id", "beta")
+        self.decision()
+        run = self.run_log("answer", "A", "--evidence", "yes", "--note", "n", cwd=home, path=False)
+        self.assertEqual(run.status, 0, run.out)
+        self.assertEqual(self.card("A")["answer"]["recorded_by"]["agent"], "ada@beta")
+
+    def test_a_session_with_no_directory_has_no_agent(self):
+        session = load("session").Session(self.path, self.env, lambda: self.now)
+        self.assertIsNone(session.agent())

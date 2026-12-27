@@ -54,18 +54,18 @@ class LogCase(unittest.TestCase):
         self.dir = Path(tmp)
         self.path = self.dir / "decisions.yaml"
         self.now = START
-        self.env = dict(ENV)
+        self.env = {**ENV, "HOME": str(self.dir), "XDG_CONFIG_HOME": str(self.dir / "xdg-config")}
 
     def tick(self, **delta):
         """Move the clock forward."""
         self.now += timedelta(**delta)
 
-    def run_log(self, *argv, env=None, cwd=None, path=True):
+    def run_log(self, *argv, env=None, cwd=None, path=True, stdin=None):
         """Run the command line with the fixed clock; `--file` is the scratch log unless `path` is False."""
         out, err = io.StringIO(), io.StringIO()
         full = [*(["--file", str(self.path)] if path else []), *argv]
         status = cli.main(full, out, err, environ=self.env if env is None else env, cwd=cwd or self.dir,
-                          clock=lambda: self.now)
+                          clock=lambda: self.now, stdin=stdin or io.StringIO())
         return Run(status, out.getvalue(), err.getvalue())
 
     def ok(self, *argv, **kwargs):
@@ -92,7 +92,8 @@ class LogCase(unittest.TestCase):
     def answer(self, *given):
         """Answer a card with a quote; the first argument is the letter."""
         letter, extra = (given[0], given[1:]) if given else ("A", ())
-        return self.ok("answer", letter, "--evidence", "yes", "--note", "ok", *extra)
+        note = [] if "--note" in extra else ["--note", "ok"]
+        return self.ok("answer", letter, "--evidence", "yes", *note, *extra)
 
     def body(self):
         """Return the stored log body."""

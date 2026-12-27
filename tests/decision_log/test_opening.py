@@ -143,7 +143,8 @@ class AddTests(LogCase):
         self.assertEqual(run.error["code"], "input_invalid")
 
     def test_requester_blocks_and_notes(self):
-        self.decision("Q?", "--requester", "Fleet-Monitor@alpha", "--blocks", "T-1", "card:B", "T-1")
+        self.decision("Q?", "--requester", "Fleet-Monitor@alpha", "--blocks", "T-1", "--blocks", "card:B",
+                      "--blocks", "T-1")
         card = self.card("A")
         self.assertEqual(card["requester"], "fleet-monitor@alpha")
         self.assertEqual(card["blocks"], [{"kind": "task", "id": "T-1"}, {"kind": "card", "id": "B"}])

@@ -98,8 +98,7 @@ class ParseTests(LogCase):
             card = body["cards"][0]
             card["status"] = "ANSWERED"
             card["type"] = "Decision"
-            card["blocking"] = True
-            card.pop("archived_at")
+            card.pop("blocking")
             card["created"] = "2026-12-27 10:00"
             card["answer"]["evidence"]["when"] = "2026-12-27T15:00:00Z"
             card["history"][-1]["at"] = "2026-12-27T10:00:00"
@@ -120,8 +119,10 @@ class ParseTests(LogCase):
         self.assertEqual(copy.read_text(encoding="utf-8"), original)
         self.assertEqual(oct(copy.stat().st_mode & 0o777), "0o600")
         card = self.card("A")
-        self.assertEqual((card["status"], card["blocking"], card["archived_at"], card["created"]),
-                         ("answered", True, None, "2026-12-27T10:00:00-05:00"))
+        self.assertEqual((card["status"], card["blocking"], card["created"]),
+                         ("answered", False, "2026-12-27T10:00:00-05:00"))
+        self.assertIn("default_filled", [item.get("step") for item in run.notes])
+        self.assertIn("case_fold", [item.get("step") for item in run.notes])
         self.assertEqual(list(card)[:3], ["letter", "type", "blocking"])
         self.assertEqual(self.body()["meta"]["last_ruling"], 1)
         self.assertNotIn("Z\"", self.path.read_text(encoding="utf-8").split("evidence")[1].split("recorded_by")[0])
@@ -139,7 +140,7 @@ class ParseTests(LogCase):
         self.assertEqual(self.run_log("add", "Q?").error["code"], "file_invalid")
 
     def test_the_copy_failure_leaves_the_file_unchanged(self):
-        self.edit(lambda body: body["cards"][0].pop("archived_at"))
+        self.edit(lambda body: body["cards"].__setitem__(0, dict(reversed(list(body["cards"][0].items())))))
         original = self.path.read_text(encoding="utf-8")
         blocker = self.dir / "blocked"
         blocker.write_text("x", encoding="utf-8")

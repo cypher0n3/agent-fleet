@@ -26,7 +26,7 @@ class AnswerTests(LogCase):
             "option": "A", "by": "operator@alpha", "ruling": 1, "record": "rec-1",
             "evidence": {"quote": "Use Postgres.", "where": {"kind": "session", "ref": "grill 1"},
                          "when": "2026-12-27T09:50:00-05:00"},
-            "recorded_by": {"agent": None, "pane": "w1:p1"}, "at": "2026-12-27T10:01:00-05:00"})
+            "recorded_by": {"pane": "w1:p1"}, "at": "2026-12-27T10:01:00-05:00"})
         self.assertEqual(self.body()["meta"]["last_ruling"], 1)
 
     def test_evidence_place_and_time_are_derived_and_noted(self):
