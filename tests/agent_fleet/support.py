@@ -19,6 +19,7 @@ def load(name):
 SCRIPTS_TOOL = Path(__file__).resolve().parents[2] / "skills" / "agent-fleet" / "scripts"
 mail, mail_cli, inbox = load("mail"), load("mail_cli"), load("inbox")
 entry_cli, entries, roles, tuis = load("entry_cli"), load("entries"), load("roles"), load("tuis")
+wakes, duties = load("wakes"), load("duties")
 
 ZONE = timezone(timedelta(hours=-5))
 START = datetime(2026, 12, 27, 10, 0, 0, tzinfo=ZONE)

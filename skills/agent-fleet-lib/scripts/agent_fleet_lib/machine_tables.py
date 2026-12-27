@@ -152,6 +152,37 @@ INBOX_MESSAGE = Machine(
     ],
 )
 
+ROUTINE_DUTIES = Machine(
+    "routine_duties",
+    ("idle", "due", "delivered"),
+    (),
+    [
+        rule("idle", "due", "cadence_period_passed"),
+        rule("due", "delivered", "routine_duties_wake_delivered"),
+        rule("delivered", "idle", "wake_stamped"),
+    ],
+    waiting={"due": "delivery", "delivered": "the cadence period"},
+)
+
+_TICK_RESULTS = ("captain_missing", "captain_missing_backoff", "send_backoff", "board_unreadable", "skipped",
+                 "delivered", "not_delivered", "error")
+
+WAKE_TICK = Machine(
+    "wake_tick",
+    ("tick_start", *_TICK_RESULTS),
+    _TICK_RESULTS,
+    [
+        rule("tick_start", "captain_missing", "lookup_found_no_seat"),
+        rule("tick_start", "captain_missing_backoff", "lookup_backing_off"),
+        rule("tick_start", "send_backoff", "send_backing_off"),
+        rule("tick_start", "board_unreadable", "board_read_failed"),
+        rule("tick_start", "skipped", "precondition_failed"),
+        rule("tick_start", "delivered", "send_sent"),
+        rule("tick_start", "not_delivered", "send_not_sent"),
+        rule("tick_start", "error", "tick_error"),
+    ],
+)
+
 PUBLISHED = {
     "seat_state.SEAT_STATE": SEAT_STATE,
     "locked_file.LOCK": LOCK,
@@ -160,6 +191,8 @@ PUBLISHED = {
     "wake_delivery.WAKE_RECORD": WAKE_RECORD,
     "models.TASK": TASK,
     "states.CARD": CARD,
+    "reasons.ROUTINE_DUTIES": ROUTINE_DUTIES,
+    "wake_cycle.WAKE_TICK": WAKE_TICK,
     "mail.WAKE_FILE": WAKE_FILE,
     "mail.INBOX_MESSAGE": INBOX_MESSAGE,
 }
