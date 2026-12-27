@@ -4,6 +4,7 @@
 
 `skills/agent-fleet/scripts/agent_mail.py` sends, lists, reads, and deletes the message files in an agent's inbox, against the [Agent Mail Requirements](../requirements/agent-mail-requirements.md).
 Its library is the module `mail.py`, which holds the send path and the inbox files, and the module `mail_cli.py`, which holds the command line, both in the agent-fleet skill's own package beside the script.
+A top-level `mail` shim module re-exports the package's `mail.py`, so herdr imports it as `mail`.
 It builds on [Fleet Configuration and Agent File Layout](fleet-config.md) and the [Tolerant CLI](cli-tolerance.md).
 Agent Mail Usage shows agents how to use it.
 
@@ -25,7 +26,7 @@ Each inbox holds:
 - `read/`, for files already read or deleted;
 - `.gitignore`, holding the single line `*`, so mail is never committed.
 
-The tool creates missing paths through the shared reader's [Missing Inboxes](fleet-config.md#missing-inboxes) rule, which resolves and checks every path first, refusing an escape from the agent root, including through a symlink.
+The tool creates missing paths through the shared helper of [Missing Inboxes](fleet-config.md#missing-inboxes), agent-fleet's `inbox.ensure`, which resolves and checks every path first, refusing an escape from the agent root, including through a symlink.
 It then creates, in this order, whatever is missing: the agent folder, `_inbox/`, `read/`, and `.gitignore`, and reports a note record of code `created`, with the path in `file`, for each.
 Existing files, including an existing `.gitignore`, are left unchanged; an existing inbox missing `read/` or `.gitignore` gets them added, with a note record each.
 This applies to `send`, to `list`, and to `read` and `delete` for any agent in the map.
@@ -77,8 +78,8 @@ The file starts with front matter, then the text:
 schema: 1
 kind: agent-fleet-message
 message_kind: message
-id: 20261218T093000-0500-FleetCaptain-builder-1
-from: FleetCaptain@myfleet
+id: 20261218T093000-0500-fleetcaptain-review-needed
+from: fleetcaptain@myfleet
 to: builder-1@myfleet
 sent: 2026-12-18T09:30:00-05:00
 subject: Review needed
@@ -102,9 +103,9 @@ Traces To: R-MAIL-001, R-MAIL-006, R-MAIL-008, R-MAIL-010
 - `list [AGENT]` prints the unread items of the inbox, oldest first.
   Without `AGENT` it uses the agent whose folder the current directory is in, reported with `note_default`.
   `--all`, or its synonym `--full`, adds the items in `read/` and lists every item with no cap, as [Agent-Friendly Output](cli-tolerance.md#agent-friendly-output) says.
-- `read ID` prints the message, then moves it to `read/`.
+- `read ID` prints the whole document, flushes it, then moves the file to `read/`.
   `--keep` prints it and leaves it unread.
-- `drain [AGENT]` prints the unread items, oldest first as `list` orders them, each with its full content, and moves each to `read/` only after it has been printed and flushed, so a failure part way leaves the rest unread.
+- `drain [AGENT]` prints the unread items, oldest first as `list` orders them, each as its whole document, and moves each file to `read/` only after the document has been printed and flushed, so a failure part way leaves the rest unread.
   It drains at most `--limit N` items, else the fleet configuration's `mail.drain_limit`, else 10; a limit below 1 is refused.
   When more unread items remain, it reports `remaining_unread` as a count and a remedy whose command is `drain` again, after the drained ones.
   Without `AGENT` it uses the agent whose folder the current directory is in, reported with `note_default`.
@@ -133,9 +134,9 @@ Hidden files, `.gitignore` among them, and folders are not items.
 - Wake files are the `<wake id>.md` files that the daemon writes, as [Safe-Send Integration](agent-fleet.md#safe-send-integration) says, with the front matter of [Inbox Files](file-formats-agent-fleet.md#inbox-files), a `message_kind` of `wake`, and the wake text as the body.
   The tool lists one with `from` and `sent` from its front matter and the wake id as `id`.
 - `read` and `delete` treat a wake file like a message: print and move to `read/`, or move, or remove with `--force`.
-  A wake file's `state` field and the folder that holds it move together, as [Wake File](state-machines-agent-fleet.md#wake-file) says.
+  A wake file's read state is the folder that holds it, as [Wake File](state-machines-agent-fleet.md#wake-file) says, so the move alone records it.
 - The daemon's own tidy of expired wake files keeps working as it does now.
-  The tool never renames or rewrites a wake file, except by the moves of `read` and `delete`.
+  The tool never renames or rewrites a wake file, except by the moves of `read` and `delete`, and a message or wake file's content is never changed (R-FMT-013).
 - A file in an old format, such as a headerless wake file or a message whose front matter lacks `schema` and `kind`, is refused with the `old_format` error that names the file, and the `agent-fleet-migrate` skill rewrites it.
 
 ## Long Messages From `herdr_send.py`

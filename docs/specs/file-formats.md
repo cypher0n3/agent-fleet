@@ -114,7 +114,8 @@ A pane is never part of an address, and it is stored in its own `pane` field whe
 
 A tool that accepts a bare name resolves it to `name@fleet` with the one resolver `identity.resolve()` before it stores or prints it, and a name with no resolvable fleet is a usage error.
 The reserved sender names, `operator` and every name beginning `operator`, and `fleet-monitor`, are one closed list in the module `identity`, and they are compared without regard to case.
-Names are matched without regard to case on input, and the stored name keeps the spelling of its key in the agents map.
+Names are matched without regard to case on input, and a stored address is lowercase (OQ-12).
+The lookup of an agent's folder still uses the spelling of the agents-map key.
 
 An identity record has `name`, `fleet`, and `type`, and `tui` when the TUI is known, named as herdr's `--tui` names it (Q-KIND).
 The `name@fleet` string is also the form of command input and display.
