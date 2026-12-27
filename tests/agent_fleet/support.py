@@ -18,7 +18,7 @@ def load(name):
 
 SCRIPTS_TOOL = Path(__file__).resolve().parents[2] / "skills" / "agent-fleet" / "scripts"
 mail, mail_cli, inbox = load("mail"), load("mail_cli"), load("inbox")
-entry_cli, entries, roles, tuis = load("entry_cli"), load("entries"), load("roles"), load("tuis")
+entries, roles, tuis, fleet_agents_cli = load("entries"), load("roles"), load("tuis"), load("fleet_agents_cli")
 wakes, duties = load("wakes"), load("duties")
 
 ZONE = timezone(timedelta(hours=-5))
@@ -87,13 +87,17 @@ class FleetCase(unittest.TestCase):
 
     def entry(self, *argv, **kwargs):
         """Run `fleet_agents.py` with the fixed clock and return the run."""
-        return self.call("entry", *argv, tool=entry_cli, **kwargs)
+        return self.call("entry", *argv, tool=fleet_agents_cli, **kwargs)
 
-    def call(self, *argv, env=None, cwd=None, stdin=None, pane_name=lambda pane: None, tool=mail_cli):
+    def agent(self, *argv, rows=(), **kwargs):
+        """Run `fleet_agents.py agent` with these herdr agent list rows."""
+        return self.call("agent", *argv, tool=fleet_agents_cli, rows=rows, **kwargs)
+
+    def call(self, *argv, env=None, cwd=None, stdin=None, pane_name=lambda pane: None, tool=mail_cli, rows=()):
         """Run a tool's command line, `agent_mail.py` unless `tool` says otherwise, with the fixed clock."""
         out, err = io.StringIO(), io.StringIO()
         process = mail_cli.Process(self.env if env is None else env, cwd or self.dir, lambda: self.now,
-                                   stdin or io.StringIO(), pane_name)
+                                   stdin or io.StringIO(), pane_name, lambda: list(rows))
         status = tool.main(list(argv), out, err, process)
         return Run(status, out.getvalue(), err.getvalue())
 

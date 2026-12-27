@@ -12,6 +12,8 @@ The checks return problems, each a record of `agent`, `rule`, and `message`, so 
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from agent_fleet_lib import identity
 from agent_fleet_lib.errors import FleetError, UsageError
 from agent_fleet_lib.fleet_config import FleetConfig
@@ -57,19 +59,24 @@ def _lane_problems(config: FleetConfig) -> list[dict]:
     return found
 
 
-def _folder_problems(config: FleetConfig) -> list[dict]:
-    """Compare each existing agent folder's lane with the entry's, and report a folder that has no entry."""
+def folder_map(config: FleetConfig) -> dict[str, tuple[str | None, Path]]:
+    """Return each existing agent folder by name, with its lane (or None) and its path."""
     root = config.work_root / config.root
     if not root.is_dir():
-        return []
-    folders: dict[str, str | None] = {}
+        return {}
+    folders: dict[str, tuple[str | None, Path]] = {}
     for path in sorted(root.iterdir()):
         if path.is_dir() and path.name.startswith("+"):
-            folders.update({child.name: path.name[1:] for child in sorted(path.iterdir()) if child.is_dir()})
+            folders.update({child.name: (path.name[1:], child) for child in sorted(path.iterdir()) if child.is_dir()})
         elif path.is_dir() and not path.name.startswith(("_", ".")):
-            folders[path.name] = None
+            folders[path.name] = (None, path)
+    return folders
+
+
+def _folder_problems(config: FleetConfig) -> list[dict]:
+    """Compare each existing agent folder's lane with the entry's, and report a folder that has no entry."""
     found = []
-    for name, lane in folders.items():
+    for name, (lane, _path) in folder_map(config).items():
         key = config.entry_key(name)
         if key is None:
             found.append(_problem(None, "unlisted_folder", f"the folder of {name!r} has no entry in the agents map"))

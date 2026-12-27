@@ -30,7 +30,7 @@ class TuiTests(FleetCase):
         built = tuis.merged(config_of(self.dir))
         self.assertEqual(set(built), {"agy", "claude", "codex", "cursor", "grok", "pi", "xorc"})
         self.assertEqual(set(built["claude"]["setting_args"]), {"model", "effort"})
-        self.assertEqual(built["codex"], {})
+        self.assertEqual((built["codex"], built["xorc"]), ({}, {}))
 
     def test_a_project_tui_replaces_the_built_in_of_the_same_name_and_adds_others(self):
         project = {"codex": {"setting_args": {"model": ["-m", "{model}"]}}, "mine": {}}

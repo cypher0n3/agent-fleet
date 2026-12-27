@@ -12,7 +12,6 @@ The command is `entry ACTION [NAME] [KEY] [VALUE]`; `ACTION` is folded to the co
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TextIO
 
 from agent_fleet_lib import envelope, fleet_config, tolerant_cli
 from agent_fleet_lib.errors import FleetError, UsageError, remedy
@@ -21,9 +20,10 @@ from agent_fleet_lib.input_repair import CommandSpec, Field, fold
 from agent_fleet_lib.records import result_record
 from agent_fleet_lib.tolerant_cli import Command
 
-from . import cli_run, entries, inbox, roles
+from . import entries, inbox, roles
 from .cli_run import Handled, Process
 
+LIST_CAP = 20
 ACTIONS = ("list", "show", "add", "set", "unset", "remove", "validate")
 CHANGING = ("add", "set", "unset", "remove")
 LISTS = ("backend", "arg", "specializations")
@@ -31,10 +31,9 @@ STRINGS = ("action", "name", "key", "value", "purpose", "tui", "model", "effort"
            "role", "seat_dir", "config", "fleet")
 SYNONYMS = {"lead": "captain", "kind": "tui", "why": "purpose", "specialisations": "specializations"}
 SUMMARY = "List, show, add, set, unset, remove, and validate the entries of the agents map"
-COMMAND = Command(CommandSpec("entry", tuple(Field(item) for item in (*STRINGS, *LISTS, "dry_run")), SYNONYMS,
+COMMAND = Command(CommandSpec("entry", tuple(Field(item) for item in (*STRINGS, *LISTS, "dry_run", "all")), SYNONYMS,
                               changes=True),
-                  frozenset({"dry_run"}), frozenset(LISTS), ("action", "name", "key", "value"), summary=SUMMARY)
-CLI = tolerant_cli.Cli((COMMAND,))
+                  frozenset({"dry_run", "all"}), frozenset(LISTS), ("action", "name", "key", "value"), summary=SUMMARY)
 
 
 def _fields(arguments: dict, action: str, key: str | None, value: object) -> dict:
@@ -90,10 +89,15 @@ def _show(config: FleetConfig, key: str) -> dict:
     return {"name": key, **config.agents[key], "role": roles.role_of(config, key)}
 
 
-def _listing(config: FleetConfig, name: str | None) -> dict:
+def _listing(config: FleetConfig, name: str | None, show_all: bool) -> dict:
     if name is None:
-        shown = [_show(config, key) for key in config.agents]
-        return {"items": shown, "summary": {"text": f"{len(shown)} agents", "counts": {"agents": len(shown)}}}
+        found = list(config.agents)
+        shown = [_show(config, key) for key in (found if show_all else found[:LIST_CAP])]
+        document: dict = {"items": shown, "summary": {"text": f"{len(found)} agents", "counts": {"agents": len(found)}}}
+        if len(shown) < len(found):
+            document["left_out"] = len(found) - len(shown)
+            document["remedies"] = [remedy("list every entry", ["fleet_agents.py", "entry", "list", "--all"])]
+        return document
     key = config.entry_key(name)
     if key is None:
         raise FleetError("agent_not_found", f"{name!r} is not in the agents map", subject=name,
@@ -124,7 +128,7 @@ def handle(operation: tolerant_cli.Parsed, process: Process, extra: list[dict]) 
     notes = [*extra, *operation.notes]
     name, key, dry = given.get("name"), given.get("key"), bool(given.get("dry_run"))
     if action in ("list", "show"):
-        document = _listing(config, name)
+        document = _listing(config, name, bool(given.get("all")))
     elif action == "validate":
         document = _validate(config, notes)
     else:
@@ -140,9 +144,3 @@ def handle(operation: tolerant_cli.Parsed, process: Process, extra: list[dict]) 
         if action == "add" and not dry:
             inbox.ensure(_load(given, process), str(name), False, notes)
     return {**document, **({"notes": notes} if notes else {})}, []
-
-
-def main(argv: list[str] | None = None, stdout: TextIO | None = None, stderr: TextIO | None = None,
-         process: Process | None = None) -> int:
-    """Run the command line and return the exit status."""
-    return cli_run.main(CLI, handle, argv, stdout, stderr, process)

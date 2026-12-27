@@ -85,6 +85,17 @@ class EntryCommandTests(FleetCase):
         self.assertEqual(self.ok_entry("show", "WORKER1").doc["entry"]["tui"], "claude")
         self.assertEqual(self.entry("show", "ghost").error["code"], "agent_not_found")
 
+    def test_list_is_capped_at_twenty_and_all_lists_every_entry(self):
+        path = self.dir / "agents" / "fleet-config.yaml"
+        extra = "".join(f"  extra{number:02d}: {{purpose: p, tui: claude}}\n" for number in range(20))
+        path.write_text(path.read_text(encoding="utf-8") + extra, encoding="utf-8")
+        capped = self.ok_entry("list").doc
+        self.assertEqual((len(capped["items"]), capped["left_out"]), (20, 4))
+        self.assertEqual(capped["summary"]["counts"], {"agents": 24})
+        self.assertIn("--all", capped["remedies"][0]["command"])
+        full = self.ok_entry("list", "--all").doc
+        self.assertEqual((len(full["items"]), "left_out" in full), (24, False))
+
     def ok_entry(self, *argv, **kwargs):
         """Run an entry command that must succeed."""
         run = self.entry(*argv, **kwargs)

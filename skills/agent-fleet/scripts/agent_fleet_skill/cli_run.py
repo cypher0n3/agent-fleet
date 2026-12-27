@@ -26,13 +26,14 @@ Handler = Callable[[tolerant_cli.Parsed, "Process", list[dict]], Handled]
 
 @dataclass
 class Process:
-    """What the run reads from the process: environment, working folder, clock, standard input, and herdr lookup."""
+    """What the run reads from the process: environment, working folder, clock, input, and the herdr lookups."""
 
     environ: Mapping[str, str] = field(default_factory=lambda: os.environ)
     cwd: Path = field(default_factory=Path.cwd)
     clock: Callable[[], datetime] = time_forms.now_datetime
     stdin: TextIO = field(default_factory=lambda: sys.stdin)
     pane_name: Callable[[str], str | None] = herdr_names.pane_name
+    agents: Callable[[], list[dict]] = herdr_names.live_agents
 
 
 def run(cli: tolerant_cli.Cli, handle: Handler, argv: list[str], process: Process) -> tuple[dict, int, list[After]]:
