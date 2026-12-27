@@ -61,7 +61,7 @@ A tool calls it once for each other skill it needs, such as the send tool of `he
 
 Traces To: R-PKG-007, R-OUT-008
 
-A missing skill fails with exit code `1` and the error record of the [output contracts](output-contracts.md#error-records), with these fields.
+A missing skill fails with exit code `13` and the error record of the [output contracts](output-contracts.md#error-records), with these fields.
 
 - `code`: `skill_missing`.
 - `subject`: the name of the missing skill.
@@ -69,6 +69,11 @@ A missing skill fails with exit code `1` and the error record of the [output con
 - `candidates`: the skills roots that were searched.
 
 The bootstrap cannot import the shared record writer before the shared skill is found, so it prints the same record as one small YAML document written by hand, using the standard library only, and exits.
+The block is plain, readable code.
+When the shared skill is found, the loader in the library reports every other error.
+The one error the block reports itself is the missing library: its record holds `code: skill_missing`, a `message` that names `agent-fleet-lib` and says to install the agent-fleet skills with dotagents (see the agent-fleet README), `subject`, and `retryable: false`, with exit code `13`.
+It leaves out `remedy`, `candidates`, and the terminal line.
+Written readably the block is about fifteen lines, which is over the duplicate-code check's four-line threshold when several tools carry it (owner ruling OQ-LINT is no lint exception), so the gate cannot be green with more than one tool until the owner settles that.
 
 ## One Source Copy of Shared Code
 

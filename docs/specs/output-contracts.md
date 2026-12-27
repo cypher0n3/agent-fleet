@@ -129,6 +129,7 @@ The rows are:
 - `14`, `target_not_ready`: the target agent or backend is not ready, such as a blocked dialog, a trust dialog, or no room.
 - `15`, `budget_refused`: the budget gate refused the start.
 - `16`, `integrity_failure`: a file, a state, or a policy is unusable in a way that only the operator can clear, which a service manager must not restart.
+- `17`, `approval_required`: the change needs the user's explicit approval.
 - `130`, `interrupted`: the caller interrupted the command.
 - `143`, `terminated`: the command was terminated.
 

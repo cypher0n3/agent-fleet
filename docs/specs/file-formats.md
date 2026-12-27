@@ -131,7 +131,7 @@ A tool refuses a type that is not in that list, and it never stores an agent's n
 
 Traces To: R-FMT-021, R-FMT-022, R-FMT-023
 
-A field that holds the highest id assigned so far is declared in the schema as an id counter, with the annotation `id_counter: true`, because an id must not be reused after its item is deleted.
+A field that holds the highest id assigned so far is declared in the schema as an id counter, with the annotation `x-id-counter`, because an id must not be reused after its item is deleted.
 The id counters are `meta.last_ruling` of the decision log and `meta.last_entry` of a work log day file.
 The decision log has no letter counter, because cards are never deleted and the next letter follows the highest letter held.
 Every other field that can be worked out from other stored fields is removed.
