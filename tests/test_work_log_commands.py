@@ -100,7 +100,8 @@ class AddTest(CommandCase):
         self.ok("add", "T", "--type", "note", "--ref", "card:AB", "--ref", "PLOT_thread:x")
         self.assertEqual([ref["type"] for ref in self.ok("show", "1")["entry"]["refs"]], ["card", "plot-thread"])
         path.write_text("ref_kinds: [sail]\n", encoding="utf-8")
-        self.assertIn({"code": "normalized", "from": "ref_kinds", "to": "ref_types", "file": str(path)},
+        self.assertIn({"code": "repaired", "step": "key_synonym", "from": "ref_kinds", "to": "ref_types",
+                       "file": str(path)},
                       self.ok("add", "T", "--type", "note", "--ref", "sail:x")["notes"])
         path.write_text("ref_kinds: [sail]\nref_types: [card]\n", encoding="utf-8")
         ignored = {"code": "source_ignored", "from": "ref_kinds", "to": "ref_types", "file": str(path)}

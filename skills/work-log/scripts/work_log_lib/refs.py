@@ -19,8 +19,8 @@ def known_types(folder: Path, notes: list[dict]) -> list[str]:
         try:
             settings = yaml_subset.loads(fileio.read_text(path)) or {}
             if _OLD_KEY in settings:
-                code = "source_ignored" if "ref_types" in settings else "normalized"
-                notes.append(records.note(code, old=_OLD_KEY, new="ref_types", file=str(path)))
+                code, step = ("source_ignored", None) if "ref_types" in settings else ("repaired", "key_synonym")
+                notes.append(records.note(code, old=_OLD_KEY, new="ref_types", file=str(path), step=step))
             own = settings.get("ref_types", settings.get(_OLD_KEY)) or []
         except (OSError, UnicodeError, AttributeError, FleetError, yaml_subset.YamlError):
             own = None
