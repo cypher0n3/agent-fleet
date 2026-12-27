@@ -16,7 +16,7 @@ The skill follows the decision-log layout:
 
 - `skills/work-log/SKILL.md` and `agents/openai.yaml`.
 - `skills/work-log/scripts/work_log.py`, a thin entry point, over the library package `work_log_lib/` in the same folder.
-- `skills/work-log/assets/work-log-schema.json`, the validation schema within the [schema subset](yaml-lite.md#schema-subset).
+- `skills/work-log/assets/work-log-root-schema.yaml` and `skills/work-log/assets/work-log-day-schema.yaml`, the validation schemas of the two work-log file kinds, `agent-fleet-work-log-root` and `agent-fleet-work-log-day`, one schema file for each kind within the [schema subset](yaml-lite.md#schema-subset), as [Schemas](file-formats.md#schemas) requires.
 - `skills/work-log/assets/timezone-codes.yaml`, the table of time zone codes; see [Zone Codes](#zone-codes).
 - `skills/work-log/scripts/refresh_timezone_codes.py`, which regenerates that table.
 

@@ -56,7 +56,7 @@ A missing file is the error code `file_not_found` with the path as its `subject`
 Traces To: R-TODOS-009
 
 The file is a YAML mapping read and written through `yaml_lite`.
-`todos-schema.json` is the one definition of the fields, their types, and their allowed values, and it is checked with `schema_lite`; this specification does not list them again.
+`todos-schema.yaml` is the one definition of the fields, their types, and their allowed values, and it is checked with `schema_lite`; this specification does not list them again.
 The `claim` record holds the agent that holds a fleet task claim, as [Claim](file-formats-task-management.md#claim) defines.
 `refs` and the top-level `config` section are described in [Refs](#refs).
 The example `todos-example.yaml` shows a valid file, and a unit test keeps it valid.
