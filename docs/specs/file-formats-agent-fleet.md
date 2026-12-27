@@ -74,7 +74,10 @@ A reading is a record of `read_at`, `result` (`ok` or `unreadable`), `dry_run`, 
 An `unreadable` reading holds `error` in place of those, a code from the closed list of meter error codes (`command_failed`, `command_timeout`, and `invalid_output`).
 Each field holds a reading or null, and nothing in the log is read to find any of them.
 
-The notional gate's record of a pool holds `seats`, a map from a seat name to `kind`, `model`, `effort`, `started_at`, `used`, and `resets`, written when the gate allows the seat and removed when the seat's task leaves `in_progress`, `burn_check`, null or a record of `started_at`, `used`, and `resets`, and `burn`, a map from a model to a map from an effort to a list of the last ten measured points per hour, oldest first.
+The notional gate's record of a pool holds `seats`, `burn_check`, and `burn`.
+`seats` is a map from a seat name to `kind`, `model`, `effort`, `started_at`, `used`, and `resets`; a record is written when the gate allows the seat, kept while the seat's task is `blocked`, and removed when the task reaches a final status.
+`burn_check` is null or a record of `started_at`, `used`, and `resets`.
+`burn` is a map from a model to a map from an effort to a list of the last ten measured points per hour, oldest first.
 
 The notes record holds `last_shown`, a map from a note level to the time of the last note shown at that level, `held`, a list of records of `key`, `at`, and `cause` (`rate_limit` or `quiet_hours`) for the notes held since the last note shown, and `recent`, a list of records of `at`, `level`, and `result` for the notes of the last 24 hours, oldest first.
 

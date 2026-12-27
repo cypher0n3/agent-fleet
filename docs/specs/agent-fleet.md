@@ -1242,7 +1242,8 @@ The captain SHALL open the seat with exactly the facts it declared.
      Otherwise the line is `mark - reserve_points`.
    - The gate denies at or past the line, and never keys on the hard cap, because closing seats at the cap overshoots it.
 8. The burn check limits how many notional seats run on the pool.
-   The seats running are counted from the board and not from the log: they are the in-progress tasks tagged `notional` and `budget:<pool>`, since notional work is labeled on the board.
+   The seats running are counted from the board and not from the log: they are the tasks in `in_progress` or `in_review` tagged `notional` and `budget:<pool>`, since notional work is labeled on the board.
+   A `blocked` task is not counted as running, so burn tracking pauses while it is blocked and resumes when it leaves `blocked` (OQ-17g): its stored seat record is kept, and a burn check that has no running task only because every task is blocked is not reset.
    An in-progress `notional` task with no `budget:<pool>` tag, on a non-local or unknown seat, counts as running on every pool, so a missing tag can only block.
    A task whose tags are malformed (Board Tag Handling) counts the same way.
    When none runs, one is allowed.
@@ -1396,7 +1397,7 @@ For a malformed task:
 
 - the captain's wake carries the warning `malformed_tags`, with the task id as its subject, when the task is open, and a done or cancelled task is ignored, since it cannot feed the pool or the gate;
 - the task does not count as tagged `pool`, so it is not counted against `evergreen.min_units`;
-- in the notional gate's running-seat count, an in-progress task with malformed tags on a non-local seat, or with no seat, counts as notional on every pool, so malformed tags can only block.
+- in the notional gate's running-seat count, a task in `in_progress` or `in_review` with malformed tags on a non-local seat, or with no seat, counts as notional on every pool, so malformed tags can only block.
 
 The task-management tool refuses to write a `tags` value that is not a list of strings and exits with an error record, so a malformed value reaches the board only through a hand edit.
 

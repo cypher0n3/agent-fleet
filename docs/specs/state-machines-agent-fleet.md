@@ -626,7 +626,8 @@ The states are:
 
 - `unstarted`: an open task with the `pool` tag, status `pending`, and no assignee.
 - `assigned`: a `pool` task with an assignee and status `pending`.
-- `started`: a `pool` task whose status is `in_progress`, `blocked`, or `in_review`.
+- `started`: a `pool` task whose status is `in_progress` or `in_review`.
+- `paused`: a `pool` task whose status is `blocked`, so it counts as started again once it leaves `blocked` (OQ-17g).
 - `closed`: a `pool` task in a final status.
   Final.
 
@@ -635,7 +636,8 @@ The transitions are:
 - `unstarted` to `assigned` on `captain_assigns`.
 - `assigned` to `unstarted` on `assignee_removed`.
 - `assigned` to `started` on `agent_starts`.
-- `started` to `closed` on `task_finished`.
+- `started` to `paused` on `task_blocked`, and `paused` to `started` on `task_unblocked`.
+- `started` or `paused` to `closed` on `task_finished`.
 - `unstarted` or `assigned` to `closed` on `task_finished`.
 
 The fleet warns that the pool is low when the count of `unstarted` tasks is below `evergreen.min_units`.
