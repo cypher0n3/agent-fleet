@@ -289,7 +289,7 @@ class CommandLineTests(BoardCase):
             runpy.run_path(str(script), run_name="not_main")
             self.assertTrue(any("agent-fleet-lib" in entry for entry in sys.path))
         out = io.StringIO()
-        with mock.patch.object(sys, "stdout", out), mock.patch("os.path.isfile", return_value=False), \
+        with mock.patch.object(sys, "stdout", out), mock.patch.object(Path, "is_file", return_value=False), \
                 self.assertRaises(SystemExit) as stop:
             runpy.run_path(str(script), run_name="not_main")
         self.assertEqual(stop.exception.code, 13)
