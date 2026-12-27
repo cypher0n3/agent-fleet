@@ -61,7 +61,7 @@ A tool calls it once for each other skill it needs, such as the send tool of `he
 
 Traces To: R-PKG-007, R-OUT-008
 
-A missing skill fails with exit code `1` and the error record of the [output contracts](output-contracts.md#error-records), with these fields.
+A missing skill fails with exit code `13` and the error record of the [output contracts](output-contracts.md#error-records), with these fields.
 
 - `code`: `skill_missing`.
 - `subject`: the name of the missing skill.

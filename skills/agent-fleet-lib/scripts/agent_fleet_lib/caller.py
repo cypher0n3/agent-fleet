@@ -17,6 +17,7 @@ from pathlib import Path
 
 from .errors import FleetError, remedy
 from .fleet_config import FLEET_VARIABLE, FleetConfig
+from .records import note
 from .identity import KIND_PATTERN, agent_types, check_name, definitions_folder, definitions_source
 from .input_repair import MAX_CANDIDATES
 
@@ -81,20 +82,26 @@ def _type_of(config: FleetConfig, name: str, types: frozenset[str]) -> str:
                      remedies=[remedy(f"set `type` on {name} in the agents map")])
 
 
-def identify(config: FleetConfig, cwd: Path, types: frozenset[str] | None = None) -> Caller:
+def identify(config: FleetConfig, cwd: Path, types: frozenset[str] | None = None,
+             notes: list[dict] | None = None) -> Caller:
     """Return the caller: the agent of `cwd`, the fleet of the configuration, and its identity record fields.
+
+    A mixed-case agents-map name is folded to lowercase, with a `case_fold` repair note in `notes`.
 
     `types` is the closed list of agent types; the default reads the agent definitions folder named by the
     configuration key `agent_types.source`, else the folder `agent_sources` beside the skills root.
     """
-    name = agent_name(config, cwd)
+    key = agent_name(config, cwd)
+    name = key.lower()
+    if name != key and notes is not None:
+        notes.append(note("repaired", switch="agents", old=key, new=name, step="case_fold"))
     if config.fleet is None:
         raise _unknown(f"the fleet of {name} is unknown: name it with --fleet, {FLEET_VARIABLE}, or the fleet key",
                        config, name)
-    check_name(name.lower())
+    check_name(name)
     if types is None:
         source = definitions_folder(SKILLS_ROOT, config.body.get("agent_types", {}).get("source"))
         types = agent_types(definitions_source(source))
-    kind = config.agents[name].get("kind")
-    return Caller(name, config.fleet, f"{name}@{check_name(config.fleet, 'fleet')}", _type_of(config, name, types),
+    kind = config.agents[key].get("kind")
+    return Caller(name, config.fleet, f"{name}@{check_name(config.fleet, 'fleet')}", _type_of(config, key, types),
                   kind if isinstance(kind, str) and KIND_PATTERN.fullmatch(kind) else None)

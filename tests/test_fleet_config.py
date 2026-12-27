@@ -224,17 +224,28 @@ class CallerTests(Base):
         config = self.config()
         agents = self.work / "agents"
         found = caller.identify(config, agents / "ada", TYPES)
-        self.assertEqual((found.name, found.fleet, found.address), ("Ada", "atlas", "Ada@atlas"))
-        self.assertEqual(caller.identify(config, agents / "ADA" / "repos" / "x", TYPES).address, "Ada@atlas")
+        self.assertEqual((found.name, found.fleet, found.address), ("ada", "atlas", "ada@atlas"))
+        self.assertEqual(caller.identify(config, agents / "ADA" / "repos" / "x", TYPES).address, "ada@atlas")
         self.assertEqual(caller.identify(config, agents / "+builders" / "Peer1", TYPES).name, "peer1")
 
     def test_the_caller_is_an_identity_record(self):
         config = self.config()
         agents = self.work / "agents"
         self.assertEqual(caller.identify(config, agents / "ada", TYPES).record(),
-                         {"name": "Ada", "fleet": "atlas", "type": "coder", "kind": "claude"})
+                         {"name": "ada", "fleet": "atlas", "type": "coder", "kind": "claude"})
         peer = caller.identify(config, agents / "peer1", TYPES)
         self.assertEqual((peer.type, peer.kind), ("reviewer", "claude"))
+
+    def test_a_mixed_case_name_is_folded_with_a_note(self):
+        config = self.config()
+        notes = []
+        found = caller.identify(config, self.work / "agents" / "ada", TYPES, notes)
+        self.assertEqual(found.name, "ada")
+        self.assertEqual([(n["code"], n["step"], n["from"], n["to"]) for n in notes],
+                         [("repaired", "case_fold", "Ada", "ada")])
+        notes.clear()
+        caller.identify(config, self.work / "agents" / "peer1", TYPES, notes)
+        self.assertEqual(notes, [])
 
     def test_a_record_has_no_kind_when_the_entry_kind_is_not_a_kind_name(self):
         self.tracked("fleet: atlas\nagents:\n  ada:\n    purpose: x\n    kind: Not A Kind\n    type: coder\n")
