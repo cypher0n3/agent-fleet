@@ -38,6 +38,7 @@ CLI_FILE = "cli.yaml"
 STDIN_NAME = "standard input"
 _STEPS = ["case_fold", "separator_fold"]
 _SHORT = re.compile(r"-[A-Za-z](=.*)?", re.DOTALL)
+_SWITCH_LIKE = re.compile(r"-[A-Za-z].*", re.DOTALL)
 
 
 @dataclass(frozen=True)
@@ -92,13 +93,26 @@ class Cli:
                 return command
         return None
 
-    def is_flag(self, key: str) -> bool:
-        """Return whether `key` is a bare switch of any command."""
-        return any(resolve_field(command.spec, key) in command.flags for command in self.commands)
+    def command_in(self, argv: list[str]) -> Command | None:
+        """Return the command `argv` names: the only one of a tool with none, else the first word before `--`."""
+        if self.implicit:
+            return self.commands[0]
+        for token in argv[:argv.index("--")] if "--" in argv else argv:
+            found = None if token.startswith("-") else self.find(token)
+            if found is not None:
+                return found
+        return None
 
-    def is_short_flag(self, letter: str) -> bool:
-        """Return whether the one-letter switch `letter` is a bare switch of any command."""
-        return any(command.short.get(letter) in command.flags for command in self.commands)
+    def is_flag(self, key: str, command: Command | None = None) -> bool:
+        """Return whether `key` is a bare switch of `command`, or of any command when none is known."""
+        scope = (command,) if command else self.commands
+        return any(resolve_field(item.spec, key) in item.flags for item in scope)
+
+    def is_short_flag(self, letter: str, command: Command | None = None) -> bool:
+        """Return whether `letter` is a bare switch of `command`,, or of all declaring it."""
+        scope = (command,) if command else self.commands
+        declaring = [item for item in scope if letter in item.short]
+        return bool(declaring) and all(item.short[letter] in item.flags for item in declaring)
 
 
 @dataclass(frozen=True)
@@ -161,26 +175,53 @@ def _flag_value(text: str, key: str) -> bool:
     return folded == "true"
 
 
-def _split(cli: Cli, argv: list[str]) -> tuple[list[tuple[str, object]], list[str]]:
-    """Return the switches as (key, value) pairs and the positionals, wherever they stand in `argv`."""
+def _bundle(cli: Cli, command: Command | None, token: str) -> list[tuple[str, object]] | None:
+    """Return the pairs of a bundle of bare short switches such as `-dn`, or None when any letter is not one."""
+    letters = token[1:]
+    if not all(cli.is_short_flag(letter, command) for letter in letters):
+        return None
+    return [(f"-{letter}", True) for letter in letters]
+
+
+def _switch(cli: Cli, command: Command | None, token: str) -> tuple[str, bool, str, bool]:
+    """Return the key, whether `=` was written, the text after it, and whether the switch is bare, of a switch token."""
+    if token.startswith("--"):
+        key, equals, value = token[2:].partition("=")
+        return key, bool(equals), value, cli.is_flag(key, command)
+    return f"-{token[1]}", token[2:3] == "=", token[3:], cli.is_short_flag(token[1], command)
+
+
+def _scan(cli: Cli, argv: list[str],
+          command: Command | None = None) -> tuple[list[tuple[str, object]], list[tuple[int, str]]]:
+    """Return the switches as (key, value) pairs and the positionals as (index, word), wherever they stand in `argv`.
+
+    The switches are read by the rules of `command`, found in `argv` when it is not given: a bare switch takes no
+    value and any other takes the next token. A token of a dash, a letter, and more text is a switch too: a
+    bundle of bare short switches such as `-dn` is each of them, and any other, such as `-dVALUE`, is an unknown
+    switch that the repair refuses or strips, never a positional.
+    """
+    command = command or cli.command_in(argv)
     pairs: list[tuple[str, object]] = []
-    words: list[str] = []
+    words: list[tuple[int, str]] = []
     index = 0
     while index < len(argv):
         token = argv[index]
         index += 1
         if token == "--":
-            words.extend(argv[index:])
+            words.extend(enumerate(argv[index:], index))
             break
-        if token.startswith("--"):
-            key, equals, value = token[2:].partition("=")
-            flag = cli.is_flag(key)
-        elif _SHORT.fullmatch(token):
-            key, equals, value = f"-{token[1]}", token[2:3] == "=", token[3:]
-            flag = cli.is_short_flag(token[1])
-        else:
-            words.append(token)
+        if not (token.startswith("--") or _SWITCH_LIKE.fullmatch(token)):
+            words.append((index - 1, token))
             continue
+        bundled = None if token.startswith("--") or _SHORT.fullmatch(token) or "=" in token \
+            else _bundle(cli, command, token)
+        if bundled is not None:
+            pairs.extend(bundled)
+            continue
+        if bundled is None and _SWITCH_LIKE.fullmatch(token) and not _SHORT.fullmatch(token):
+            pairs.append((token, None))
+            continue
+        key, equals, value, flag = _switch(cli, command, token)
         if flag:
             pairs.append((key, _flag_value(value, key) if equals else True))
         elif equals:
@@ -191,6 +232,12 @@ def _split(cli: Cli, argv: list[str]) -> tuple[list[tuple[str, object]], list[st
         else:
             pairs.append((key, None))
     return pairs, words
+
+
+def _split(cli: Cli, argv: list[str], command: Command | None = None) -> tuple[list[tuple[str, object]], list[str]]:
+    """Return the switches as (key, value) pairs and the positionals, wherever they stand in `argv`."""
+    pairs, words = _scan(cli, argv, command)
+    return pairs, [word for _, word in words]
 
 
 def _command_note(given: str, command: Command) -> list[dict]:
@@ -427,12 +474,8 @@ def _first_is_document(cli: Cli, word: str) -> bool:
 
 def _without_word(cli: Cli, argv: list[str]) -> list[str]:
     """Return argv without its first positional, the one that named the document, wherever it stands."""
-    index = 0
-    while argv[index] != "--" and (argv[index].startswith("--") or _SHORT.fullmatch(argv[index])):
-        token = argv[index]
-        flag = cli.is_flag(token[2:]) if token.startswith("--") else cli.is_short_flag(token[1])
-        index += 1 if "=" in token or flag or index + 1 >= len(argv) else 2
-    return [*argv[:index], *argv[index + 2:]] if argv[index] == "--" else [*argv[:index], *argv[index + 1:]]
+    first = _scan(cli, argv)[1][0][0]
+    return [*argv[:first], *argv[first + 1:]]
 
 
 def _override(cli: Cli, argv: list[str], dictionary: dict | None) -> tuple[Parsed | None, list[str] | None]:
@@ -448,7 +491,7 @@ def _switch_arguments(cli: Cli, command: Command, argv: list[str], dictionary: d
     """Return the switches of `argv` read as overrides for `command`, with the notes of every repair."""
     arguments: dict = {}
     notes: list[dict] = []
-    for raw, value in command.long_pairs(_split(cli, argv)[0]):
+    for raw, value in command.long_pairs(_split(cli, argv, command)[0]):
         _store(command, arguments, notes, raw, value)
     repaired = repair(command.spec, arguments, dictionary, True)
     return Parsed(command.spec.name, repaired.arguments, [*notes, *repaired.notes])
@@ -488,9 +531,10 @@ def help_document(cli: Cli, argv: list[str]) -> dict | None:
 
     The tool-level help lists the commands; `COMMAND --help` lists that command's switches and positionals.
     """
-    if "--help" not in argv:
+    before = argv[:argv.index("--")] if "--" in argv else argv
+    if "--help" not in before:
         return None
-    words = _split(cli, [token for token in argv if token != "--help"])[1]
+    words = _split(cli, [token for token in before if token != "--help"])[1]
     if cli.implicit or not words:
         command = cli.commands[0] if cli.implicit else None
     else:
