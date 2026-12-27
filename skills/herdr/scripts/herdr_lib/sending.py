@@ -392,6 +392,7 @@ def _prompt_report(ctx: Context, target: target_mod.Target, waiter: Waiter, stor
                       error=dead.record())
         code = dead.exit_code
     report.update(pending_for_target=len(store.waiting()), dead_reported=store.unreported_dead(ctx.clock()))
+    ctx.notes.extend(item for item in store.notes if item not in ctx.notes)
     if store.warnings:
         report["warnings"] = store.warnings
     return report, code

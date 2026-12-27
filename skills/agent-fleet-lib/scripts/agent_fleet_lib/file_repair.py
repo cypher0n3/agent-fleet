@@ -48,10 +48,11 @@ def _repair_in_place(schema: dict, value: object, path: str, root: dict, diction
             value[name] = _repair_in_place(properties.get(name, others), value[name], f"{path}.{name}", root,
                                            dictionary, notes)
         for name, sub in properties.items():
-            default = resolve(sub, root).get("default")
-            if name not in value and default is not None:
-                value[name] = default
-                notes.append(note("defaulted", switch=f"{path}.{name}", new=default, step="default_filled"))
+            declared = resolve(sub, root)
+            if name not in value and "default" in declared:
+                value[name] = declared["default"]
+                notes.append(note("defaulted", switch=f"{path}.{name}", new=declared["default"],
+                                  step="default_filled"))
     elif isinstance(value, list):
         for index, item in enumerate(value):
             value[index] = _repair_in_place(schema.get("items", {}), item, f"{path}[{index}]", root, dictionary,

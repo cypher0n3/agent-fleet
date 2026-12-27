@@ -132,6 +132,7 @@ def _list(ctx: Context, args: argparse.Namespace) -> tuple[Report, int]:
                 pane[f"{key}_truncated"] = shown["truncated"]
         panes.append(pane)
         warnings.extend(store.warnings)
+        ctx.notes.extend(item for item in store.notes if item not in ctx.notes)
     report: Report = {"command": "pending list", "result": "listed", "panes": panes,
                       "summary": f"{totals['waiting']} waiting, {totals['dead']} dead, {totals['sent']} sent"}
     if warnings:

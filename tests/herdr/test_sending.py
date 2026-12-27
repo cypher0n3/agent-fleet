@@ -9,6 +9,7 @@ outcome is one of the closed list), R-STATE-018 and R-STATE-019 (`outcome`, `rea
 """
 
 import io
+import json
 import unittest
 from unittest import mock
 
@@ -229,6 +230,15 @@ class QueueTests(SendingCase):
         self.assertEqual(self.herdr.sent[0], ["pane", "run", "w1:p2", "An older saved message for this pane."])
         self.assertEqual(self.herdr.sent[1][:2], ["agent", "prompt"])
         self.assertEqual((self.store.get("old")["tier"], report["tier"]), (2, 1))
+
+    def test_a_repair_of_a_saved_record_is_a_note_in_the_prompts_notes(self):
+        self.saved("old", created=EPOCH - 10)
+        path = self.state / "saved-messages.ndjson"
+        document = json.loads(path.read_text(encoding="utf-8"))
+        del document["ended_at"]
+        path.write_text(json.dumps(document) + "\n", encoding="utf-8")
+        self.prompt()
+        self.assertEqual([n["code"] for n in self.ctx.notes if n["step"] == "default_filled"], ["defaulted"])
 
     def test_a_new_record_has_an_ended_at_that_is_null_until_a_final_state(self):
         self.busy()

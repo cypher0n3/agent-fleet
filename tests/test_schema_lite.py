@@ -166,6 +166,12 @@ class RefSiblingTests(unittest.TestCase):
         self.assertEqual((local["enum"], local["x-aliases"]), (["a"], "outer"))
         self.assertEqual(lite.resolve({"$ref": "#/$defs/s"}, root), root["$defs"]["s"])
 
+    def test_a_declared_null_default_fills_a_missing_field(self):
+        schema = {"type": "object", "properties": {"ended_at": {"type": ["string", "null"], "default": None}}}
+        document: dict = {}
+        notes = file_repair.repair_document(schema, document)
+        self.assertEqual((document, [note["step"] for note in notes]), ({"ended_at": None}, ["default_filled"]))
+
     def test_an_alias_repair_applies_through_a_closed_list_ref(self):
         schema = {"type": "object",
                   "properties": {"outcome": {"$ref": "closed-lists#/outcomes", "x-aliases": "outcome"}}}

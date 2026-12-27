@@ -234,12 +234,39 @@ class SchemaStateTests(StoreCase):
             with self.assertRaises(FleetError):
                 pending.schema_lite.check(pending.schema(), {"schema": 1, "kind": pending.KIND, **item}, "x")
 
-    def test_a_live_record_with_no_dead_reason_is_accepted_and_ended_at_is_required(self):
+    def test_a_live_record_with_no_dead_reason_is_accepted_and_a_new_one_must_carry_ended_at(self):
         self.assertIsNone(self.written())
         item = self.record("y")
         del item["ended_at"]
         with self.assertRaises(FleetError):
             self.store.save(item)
+
+
+class RepairTests(StoreCase):
+    """A stored record is repaired before it is refused (OQ-05)."""
+
+    def test_a_record_with_no_ended_at_reads_as_null_with_one_defaulted_note(self):
+        self.saved("a")
+        self.saved("b", created=EPOCH + 1)
+        path = self.state / "saved-messages.ndjson"
+        lines = []
+        for line in path.read_text(encoding="utf-8").splitlines():
+            document = json.loads(line)
+            del document["ended_at"]
+            lines.append(json.dumps(document))
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        self.assertEqual([r["ended_at"] for r in self.store.records()], [None, None])
+        self.assertEqual([(n["code"], n["step"]) for n in self.store.notes], [("defaulted", "default_filled")])
+        self.assertEqual(self.store.warnings, [])
+
+    def test_a_repaired_record_is_written_whole_by_the_next_change(self):
+        self.saved("a")
+        path = self.state / "saved-messages.ndjson"
+        document = json.loads(path.read_text(encoding="utf-8"))
+        del document["ended_at"]
+        path.write_text(json.dumps(document) + "\n", encoding="utf-8")
+        self.assertIsNotNone(self.store.claim("a", EPOCH + 1))
+        self.assertIn("ended_at", json.loads(path.read_text(encoding="utf-8")))
 
 
 class MachineTests(StoreCase):

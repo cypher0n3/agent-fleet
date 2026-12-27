@@ -80,6 +80,7 @@ class Store:
         self.root = root
         self.file = root / FILE_NAME
         self.warnings: list[dict] = []
+        self.notes: list[dict] = []
 
     def lock_file(self) -> Path:
         """Return the file the pane's one deliverer locks."""
@@ -87,12 +88,16 @@ class Store:
 
     def _load(self) -> list[dict]:
         """Return every record of every pane; an unreadable file raises and is never changed."""
+        found: list[dict] = []
         try:
-            return envelope.load_records(self.file, schema())
+            records = envelope.load_records(self.file, schema(), found)
         except FleetError as error:
             if error.code == "file_missing":
                 return []
             raise
+        # A repair is noted once, however often the file is read (OQ-05: repair first, with a note).
+        self.notes.extend(item for item in found if item not in self.notes)
+        return records
 
     def _everyone(self) -> list[dict]:
         """Read every record; a file that cannot be read is a warning and no records."""

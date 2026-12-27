@@ -93,6 +93,7 @@ properties:
       - string
       - "null"
     x-format: instant
+    default: null
 required:
   - schema
   - kind
