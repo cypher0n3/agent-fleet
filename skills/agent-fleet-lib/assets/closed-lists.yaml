@@ -13,6 +13,7 @@ kinds:
   - agent-fleet-backend-registry
   - agent-fleet-budget-watch
   - agent-fleet-todo
+  - agent-fleet-todo-settings
   - agent-fleet-decision-log
   - agent-fleet-work-log-root
   - agent-fleet-work-log-day
