@@ -400,7 +400,7 @@ Traces To: R-TODOS-099, R-TODOS-100, R-TODOS-101
 Settings come in three layers, most specific first.
 
 1. The board: the task file's top-level `config` mapping, with optional `ref_types`, a list of unique type names, and `trackers`, a mapping of tracker name to `{type, url}`; the schema refuses any other key.
-2. The user's file: `${XDG_CONFIG_HOME:-~/.config}/agent-fleet/todos-config.yaml`, beside `cli.yaml`, as [Layout](config-paths.md#layout) lists, holding the same two keys, checked against the same schema definition.
+2. The user's file: `${XDG_CONFIG_HOME:-~/.config}/agent-fleet/todos-config.yaml`, beside `cli.yaml`, as [Layout](config-paths.md#layout) lists, kind `agent-fleet-todo-settings`, with `schema` and `kind` first and then the same two keys, checked against `todos-settings-schema.yaml`.
    A missing file is no settings; a file that cannot be read or parsed, or that fails the schema, reports a note record of code `source_ignored`, with the path in `file` and no reason text, since a note has only `code`, `switch` or `file`, and `from` and `to`, and counts as no settings.
 3. The built-in types and trackers above.
 
