@@ -24,12 +24,13 @@ class StoreCase(unittest.TestCase):
         self.store = self.open()
 
     def open(self, env: dict[str, str] | None = None) -> Store:
-        """Return a store on the test's root that reads the test's clock."""
-        return Store(self.root, NEW_YORK if env is None else env, lambda: self.now, localtime=self.folder / "none")
+        """Return a store on the test's root that has the test's time."""
+        return Store(self.root, NEW_YORK if env is None else env, self.now, localtime=self.folder / "none")
 
     def wait(self, **units: int) -> None:
-        """Move the clock."""
+        """Move the clock, for a store with the same environment."""
         self.now += timedelta(**units)
+        self.store = self.open(dict(self.store.env))
 
     def add(self, title: str = "Built it", **values: object) -> tuple[Path, int, bool]:
         """Add an entry and return its file's path, number, and whether it is new."""

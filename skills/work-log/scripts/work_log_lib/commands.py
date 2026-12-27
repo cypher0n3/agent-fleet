@@ -116,17 +116,19 @@ class Commands:
         store, given = self.store, arguments.get("name")
         file = {"file": str(store.root_file)}
         if not given:
-            return {**file, "timezone": store.stored_zone(write=False),
+            return {**file, "timezone": store.stored_zone(),
                     "host_timezone": zones.host_zone(store.env, store.localtime)}
         name = store.table.spelled(str(given))
         if name != given:
             store.notes.append(records.note("normalized", switch="name", old=given, new=name, step="case_fold"))
-        old, fresh = self._current_zone(), store.is_fresh()
-        change = name != old or not store.root_is_readable()
-        if change and not fresh and not arguments.get("force"):
-            raise _needs_force("A new time zone moves every future day boundary.", ["timezone", name])
-        if change:
-            store.set_zone(name)
+        store.check_zone(name)
+        with store.changing():
+            old, fresh = self._current_zone(), store.is_fresh()
+            change = name != old or not store.root_is_readable()
+            if change and not fresh and not arguments.get("force"):
+                raise _needs_force("A new time zone moves every future day boundary.", ["timezone", name])
+            if change:
+                store.set_zone(name)
         outcome = "created" if fresh else "updated" if change else "unchanged"
         return {**file, "old_timezone": old, "timezone": name,
                 "result": records.result_record(outcome, "work_log_root", name, str(store.root_file), [
@@ -135,7 +137,7 @@ class Commands:
     def _current_zone(self) -> str | None:
         """Return the root's zone, or None when it can't be known and only the user can set it."""
         try:
-            return self.store.stored_zone(write=False)
+            return self.store.stored_zone()
         except FleetError as error:
             if error.code != "timezone_unknown":
                 raise

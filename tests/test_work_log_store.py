@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+import unittest.mock
 from datetime import date, time
 
 from agent_fleet_lib import envelope, file_kinds, schema_lite
@@ -38,7 +39,7 @@ class StoreTest(StoreCase):
         self.assertEqual(envelope.load(path, store_module.DAY_SCHEMA), {
             "meta": {"created": stamp, "updated": stamp, "last_entry": 1},
             "entries": [{"id": 1, "type": "done", "title": "Built it", "agent": "alice@harbor", "created": stamp}]})
-        self.assertEqual(self.store.stored_zone(write=False), "America/New_York")
+        self.assertEqual(self.store.stored_zone(), "America/New_York")
         self.assertEqual([note["code"] for note in self.store.notes], ["created"])
 
     def test_day_follows_the_root_zone_and_not_the_host(self) -> None:
@@ -111,7 +112,7 @@ class StoreTest(StoreCase):
     def test_zone_change_leaves_two_files_for_a_date(self) -> None:
         self.add()
         self.store.set_zone("Europe/Paris")
-        self.assertEqual(self.store.stored_zone(write=False), "Europe/Paris")
+        self.assertEqual(self.store.stored_zone(), "Europe/Paris")
         self.wait(minutes=5)
         self.assertEqual(self.add("Second")[0].parent.name, "2026-05-frpar")
         self.assertEqual([file.code for file, _ in self.store.read(MONDAY, MONDAY)], ["usnyc", "frpar"])
@@ -131,6 +132,52 @@ class StoreTest(StoreCase):
         self.assertEqual([note["code"] for note in self.store.notes], ["would_create"])
         self.assertEqual(self.add("Second")[1], 2)
         self.assertEqual([note["code"] for note in self.store.notes], ["created"])
+
+    def test_root_repair_on_the_day_of_a_zone_change(self) -> None:
+        self.add()
+        self.store.set_zone("Europe/London")
+        self.wait(minutes=5)
+        london, _, _ = self.add("Second")
+        for text in (None, "a: [\n"):
+            self.store.root_file.unlink()
+            if text:
+                self.store.root_file.write_text(text, encoding="utf-8")
+            with self.subTest(text=text):
+                self.assertEqual(self.open().stored_zone(), "Europe/London")
+                self.assertEqual(self.add("Second")[0], london)
+        good = london.read_text(encoding="utf-8")
+        self.store.root_file.unlink()
+        for text in ("a: [\n", good.replace("T14:35:00+01:00", "T14:30:00+01:00")):
+            london.write_text(text, encoding="utf-8")
+            with self.subTest(text=text):
+                error = self.refused("timezone_unknown", self.add, "Third")
+                self.assertEqual(error.remedies[0]["command"], ["work_log.py", "timezone", "NAME", "--force"])
+                self.assertFalse(self.store.root_file.exists())
+
+    def test_a_zone_written_by_another_host_meanwhile_is_kept(self) -> None:
+        other = self.open({"TZ": "Asia/Tokyo"})
+        original = other.changing
+
+        def late() -> object:
+            if not self.store.root_file.exists():
+                self.add()
+            return original()
+
+        with unittest.mock.patch.object(other, "changing", late):
+            file, _, _ = other.add({"type": "done", "title": "Tokyo"})
+        self.assertEqual((file.code, other.stored_zone()), ("usnyc", "America/New_York"))
+        self.assertEqual(other.notes, [])
+
+    def test_append_and_delete_repair_the_root_file(self) -> None:
+        for title in ("a", "b"):
+            self.add(title)
+        for action in (lambda: self.store.append(Citation(Day(MONDAY), 1), {"by": "b@h", "text": "x"}),
+                       lambda: self.store.delete([Citation(Day(MONDAY), 2)]),
+                       lambda: self.store.delete_day(Day(MONDAY))):
+            self.store.root_file.unlink()
+            action()
+            self.assertEqual(envelope.load(self.store.root_file, store_module.ROOT_SCHEMA)["timezone"],
+                             "America/New_York")
 
     def test_the_schema_index_names_the_schemas(self) -> None:
         for schema in (store_module.ROOT_SCHEMA, store_module.DAY_SCHEMA):

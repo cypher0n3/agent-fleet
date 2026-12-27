@@ -64,7 +64,8 @@ CLI = Cli((
     _command(_changing("add", (*_required("title"), _NEW_TYPE, *_NEW), _KIND),
              "Add an entry to today's file.", lists=("repo", "ref"), positionals=("title",)),
     _command(_changing("add-history", (*_required("date", "title"), _NEW_TYPE, "time", *_NEW), _KIND),
-             "Add an entry to a past day.", lists=("repo", "ref"), positionals=("date", "title")),
+             "Backfill only: add what a past day's log is missing. Use add for what happens now.",
+             lists=("repo", "ref"), positionals=("date", "title")),
     _command(_changing("append", (*_required("id", "text"), Field("type", allowed=_APPEND_TYPES), "agent"),
                        {**_KIND, "message": "text", "note": "text"}),
              "Add a dated note to an entry.", positionals=("id",)),
@@ -111,7 +112,7 @@ def _run(parsed: Parsed, notes: list[dict], host: Host) -> dict:
     if root is None:
         strict = bool(arguments.get("fleet") or host.environ.get("WORK_LOG_FLEET"))
         root = place.configured_root(config, strict, host.environ, host.cwd)
-    store = Store(root, host.environ, host.clock, localtime=host.localtime)
+    store = Store(root, host.environ, host.clock(), localtime=host.localtime)
     commands = Commands(
         store, lambda: place.author(config, host.environ, host.cwd),
         lambda: refs.known_kinds(fleet_config.config_folder(host.environ), notes))

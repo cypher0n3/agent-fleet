@@ -126,8 +126,8 @@ codes:
     retryable: false
     exit: integrity_failure
   - code: zone_code_invalid
-    retryable: true
-    exit: refused_retryable
+    retryable: false
+    exit: integrity_failure
   - code: zone_table_unreadable
     retryable: false
     exit: integrity_failure

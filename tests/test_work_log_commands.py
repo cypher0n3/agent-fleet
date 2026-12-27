@@ -136,6 +136,14 @@ class AddTest(CommandCase):
         self.config.write_text("fleet: harbor\n", encoding="utf-8")
         self.assertEqual(self.error("add", "T", "--type", "note", "--root", "x")["code"], "old_format")
 
+    def test_a_command_near_midnight_has_one_time(self) -> None:
+        times = iter(datetime.fromisoformat(f"2026-05-0{text}-04:00") for text in ("4T23:59:59", "5T00:00:01"))
+        out = io.StringIO()
+        host = Host(io.StringIO(), out, io.StringIO(), self.env, self.cwd, lambda: next(times), self.folder / "none")
+        self.assertEqual(cli.main(["add", "Late", "--type", "note"], host), 0)
+        self.assertEqual(yaml_subset.loads(out.getvalue())["id"], "2026-05-04:1")
+        self.assertEqual(self.ok("show", "2026-05-04:1")["entry"]["created"], "2026-05-04T23:59:59-04:00")
+
     def test_a_batch(self) -> None:
         status, text = self.run_text("--input", "-", stdin="- add: {title: One, type: done}\n"
                                      "- show: {id: 9}\n- add: {title: Two, type: done}\n")

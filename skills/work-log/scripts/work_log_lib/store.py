@@ -5,6 +5,7 @@ from __future__ import annotations
 import shutil
 import tempfile
 from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
 from pathlib import Path
@@ -30,7 +31,7 @@ class Store:
 
     root: Path
     env: Mapping[str, str]
-    clock: Callable[[], datetime]
+    moment: datetime  # the one time of the command that uses the store
     table: zones.ZoneTable = field(default_factory=zones.ZoneTable.load)
     localtime: Path = zones.LOCALTIME
     notes: list[dict] = field(default_factory=list)
@@ -53,42 +54,74 @@ class Store:
         except (UnicodeError, yaml_subset.YamlError):
             return False
 
-    def stored_zone(self, *, write: bool) -> str | None:
-        """Return the root's zone; without a readable root file it is the zone of the newest day file's folder."""
-        if self.root_is_readable():
-            return envelope.load(self.root_file, ROOT_SCHEMA, self.notes)["timezone"]
-        files = days.newest_first(self.root)
-        if not files and not self.root_file.exists():
-            return None
-        for file in files:
-            name = self.table.main_name(file.code)
-            if name is not None:
-                break
-        else:
-            raise FleetError("timezone_unknown", "No day file's folder has a known zone code, so the root's time zone "
-                             "is unknown.", str(self.root), [remedy(
-                                 "set the zone, after the user approves",
-                                 ["work_log.py", "timezone", "NAME", "--force"])])
-        if write:
-            self._save_root(name)
-        self._note("created" if write else "would_create", name, str(file.path))
+    def stored_zone(self) -> str | None:
+        """Return the root's zone, or None on a new root, and note a root file that a change would make again."""
+        name, source = self._find_zone()
+        if source:
+            self._note("would_create", name, source)
         return name
 
-    def zone(self, *, write: bool = False) -> ZoneInfo:
-        """Return the zone that dates the root; the first write fixes it to the host's zone."""
-        name = self.stored_zone(write=write)
+    def _find_zone(self) -> tuple[str | None, str | None]:
+        """Return the root's zone; without a readable root file, the last day file's zone and that file's path."""
+        if self.root_is_readable():
+            return envelope.load(self.root_file, ROOT_SCHEMA, self.notes)["timezone"], None
+        if self.is_fresh():
+            return None, None
+        file = self._last_file()
+        name = self.table.main_name(file.code) if file else None
         if name is None:
-            name = zones.host_zone(self.env, self.localtime)
-            if write:
-                if name is None:
-                    raise FleetError("timezone_unknown", "This host's time zone has no name; set one with the timezone "
-                                     "command.", str(self.root))
-                self.table.code(name)
-                self._save_root(name)
-                self._note("created", name)
+            raise FleetError("timezone_unknown", "The day files do not say which time zone the root was last in.",
+                             str(self.root), [remedy("set the zone, after the user approves",
+                                                     ["work_log.py", "timezone", "NAME", "--force"])])
+        return name, str(file.path)
+
+    def _last_file(self) -> DayFile | None:
+        """Return the newest day file; of two for one date, the one created last, or None when that is not known.
+
+        A date has two files when the zone changed on it, and the order of their codes says nothing about that.
+        """
+        files = days.newest_first(self.root)
+        day = next((file.date for file in files if self.table.main_name(file.code)), None)
+        last = [file for file in files if file.date == day]
+        if len(last) < 2:
+            return last[0] if last else None
+        try:
+            created = {file: time_forms.parse(envelope.load(file.path, DAY_SCHEMA)["meta"]["created"]) for file in last}
+        except FleetError:
+            return None
+        newest = [file for file in last if created[file] == max(created.values())]
+        return newest[0] if len(newest) == 1 else None
+
+    def zone(self, *, write: bool = False) -> ZoneInfo:
+        """Return the zone that dates the root; a changing command also makes a missing or unreadable root file."""
+        name = self.stored_zone() or zones.host_zone(self.env, self.localtime)
+        if write and not self.root_is_readable():
+            name = self._settle_zone(name)
         return zones.load_zone(name or "UTC")
 
-    def _note(self, code: str, name: str, source: str | None = None) -> None:
+    def _settle_zone(self, name: str | None) -> str:
+        """Write the root file with the zone found, unless another writer has made it meanwhile."""
+        if name is None:
+            raise FleetError("timezone_unknown", "This host's time zone has no name; set one with the timezone "
+                             "command.", str(self.root))
+        self.check_zone(name)
+        with self.changing():
+            found, source = self._find_zone()
+            self._drop_plan()
+            if self.root_is_readable():
+                return str(found)
+            self._save_root(found or name)
+            self._note("created", found or name, source)
+            return found or name
+
+    @contextmanager
+    def changing(self) -> Iterator[None]:
+        """Hold the root file's lock, so what is read inside still holds at the write."""
+        self.root.mkdir(parents=True, exist_ok=True)
+        with locked_file.locked(self.root_file):
+            yield
+
+    def _note(self, code: str, name: str | None, source: str | None = None) -> None:
         """Report one thing done to the root file, or that a changing command would do."""
         self._drop_plan()
         self.notes.append(records.note(code, file=str(self.root_file), old=source, new=name))
@@ -97,26 +130,30 @@ class Store:
         """Forget what would be done to the root file, before it is reported again or done."""
         self.notes[:] = [note for note in self.notes if note["code"] != "would_create"]
 
-    def set_zone(self, name: str) -> None:
-        """Change the root's zone; no folder or file already there moves."""
+    def check_zone(self, name: str) -> None:
+        """Refuse a zone that this host or the table does not know."""
         zones.load_zone(name)
         self.table.code(name)
-        self._save_root(name)
+
+    def set_zone(self, name: str) -> None:
+        """Change the root's zone, whatever it was; no folder or file already there moves."""
+        self.check_zone(name)
+        with self.changing():
+            self._drop_plan()
+            self._save_root(name)
 
     def _save_root(self, name: str) -> None:
-        stamp = time_forms.format_instant(self.clock(), zones.load_zone(name))
+        """Write the root file; the caller holds its lock."""
+        stamp = time_forms.format_instant(self.moment, zones.load_zone(name))
 
         def change(body: dict) -> None:
             body["meta"]["updated"] = stamp
             body["timezone"] = name
 
-        self._drop_plan()
-        self.root.mkdir(parents=True, exist_ok=True)
-        with locked_file.locked(self.root_file):
-            if self.root_file.exists() and not self.root_is_readable():
-                self._set_aside()
-            envelope.update(self.root_file, ROOT_SCHEMA, change,
-                            create=lambda: {"meta": {"created": stamp, "updated": stamp}, "timezone": name})
+        if self.root_file.exists() and not self.root_is_readable():
+            self._set_aside()
+        envelope.update(self.root_file, ROOT_SCHEMA, change,
+                        create=lambda: {"meta": {"created": stamp, "updated": stamp}, "timezone": name})
 
     def _set_aside(self) -> None:
         """Move an unreadable root file to the temporary folder."""
@@ -127,11 +164,11 @@ class Store:
 
     def stamp(self, zone: ZoneInfo) -> str:
         """Return the current time in the root's zone."""
-        return time_forms.format_instant(self.clock(), zone)
+        return time_forms.format_instant(self.moment, zone)
 
     def today(self) -> date:
         """Return today's date in the root's zone."""
-        return self.clock().astimezone(self.zone()).date()
+        return self.moment.astimezone(self.zone()).date()
 
     # Reading
 
@@ -170,7 +207,7 @@ class Store:
         """Add an entry to today's file."""
         zone = self.zone(write=True)
         stamp = self.stamp(zone)
-        return self._add(self.clock().astimezone(zone).date(), {**values, "created": stamp}, zone, stamp)
+        return self._add(self.moment.astimezone(zone).date(), {**values, "created": stamp}, zone, stamp)
 
     def add_history(self, day: date, at: time | None, values: dict) -> tuple[DayFile, int, bool]:
         """Add an entry to the file of a past day or today, marked as written later (R-WORKLOG-008)."""
@@ -191,7 +228,7 @@ class Store:
     def append(self, citation: Citation, item: dict) -> tuple[DayFile, str]:
         """Append to an entry in its own day file, at the current time."""
         file, _ = self.locate(citation)
-        stamp = self.stamp(self.zone())
+        stamp = self.stamp(self.zone(write=True))
 
         def change(body: dict) -> None:
             entry = next((entry for entry in body["entries"] if entry["id"] == citation.number), None)
@@ -208,7 +245,7 @@ class Store:
         numbers: dict[DayFile, set[int]] = {}
         for citation in citations:
             numbers.setdefault(self.locate(citation)[0], set()).add(citation.number)
-        stamp = self.stamp(self.zone())
+        stamp = self.stamp(self.zone(write=True))
         removed = []
         for file, wanted in numbers.items():
             for entry in self._change(file, lambda body, wanted=wanted: entries.remove(body, wanted, stamp)):
@@ -223,6 +260,7 @@ class Store:
         if len(found) > 1:
             raise FleetError("day_ambiguous", f"{day} has more than one file.", str(day),
                              candidates=[str(file.full_day) for file in found])
+        self.zone(write=True)  # while the file is there to repair the root from
         with locked_file.locked(found[0].path):
             found[0].path.unlink(missing_ok=True)
         return found[0]
