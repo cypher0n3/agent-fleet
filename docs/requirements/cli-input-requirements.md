@@ -71,7 +71,7 @@ Rationale: A tool that waited on a terminal, or forever on a pipe that never wri
 
 A tool SHALL repair command and file input only by these means, and only when each resolves to exactly one target: case folding, treating underscore and hyphen alike, an explicit versioned alias dictionary kept as data in `agent-fleet-lib`, stripping stray punctuation and wrappers, per-command argument-key synonyms where the canonical key wins, defaults that the specification declares, and stripping null and unknown keys.
 
-Amends: R-FLEET-077, R-FLEET-094.
+Amends: R-FLEET-077, R-FLEET-094, R-TODOS-090.
 
 Carries: new (owner decision, OQ-05a).
 

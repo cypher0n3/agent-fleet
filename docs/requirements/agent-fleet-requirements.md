@@ -81,11 +81,11 @@ The daemon SHALL NOT fall back to the pane ID of an agent whose pane holds only 
 
 ### R-FLEET-008: Wake Reasons
 
-The daemon SHALL wake an idle or done captain below `gates.min_other_agents_working` only when the fleet is not full, using `work-pending` when ready work exists, and, when none exists, leaving the backlog review to the routine-duties wake (R-STATE-060).
+The daemon SHALL wake an idle or done captain below `gates.min_other_agents_working` only when the fleet is not full, using `work_pending` when ready work exists, and, when none exists, leaving the backlog review to the routine-duties wake (R-STATE-060).
 For this trigger, ready work SHALL mean actionable tasks with status `pending`; `in_progress` tasks alone SHALL NOT count as ready work.
-`work-pending` SHALL repeat under the cooldown and hourly cap.
-`routine-duties` SHALL fire independently every `prompting.duty_seconds`, including while the captain is working.
-`stall-likely` and `blocked: <agent>` SHALL reach a working captain under the hang-watch cadence.
+`work_pending` SHALL repeat under the cooldown and hourly cap.
+`routine_duties` SHALL fire every `prompting.duty_seconds`, as the one combined wake of R-STATE-060, delayed while the captain is working under R-STATE-062 and R-STATE-069 and never skipped.
+`stall_likely` and `blocked: <agent>` SHALL reach a working captain under the hang-watch cadence.
 Blocked tasks, running reviews, and no-idle reminders SHALL be wake content rather than independent captain wake reasons.
 `stuck-input` SHALL remain an operator-facing signal rather than a wake delivery.
 
@@ -356,7 +356,7 @@ The watcher SHALL report why each seat went away, telling a seat whose process e
 The watcher SHALL reconcile against the live herdr listing when it starts, so that a gap between runs loses no seat change.
 While subscribed, the watcher SHALL also reconcile against the live listing at a fixed interval, so that an event the stream missed still reaches the hang watch list.
 When the event stream drops or herdr restarts, the watcher SHALL fall back to polling the listing and SHALL retry the subscription with backoff.
-Only one seat watcher SHALL run per fleet: a watcher started while another holds the fleet's instance lock SHALL change and log nothing, print why to standard error, and exit with its own documented status.
+Only one seat watcher SHALL run per fleet: a watcher started while another holds the fleet's instance lock SHALL change and log nothing, report why as an error record, and exit with the exit reason `lock_held`.
 
 ### R-FLEET-033: Repository Hygiene Counter
 
@@ -488,7 +488,7 @@ When a captain is woken with a backlog review and its board has no actionable wo
 
 - refill the board from directed sources, which are operator decisions, open issues, approved plans and specifications, and review findings on its own work;
 - queue notional work under R-FLEET-046;
-- record a `blocked: need direction` card in the decision log and escalate to the admiral and the operator.
+- record a blocking card (`blocking: true`) in the decision log that asks for direction, and escalate to the admiral and the operator.
 
 Reaching the configured working-agent minimum SHALL clear the captain outcome check without a miss.
 A wake that ends with none of these outcomes SHALL be a protocol violation.
@@ -526,7 +526,7 @@ Rationale: One wording cannot drift from itself.
 ### R-FLEET-048: Captain Outcome Checks
 
 For a delivered wake while the fleet is below its minimum and not full, the daemon SHALL open a visible-outcome check with a configured window, 10 minutes by default.
-A visible outcome SHALL be any of: a board change, a dispatch, a notional-work entry, or a `blocked: need direction` card.
+A visible outcome SHALL be any of: a board change, a dispatch, a notional-work entry, or a blocking decision-log card that asks for direction.
 A fleet at its minimum or full SHALL NOT collect a captain outcome miss.
 The daemon's outcome check SHALL stay independent of the captain and SHALL NOT be judged by the captain.
 An outcome SHALL be work evidence and never pane status, and a wake deferred for an occupied input box SHALL NOT count as a miss.
@@ -633,7 +633,7 @@ Rationale: Captains, not the daemon, know their work, so visibility lets them st
 
 ### R-FLEET-055: Backend Section in Dispatch Wakes
 
-Every dispatch-encouraging wake (`work-pending` or `routine-duties`) SHALL carry the backend section specified in [Wake Section](../specs/backend-capacity.md#wake-section), with a reminder to stay within limits and one line per backend the fleet uses or has a limit on, plus unassigned agents.
+Every dispatch-encouraging wake (`work_pending` or `routine_duties`) SHALL carry the backend section specified in [Wake Section](../specs/backend-capacity.md#wake-section), with a reminder to stay within limits and one line per backend the fleet uses or has a limit on, plus unassigned agents.
 Each backend line SHALL give the backend's status, for local backends its live load read within a short timeout (or `load unknown`, with Ollama's loaded-model count shown as `load unknown (<n> models loaded)` under R-FLEET-145), and this fleet's `agents` count (`agents <total> (<working> working)`) against this fleet's lane limit there, omitting `notes` to keep wakes short.
 Each available backend with a fleet limit SHALL show spare threads, or `unknown` when unreadable, with `OVER LIMIT` replacing spare when over the limit.
 Unavailable backends and backends with no fleet limit SHALL omit spare.
@@ -884,7 +884,7 @@ Rationale: `c` for card `C`, or `Decision` for `decision`, is the same request.
 ### R-FLEET-080: Derivable Values Are Defaulted
 
 A tool SHALL default a required value that it can derive from the clock or the environment, and the specification section of each tool SHALL name the exact source of each derived default.
-A tool SHALL report each defaulted value on standard error, naming the switch and the value used.
+A tool SHALL report each defaulted value as a note record in its document, naming the switch and the value used.
 A required value that cannot be derived SHALL remain a usage error.
 
 Rationale: An agent should not have to type what the tool already knows, but the record must show what the tool chose.
@@ -925,7 +925,7 @@ Rationale: One mechanism per concern keeps every tool's tolerance identical and 
 
 ### R-FLEET-085: Clear Intent is Fixed and Reported
 
-When an agent's input to a tool has one clear intent, the tool SHALL fix it automatically and SHALL report each fix on standard error as a note record (R-OUT-011).
+When an agent's input to a tool has one clear intent, the tool SHALL fix it automatically and SHALL report each fix as a note record in its document (R-OUT-011).
 Only an input with two plausible meanings SHALL be an error, and that error SHALL be an error record (R-OUT-008) that names the candidates and show a corrected example.
 A tool that keeps history SHALL keep the exact input there.
 
@@ -945,7 +945,7 @@ Rationale: An operator who picks something the card did not list has made a clea
 ### R-FLEET-087: Option Input is Cleaned
 
 The decision log SHALL resolve a recommendation given as text by the same rules as an answer's option, and SHALL strip a letter prefix from each option text given to `add` or `promote` and collapse option texts that differ only in case.
-It SHALL report each such fix on standard error.
+It SHALL report each such fix as a note record in its document.
 
 Rationale: `A) foo` as an option text would otherwise be stored with its letter twice, and a repeated option would offer the same choice twice.
 
@@ -957,14 +957,14 @@ Rationale: An agent writes the whole switch, and a prefix that matches today may
 
 ### R-FLEET-089: Escaped Line Breaks Are Read as Line Breaks
 
-A tool SHALL read a literal backslash followed by `n` in the value of a free-text switch as a line break, and SHALL report the fix on standard error.
+A tool SHALL read a literal backslash followed by `n` in the value of a free-text switch as a line break, and SHALL report the fix as a note record in its document.
 The specification names the free-text switches of each tool.
 
 Rationale: An agent that cannot type a newline into a shell argument writes `\n` and means a line break.
 
 ### R-FLEET-090: Event Text is Folded to One Line
 
-The event log writer SHALL replace each run of line breaks in the detail of an entry with one separator, SHALL report the fix on standard error, and SHALL still refuse an entry with an empty detail where one is required, an event name outside the closed list of R-FMT-002, and a detail with a non-printable character.
+The event log writer SHALL replace each run of line breaks in the detail of an entry with one separator, SHALL report the fix as a note record, and SHALL still refuse an entry with an empty detail where one is required, an event name outside the closed list of R-FMT-002, and a detail with a non-printable character.
 The detail is free text that no tool parses (R-FMT-003).
 
 Rationale: The log holds one line per event, and an event with a line break has one clear meaning once folded.
@@ -986,7 +986,7 @@ Rationale: A repeated prompt after a timeout would otherwise deliver the same te
 
 ### R-FLEET-093: Todos Output Follows the Other Tools
 
-`todos.py` SHALL write each error to standard error as an error record (R-OUT-008), and `todos.py add` SHALL print the identifier of the task in its result record (R-OUT-001, R-OUT-003), as one YAML document on standard output.
+`todos.py` SHALL report each error as an error record (R-OUT-008), and `todos.py add` SHALL print the identifier of the task in its result record (R-OUT-001, R-OUT-003), as one YAML document on standard output.
 
 Rationale: An agent reads the identifier from a result it can parse, and tells an error from a result by the stream.
 
@@ -1001,7 +1001,7 @@ Amended by: R-OUT-001.
 
 A run that explicitly mutates a tool-maintained file in scope SHALL repair unambiguous drift in that file, such as formatting, indentation, quoting, key order, the case of an enumerated value, a timestamp form, identical duplicate keys, and a derivable missing field.
 A file in an old format SHALL NOT be repaired this way and SHALL be reported under R-COMPAT-005.
-The repair SHALL be implemented once, in a shared helper, and SHALL be reported on standard error, one line per repair.
+The repair SHALL be implemented once, in a shared helper, and SHALL be reported as one note record per repair.
 
 Rationale: An agent that edited a file by hand meant a valid file, and a fix that costs no retry hides nothing when it is reported.
 
@@ -1032,7 +1032,7 @@ Amended by: R-COMPAT-005, R-FLEET-251.
 ### R-FLEET-097: Typed Multi-Line Text Follows the Delivery Path
 
 `herdr_send.py` SHALL deliver text that holds line breaks only through a path that delivers it as one message, and SHALL fold the line breaks of text bound for any other path into one line.
-It SHALL read a carriage return as a line feed, SHALL report each fix on standard error, and SHALL refuse with a usage error a later line that imitates a message header.
+It SHALL read a carriage return as a line feed, SHALL report each fix as a note record, and SHALL refuse with a usage error a later line that imitates a message header.
 
 Rationale: One path pastes the text as a block, while another types it key by key, where a line break submits the message early, and a later line that looks like a header could pose as another sender.
 

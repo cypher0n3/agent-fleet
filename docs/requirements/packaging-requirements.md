@@ -75,3 +75,11 @@ The skills-sync check SHALL live in the host skills collection, and SHALL report
 Amends: R-SETUP-008, R-SETUP-009, R-ROLE-026 (they move to the host skills collection).
 
 Carries: new (owner decision).
+
+### R-PKG-011: Private Patterns Are Kept Outside the Repository
+
+The private-detail scan SHALL read its patterns from a local file outside the repository and, in hosted checks, from a protected secret, and SHALL never print a pattern.
+When the local file is absent, the scan SHALL print a visible note that the private-pattern scan was skipped and SHALL still run the generic home-path and user-name scan.
+The hosted check SHALL run the full scan.
+
+Carries: new (owner decision, OQ-08).

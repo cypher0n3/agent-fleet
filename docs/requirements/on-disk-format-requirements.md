@@ -88,13 +88,13 @@ Amends: R-MAIL-005.
 
 Carries: new.
 
-### R-FMT-011: Inbox Messages Carry a Kind
+### R-FMT-011: Inbox Files Carry a Message Kind
 
-Each inbox message SHALL carry a kind from a closed list in its front matter.
+Each inbox file SHALL carry a `message_kind` from the closed list `message`, `wake`, and `alert` in its front matter, and its `kind` SHALL be the one file kind `agent-fleet-message` of R-FMT-025.
 
 Amends: R-MAIL-005, R-MAIL-008.
 
-Carries: new (finding F11).
+Carries: new (finding F11; owner decision, OQ-11).
 
 ### R-FMT-012: Replies Name What They Answer
 
@@ -142,11 +142,12 @@ Carries: new (owner decision).
 
 ### R-FMT-018: One Stored Address Form
 
-Every stored reference to an agent SHALL be written as `name@fleet`.
+A stored reference to an agent for plain attribution, which says who sent or who wrote, SHALL be written as `name@fleet`.
+A stored reference for assignment or acting, which says who is assigned or who acted, SHALL be an identity record as R-FMT-033 states.
 
 Amends: R-ROLE-009, R-ROLE-020, R-FLEET-017.
 
-Carries: new (finding F03).
+Carries: new (finding F03; owner decision, OQ-12).
 
 ### R-FMT-032: Special Senders and Lanes Use the Same Address Form
 
@@ -158,9 +159,9 @@ Carries: new (owner decision).
 
 ### R-FMT-033: Stored Identities Are Records
 
-Where a stored item needs more than an address, it SHALL hold the identity as a record of `name`, `fleet`, and `type`, with the TUI `kind` when known, and the `name@fleet` string SHALL be used only for command input and display.
+Where a stored item needs more than an address, it SHALL hold the identity as a record of `name`, `fleet`, and `type`, with the TUI `kind` when known, and the `name@fleet` string SHALL be used for command input, for display, and for the plain attribution of R-FMT-018.
 
-Carries: new (owner decision).
+Carries: new (owner decision, OQ-12).
 
 ### R-FMT-034: The Agent Type List Has One Source
 
@@ -254,7 +255,7 @@ The owner approved all of them (R-FMT-029).
 - P-05: wake files gain front matter with the wake id and reasons (F11).
 - P-06: a task's assignee becomes one identity shape, and `agent_type` holds an agent type from the predefined agent definitions (R-FMT-028; F03).
 - P-07: decision log evidence `where` becomes a kind and a reference (F03).
-- P-08: decision log cards gain a kind and note fields in place of label lines and a question prefix (F15).
+- P-08: decision log cards gain a `note` type, a `blocking` field, and note fields in place of label lines and a question prefix (F15; owner decision, OQ-14).
 - P-09: the budget watch window becomes two fields, and the degraded key becomes two fields (F15).
 - P-10: work log `refs` and decision log `blocks` take the typed reference shape the task file already uses (F20).
 - P-11: budget watch delivery outcomes become coded records (F21).

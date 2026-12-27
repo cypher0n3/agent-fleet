@@ -75,3 +75,21 @@ The questions that remain open after these answers are listed in [Open Questions
     The check command exits non-zero for a deferred card past its `revisit_at` and for an interim card older than a configurable age in seconds, by default 604800.
 38. Command and file input is repaired only by deterministic means that each resolve to exactly one target, and guessing is forbidden (OQ-05a; R-FLEET-250 to R-FLEET-253).
     Each repair is a note with a step token, and a refusal is retryable and carries the reason, the steps tried, and bounded did-you-mean candidates.
+39. The private-detail patterns live in `${XDG_CONFIG_HOME:-~/.config}/agent-fleet/private-patterns.txt` locally and in an Actions secret in hosted checks (OQ-08; R-PKG-011).
+    The local gate prints a visible skipped note when the file is absent, the hosted workflow runs the full scan, both run the generic home-path and user-name scan, and a pattern is never printed.
+40. The safe-send behavior with no earlier ids, steering, headerless sends, long messages, and the caller check, gets new ids written from the shipped reference (OQ-09; R-SEND-010 to R-SEND-016).
+41. A refusal that needs the user's explicit approval, such as a missing `--force`, is permanent under OQ-05's operator-only conditions, with the exit reason `approval_required` (17) and the error code `force_required` (maintainer direction; R-OUT-024, R-WORKLOG-003, R-WORKLOG-007).
+42. One combined wake per cadence carries both the check-in and the routine duties (OQ-10; R-STATE-060, R-STATE-062, R-STATE-069, R-STATE-070).
+    It is delayed while the captain works, up to `prompting.check_in_delay_bound_seconds`, which defaults to the cadence, then sent regardless, and it is never skipped.
+    There is one wake, one setting, and one stamp, and this supersedes the two-wake parts of answers 29, 30, and 34.
+43. Every inbox file has the kind `agent-fleet-message`, one file type and one schema, and a separate `message_kind` field from the closed list `message`, `wake`, and `alert`; `kind` names only the file format (OQ-11; R-FMT-011, R-FMT-025).
+44. A stored agent reference is a `name@fleet` string for plain attribution, which says who sent or wrote, and an identity record for assignment and acting, which says who is assigned or who acted (OQ-12; R-FMT-018, R-FMT-033).
+    The task `assignee`, `claim.by`, and status history `actor`, and a decision card's history `actor` and interim `applied_by`, are records.
+45. `answered` is final with no reopen, and an answer changes only through a new card that supersedes the old one (OQ-13; R-STATE-023, R-STATE-024).
+    The old card moves from `answered` to `superseded` with a link to its replacement, the new card links back, and the `--owner-reopens` switch and answer revisions are dropped.
+46. A decision card has `type` of `decision`, `question`, or `note`, and a boolean `blocking`, false by default, for a card that blocks work, with no card-level `kind` field (OQ-14; P-08).
+    The migration maps the old kind `blocked` to `blocking: true` and the old kind `note` to type `note`.
+47. Safe-send frame detection follows what each harness actually draws, kept per TUI profile and matched by shape with tolerances, with the box-drawing rule as the fallback for a TUI with no profile and each profile pinned by a captured fixture (OQ-15; R-SEND-003, R-SEND-017).
+48. A migrated record has every required value, with no gap, no placeholder, and no migrated-only exemption, so `at` is never null on a record marked migrated and the earlier `migrated: true` exemption is dropped (OQ-16; R-MIG-004).
+    The migrating agent finds the values or asks the operator, the migration plan lists each missing value with where it looked, apply refuses until a supplied mapping covers them all, and a passed silent default that nobody applied stays open.
+49. R-TODOS-090 follows OQ-05a: a ref kind or tracker is repaired only by the deterministic steps, and close names appear only as candidates in the refusal, never applied (maintainer direction; R-TODOS-090, R-TODOS-091, R-OUT-023).

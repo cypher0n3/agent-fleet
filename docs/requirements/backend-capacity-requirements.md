@@ -92,7 +92,7 @@ The minimum SHALL be a floor, not a target, and a full fleet SHALL NOT trigger a
 
 ### R-FLEET-150: Full Fleets Hold Low-Work Wakes
 
-The daemon SHALL hold `work-pending` while every backend the fleet can use is full or unavailable, and SHALL allow it when fullness cannot be shown.
+The daemon SHALL hold `work_pending` while every backend the fleet can use is full or unavailable, and SHALL allow it when fullness cannot be shown.
 The tick log SHALL name the held reason as `work-pending: fleet full`.
 A held reason SHALL consume no cooldown and SHALL fire on the first tick after a thread frees when the captain is idle and the low-work state still holds.
 Routine duties and hang reasons SHALL keep their cadence, and the routine-duties wake SHALL list an empty board when applicable even while full.

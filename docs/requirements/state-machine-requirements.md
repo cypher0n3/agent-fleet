@@ -158,15 +158,16 @@ Carries: new.
 
 ### R-STATE-023: Decision Card States
 
-A decision card's `status` SHALL be one of `open`, `interim`, `deferred`, `answered`, `withdrawn`, `superseded`, and `duplicate`, where only the last four are final, and every status change SHALL add an entry to the card's history.
+A decision card's `status` SHALL be one of `open`, `interim`, `deferred`, `answered`, `withdrawn`, `superseded`, and `duplicate`, where only the last four are final, `answered` having no exit but the supersede of R-STATE-024, and every status change SHALL add an entry to the card's history.
 
 Carries: new (owner decision).
 
 ### R-STATE-024: Decision Card Transitions
 
-A card SHALL change status only as follows: `open` to any other status; `interim` to `answered`, `withdrawn`, `superseded`, or `duplicate`; `deferred` to `open`, `answered`, `withdrawn`, or `superseded`; and `answered` back to `open` only when the owner reopens it.
+A card SHALL change status only as follows: `open` to any other status; `interim` to `answered`, `withdrawn`, `superseded`, or `duplicate`; `deferred` to `open`, `answered`, `withdrawn`, or `superseded`; and `answered` to `superseded` only when a replacement card supersedes it.
+No transition SHALL reopen an answered card, and a replacement SHALL be a new card that links back to the card it supersedes, while the old card links forward to its replacement.
 
-Carries: new (owner decision).
+Carries: new (owner decision, OQ-13).
 
 ### R-STATE-048: Interim Rulings
 
@@ -448,12 +449,13 @@ Every relaunch SHALL record and report whether it resumed the stored session or 
 
 Carries: new (owner decision).
 
-### R-STATE-060: The Routine-Duties Wake Carries the Backlog Review
+### R-STATE-060: One Wake Carries the Check-In and the Routine Duties
 
-The fleet monitor SHALL send one routine-duties wake per fleet-cadence period (R-STATE-063), SHALL make that wake carry the backlog review and the search for new work, and SHALL record one time stamp for it.
-No separate backlog-review wake or backlog-review period SHALL exist.
+The fleet monitor SHALL send one combined wake per fleet-cadence period (R-STATE-063), called the routine-duties wake, and SHALL make that wake carry both the check-in, which is the inbox, alerts, seats, and report, and the routine duties, which are the backlog cleanup, the search for new work, and the routine-work list.
+The monitor SHALL record one time stamp for it.
+No separate check-in wake, backlog-review wake, or backlog-review period SHALL exist.
 
-Carries: new (owner decision, OQ-04).
+Carries: new (owner decision, OQ-04, OQ-10).
 
 ### R-STATE-061: Setup Asks for the Wake Cadence
 
@@ -462,31 +464,30 @@ The policy SHALL hold the period only as a number of seconds, and the preset nam
 
 Carries: new (owner decision).
 
-### R-STATE-062: A Working Captain Delays the Regular Check-In Wake
+### R-STATE-062: A Working Captain Delays the Routine-Duties Wake
 
-While the captain is working, the fleet monitor SHALL delay the regular check-in wake and not skip it, SHALL record a delay record with a reason code, and SHALL send the wake once the captain is idle.
+While the captain is working, the fleet monitor SHALL delay the routine-duties wake and not skip it, SHALL record a delay record with a reason code, and SHALL send the wake once the captain is idle.
 
-Rationale: frequent wakes on an active fleet are often unnecessary because work is already flowing, but the check-in must not be lost.
+Rationale: frequent wakes on an active fleet are often unnecessary because work is already flowing, but the check-in and the routine duties must not be lost.
 
-Carries: existing behavior, no earlier id (owner decision, OQ-03).
+Carries: existing behavior, no earlier id (owner decision, OQ-03, OQ-10).
 
 ### R-STATE-069: A Delayed Wake Has a Bound
 
-A delayed regular check-in wake SHALL be sent regardless of the captain's state once a bound has passed since it was due, and the bound SHALL be a setting in seconds that defaults to the cadence.
+A delayed routine-duties wake SHALL be sent regardless of the captain's state once a bound has passed since it was due, and the bound SHALL be a setting in seconds that defaults to the cadence.
 
-Rationale: this bound is a proposal of the maintainer, pending the owner's objection (OQ-03).
+Carries: new (owner decision, OQ-03, OQ-10).
 
-Carries: new (owner decision, OQ-03).
+### R-STATE-070: The Routine-Duties Wake is Never Skipped
 
-### R-STATE-070: The Routine-Duties Wake is Never Delayed or Skipped
+The routine-duties wake of R-STATE-060 SHALL NOT be skipped for any reason, because it carries the backlog cleanup and the search for new work.
+The only way it is held back is the bounded delay of R-STATE-062 and R-STATE-069.
 
-The routine-duties wake of R-STATE-060 SHALL NOT be delayed or skipped for any reason of R-STATE-062, because it carries the backlog cleanup and the search for new work.
-
-Carries: new (owner decision, OQ-03).
+Carries: new (owner decision, OQ-03, OQ-10).
 
 ### R-STATE-063: One Period, the Wake Cadence
 
-The wake cadence, in seconds, SHALL be the only period of the routine-duties wake, and the policy SHALL hold no separate backlog-review period.
+The wake cadence, in seconds, SHALL be the only period of the routine-duties wake, and the policy SHALL hold no separate check-in or backlog-review period.
 
 Carries: new (owner decision, OQ-04).
 
