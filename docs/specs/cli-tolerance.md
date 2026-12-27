@@ -111,9 +111,10 @@ A value from an open-ended list that a tool checks itself, such as a configurabl
 1. A value in `choices` is returned as it is.
 2. A value equal to one choice ignoring case is that choice.
 3. Otherwise the choice that the value equals once underscore and hyphen are treated alike, then the choice that the [alias dictionary](#deterministic-repair-policy) gives for the value, when exactly one choice results; two choices from one step raise `ValueError` with `ambiguous WHAT 'VALUE': could be A or B`.
-4. Otherwise it returns `None`, and the tool refuses with the unknown value and at most five known choices as `candidates`; no similarity score is computed, and a candidate is never applied.
+4. Otherwise, for a value of at least five characters that is not for a [destructive field](#close-match), the one choice that is a single edit away from the value, when exactly one is, as the [close match](#close-match) step; two choices one edit away raise `ValueError` as in step 3.
+5. Otherwise it returns `None`, and the tool refuses with the unknown value and the [close-match candidates](#close-match) as `candidates`.
 
-A fix in step 2 or 3 is reported with `note_fix` as a `normalized` note with `from` the given value and `to` the choice.
+A fix in step 2, 3, or 4 is reported with `note_fix` as a `normalized` note with `from` the given value and `to` the choice.
 A fixed `choices` list uses `fold_choice` and the parser instead, as [Case Folding](#case-folding) describes.
 
 ## Escaped Line Breaks
@@ -187,15 +188,34 @@ Every repair of command or file input is one of these steps, and each step must 
 - `key_synonym`: a per-command argument-key synonym, where the canonical key wins when both are given.
 - `default`: a default that the specification of the command declares.
 - `strip_null` and `strip_unknown`: a null value or an unknown key removed.
+- `close_match`: a value that is one edit away from exactly one known choice, as [Close Match](#close-match) defines (Q-DYM).
 
 A step that finds two targets does nothing, and the call is refused.
-The tool never uses fuzzy or edit-distance matching, never invents a value, never defaults a required field that the specification does not default, never coerces a value to another meaning, and never splits an ambiguous call into several calls.
+The tool never uses fuzzy or edit-distance matching except the `close_match` step, never invents a value, never defaults a required field that the specification does not default, never coerces a value to another meaning, and never splits an ambiguous call into several calls.
 Each repair adds a note record (R-OUT-011) whose `step` is the step name above, with the switch or file and the `from` and `to` values.
 A missing field that can be derived is filled by the `default` step and reported, and a task with no status becomes `pending` this way (R-OUT-023).
 
-A refusal is a retryable error record (R-OUT-022) that holds the `reason`, `steps_tried` as a list of the steps that ran, and `candidates`, at most five valid choices for the position, chosen without edit-distance matching.
-The way the candidates are chosen is listed in [Open Questions](open-questions.md).
+A refusal is a retryable error record (R-OUT-022) that holds the `reason`, `steps_tried` as a list of the steps that ran, and `candidates`, the valid choices for the position that [Close Match](#close-match) selects.
 The shared file-repair helper uses the same steps for file input, and its drift list in [Tool-Maintained File Repair](file-repair.md) is the file form of them.
+
+### Close Match
+
+Traces To: R-FLEET-250, R-FLEET-251, R-FLEET-253
+
+The candidates of a refusal come from `difflib.get_close_matches(value, choices, n=5)`, in its order, at most five.
+When the closed list has twelve or fewer entries, the candidates are the whole list instead.
+Unknown switch candidates are chosen the same way from the command's declared switches.
+A value is applied by the `close_match` step only when all of these hold:
+
+1. The value is at least five characters long.
+2. Exactly one of the candidates is one edit away from the value, an edit being one inserted, deleted, or substituted character or one swap of two adjacent characters (Damerau distance 1, so `in_porgress` becomes `in_progress`), and case already folded as in step 2.
+3. The field is not a destructive field.
+
+The step adds a `normalized` note whose `step` is `close_match`, with `from` the given value and `to` the choice, and it applies on any command.
+Two candidates one edit away are an ambiguity and the call is refused with both as `candidates`.
+A destructive field never takes `close_match`, and a refusal there lists candidates only.
+The destructive fields are ids, the target of a delete or remove, agent names, fleet names, and `--force`.
+An unknown switch of a command that changes anything is still refused as BR-02 says, since a switch name is not a value; its close names are candidates only.
 
 ## Usage Errors
 
@@ -374,7 +394,7 @@ It is set by `stdin_wait_seconds` in the optional file `${XDG_CONFIG_HOME:-~/.co
 Every tool reports piped input that is not a valid document as a usage error.
 
 `XDG_CONFIG_HOME` counts when it is set and not empty, as for the user-wide `fleet-config.yaml`.
-A wait that is not a number of zero or more seconds, or a `cli.yaml` that does not parse, is reported with an `ignored` note naming its source, and the next source is used.
+A wait that is not a number of zero or more seconds, or a `cli.yaml` that does not parse, is reported with a `source_ignored` note whose `switch` or `file` names its source and whose `from` holds the rejected value, and the next source is used.
 A stream that ends before the wait with nothing but whitespace is no input too.
 Once data arrives within the wait, the tool reads the stream to its end.
 The wait watches standard input with `select`, so data already waiting is read even with a wait of `0`, and no reader is left blocked on standard input; on Windows, where `select` cannot watch a pipe, a reader thread waits instead.
@@ -559,7 +579,7 @@ Command synonyms:
 
 - `check`, `prompt`, and `run`: `--profile` resolves to `--tui`.
 - `prompt` and `run`: `--message` and `--msg` resolve to `--text`, and `--text-file` to `--file`.
-- `check` and `prompt`: `--kind` resolves to `--expect-kind`, and `--timeout` to `--wait`.
+- `check` and `prompt`: `--kind` and `--expect-kind` resolve to `--expect-tui`, and `--timeout` to `--wait`.
 - `prompt`, `pending list`, and `pending drop`: `--sender` and `--name` resolve to `--from`.
 
 Letter arguments: none.
@@ -579,6 +599,7 @@ Tool-wide synonyms:
 Command synonyms:
 
 - `add`, `update`, and `list`: `--state` resolves to `--status`.
+- `config`: `--ref-kind` resolves to `--ref-type`, and `--remove-ref-kind` to `--remove-ref-type`.
 
 Letter arguments: none.
 Free-text switches: the `TITLE` of `add`, `--title` of `update` and `meta`, `--description`, and `--blocked-reason`.
@@ -589,7 +610,7 @@ The `--at` of `add`, `update`, `done`, and `start` follows [Past Times](#past-ti
 `--due` stays a calendar date, `YYYY-MM-DD`, since a due date has no time of day.
 Argument errors, each a usage error with exit code `2`: `move` without exactly one of `--parent` and `--root`, a `--created` outside the accepted forms, a `--due` that is not a calendar date, `--blocked-reason` with a `--status` other than `blocked`, and on `update`, `--at` with no status change or with `--created`.
 The existing singular list-field aliases, such as `--add-tag` for `--add-tags`, stay as `argparse` aliases and are not repeated in a table.
-The ref switches of `add` and `update` take a mapping through `takes_mapping`, and ref kinds and tracker names go through `correct_choice`, as [Task Management](task-management.md#refs) describes.
+The ref switches of `add` and `update` take a mapping through `takes_mapping`, and ref types and tracker names go through `correct_choice`, as [Task Management](task-management.md#refs) describes.
 `refs` adopts [Agent-Friendly Output](#agent-friendly-output) as that specification's [Refs Command](task-management.md#refs-command) describes.
 
 ### `kickoff.py`
@@ -619,7 +640,7 @@ Command synonyms:
 
 Letter arguments: none.
 Derived defaults: `--fleet` from `FLEET_MONITOR_FLEET`, else the work root's `fleet` key ([Fleet Name](fleet-config.md#fleet-name)), reported with `note_default` when used.
-Argument errors, each a usage error with exit code `2`: a `notional-gate` seat name, `--kind`, `--model`, or `--effort` that is not one word of printable characters.
+Argument errors, each a usage error with exit code `2`: a `notional-gate` seat name, `--tui`, `--model`, or `--effort` that is not one word of printable characters.
 A `set` with an odd number of KEY VALUE arguments, or with `--file` and anything but one key, is a usage error with exit code `2`.
 The tool declares `--fleet` on the root parser only, so `show --fleet NAME` is made valid by relocation.
 Argument errors, each a usage error with exit code `2`: a grant record's amount outside 1 to 100, an unknown pool, and an `--until` that is not in the future; the guard's refusal is a refused state change and not a usage error.

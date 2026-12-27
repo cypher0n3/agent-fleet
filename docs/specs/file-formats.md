@@ -51,7 +51,6 @@ The kinds are one closed list in the module `file_kinds` of `agent-fleet-lib`, o
 - `agent-fleet-backend-registry`: the host-wide backend registry.
 - `agent-fleet-budget-watch`: the budget watch file.
 - `agent-fleet-todo`: a task file.
-- `agent-fleet-todo-settings`: the task tool's per-user settings file.
 - `agent-fleet-decision-log`: a decision log.
 - `agent-fleet-work-log-root`: the work log root file.
 - `agent-fleet-work-log-day`: a work log day file.
@@ -74,7 +73,8 @@ Traces To: R-OUT-012, R-FMT-004, R-STATE-001, R-STATE-007
 A closed list is defined in one place and read from there.
 The lists that belong to a state machine are defined in its owning module and published in its section.
 The other lists are in the data file `skills/agent-fleet-lib/assets/closed-lists.yaml`, one key for each list, and the gate's table test compares it with this documentation and with the code.
-The lists are: the file kinds, the event names, the skip codes, the remedy codes, the notes codes, the error codes, the reset outcomes, the send outcomes and reasons, the dead reasons, the reserved sender names, the address types, and the agent types.
+The lists are: the file kinds, the event names, the skip codes, the remedy codes, the notes codes, the error codes, the reset outcomes, the meter error codes, the card reference kinds, the send outcomes and reasons, the dead reasons, the reserved sender names, the address types, and the agent types.
+The meter error codes are `command_failed`, the meter command exited non-zero, `command_timeout`, the command did not finish within `meter.timeout_seconds`, and `invalid_output`, the command printed output that is not a YAML mapping, omits a key, or holds a value out of range (maintainer addition).
 A value is lowercase snake_case, with no exception: the wake cadence is stored as a number of seconds, and its presets are setup choices only.
 A tool refuses a value that is not in its list, and a tool never adds a value to a list at run time.
 
@@ -114,26 +114,27 @@ A pane is never part of an address, and it is stored in its own `pane` field whe
 
 A tool that accepts a bare name resolves it to `name@fleet` with the one resolver `identity.resolve()` before it stores or prints it, and a name with no resolvable fleet is a usage error.
 The reserved sender names, `operator` and every name beginning `operator`, and `fleet-monitor`, are one closed list in the module `identity`, and they are compared without regard to case.
-Names are matched without regard to case on input, and the stored name keeps the spelling of its key in the agents map.
+Names are matched without regard to case on input, and a stored address is lowercase (OQ-12).
+The lookup of an agent's folder still uses the spelling of the agents-map key.
 
-An identity record has `name`, `fleet`, and `type`, and `kind` when the TUI kind is known.
+An identity record has `name`, `fleet`, and `type`, and `tui` when the TUI is known, named as herdr's `--tui` names it (Q-KIND).
 The `name@fleet` string is also the form of command input and display.
 
 These fields hold the string, as plain attribution: a message's `from` and `to`, the event log's `actor`, a decision card's `requester`, `owner`, `answer.by`, and `recorded_by`, a work log entry's `agent` and each append's `by`, a saved message's `from`, and the `recipient` of a budget alert.
 These fields hold the record, as assignment or acting: a task's `assignee`, a task's `claim.by`, the `actor` of every entry in a task's `status_history` and in a decision card's `history`, and the `applied_by` of a card's `interim` mapping.
 A field of any other file holds the form of its own section.
 
-The `type` of an identity is an agent type or a built-in type: `human`, `lane`, `captain`, `admiral`, or `watcher`.
+The `type` of an identity is a built-in type, an agent type, or `lane`.
+The built-in types are `captain`, `admiral`, `watcher`, `human`, and `lane`, and they have no definition files (OQ-TYPES).
 The agent types are the closed list read from the host skills collection's agent definitions, whose file stems are the type names, such as `researcher`, `reviewer`, `coder`, and `investigator`.
-The built-in types have no definition file.
 The tool finds the definitions in the folder named by the configuration key `agent_types.source`, which defaults to the folder `agent_sources` beside the skills root.
-A tool refuses a type that is not in that list, and it never stores an agent's name or its TUI kind as a type.
+A tool refuses a type that is in neither the built-in types nor that list, and it never stores an agent's name or its TUI kind as a type.
 
 ## Counters and Derived Fields
 
 Traces To: R-FMT-021, R-FMT-022, R-FMT-023
 
-A field that holds the highest id assigned so far is declared in the schema as an id counter, with the annotation `id_counter: true`, because an id must not be reused after its item is deleted.
+A field that holds the highest id assigned so far is declared in the schema as an id counter, with the annotation `x-id-counter`, because an id must not be reused after its item is deleted.
 The id counters are `meta.last_ruling` of the decision log and `meta.last_entry` of a work log day file.
 The decision log has no letter counter, because cards are never deleted and the next letter follows the highest letter held.
 Every other field that can be worked out from other stored fields is removed.
@@ -159,7 +160,7 @@ The monitor state file's schema lists every key (R-STATE-039), and the specifica
 These per-kind schema files, listed in the index below, are the one source of the formats.
 A separate migration tool reads them to write files that the suite accepts, and it loads them once they are published.
 Until then the migration tool keeps its own `assets/formats.yaml`, written from these specifications; that file is a stopgap and not a second source, and it is replaced by the schema files, never kept beside them.
-An index file, `skills/agent-fleet-lib/assets/schemas.yaml`, lists each kind and its current schema version under `schemas`, and the schema file's path, relative to the repository root, under `schema_files`; `file_kinds.schema_file(kind)` returns it.
+An index file, `skills/agent-fleet-lib/assets/schemas.yaml`, lists each kind, its current schema version, and the schema file's path.
 
 ## Agent-Only Short Records
 
@@ -194,10 +195,10 @@ Traces To: R-FMT-029
 
 Traces To: R-FMT-029, R-TODOS-089, R-TODOS-090, R-TODOS-091
 
-A reference to another item is a record of `kind`, `id`, and optionally `tracker` and `url`, the shape the task file already uses for `refs`.
-The work log's `refs` and the decision log's `blocks` take this shape (P-10).
-The built-in kinds are these, `other` covering anything not listed.
-This list and the `ref_kinds` setting below are the only definition of a reference kind, and the task file, the work log, and the decision log all use it.
+A reference to another item is a record of `type`, `id`, and optionally `tracker` and `url`, the shape the task file already uses for `refs`.
+The work log's `refs` and the decision log's `blocks` take this shape (P-10), and the decision log's `blocks` takes its types from the separate closed list `card_ref_types` of [Card References](file-formats-decision-log.md#card-references).
+The built-in types are these, `other` covering anything not listed.
+This list and the `ref_types` setting below are the only definition of a reference type, and the task file and the work log use it; the decision log does not.
 
 - Agile and tracker units: `initiative`, `epic`, `feature`, `story`, `task`, `subtask`, `bug`, `spike`, `issue`, `pr` for a pull or merge request, `milestone`, `release`, `sprint`, `requirement`, and `spec`.
 - Generic structure: `project`, `component`, `module`, `area`, `system`, `document`, and `section`.
@@ -205,5 +206,5 @@ This list and the `ref_kinds` setting below are the only definition of a referen
 - Games: `level`, `quest`, `mechanic`, `asset`, `encounter`, and `build`, with `character` shared with writing.
 - `other`.
 
-The settings key `ref_kinds`, a list of unique kind names in the board's `config` mapping and in the user's settings file, adds kinds to the built-in list, as [Settings](task-management.md#settings) describes.
-A kind that is in neither the built-in list nor `ref_kinds` is refused with the error code `unknown_ref_kind`, as [Ref Kinds](task-management.md#ref-kinds) describes, and the decision log's `--blocks` and the work log's `--ref` switches resolve a kind the same way.
+The settings key `ref_types`, a list of unique type names in the board's `config` mapping and in the user's settings file, adds types to the built-in list, as [Settings](task-management.md#settings) describes.
+A type that is in neither the built-in list nor `ref_types` is refused with the error code `unknown_ref_type`, as [Ref Types](task-management.md#ref-types) describes, and the work log's `--ref` switch resolves a type the same way.

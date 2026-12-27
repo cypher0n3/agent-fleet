@@ -491,6 +491,7 @@ These changes apply to the rules of [Notional Work Gate](agent-fleet.md#notional
 - Before rule 3, an active `hold` whose scope matches the seat's name, model, and effort denies the seat, with the hold's id and its expiry or `standing` in the reason, even when a grant would otherwise open it, and so does a model or effort outside the pool's `allowed_models`.
 - Rule 3 takes grants from active grant records of the pool whose scope matches the seat, the oldest `set_at` first, and not from `budget.grants`, and a policy that still has that key fails validation with an error that names `fleet-budget add grant`; a grant's `model` scope replaces the pool's `cheap_models` as rule 6 says for a grant's models, and its `value` is the amount.
   The grant's status and baseline are the entry of the monitor state file's `grants` map under the record id, and the `grant_start` line is only the audit copy of the first use.
+- Rule 8 counts a task as running while it is `in_progress` or `in_review` and not while it is `blocked`, so burn tracking pauses and resumes with the status (OQ-17g).
 - Rule 5 and rule 7 accept usage above 100.
 - Rule 7 takes the mark from [Window Mark for the Gate](#window-mark-for-the-gate), and the reset-eve line is `T - reserve_percent` with T the effective target, which is 100 when there is no target.
 - The denial of rule 4 carries `grant_command` as `fleet-budget add grant <pool> <AMOUNT> --until <TIME> --quartermaster-call`, with the pool filled in; the request follows [Safe-Send Integration](agent-fleet.md#safe-send-integration).
