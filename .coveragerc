@@ -1,0 +1,14 @@
+[run]
+branch = True
+source =
+    skills
+    tools
+
+[report]
+fail_under = 100
+show_missing = True
+# The entry bootstrap block in a tool is generated from assets/entry_bootstrap.py, which the tests run
+# in full (docs/specs/packaging.md#one-source-copy-of-shared-code), so a generated copy is not measured. The
+# pattern writes `[#]` because a line starting with `#` is an ini comment and the setting would be dropped.
+exclude_also =
+    [#] BEGIN agent-fleet entry bootstrap[\s\S]*?[#] END agent-fleet entry bootstrap

@@ -1,0 +1,37 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.x"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install tools
+        run: |
+          sudo apt-get update && sudo apt-get install -y just
+          npm install -g markdownlint-cli2
+          python -m pip install -r requirements-dev.txt
+      - name: Write the private-name patterns
+        # The patterns live in an Actions secret and are never echoed; the scan prints file names only.
+        env:
+          PRIVATE_PATTERNS: ${{ secrets.PRIVATE_PATTERNS }}
+        run: |
+          if [ -n "$PRIVATE_PATTERNS" ]; then
+            patterns="$(mktemp)"
+            printf '%s\n' "$PRIVATE_PATTERNS" > "$patterns"
+            echo "PRIVATE_PATTERNS_FILE=$patterns" >> "$GITHUB_ENV"
+          fi
+      - name: Run the gate
+        run: just ci

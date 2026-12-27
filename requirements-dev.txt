@@ -1,0 +1,5 @@
+# Lint and coverage tools for `just ci`. The tools themselves use only the standard library.
+flake8>=7.0
+pylint>=4.0
+coverage>=7.6
+PyYAML>=6.0  # the cross-check tests read our YAML output with a full parser; the tools do not import it
