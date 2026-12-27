@@ -42,10 +42,11 @@ def _object(properties: dict, required: tuple[str, ...] = ()) -> dict:
     return {"type": "object", "properties": properties, "required": list(required), "additionalProperties": False}
 
 
-_AGENT = _object({
-    "purpose": _STR, "kind": _STR, "model": _STR, "effort": _STR, "backend": _ANY, "captain": _STR,
+_AGENT = {**_object({
+    "purpose": _STR, "tui": _STR, "model": _STR, "effort": _STR, "backend": _ANY, "captain": _STR,
     "args": {"type": "array", "items": _STR}, "lane": _STR, "lifetime": {"enum": ["persistent", "on-call"]},
-    "role": _STR, "specializations": _ANY, "seat_dir": _STR, "type": _STR}, ("purpose", "kind"))
+    "role": _STR, "specializations": _ANY, "seat_dir": _STR, "type": _STR}, ("purpose", "tui")),
+          "x-key-aliases": {"kind": "tui"}}
 CONFIG_NODE = _object({
     "root": _STR, "layout": _object({"agents_file": _STR, "inbox": _STR}),
     "kinds": {"type": "object", "additionalProperties": _ANY}, "roles": _ANY, "fleet": _STR, "setup": _ANY,

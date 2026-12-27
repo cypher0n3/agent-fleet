@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from agent_fleet_lib import identity
+from agent_fleet_lib import file_repair, identity
 from agent_fleet_lib.errors import FleetError
 
 TYPES = identity.agent_types(lambda: ["coder", "researcher"])
@@ -57,11 +57,20 @@ class IdentityTests(unittest.TestCase):
 
     def test_record_round_trip(self):
         who = identity.make_identity("worker1", "alpha", "coder", TYPES, "pi")
-        self.assertEqual(who.record(), {"name": "worker1", "fleet": "alpha", "type": "coder", "kind": "pi"})
+        self.assertEqual(who.record(), {"name": "worker1", "fleet": "alpha", "type": "coder", "tui": "pi"})
         self.assertEqual(who.address, "worker1@alpha")
         self.assertEqual(identity.from_record(who.record(), TYPES), who)
         plain = identity.make_identity("operator", "alpha", "human", TYPES)
         self.assertEqual(plain.record(), {"name": "operator", "fleet": "alpha", "type": "human"})
+
+    def test_a_stored_kind_is_repaired_to_tui_and_both_keys_are_left_alone(self):
+        record = {"name": "worker1", "fleet": "alpha", "type": "coder", "kind": "pi"}
+        notes = file_repair.repair_document(identity.RECORD_SCHEMA, record)
+        self.assertEqual(identity.from_record(record, TYPES).tui, "pi")
+        self.assertEqual([(n["step"], n["from"], n["to"]) for n in notes], [("key_synonym", "kind", "tui")])
+        both = {"name": "worker1", "fleet": "alpha", "type": "coder", "kind": "pi", "tui": "pi"}
+        self.assertEqual(file_repair.repair_document(identity.RECORD_SCHEMA, both), [])
+        self.assertIn("kind", both)
 
     def test_refusals(self):
         with self.assertRaises(FleetError) as caught:
