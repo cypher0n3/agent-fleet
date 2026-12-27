@@ -267,8 +267,9 @@ def plan(cli: Cli, document: object, line: Parsed | None = None, dictionary: dic
             problems.append({"op": f"{position} {command.spec.name}".strip(), "message": error.message,
                              "candidates": error.candidates or []})
             continue
-        over = line.arguments if line else _switch_arguments(cli, command, switches, dictionary) if switches else {}
-        operations.append(Parsed(command.spec.name, {**repaired.arguments, **over}, repaired.notes))
+        over = line or (_switch_arguments(cli, command, switches, dictionary) if switches else Parsed("", {}, []))
+        operations.append(Parsed(command.spec.name, {**repaired.arguments, **over.arguments},
+                                 [*repaired.notes, *over.notes]))
     if problems:
         raise FleetError("input_unrecognized", f"{len(problems)} operations have problems", subject="input",
                          steps_tried=_STEPS, problems=problems)
@@ -414,12 +415,14 @@ def _override(cli: Cli, argv: list[str], dictionary: dict | None) -> tuple[Parse
     return None, argv if pairs else None
 
 
-def _switch_arguments(cli: Cli, command: Command, argv: list[str], dictionary: dict | None) -> dict:
-    """Return the switches of `argv` read as overrides for `command`."""
+def _switch_arguments(cli: Cli, command: Command, argv: list[str], dictionary: dict | None) -> Parsed:
+    """Return the switches of `argv` read as overrides for `command`, with the notes of every repair."""
     arguments: dict = {}
+    notes: list[dict] = []
     for raw, value in _split(cli, argv)[0]:
-        _store(command, arguments, [], raw, value)
-    return repair(command.spec, arguments, dictionary, True).arguments
+        _store(command, arguments, notes, raw, value)
+    repaired = repair(command.spec, arguments, dictionary, True)
+    return Parsed(command.spec.name, repaired.arguments, [*notes, *repaired.notes])
 
 
 def _carried(cli: Cli, source: str | None, argv: list[str], stdin: TextIO,

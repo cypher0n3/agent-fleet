@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import fcntl
 import os
+import threading
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -25,16 +26,47 @@ def lock_path(path: Path) -> Path:
     return real.with_name(real.name + ".lock")
 
 
+_HELD: dict[tuple[Path, int], int] = {}  # (resolved path, thread) to the depth of that thread's holds
+_HELD_GUARD = threading.Lock()
+
+
 @contextlib.contextmanager
 def locked(path: Path, timeout: float = 30.0) -> Iterator[Path]:
     """Hold the exclusive lock for path while the block runs; yield the resolved path.
 
-    The operating system drops the lock when the holder ends, so no stale lock exists. Temporary files a
+    The lock is re-entrant within a thread: a block that already holds the lock for the same resolved path
+    and takes it again goes straight in, so a handler that holds the lock can call `envelope.save`. The
+    operating system drops the lock when the holder ends, so no stale lock exists. Temporary files a
     dead writer left beside the file, older than `timeout`, are removed once the lock is held. A caller that
     cannot take the lock within `timeout` seconds gets `lock_timeout` and nothing changes.
     """
-    sidecar = lock_path(path)
-    descriptor = os.open(sidecar, os.O_CREAT | os.O_RDWR, 0o666)
+    real = Path(path).resolve()
+    key = (real, threading.get_ident())
+    with _HELD_GUARD:
+        nested = key in _HELD
+        if nested:
+            _HELD[key] += 1
+    if nested:
+        try:
+            yield real
+        finally:
+            with _HELD_GUARD:
+                _HELD[key] -= 1
+        return
+    with _flock(path, real, timeout):
+        with _HELD_GUARD:
+            _HELD[key] = 1
+        try:
+            yield real
+        finally:
+            with _HELD_GUARD:
+                del _HELD[key]
+
+
+@contextlib.contextmanager
+def _flock(path: Path, real: Path, timeout: float) -> Iterator[None]:
+    """Take the operating system lock on the sidecar file, waiting up to `timeout` seconds."""
+    descriptor = os.open(lock_path(path), os.O_CREAT | os.O_RDWR, 0o666)
     try:
         deadline = time.monotonic() + timeout
         while True:
@@ -46,8 +78,7 @@ def locked(path: Path, timeout: float = 30.0) -> Iterator[Path]:
                     raise FleetError("lock_timeout", f"timed out waiting for the lock on {path}",
                                      subject=str(path)) from error
                 time.sleep(POLL_SECONDS)
-        real = Path(path).resolve()
         remove_stale_temporaries(real, timeout)
-        yield real
+        yield
     finally:
         os.close(descriptor)

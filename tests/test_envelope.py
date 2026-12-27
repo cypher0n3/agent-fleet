@@ -332,6 +332,30 @@ class FileIoTests(TempCase):
         self.assertFalse(stale.exists())
         self.assertTrue(young.exists())
 
+    def test_nested_locked_and_save_do_not_deadlock_and_other_threads_still_wait(self):
+        path = self.write("n.yaml", "schema: 1\nkind: agent-fleet-todo\nn: 1\n")
+        with locked_file.locked(path, timeout=0.5) as real:
+            with locked_file.locked(path, timeout=0.5) as again:
+                self.assertEqual(real, again)
+                envelope.save(path, SCHEMA, {"n": 5})
+            outcome = []
+
+            def other():
+                try:
+                    with locked_file.locked(path, timeout=0.2):
+                        outcome.append("got it")
+                except FleetError as error:
+                    outcome.append(error.code)
+
+            thread = threading.Thread(target=other)
+            thread.start()
+            thread.join()
+            self.assertEqual(outcome, ["lock_timeout"])
+            envelope.save(path, SCHEMA, {"n": 6})
+        self.assertEqual(envelope.load(path, SCHEMA), {"n": 6})
+        with locked_file.locked(path, timeout=0.5):
+            pass
+
     def test_save_takes_the_lock_itself_and_temporary_names_are_unique(self):
         path = self.write("s.yaml", "schema: 1\nkind: agent-fleet-todo\nn: 1\n")
         with locked_file.locked(path):
@@ -366,11 +390,20 @@ class FileIoTests(TempCase):
         with locked_file.locked(path) as resolved:
             self.assertEqual(resolved, path.resolve())
             started = time.monotonic()
-            with self.assertRaises(FleetError) as caught:
-                with locked_file.locked(path, timeout=0.2):
-                    self.fail("the lock was taken twice")
+            caught = []
+
+            def other():
+                try:
+                    with locked_file.locked(path, timeout=0.2):
+                        caught.append("the lock was taken twice")
+                except FleetError as error:
+                    caught.append(error.code)
+
+            thread = threading.Thread(target=other)
+            thread.start()
+            thread.join()
             self.assertGreaterEqual(time.monotonic() - started, 0.2)
-            self.assertEqual(caught.exception.code, "lock_timeout")
+            self.assertEqual(caught, ["lock_timeout"])
         with locked_file.locked(path, timeout=0.2):
             pass
 

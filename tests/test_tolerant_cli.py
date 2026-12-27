@@ -308,6 +308,17 @@ class ResolveTests(unittest.TestCase):
         self.assertEqual([op.arguments["kind"] for op in resolved.operations], ["finding", "finding"])
         self.assertEqual(self.resolve(CLI, [str(path)]).operations[1].arguments, {"kind": "question"})
 
+    def test_the_repairs_of_bare_switches_are_noted_on_each_operation(self):
+        path = self.folder / "n.yaml"
+        path.write_text("- add:\n    kind: finding\n")
+        notes = self.resolve(CLI, [str(path), "--TYPE", "question"]).operations[0].notes
+        found = [n["step"] for n in notes]
+        self.assertIn("key_synonym", found)
+        read_only = tc.Cli((tc.Command(ir.CommandSpec("", (ir.Field("mode", allowed=("full", "short")),))),))
+        path.write_text("mode: short\n")
+        notes = self.resolve(read_only, [str(path), "--mode", "FULL", "--bogus", "1"]).operations[0].notes
+        self.assertEqual(sorted(n["step"] for n in notes), ["case_fold", "unknown_key_stripped"])
+
     def test_only_the_positional_that_named_the_document_is_removed(self):
         path = self.folder / "w.yaml"
         path.write_text("name: a\n")
