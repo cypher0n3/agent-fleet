@@ -26,5 +26,4 @@ schemas:
 
 # The path of each kind's schema file, relative to the repository root, under the one key `schema_files`. The unit
 # that owns a kind adds its line here when it writes the schema file; a kind with no line has no schema file yet.
-schema_files:
-  agent-fleet-todo-settings: skills/task-management/assets/todos-settings-schema.yaml
+schema_files: {}
