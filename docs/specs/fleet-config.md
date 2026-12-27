@@ -939,7 +939,7 @@ Refuse a lane name that equals any agent name case-insensitively, naming both, b
 Traces To: R-PEER-010
 
 A known agent is a key of the `agents` map.
-When a tool uses a known agent's inbox, the shared reader creates, in this order, whatever is missing: the agent folder, `_inbox/`, `read/`, and `.gitignore`, which holds the single line `*` so mail is never committed.
+When a tool uses a known agent's inbox, the shared helper, agent-fleet's `inbox.ensure` imported through `require_skill`, creates, in this order, whatever is missing: the agent folder, `_inbox/`, `read/`, and `.gitignore`, which holds the single line `*` so mail is never committed.
 It reports a `created` note for each path, or a `would_create` note on a dry run, which creates nothing.
 The agent folder is created too, because an agent may be started by hand before its folder exists; a missing peer's folder goes in its configured lane folder.
 Resolve and validate the home, inbox, `read/`, and `.gitignore` paths before creating anything; refuse an escape from the configured agent root, including through a symlink.
