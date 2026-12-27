@@ -71,10 +71,21 @@ These choices fill a gap that the requirements leave, and each can change withou
 9. The decision that the work log day file stores no time zone name, since its folder suffix gives it (R-FMT-015).
 10. The loading mechanism: the two-root lookup, the generated entry bootstrap, and the `require_skill` function (R-PKG-005).
 
-## Unmoved Material
+## Carried Material
 
-1. The existing requirement documents, with ids from R-FLEET-001 on, and their specifications are not yet in this repository, although R-PKG-009 says it holds them.
-   The register lists what happens to each.
-   This repository's traceability check cannot cover a carried id until its document moves.
-2. Several specifications here rely on behavior that the carried specifications define and that is not restated, including the tolerant command line, the file-repair rules, the notification hold rule, the budget watch's alert age limit, and the fleet-search details.
-   They are cited by name, and each needs its document moved before the specification stands alone.
+1. The carried specifications still describe today's formats: event log lines, printed summaries, UTC times, and sender roles.
+   Their requirements are amended, but the specification text is not yet rewritten to the records, the local time form, and the `name@fleet` addresses of the new specifications.
+   Where they disagree, the new specification governs, and each carried section that disagrees needs a rewrite pass.
+2. The carried specifications name today's code layout, including `skills/_lib/` packages and the import path that [YAML Subset and Schema Subset](yaml-lite.md) describes.
+   R-PKG-005 replaces that loading with `require_skill`, so those sections need a rewrite to the layout of [Packaging and Shared Code Loading](packaging.md).
+3. The carried documents' skills sync parts, the old-path move parts, and the permanent alias part are not carried (R-PKG-010, R-MIG-001, R-MIG-002).
+   This repository's reading of Q3 and Q4 is that R-FLEET-158, R-FLEET-159, R-FLEET-161, and R-ARMADA-011 are compatibility code and move to the migration skill, which the owner should confirm.
+4. The carried text put the shared CLI settings and the task tool's settings in a folder named for the host skills collection.
+   They now sit directly in the agent-fleet configuration folder, and the environment variable for the standard input wait is `AGENT_FLEET_CLI_STDIN_WAIT_SECONDS`.
+   The owner should confirm both names.
+5. The routine work item for syncing the skills checkout is now named `skills-sync`, since the old name held the host collection's name.
+   The owner should confirm the closed-list value.
+6. R-TODOS-057 treats a task with no status as `pending` and with no priority as `medium`, while R-STATE-053 declares the status list and R-STATE-010 records each change.
+   Whether a missing status stays a default or becomes a refused file is not decided.
+7. The backend capacity requirements moved into their own document to keep the agent fleet requirements within the document length limit.
+   No id changed.

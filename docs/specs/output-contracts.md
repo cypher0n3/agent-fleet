@@ -167,7 +167,7 @@ The block boundaries and the numbers are the specification's proposal for the ow
 
 Traces To: R-KEEP-008, R-OUT-001, R-OUT-007
 
-Kickoff prints one YAML document with the same sections as today, in this order: `kickoff`, `liveness`, `todos`, `inbox`, `rules`, `repos`, then `relays` for a captain, `evergreen` for a captain of a non-standalone fleet, `decision_log` when its log is missing, `skills_checkout` when a checkout is known, and `done`.
+Kickoff prints one YAML document with the same sections as today, in this order: `kickoff`, `liveness`, `todos`, `inbox`, `rules`, `repos`, then `relays` for a captain, `evergreen` for a captain of a non-standalone fleet, `decision_log` when its log is missing, and `done`.
 Each section keeps one type for each field.
 `liveness` is `{status, reason, agents}`, with `agents` always a list and `status` one of `ok`, `skipped`, and `error`.
 `collisions` is a list of `task` and `assignee`, and an empty list means none.

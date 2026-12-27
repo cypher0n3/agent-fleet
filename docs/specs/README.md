@@ -4,6 +4,8 @@
 
 This folder holds the technical specifications for the agent fleet suite.
 Each specification says how the [requirements](../requirements/README.md) are met, and starts each section with a `Traces To:` line that cites the requirement ids it implements.
+The carried specifications describe the tools as they are today, and they trace to the carried ids.
+Where a carried specification disagrees with a new one, the new one governs, and [Open Questions](open-questions.md) lists the carried sections that need a rewrite.
 The specifications are a draft for the owner's review until the owner approves them, and [Open Questions](open-questions.md) lists what is undecided.
 
 ## Specification List
@@ -20,4 +22,9 @@ The specifications are a draft for the owner's review until the owner approves t
 - [Old-Format Refusal](old-format-refusal.md): how an old file is told from a new one and refused.
 - [Safe-Send Behavior](safe-send.md): the checks, tiers, and saved messages of the send tool.
 - [Kept Behaviors](kept-behaviors.md): the behaviors that stay as they are.
+- [Agent Fleet Coordination](agent-fleet.md), [Fleet Configuration and Agent File Layout](fleet-config.md), [Backend Capacity](backend-capacity.md), [Fleet Budget](fleet-budget.md), [Fleet Notifications](fleet-notifications.md), [Fleet Search](fleet-search.md), [Fleet Rename](fleet-rename.md), and [Fleet Configuration Folder](config-paths.md): the carried fleet specifications.
+- [Agent Mail](agent-mail.md), [Fleet Roles](fleet-roles.md), [Armada](armada.md), [Envoy Agents](envoy-agents.md), [Fleet Setup Check](fleet-setup-check.md), and [Meta Repositories](meta-repos.md): the other carried fleet specifications.
+- [Tolerant CLI](cli-tolerance.md), [File Repair](file-repair.md), [YAML Subset and Schema Subset](yaml-lite.md): the carried shared-code specifications.
+- [Decision Log](decision-log.md), [Task Management](task-management.md), and [Work Log](work-log.md): the carried tool specifications.
+- [Moved Specifications](moved-specifications.md): the sections that are not carried, kept word for word for the host skills collection and the migration skill.
 - [Open Questions](open-questions.md): the decisions that are not made.
