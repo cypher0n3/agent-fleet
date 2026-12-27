@@ -244,13 +244,14 @@ def select_file(flag: str | None, environ: Mapping[str, str], work_root: Path) -
     return _only(config_folder(environ)) or _only(work_root / DEFAULT_ROOT)
 
 
-def _entry(path: Path, fleet: str | None, environ: Mapping[str, str]) -> tuple[dict, str | None]:
+def _entry(path: Path, fleet: str | None, environ: Mapping[str, str],
+           notes: list[dict] | None = None) -> tuple[dict, str | None]:
     """Return the body and the fleet name of the selected file, picking the fleet out of a `fleets.yaml`."""
     if path.name != "fleets.yaml":
-        body = envelope.load(path, FLEET_SCHEMA)
+        body = envelope.load(path, FLEET_SCHEMA, notes)
         check_body(body, path)
         return body, body.get("fleet")
-    fleets = envelope.load(path, FLEETS_SCHEMA)["fleets"]
+    fleets = envelope.load(path, FLEETS_SCHEMA, notes)["fleets"]
     wanted = fleet or environ.get(FLEET_VARIABLE, "").strip() or (next(iter(fleets)) if len(fleets) == 1 else "")
     if wanted not in fleets:
         raise FleetError("input_unrecognized", f"{path} holds several fleets; name one with --fleet or "
@@ -263,15 +264,17 @@ def _entry(path: Path, fleet: str | None, environ: Mapping[str, str]) -> tuple[d
     return body, wanted
 
 
-def load(flag: str | None, environ: Mapping[str, str], cwd: Path, fleet: str | None = None) -> FleetConfig:
+def load(flag: str | None, environ: Mapping[str, str], cwd: Path, fleet: str | None = None,
+         notes: list[dict] | None = None) -> FleetConfig:
     """Find the work root, select one configuration file, and read it; no file means every default.
 
-    The fleet name is `fleet`, else `FLEET_MONITOR_FLEET`, else the file's `fleet` key (R-FLEET-218).
+    The fleet name is `fleet`, else `FLEET_MONITOR_FLEET`, else the file's `fleet` key (R-FLEET-218). Each repair
+    made to the file as it loads, such as a `kind` read as `tui`, is appended to `notes`.
     """
     named = flag or environ.get(CONFIG_VARIABLE, "").strip()
     work_root = find_work_root(environ, cwd, Path(named) if named else None)
     path = select_file(flag, environ, work_root)
-    body, own = _entry(path, fleet, environ) if path else ({}, None)
+    body, own = _entry(path, fleet, environ, notes) if path else ({}, None)
     name = fleet or environ.get(FLEET_VARIABLE, "").strip() or own
     if name is not None:
         check_name(name, "fleet")

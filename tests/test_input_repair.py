@@ -212,6 +212,13 @@ class CloseMatchTests(unittest.TestCase):
                 self.assertEqual(arguments["status"], "pending")
                 self.assertEqual(notes[-1][0], "close_match")
 
+    def test_case_and_separator_fold_compare_both_sides(self):
+        spec = ir.CommandSpec("x", (ir.Field("level", allowed=("High-Risk", "low")),
+                                    ir.Field("Mixed_Key", default=0)))
+        result = ir.repair(spec, {"level": "high risk", "mixed-key": 1})
+        self.assertEqual(result.arguments, {"level": "High-Risk", "Mixed_Key": 1})
+        self.assertEqual([n["step"] for n in result.notes], ["separator_fold", "separator_fold"])
+
     def test_a_switch_name_is_never_corrected_only_offered(self):
         with self.assertRaises(FleetError) as caught:
             self.repaired({"dry-rn": True})

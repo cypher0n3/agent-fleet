@@ -269,7 +269,7 @@ class RepairTest(StoreCase):
         for action in (lambda: self.add("Again"), lambda: self.store.locate(Citation(Day(MONDAY), 1))):
             error = self.refused("file_invalid", action)
             self.assertEqual([item["label"] for item in error.remedies],
-                             ["in $.entries[0], keep one of the two keys kind and type, and delete the other"])
+                             ["remove one of the keys $.entries[0].kind and $.entries[0].type"])
 
     def refused(self, code: str, action: Callable[[], object]) -> FleetError:
         """Check that an action is refused with a code, and return the error."""
