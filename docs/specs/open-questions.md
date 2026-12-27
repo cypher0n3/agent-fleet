@@ -27,7 +27,7 @@ These are places where two source documents disagree, and the specification chos
 1. P-15 names an applied-default time for decision cards, and R-STATE-050 and the owner's answer 23 remove defaults.
    The specification drops the applied-default time and keeps `archived_at` and `followed_up_at`.
 2. R-FMT-034 asks for the source of the agent type list to be confirmed in the specification.
-   The specification reads the file stems of the host skills collection's agent definitions, from the folder named by `agent_types.source`, defaulting to the folder `agent_sources` beside the skills root, and adds `human` and `lane` as the other `type` values.
+   The specification reads the file stems of the host skills collection's agent definitions, from the folder named by `agent_types.source`, defaulting to the folder `agent_sources` beside the skills root, and adds the built-in types `captain`, `admiral`, `watcher`, `human`, and `lane`, which have no definition files (OQ-TYPES), as the other `type` values.
 
 ## Specification Choices Without a Requirement
 
