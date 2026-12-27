@@ -140,8 +140,8 @@ The shared command `help exit-codes` prints the table, and `help exit-codes <cod
 When standard error is a terminal, the one-line error ends with `exit <code> (<reason>)`, such as `Error: the input box holds typed text; exit 10 (refused_retryable)`.
 
 The classification of every error code follows R-OUT-022.
-An error code caused by bad input is retryable and carries its remedy.
-The permanent codes are those of an integrity failure, `old_format`, `unsupported_file`, `registry_unreadable`, and `config_fatal`, and those of a condition only the operator can clear, such as `lock_held` by a dead process and `force_required`, which waits for the operator's explicit approval and so exits with `approval_required`.
+An error code caused by bad input is retryable and carries its remedy, as `unknown_switch` does for a switch that a command which changes something does not declare (BR-02).
+The permanent codes are those of an integrity failure, `old_format`, `unsupported_file`, `registry_unreadable`, and `config_fatal`, and those of a condition only the operator can clear, such as `lock_held` by a dead process and `force_required`, which waits for the operator's explicit approval and so exits with `approval_required` (BR-01).
 
 The fleet monitor's service unit prevents a restart on the exit statuses `11` and `16`, in place of the old `78`, `80`, and `35`.
 

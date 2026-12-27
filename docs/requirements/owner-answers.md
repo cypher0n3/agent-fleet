@@ -97,11 +97,13 @@ The questions that remain open after these answers are listed in [Open Questions
     A relaunch without `--clean` of an `unknown` session starts clean and reports a note, and one of a `pending` session is refused as retryable.
     The old `--fresh` switch is replaced by `--clean`.
 51. A fleet keeps one monitor state file, the specification documents the owning module of each key, and R-STATE-040 drops the enforced registry of readers (OQ-17b; R-STATE-040).
-52. `force_required` is a permanent error code with the exit reason `approval_required`, and the classification sentence of the output contracts lists it (maintainer direction; R-OUT-024).
+52. BR-01: `force_required` is a permanent error code with the exit reason `approval_required` (17), and the classification sentence of the output contracts lists it (maintainer ruling derived from OQ-05 and OQ-05a; R-OUT-024; items 41 and 52 are the same ruling).
+    BR-02: a command that changes anything refuses an unknown switch, whatever its closeness to a declared one, as the usage error `unknown_switch`, and close names appear only as candidates and are never applied (maintainer ruling derived from OQ-05 and OQ-05a; R-FLEET-251).
 53. A decision card's `supersedes` is a list of letters, since one card can replace several (maintainer direction; P-08, R-STATE-024).
 54. A person in an identity record has a `fleet` as well, since the operator and every person are written `name@<fleet>` (maintainer direction; R-FMT-032, R-FMT-033).
 55. A card's `followed_up_at` and `archived_at` may be null, which is a value meaning the step was not done, and not a gap (maintainer direction; R-STATE-051).
-56. A grant's status and baseline live only in the monitor state file's `grants` map, the grant itself is a budget record, and the policy holds only who may grant what (OQ-17c; P-14; R-FLEET-057, R-FLEET-098).
+56. A grant's status, one of `granted`, `started`, `expired`, and `revoked`, and its baseline live only in the monitor state file's `grants` map, the grant itself is a budget record, and the policy holds only who may grant what (OQ-17c; P-14; R-FLEET-057, R-FLEET-098).
+    The states `active`, `expired`, and `revoked` in the first wording of OQ-17c were illustrative, and the machine of [Grants](../specs/state-machines.md#grants) is the one that stands.
 57. The suite's per-kind schema files are the one source of the formats, and the migration tool's own `assets/formats.yaml` is a stopgap until they are published, after which it loads them (maintainer direction; R-MIG-003).
 58. Budget drift stays the closed list `none`, `moved`, and `mismatch`, where `mismatch` is the old `length`, and `early_reset` is its own field of the window and not a drift state (maintainer direction; P-09).
 59. No tool reads a value back from the event log: the gate's readings and burn-check starts, the meter and note counters, the session record, and the send exceptions are stored in the monitor state under keys with documented owners, and the log is an audit copy only (maintainer direction; R-STATE-026, R-STATE-040).
