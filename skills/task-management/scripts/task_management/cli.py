@@ -25,6 +25,7 @@ from .vocabulary import PRIORITIES, STATUSES, TRACKER_TYPES
 SKILLS_ROOT = Path(__file__).resolve().parents[3]
 ENUMS = {"status": (STATUSES, "task_status"), "priority": (PRIORITIES, "task_priority"),
          "kind": (("all", "human", "agent", "unassigned"), None), "type": (TRACKER_TYPES, None)}
+EXACT = frozenset(("task_id", "id", "parent", "new_id", "assignee", "add_depends_on", "remove_depends_on"))
 LIST_KEYS = ("depends_on", "tags", "repos", "acceptance_criteria")
 STATUS_KEYS = ("status", "blocked_reason", "reason", "superseded_by", "duplicate_of", "at")
 FIELD_KEYS = (*STATUS_KEYS, "description", "priority", "due", "assignee", "assignee_type")
@@ -66,7 +67,8 @@ def _command(name: str, keys: Sequence[str], flags: Sequence[str] = (), lists: S
              short: Mapping[str, str] | None = None) -> tolerant_cli.Command:
     every = (*COMMON, *keys, *flags, *lists, *positionals, *(("dry_run",) if name in DRY_RUN else ()))
     needed = [key for key in positionals if key not in ("kind", "spec")]
-    fields = tuple(Field(key, *ENUMS.get(key, (None, None)), required=key in needed) for key in dict.fromkeys(every))
+    fields = tuple(Field(key, *ENUMS.get(key, (None, None)), required=key in needed, exact=key in EXACT)
+                   for key in dict.fromkeys(every))
     names = {item.name for item in fields}
     wanted = {key: value for key, value in (synonyms or SYNONYMS).items() if value in names}
     return tolerant_cli.Command(

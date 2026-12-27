@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 from agent_fleet_lib import closed_lists, file_kinds, machine_tables, yaml_subset
-from task_management import models, settings, store, vocabulary
+from task_management import cli, models, settings, store, vocabulary
 
 ASSETS = Path(__file__).resolve().parents[1] / "skills" / "task-management" / "assets"
 
@@ -53,3 +53,15 @@ class SchemaTests(unittest.TestCase):
         self.assertEqual(len(models.OPEN_STATUSES), 4)
         self.assertEqual(vocabulary.fold_named("status", "In-Progress"), "in_progress")
         self.assertIsNone(vocabulary.fold_named("status", "wibble"))
+
+
+class ExactFieldsTest(unittest.TestCase):
+    """Ids, targets, and assignee names are never corrected to a near match (Q-DYM)."""
+
+    def test_ids_targets_and_assignees_are_exact(self):
+        wanted = {"remove": {"task_id"}, "move": {"task_id", "parent"}, "add": {"id", "parent", "assignee"},
+                  "update": {"task_id", "new_id", "assignee"}}
+        by_name = {command.spec.name: command.spec for command in cli.CLI.commands}
+        for name, keys in wanted.items():
+            exact = {item.name for item in by_name[name].fields if item.exact}
+            self.assertLessEqual(keys, exact, name)
