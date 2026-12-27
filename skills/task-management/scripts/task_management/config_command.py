@@ -90,8 +90,6 @@ def _read_user(path: Path) -> dict:
 
 def _change_user(args: dict, path: Path) -> list[dict]:
     where = f"the user settings file {path}"
-    if args.get("dry_run"):
-        return change(_read_user(path), args, where)
     path.parent.mkdir(parents=True, exist_ok=True)
     with locked(path):
         data = _read_user(path)
@@ -116,6 +114,6 @@ def config(session: Session, args: dict) -> dict:
         if not target:
             del body["config"]
         if changes:
-            store.commit(session, body, bool(args.get("dry_run")))
+            store.commit(session, body)
         return finish(session, args, records.result_record("updated" if changes else "unchanged", "settings",
                                                            None, str(session.path), changes))

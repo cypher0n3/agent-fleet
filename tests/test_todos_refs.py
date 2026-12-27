@@ -210,8 +210,7 @@ class ConfigTests(BoardCase):
         self.assertEqual(self.todos("config", "--ref-kind", "saga").doc["result"]["outcome"], "unchanged")
         self.todos("config", "--remove-ref-kind", "saga", "--remove-tracker", "t1")
         self.assertNotIn("config", self.body())
-        dry = self.todos("config", "--ref-kind", "saga", "--dry-run")
-        self.assertTrue(dry.doc["dry_run"])
+        self.assertEqual(self.run_todos("config", "--ref-kind", "saga", "--dry-run").code, 2)
         self.assertNotIn("config", self.body())
 
     def test_config_errors(self):
@@ -225,9 +224,8 @@ class ConfigTests(BoardCase):
         self.assertEqual(self.refused("config", "--tracker", "x", "--type", "weird").error["code"],
                          "input_unrecognized")
 
-    def test_user_file_changes_and_dry_run(self):
-        dry = self.todos("config", "--user", "--ref-kind", "k", "--dry-run")
-        self.assertEqual(dry.doc["result"]["outcome"], "updated")
+    def test_user_file_changes_and_there_is_no_dry_run(self):
+        self.assertEqual(self.run_todos("config", "--user", "--ref-kind", "k", "--dry-run").code, 2)
         self.assertFalse(self.user.exists())
         self.todos("config", "--user", "--ref-kind", "k")
         self.assertTrue(self.user.exists())

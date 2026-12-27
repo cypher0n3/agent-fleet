@@ -17,6 +17,7 @@ from .problems import refuse
 from .session import Session
 
 KIND = "task"
+WOULD = {"created": "would_create", "updated": "would_update", "removed": "would_remove"}
 
 
 def finish(session: Session, args: dict, result: dict, **extra: object) -> dict:
@@ -24,6 +25,8 @@ def finish(session: Session, args: dict, result: dict, **extra: object) -> dict:
     document = {"result": result, **extra}
     if args.get("dry_run"):
         document["dry_run"] = True
+        if result["outcome"] in WOULD:
+            result["outcome"] = WOULD[result["outcome"]]
     return session.attach(document)
 
 

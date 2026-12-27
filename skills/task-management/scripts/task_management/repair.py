@@ -8,9 +8,12 @@ R-TODOS-051 (no empty list is kept), R-TODOS-081 (a dependency on no task is dro
 
 from __future__ import annotations
 
+from agent_fleet_lib.errors import remedy
+
 from . import models, when
 from .problems import refuse
 from .session import Session
+from .vocabulary import STATUSES
 
 TASK_KEY_SYNONYMS = {
     "name": "title", "summary": "title", "desc": "description", "state": "status", "history": "status_history",
@@ -99,15 +102,25 @@ class Repairer:
 
 
 def derive_history(todos: list, session: Session) -> None:
-    """Derive a missing history, and add the entry a hand-edited status lacks, in every task and subtask."""
+    """Derive the history of a pending task that has none; refuse a status the history does not end on (OQ-05)."""
     for task in records_of(todos):
-        history = task.setdefault("status_history", [])
-        last = history[-1] if isinstance(history, list) and history and isinstance(history[-1], dict) else {}
-        if isinstance(history, list) and last.get("status") != task.get("status"):
-            entry = {"status": task.get("status"), "at": task.get("created", session.now()), "actor": session.by}
-            history.append(entry)
+        history = task.get("status_history")
+        if task.get("status") not in STATUSES:
+            pass
+        elif history is None and task.get("status") == "pending":
+            entry = {"status": "pending", "at": task.get("created", session.now()), "actor": session.by}
+            task["status_history"] = [entry]
             session.note("defaulted", file=f"{session.path}:{task.get('id')}.status_history", new=entry)
+        elif history is None or isinstance(history, list) and not _ends_on(history, task.get("status")):
+            command = ["todos.py", "update", str(task.get("id")), "--status", str(task.get("status")), "--at", "TIME"]
+            raise refuse("field_conflict", f"{session.path}: the status of task {task.get('id')!r} is "
+                         f"{task.get('status')!r}, but its status_history does not end on it",
+                         subject=str(task.get("id")), remedies=[remedy("record the change with update", command)])
         derive_history(task.get("subtasks"), session)
+
+
+def _ends_on(history: list, status: object) -> bool:
+    return bool(history) and isinstance(history[-1], dict) and history[-1].get("status") == status
 
 
 def records_of(value: object) -> list[dict]:

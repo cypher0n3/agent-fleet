@@ -18,11 +18,11 @@ class InitTests(BoardCase):
         self.assertEqual(body["meta"]["title"], "Board")
         self.assertEqual(self.refused("init").error["code"], "file_exists")
 
-    def test_init_dry_run_writes_nothing(self):
-        result = self.run_todos("init", "--file", str(self.board))
-        self.assertEqual(result.code, 0)
-        self.board.unlink()
+    def test_init_has_no_dry_run_and_writes_nothing_when_it_is_refused_for_one(self):
+        result = self.run_todos("init", "--dry-run", "--file", str(self.board))
+        self.assertEqual((result.code, result.error["code"]), (2, "unknown_switch"))
         self.assertFalse(self.board.exists())
+        self.assertEqual(self.run_todos("meta", "--dry-run", "--file", str(self.board)).code, 2)
 
     def test_a_missing_board_is_an_error_and_nothing_is_created(self):
         result = self.refused("list")
@@ -77,6 +77,7 @@ class AddTests(BoardCase):
     def test_status_priority_and_dry_run(self):
         result = self.todos("add", "Dry", "--priority", "urgent", "--dry-run")
         self.assertTrue(result.doc["dry_run"])
+        self.assertEqual(result.doc["result"]["outcome"], "would_create")
         self.assertEqual(self.body()["todos"], [])
         self.todos("add", "Real", "--status", "blocked", "--blocked-reason", "waiting", "--priority", "low")
         task = self.task("real")
@@ -135,8 +136,11 @@ class UpdateTests(BoardCase):
     def test_unknown_task_and_dry_run(self):
         self.assertEqual(self.refused("update", "nope", "--priority", "low").error["code"], "task_not_found")
         result = self.todos("update", "task-one", "--priority", "low", "--dry-run")
-        self.assertTrue(result.doc["dry_run"])
+        self.assertEqual((result.doc["dry_run"], result.doc["result"]["outcome"]), (True, "would_update"))
         self.assertNotIn("priority", self.task("task-one"))
+        self.todos("update", "task-one", "--priority", "low")
+        same = self.todos("update", "task-one", "--priority", "low", "--dry-run")
+        self.assertEqual(same.doc["result"]["outcome"], "unchanged")
 
     def test_text_priority_and_clearing(self):
         self.todos("update", "task-one", "--title", " New ", "--description", "d", "--due", "2026-12-31",
@@ -347,7 +351,7 @@ class RemoveMoveCleanTests(BoardCase):
         self.assertEqual(result.doc["remaining"], 2)
         self.assertNotIn("depends_on", self.task("c"))
         self.assertEqual(self.refused("remove", "a").error["code"], "task_not_found")
-        self.todos("remove", "d", "--dry-run")
+        self.assertEqual(self.todos("remove", "d", "--dry-run").doc["result"]["outcome"], "would_remove")
         self.assertIsNotNone(self.task("d"))
 
     def test_removing_the_last_subtask_removes_the_empty_list(self):

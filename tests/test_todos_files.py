@@ -105,7 +105,7 @@ class LoadTests(FileCase):
         self.assertEqual(error["code"], "file_invalid")
         self.assertIn("status", error["problems"][0]["path"])
         self.tasks(TASK.replace("- status: pending", "- status: weird"))
-        self.assertEqual(self.refused("list").error["code"], "file_invalid")
+        self.assertEqual(self.refused("list").error["code"], "field_conflict")
 
 
 class RepairTests(FileCase):
@@ -166,11 +166,13 @@ class RepairTests(FileCase):
         self.assertEqual(result.doc["task"]["status_history"][0]["status"], "pending")
         self.assertIn("defaulted", {note["code"] for note in result.notes})
 
-    def test_an_unlisted_status_edit_gets_a_history_entry(self):
+    def test_a_status_edited_by_hand_is_refused_not_given_a_made_up_history_entry(self):
         self.tasks(TASK.replace("status: pending\n    status_history", "status: done\n    status_history"))
-        result = self.todos("show", "a")
-        self.assertEqual([entry["status"] for entry in result.doc["task"]["status_history"]], ["pending", "done"])
-        self.assertIn("completed_at", result.doc["task"])
+        error = self.refused("show", "a").error
+        self.assertEqual((error["code"], error["retryable"]), ("field_conflict", True))
+        self.assertIn("--at", error["remedies"][0]["command"])
+        self.tasks("  - id: a\n    title: A\n    status: done\n")
+        self.assertEqual(self.refused("show", "a").error["code"], "field_conflict")
 
     def test_odd_shapes_are_left_to_the_schema_check(self):
         self.tasks(TASK.replace("status_history:", "status_history_x:") + "    status_history: 5\n")

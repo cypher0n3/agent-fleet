@@ -44,6 +44,7 @@ SYNONYMS = {"state": "status", "path": "file", "desc": "description", "dependenc
 LIST_SYNONYMS = {"tags": "tag", "labels": "tag", "repos": "repo", "refs": "ref"}
 COMMON = ("file", "as")
 MUTATING = ("init", "add", "update", "done", "start", "remove", "move", "clean", "meta", "config")
+DRY_RUN = ("add", "update", "done", "start", "remove", "move", "clean")
 
 
 SUMMARIES = {
@@ -62,14 +63,14 @@ MATCHER_SHORT = {"e": "search", "F": "fixed_strings", "i": "ignore_case", "s": "
 def _command(name: str, keys: Sequence[str], flags: Sequence[str] = (), lists: Sequence[str] = (),
              positionals: Sequence[str] = (), synonyms: Mapping[str, str] | None = None,
              short: Mapping[str, str] | None = None) -> tolerant_cli.Command:
-    every = (*COMMON, *keys, *flags, *lists, *positionals, *(("dry_run",) if name in MUTATING else ()))
+    every = (*COMMON, *keys, *flags, *lists, *positionals, *(("dry_run",) if name in DRY_RUN else ()))
     needed = [key for key in positionals if key not in ("kind", "spec")]
     fields = tuple(Field(key, *ENUMS.get(key, (None, None)), required=key in needed) for key in dict.fromkeys(every))
     names = {item.name for item in fields}
     wanted = {key: value for key, value in (synonyms or SYNONYMS).items() if value in names}
     return tolerant_cli.Command(
         CommandSpec(name, fields, wanted, changes=name in MUTATING),
-        frozenset((*flags, *(("dry_run",) if name in MUTATING else ()))), frozenset(lists), tuple(positionals),
+        frozenset((*flags, *(("dry_run",) if name in DRY_RUN else ()))), frozenset(lists), tuple(positionals),
         dict(short or {}), SUMMARIES[name])
 
 
