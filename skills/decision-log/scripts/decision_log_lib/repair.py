@@ -23,17 +23,12 @@ from agent_fleet_lib import time_forms
 from agent_fleet_lib.errors import FleetError
 
 from . import when
-from .cards import FIELD_ORDER, rulings
+from .cards import FIELD_ORDER, in_order, rulings
 from .states import STATUSES
 
 META_ORDER = ("id", "title", "created", "updated", "last_ruling")
 _STORED = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d")
 _TIME_FIELDS = ("created", "recorded_at", "revisit_at", "archived_at", "followed_up_at")
-
-
-def _in_order(mapping: dict, order: tuple[str, ...]) -> dict:
-    return {**{name: mapping[name] for name in order if name in mapping},
-            **{name: value for name, value in mapping.items() if name not in order}}
 
 
 def _time(value: object) -> object:
@@ -78,10 +73,10 @@ def _card(card: dict, found: list[str]) -> dict:
         if isinstance(entry, dict):
             _times(entry, ("at",), where, found)
     _answer_times(card.get("answer"), where, found)
-    ordered = _in_order(card, FIELD_ORDER)
-    if list(ordered) != list(card):
+    before = list(card)
+    if list(in_order(card, FIELD_ORDER)) != before:
         found.append(f"moved the keys of {where} into order")
-    return ordered
+    return card
 
 
 def repair(body: object) -> tuple[object, list[str]]:
@@ -97,7 +92,8 @@ def repair(body: object) -> tuple[object, list[str]]:
     if not isinstance(meta.get("last_ruling"), int) or meta["last_ruling"] < held:
         meta["last_ruling"] = held
         found.append(f"set last_ruling to {held} in meta")
-    return {**body, "meta": _in_order(meta, META_ORDER), "cards": cards}, found
+    in_order(meta, META_ORDER)
+    return body, found
 
 
 def save_copy(original: str, name: str, moment: datetime) -> Path:

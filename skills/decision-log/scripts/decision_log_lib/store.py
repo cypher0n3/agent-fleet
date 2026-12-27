@@ -115,7 +115,7 @@ def parse(text: str, path: Path) -> tuple[dict, list[dict]]:
     shared = file_repair.repair_document(SCHEMA.root, mine)
     document = mine
     schema_lite.check(SCHEMA, document, str(path), "file_invalid")
-    body = {key: value for key, value in document.items() if key not in ("schema", "kind")}
+    body = document.detach("schema", "kind")
     checks.validate(body, str(path), "file_invalid")
     return body, [*(note("repaired", file=str(path), new=what) for what in found), *shared]
 
@@ -138,7 +138,8 @@ def view(session: Session) -> dict:
 
 def _write(session: Session, body: dict) -> None:
     body["meta"]["updated"] = session.stamp()
-    body["cards"] = [ordered(card) for card in body["cards"]]
+    for card in body["cards"]:
+        ordered(card)
     checks.validate(body, str(session.path))
     envelope.save(session.path, SCHEMA, body)
 

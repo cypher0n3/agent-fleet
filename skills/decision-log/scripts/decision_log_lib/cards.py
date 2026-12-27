@@ -44,9 +44,21 @@ def next_letter(cards: list[dict]) -> str:
     return letter_for(max((letter_number(card["letter"]) for card in cards), default=0) + 1)
 
 
+def in_order(mapping: dict, order: tuple[str, ...]) -> dict:
+    """Put the keys of `mapping` in `order` (other keys after, as they were), in place, and return it.
+
+    The move goes below the mapping's own `pop`, so a read-in mapping keeps the comments and spelling of its keys.
+    """
+    names = [*(name for name in order if name in mapping), *(name for name in mapping if name not in order)]
+    if names != list(mapping):
+        for name in names:
+            dict.__setitem__(mapping, name, dict.pop(mapping, name))
+    return mapping
+
+
 def ordered(card: dict) -> dict:
-    """Return the card with its keys in the order the specification fixes."""
-    return {name: card[name] for name in FIELD_ORDER if name in card}
+    """Return the card with its keys in the order the specification fixes (a key outside the list goes last)."""
+    return in_order(card, FIELD_ORDER)
 
 
 def find(cards: list[dict], letter: str) -> dict:

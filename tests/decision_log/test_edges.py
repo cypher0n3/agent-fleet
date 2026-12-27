@@ -168,6 +168,16 @@ class BatchTests(LogCase):
         self.assertEqual(run.doc["operations"][1]["code"], "card_unknown")
         self.assertEqual(len(self.body()["cards"]), 1)
 
+    def test_a_file_on_the_command_line_applies_to_every_operation_of_a_document(self):
+        other = self.dir / "other.yaml"
+        self.ok("init", "--file", str(other), path=False)
+        ops = self.document("- add:\n    question: One?\n    type: question\n    owner: operator\n    context: c\n"
+                            "- add:\n    question: Two?\n    type: question\n    owner: operator\n    context: c\n")
+        run = self.run_log("--input", ops, "--file", str(other), path=False)
+        self.assertEqual(run.status, 0, run.out)
+        self.assertEqual(len(yaml_subset.loads(other.read_text(encoding="utf-8"))["cards"]), 2)
+        self.assertEqual(self.body()["cards"], [])
+
     def test_a_document_on_standard_input_and_a_failing_exit_code_of_a_done_operation(self):
         ops = ("- add:\n    question: One?\n    type: question\n    owner: operator\n    context: c\n"
                "- check:\n    letter: A\n")

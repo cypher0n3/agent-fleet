@@ -128,6 +128,31 @@ class ParseTests(LogCase):
         self.assertEqual(self.body()["meta"]["last_ruling"], 1)
         self.assertNotIn("Z\"", self.path.read_text(encoding="utf-8").split("evidence")[1].split("recorded_by")[0])
 
+    def test_a_humans_comments_survive_a_change_and_a_key_move(self):
+        text = self.path.read_text(encoding="utf-8")
+        text = text.replace("cards:\n", "# kept: top\ncards:\n", 1)
+        text = text.replace("  - letter: A\n", "  # kept: card\n  - letter: A\n", 1)
+        text = text.replace("    status: answered\n", "    status: answered  # kept: inline\n", 1)
+        self.path.write_text(text, encoding="utf-8")
+        self.ok("add", "Next?", "--option", "a", "--option", "b", "--recommend", "A", "--reason", "r")
+        self.ok("add", "Third?", "--type", "question", "--owner", "operator", "--context", "c")
+        after = self.path.read_text(encoding="utf-8")
+        for comment in ("# kept: top", "# kept: card", "# kept: inline"):
+            self.assertIn(comment, after)
+        self.assertEqual([card["letter"] for card in self.body()["cards"]], ["A", "B", "C"])
+
+    def test_a_key_that_is_out_of_order_is_moved_with_its_comment(self):
+        text = self.path.read_text(encoding="utf-8")
+        lines = text.split("\n")
+        at = next(i for i, line in enumerate(lines) if line.startswith("    type:"))
+        self.assertTrue(lines[at + 1].startswith("    blocking:"))
+        lines[at], lines[at + 1] = lines[at + 1], lines[at] + "  # kept: moved"
+        self.path.write_text("\n".join(lines), encoding="utf-8")
+        with mock.patch("tempfile.gettempdir", return_value=str(self.dir)):
+            self.ok("add", "Next?", "--option", "a", "--option", "b", "--recommend", "A", "--reason", "r")
+        self.assertIn("# kept: moved", self.path.read_text(encoding="utf-8"))
+        self.assertEqual(list(self.card("A"))[:3], ["letter", "type", "blocking"])
+
     def test_a_missing_history_is_derived_from_the_status(self):
         self.edit(lambda body: body["cards"][0].pop("history"))
         run = self.ok("add", "Next?", "--option", "a", "--option", "b", "--recommend", "A", "--reason", "r")
