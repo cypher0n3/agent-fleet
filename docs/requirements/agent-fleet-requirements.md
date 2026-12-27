@@ -659,7 +659,7 @@ Rationale: Closing seats at a hard cap overshoots it, and a leftover allocation 
 
 ### R-FLEET-057: Operator Grants and Lower-Only Overrides
 
-A grant SHALL be a time-boxed entry in the fleet-monitor policy naming a pool, an amount, an expiry, and who made it, as R-FLEET-099 states, and SHALL NOT be a decision-log card.
+A grant SHALL be a time-boxed budget record naming a pool, an amount, an expiry, and who made it, with its status and start baseline kept in the fleet monitor's state file and not in the policy, which holds only who may grant what (OQ-17c), and SHALL NOT be a decision-log card.
 A grant SHALL replace the reserve, pace gate, and reset-eve limits, and only those, for its pool, amount, and expiry.
 Notional work under a grant SHALL still use only the pool's cheap models, unless the grant itself names models, and the burn check SHALL stay in force.
 A grant whose recorded start baseline is missing SHALL be treated as fully spent, and a grant on a pool whose meter cannot be read SHALL NOT start.
@@ -1038,7 +1038,7 @@ Rationale: One path pastes the text as a block, while another types it key by ke
 
 ## Budget Grant Requirements
 
-These requirements move budget grants out of the decision log into the fleet-monitor policy, where only the quartermaster or the operator can write them.
+These requirements move budget grants out of the decision log into the budget record store, where only the quartermaster or the operator can write them, with each grant's status in the monitor state file.
 
 ### R-FLEET-098: Only the Quartermaster Duty Holder or the Operator Grants
 

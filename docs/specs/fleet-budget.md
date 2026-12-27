@@ -8,8 +8,6 @@ The requirements are in [Budget Records and Watch Requirements](../requirements/
 
 Traces To: R-FLEET-101 through R-FLEET-117, R-FLEET-188 through R-FLEET-193, R-FLEET-196 through R-FLEET-202, R-FLEET-204 through R-FLEET-206, R-FLEET-219
 
-Status: being built; the policy grants in [Budget Allowance Policy](agent-fleet.md#budget-allowance-policy) stay in force until `fleet_budget.py` lands.
-
 The quartermaster manages budget.
 The operator relays pacing and cost rules to the quartermaster, who records them with the operator's words as the source, and the operator never edits budget files.
 No other agent makes a budget decision.
@@ -21,7 +19,7 @@ It is Python with the standard library only, and its logic lives in the agent-fl
 Pools are declared once, in the policy of the quartermaster's own fleet, since a vendor pool is an account shared by the fleets one quartermaster manages and a fleet is a scope and a set of seats, not a pool's owner.
 The tool reads the quartermaster's policy and the pools in it, and one `watch` runs per quartermaster.
 Every subcommand takes `--fleet <name>`, which names the quartermaster's fleet and defaults to `$FLEET_MONITOR_FLEET`, and every budget line goes to the quartermaster's event log, so the budget history has one source.
-That covers `meter`, `burn`, `notional_start`, `grant_start`, `budget_add`, `budget_end`, and every watch alert, including the lines a captain fleet's notional work gate produces, and the gate reads its grant baselines, burn-check starts, and readings from that log.
+That covers `meter`, `burn`, `notional_start`, `grant_start`, `budget_add`, `budget_end`, and every watch alert, including the lines a captain fleet's notional work gate produces, and the gate reads its burn-check starts and readings from that log, and its grant baselines from the `grants` map of the monitor state file.
 Its subcommands are:
 
 - `add TYPE POOL [VALUE]`: append one record.
@@ -141,7 +139,7 @@ No value is clamped to 100.
 
 ## Writing Records
 
-`add` and `end` follow the guard of [Budget Allowance Policy](agent-fleet.md#budget-allowance-policy) for `grant add`, in the same four steps and with the same refusal text, `budget decisions belong to the admiral or configured quartermaster (<name>)`.
+`add` and `end` follow the guard of [Budget Allowance Policy](agent-fleet.md#budget-allowance-policy) for writing a grant, in the same four steps and with the same refusal text, `budget decisions belong to the admiral or configured quartermaster (<name>)`.
 Step 3 is skipped, so every pane caller is refused, for a `cap`, and for a `target`, `day_target`, `ceiling`, or `grant` on a pool with `money: true`.
 Other kinds on a money pool, a `hold`, a `cost_hint`, and a `warn`, follow step 3, since none raises spending.
 The guard is a protection against mistakes and not a security boundary, as it is there.
@@ -202,7 +200,7 @@ resets_at: 2026-12-15T12:00:00-05:00
 length_hours: 168
 expected_hours: 168
 read_at: 2026-12-13T10:00:00-05:00
-drift: 0
+drift: none
 early_reset: false
 ```
 
@@ -216,18 +214,16 @@ A window that has just reset on a fixed schedule also reads as pending for its f
 `early_reset` is true when `start` is later than the previous reading's `start` by more than the tolerance while the read time is more than the tolerance before the previous reading's `resets_at`.
 It is not drift: the new window is in force at once, and [Early and Free Resets](#early-and-free-resets) reports it.
 
-`drift` is a whole number of seconds, `0` when the window shows none, and it is the only stored form of drift; no state name is stored beside it.
-It is the difference of the first of these that exceeds the tolerance, and `0` when neither does:
+`drift` is the first that holds of these, and `none` when neither does:
 
-1. Length: the absolute difference between `resets_at` minus `start` and `window_hours`, which is how a meter that reports another window than the pool's is found.
-2. Moved: the absolute difference between `resets_at` and the previous reading's `resets_at`, while `start` does not differ from the previous reading's by more than the tolerance.
+1. `length`: `resets_at` minus `start` differs from `window_hours` by more than the tolerance; this is how a meter that reports another window than the pool's is found.
+2. `moved`: `resets_at` differs from the previous reading's by more than the tolerance while `start` does not.
 
-A reader that needs the name of a drift derives it: a nonzero drift of a pool with `window_hours` and a window length that differs is a length drift, and otherwise it is a moved drift.
-A pool with no `window_hours` skips the length rule.
-A drift is an alarm when it is nonzero: the watch records a `window_drift` event with the fields `pool`, `drift` in seconds, `start`, and `resets` once for each distinct nonzero drift and sends it to the quartermaster, and the pace flag `reset_mismatch` is set on the pool until a reading shows `0`.
+A pool with no `window_hours` skips `length`.
+A drift is an alarm: the watch records a `window_drift` event with the fields `pool`, `drift`, `start`, `resets` once for each distinct drift and sends it to the quartermaster, and the pace flag `reset_mismatch` is set on the pool until a reading shows `none`.
 
 A drift never leaves a pool without a line (R-FLEET-189).
-While it lasts, the window in force is the last window whose drift was `0`, kept in the `meter` event, until its `resets_at` passes.
+While it lasts, the window in force is the last window that showed no drift, kept in the `meter` event, until its `resets_at` passes.
 After that, or when there is none, it is `window_hours` long and ends at the reported `resets_at`, or is the reported window when the pool has no `window_hours`.
 `check-in` prints the window in force with the drift beside it.
 
@@ -317,7 +313,7 @@ pools:
   - pool: example
     status: ok
     used: 61
-    window: {state: started, start: ..., resets_at: ..., drift: 0}
+    window: {state: started, start: ..., resets_at: ..., drift: none}
     target: 100.5
     due: null
     day_target: 66
@@ -492,7 +488,7 @@ These changes apply to the rules of [Notional Work Gate](agent-fleet.md#notional
 
 - Before rule 3, an active `hold` whose scope matches the seat's name, model, and effort denies the seat, with the hold's id and its expiry or `standing` in the reason, even when a grant would otherwise open it, and so does a model or effort outside the pool's `allowed_models`.
 - Rule 3 takes grants from active grant records of the pool whose scope matches the seat, the oldest `set_at` first, and not from `budget.grants`, and a policy that still has that key fails validation with an error that names `fleet-budget add grant`; a grant's `model` scope replaces the pool's `cheap_models` as rule 6 says for a grant's models, and its `value` is the amount.
-  The `grant_start` line names the record id.
+  The grant's status and baseline are the entry of the monitor state file's `grants` map under the record id, and the `grant_start` line is only the audit copy of the first use.
 - Rule 5 and rule 7 accept usage above 100.
 - Rule 7 takes the mark from [Window Mark for the Gate](#window-mark-for-the-gate), and the reset-eve line is `T - reserve_percent` with T the effective target, which is 100 when there is no target.
 - The denial of rule 4 carries `grant_command` as `fleet-budget add grant <pool> <AMOUNT> --until <TIME> --quartermaster-call`, with the pool filled in; the request follows [Safe-Send Integration](agent-fleet.md#safe-send-integration).
@@ -528,17 +524,16 @@ Learning from directed seats needs a seat to pool attribution that the fleet doe
 The quartermaster's event log carries every fleet's budget lines, and a rotation never turns a rule in force into a lost one.
 When `event-log append` rotates the log, it carries forward, through the same mechanism that carries each ladder's newest `miss` or `checked` line, these lines of the old log into the new one, in log order, each with the `carried-from <backup name>` suffix, one suffix only:
 
-- the `grant_start` line of every grant record that is active at the rotation;
 - the newest `meter` line of every pool, and its newest `window_end` line;
 - the `notional_start` line of every notional seat still running on a pool, which the burn check's start reads, and the newest `burn` line for each model and effort of a pool;
 - the first `meter` line of the local day for every pool, the day's start value;
-- the last `meter` line of every pool whose window had a drift of `0`, and its newest one that was not pending;
+- the last `meter` line of every pool whose window showed no drift, and its newest one that was not pending;
 - the day's markers of the watch's state: the newest `budget_add` line of each active record, and, for the local day, each `stop`, `breach`, `floor`, `carried`, `amount`, `amount_warn`, `amount_stop`, and `early_reset` line.
 
 A carried line reads like its original: parsers strip the suffix as they do for ladder lines, and the line keeps its original stamp, so a baseline keeps its time.
 Which records and grants are active at the rotation is read from the record store, which is the one source of truth for that, and no expiry is copied into a log line to infer it.
 The carry runs before the old log is renamed or pruned, and a rotation that cannot read the store, or cannot write the carried lines, fails and leaves the log as it was.
-The rule of [Notional Work Gate Changes](#notional-work-gate-changes) and of rule 8, that a grant whose `grant_start` line has rotated out is treated as spent, therefore applies only to a baseline that was never written or to a log that was replaced by hand, and not to a rotation.
+A grant's baseline is in the monitor state file and not in a log line, so a rotation never affects it.
 
 ## Meter Commands
 

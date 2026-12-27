@@ -1155,26 +1155,18 @@ Its keys are:
 The effective allowance is each key's more restrictive value, and a fleet override on a pool with no allowance is invalid.
 Only the operator changes `allowance` keys; the admiral (or a configured quartermaster) and the captain's small calls never do (R-FLEET-051).
 
-A grant is never a decision-log card.
-Its status lives in the monitor state file's `grants` map, as [Grants](state-machines.md#grants) says, and the policy holds only the guard below that says who may grant what; the entry shape here is the transitional form that [Budget Records](fleet-budget.md) replaces.
-Each entry is a mapping with:
+A grant is never a decision-log card, and the policy holds no grant.
+A grant is a `grant` record of the budget record store, written by `fleet_budget.py add grant POOL AMOUNT --until TIME`, with the fields of [Budget Records](fleet-budget.md#budget-records): the pool, the amount in percentage points of the pool above its baseline, the required expiry, the scope that may name the models that replace the pool's `cheap_models`, and who set it.
+Its status, `granted`, `started`, `expired`, or `revoked`, and its baseline, the pool's `used` value at the grant's first use, live in the `grants` map of the monitor state file, keyed by the record id, as [Grants](state-machines.md#grants) says.
+What the policy holds about grants is only who may grant what: the guard below, and the pool's `money` flag that makes a money pool the operator's.
 
-- `id`: string; `<pool>-<granted_at as the compact local time>`, assigned by the grant command, which the event log's `grant_start` event cites.
-- `pool`: string; the name of a pool in `budget.pools`.
-- `amount`: integer, 1 to 100; the percentage points of the pool the grant opens above its baseline.
-- `until`: local-offset timestamp, such as `2026-12-12T10:00:00-05:00`; the expiry, after which the grant is ignored.
-- `models`: list of strings, optional; models that replace the pool's `cheap_models` for this grant.
-- `granted_by`: mapping with `role`, `quartermaster`, `admiral`, or `operator`, `name`, the resource agent's name or `operator`, and `pane`, the caller's `HERDR_PANE_ID` or `outside herdr`.
-- `granted_at`: local-offset timestamp.
+`fleet_budget.py add grant` refuses an unknown pool, an `AMOUNT` outside 1 to 100 on a percent pool, and an `--until` that is not in the future.
+`fleet_budget.py end ID` ends a grant, which sets its status to `revoked`, and `fleet_budget.py list` prints the grant records with their status.
+`list` is open to every caller, and `add grant` and `end` follow the guard below.
+`fleet-monitor-policy set` refuses a key under `budget.grants`, which the policy schema no longer has, so the record store is the only place a grant is written.
+Each write appends one `budget_add` or `budget_end` event to the fleet event log through the event log writer, as [Writing Records](fleet-budget.md#writing-records) says.
 
-`fleet-monitor-policy grant add POOL AMOUNT --until TIME [--models LIST]` appends one entry, `grant list` prints the entries with their `id` and whether each is expired, and `grant remove ID` deletes one.
-`TIME` is a timestamp of the forms of [Timestamps](cli-tolerance.md#timestamps) or a duration from now, a whole number followed by `m`, `h`, or `d`, and is stored as a local-offset timestamp (R-FMT-014); `LIST` is comma-separated.
-`grant add` refuses an unknown pool, an `AMOUNT` outside 1 to 100, and an `--until` that is not in the future.
-`grant list` is open to every caller, and `grant add` and `grant remove` follow the guard below.
-`fleet-monitor-policy set` refuses a key under `budget.grants`, so the grant command is the only writer of a grant.
-Each `grant add` and `grant remove` appends one event to the fleet event log through the event log writer: a `grant_add` event with `data.id`, `data.pool`, `data.amount`, `data.until`, and `actor`, or a `grant_remove` event with `data.id` and `actor`.
-
-The guard decides who may run `grant add` and `grant remove`, in this order, and money stays the operator's, so a pool with `money: true` skips step 3 and refuses every pane caller:
+The guard decides who may write a grant record, by `add grant` or by `end` of a grant, in this order, and money stays the operator's, so a pool with `money: true` skips step 3 and refuses every pane caller:
 
 1. A caller whose `HERDR_PANE_ID` is unset or empty is outside herdr, which is the operator, and is allowed.
 2. Resolve the quartermaster role holder by [Optional Hierarchy and Role Resolution](#optional-hierarchy-and-role-resolution), which defaults to the admiral; with no holder or several conflicting names, no pane caller is allowed.
@@ -1186,7 +1178,7 @@ The guard decides who may run `grant add` and `grant remove`, in this order, and
 The guard is a protection against mistakes and overreach and not a security boundary: every caller runs as the same Unix user, and a caller can set `HERDR_PANE_ID` to anything.
 It is the same kind of check as the `HERDR_ENV` guard of the safe-send gate.
 
-When the gate denies a seat for lack of a grant, its output also carries `grant_command`, the exact command with the pool filled in and `<AMOUNT>` and `<TIME>` for the captain to fill with what it asks for.
+When the gate denies a seat for lack of a grant, its output also carries `grant_command`, the exact command, `fleet-budget add grant <pool> <AMOUNT> --until <TIME> --quartermaster-call`, with the pool filled in and `<AMOUNT>` and `<TIME>` for the captain to fill with what it asks for.
 The captain sends the admiral (or a configured quartermaster) the seat, pool, reason, and command under [Safe-Send Integration](#safe-send-integration), and opens no decision card.
 The role holder decides, and when the existing rules send the decision to the operator, such as money, it routes the decision to the operator through the admiral, and the operator runs the command outside herdr.
 With neither an admiral nor a quartermaster configured, it takes the operator rung.
@@ -1230,7 +1222,7 @@ The captain SHALL open the seat with exactly the facts it declared.
 1. A seat whose backend is a readable `local` registry entry (as decided by `backends.local_backend`) is local and is allowed.
    It is allowed only when the backend has room in the fleet's allocation, by the check of [Allocation at Seat Start](backend-capacity.md#allocation-at-seat-start); without room it is denied, naming the allocation.
 2. Every other seat (a `cloud` entry, a missing entry, an unreadable registry, no `backend`, or no entry) is cloud and must name `--pool`, a pool that exists in `budget.pools`; a seat with no pool, or with an unknown pool, is denied.
-3. Look for an unexpired grant on the pool in `budget.grants`, the first in list order.
+3. Look for an active grant on the pool: a grant record of the pool whose scope matches the seat and whose status in the monitor state `grants` map is `granted` or `started`, the oldest `set_at` first.
    A grant replaces the reserve, pace gate, and reset-eve limits and nothing else, so the cheap-model list, the grant's own line, and the burn check in rules 5 through 8 still apply to a grant's pool.
 4. Without a grant, a pool with `money: true` is denied, a pool with no effective allowance is denied, and a time inside `budget.quiet_hours` is denied.
    This is how a money pool or a quiet-hours burst runs only under a grant (R-FLEET-058).
@@ -1239,8 +1231,8 @@ The captain SHALL open the seat with exactly the facts it declared.
    With a grant, an unreadable reading means no baseline can be recorded, so the grant cannot start and no notional work runs on the pool until a reading succeeds.
 6. A seat whose declared model and effort are not in the pool's `cheap_models` is denied; when a grant names models, the grant's models replace that list.
 7. Compute the mark and the line:
-   - With a grant, the line is the grant's baseline plus its amount, where the baseline is the `used` value in the pool's `GRANT-START` entry, and the gate denies at or past the line.
-     The first time a grant is used, the gate writes a `grant_start` event with `data.pool`, `data.grant`, `data.read_at`, and `data.used` to the event log.
+   - With a grant, the line is the grant's baseline plus its amount, where the baseline is the `baseline` of the grant's entry in the monitor state `grants` map, and the gate denies at or past the line.
+     The first time a grant is used, the gate sets that entry's `status` to `started`, its `started_at` to the read time, and its `baseline` to the reading's `used`, in one write under the state file's lock, and then writes a `grant_start` event with `data.pool`, `data.grant`, `data.read_at`, and `data.used` to the event log as the audit copy; the gate never reads that event back.
    - Without a grant, the reserve points are `reserve_percent / 100 * (100 - used_percent)`.
      If `used_percent` exceeds the mark by more than `budget.over_pace_percent`, the pool is flagged over pace and the gate denies.
      Inside the reset-eve window, meaning `resets_at - now` is no more than `reset_eve_hours`, the line is `100 - reserve_percent`, the reserve being `reserve_percent` points of the pool's whole capacity because a reserve of what remains would never bind.
@@ -1257,7 +1249,7 @@ The captain SHALL open the seat with exactly the facts it declared.
    After `burn_check_minutes`, the burn is the rise in `used_percent` since the check's start divided by the seats that ran, with a rise of zero taken as one whole-percent step.
    Another seat is allowed only when `used_percent + burn * (seats running + 1)` stays below the line from rule 7, which projects one more check period of burn; otherwise the gate denies.
    A running task with no `NOTIONAL-START` line, such as after a rotation, means the burn check has not passed for that pool, so the gate allows no further seat there until that task ends.
-   A grant whose `GRANT-START` line has rotated out of the log is treated as fully spent: no notional work runs under it, and it is never given a new baseline.
+   A grant whose entry is `started` with no baseline is treated as fully spent: no notional work runs under it, and it is never given a new baseline.
 
 A denial by rule 4 carries the `grant_command` of [Budget Allowance Policy](#budget-allowance-policy).
 
@@ -1303,7 +1295,7 @@ The operator settled these conflicts with the earlier requirements and specifica
   The hourly check keeps flagging pools, and the gate, read at each wake, stops notional work at the day mark minus the reserve and as soon as the pool is flagged over pace.
 - The 2 percent small-adjustment rule covers a pool's own target, not inter-fleet shares (R-FLEET-125).
   Allowances, reserves, and reset-eve windows are operator settings that neither the admiral nor a configured quartermaster changes, and a fleet override may only lower them; a grant is made only by the admiral (or a configured quartermaster) or the operator.
-- A grant lives in the policy and not in the decision log, because the operator ruled the decision log is not the place for budget tracking; it records who made it instead of citing a ruling.
+- A grant lives in the budget record store, with its status in the monitor state file, and not in the decision log or the policy, because the operator ruled the decision log is not the place for budget tracking; it records who made it instead of citing a ruling (OQ-17c).
 - The earlier single-fleet captain-as-quartermaster fallback is superseded by the admiral's resource duties in R-FLEET-146 and [Armada](armada.md).
 - `fleet-monitor-policy` is the short name for `fleet_monitor_policy.py`, so the tool name is not a conflict.
 - One small meter reader lives inside the skill: each budget pool in the policy names the command that prints its usage, the reader runs it within a timeout and records the reading with a timestamp, and the gate, the pace check, and the admiral (or a configured quartermaster) share it.

@@ -610,14 +610,13 @@ Command synonyms:
 
 - `set`: `--from-file` resolves to `--file`.
 - `notional-gate`: `--reasoning-effort` resolves to `--effort`, and `--budget-pool` to `--pool`.
-- `grant add`: `--expires` and `--expiry` resolve to `--until`.
 
 Letter arguments: none.
 Derived defaults: `--fleet` from `FLEET_MONITOR_FLEET`, else the work root's `fleet` key ([Fleet Name](fleet-config.md#fleet-name)), reported with `note_default` when used.
 Argument errors, each a usage error with exit code `2`: a `notional-gate` seat name, `--kind`, `--model`, or `--effort` that is not one word of printable characters.
 A `set` with an odd number of KEY VALUE arguments, or with `--file` and anything but one key, is a usage error with exit code `2`.
 The tool declares `--fleet` on the root parser only, so `show --fleet NAME` is made valid by relocation.
-Argument errors, each a usage error with exit code `2`: a `grant add` amount outside 1 to 100, an unknown pool, and an `--until` that is not in the future; the guard's refusal is a refused state change and not a usage error.
+Argument errors, each a usage error with exit code `2`: a grant record's amount outside 1 to 100, an unknown pool, and an `--until` that is not in the future; the guard's refusal is a refused state change and not a usage error.
 
 ### Fleet Tools With Only Tool-Wide Synonyms
 

@@ -39,7 +39,7 @@ The top-level keys are these.
   Owner: `fleet_monitor.py` for the conditions of the component `fleet-monitor`, and `seat_watch.py` for those of the component `seat-watch`.
 - `notifications`: a map from a notification key to its record.
   Owner: `fleet_notify.py`.
-- `grants`: a map from a grant id to `status`, per [Grants](state-machines.md#grants).
+- `grants`: a map from a grant record id to the grant's `status`, `started_at`, and `baseline`, the pool's `used` value at the grant's first use, with the last two null until the status is `started`, per [Grants](state-machines.md#grants).
   Owner: `fleet_backends.py`.
 
 The seat record holds the state of one watched seat (R-STATE-012) and the data that a state needs beside it (R-STATE-008).
@@ -123,7 +123,7 @@ The closed list is the data file `skills/agent-fleet/assets/event-names.yaml`, w
 
 The event names are these.
 
-- Budget: `meter`, `carried`, `jump`, `amount`, `amount_warn`, `amount_stop`, `spill`, `stop`, `breach`, `floor`, `early_reset`, `reset_usable`, `reset_expiring`, `window_drift`, `meter_up`, `meter_down`, `budget_add`, `meter_command`, `window_end`, `day_end`, `grant_add`, `grant_remove`, `grant_start`, `notional_start`, `burn`, `budget_end`, and `budget_override`.
+- Budget: `meter`, `carried`, `jump`, `amount`, `amount_warn`, `amount_stop`, `spill`, `stop`, `breach`, `floor`, `early_reset`, `reset_usable`, `reset_expiring`, `window_drift`, `meter_up`, `meter_down`, `budget_add`, `meter_command`, `window_end`, `day_end`, `grant_start`, `notional_start`, `burn`, `budget_end`, and `budget_override`.
 - Agents lane and rename changes: `agent_lane_move`, `agent_lane_map`, `agent_lane_board`, `agent_lane_watch`, `agent_rename_move`, `agent_rename_map`, `agent_rename_policy`, `agent_rename_watch`, `agent_trust`, and `agent_entry_change`.
 - Backends: `backend_add`, `backend_set`, `backend_unset`, `backend_remove`, `backend_limit_set`, `backend_limit_move`, `backend_limit_remove`, and `over_allocation`.
 - Agents and seats: `agent_launch`, `agent_relaunch`, `agent_stop`, `seat_new`, `seat_gone`, `watch_miss`, `watch_drop`, and `watch_drop_failed`.
@@ -235,8 +235,7 @@ The budget watch file, kind `agent-fleet-budget-watch`, holds `pools`, a map fro
 - `amount_markers`: a list of marker records, kept for today and yesterday only.
 
 A window is the record `{start, resets, read_at, drift}` wherever one is stored, in place of the string `<start>|<resets_at>` (P-09).
-`start` and `resets` are times, `read_at` is the time of the reading that showed the window, and `drift` is the window's drift as a whole number of seconds, 0 for none, as [Window Objects](fleet-budget.md#window-objects) computes it.
-No state name is stored beside the number; a reader that needs one derives it from the number and the pool's tolerance.
+`start` and `resets` are times, `read_at` is the time of the reading that showed the window, and `drift` is the closed-list state of the window's drift, one of `none`, `moved`, `early_reset`, and `mismatch`.
 A degraded key is `degraded: {component, condition}`, two fields, in place of `<component>: <what>` (P-09).
 
 An alert record holds `day`, `type`, `pool`, `window`, `scope`, `line`, `values`, `text`, `recipients`, `workers`, `worker_text`, `outcomes`, and `state`.
