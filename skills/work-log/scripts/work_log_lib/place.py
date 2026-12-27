@@ -17,7 +17,7 @@ def named_root(flag: str | None, env: Mapping[str, str], cwd: Path) -> Path | No
     return cwd / Path(named).expanduser() if named else None
 
 
-def configured_root(flag: str | None, strict: bool, env: Mapping[str, str], cwd: Path, home: Path) -> Path:
+def configured_root(flag: str | None, strict: bool, env: Mapping[str, str], cwd: Path) -> Path:
     """Return the configured root, else the fleet's own, else the user's; strict mode refuses the last one."""
     try:
         config = fleet_config.load(flag, env, cwd)
@@ -27,8 +27,8 @@ def configured_root(flag: str | None, strict: bool, env: Mapping[str, str], cwd:
         if strict:
             raise FleetError("no_work_root", "This folder is in no fleet work root; run the command inside one, or "
                              "name the work log with --root.", str(cwd)) from error
-        data = env.get("XDG_DATA_HOME")
-        return (Path(data) if data else home / ".local" / "share") / "work-log"
+        data = env.get("XDG_DATA_HOME") or Path(env.get("HOME") or Path.home()) / ".local" / "share"
+        return Path(data) / "work-log"
     return config.work_log_root(env) or config.work_root / config.root / _FOLDER
 
 

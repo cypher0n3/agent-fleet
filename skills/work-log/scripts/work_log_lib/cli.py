@@ -9,7 +9,7 @@ from agent_fleet_lib.errors import UsageError
 from agent_fleet_lib.input_repair import CommandSpec, Field
 from agent_fleet_lib.tolerant_cli import Cli, Command, Parsed
 
-from . import place, refs
+from . import export, place, refs
 from .commands import CASES, Commands
 from .host import Host
 from .store import Store
@@ -77,7 +77,7 @@ def main(argv: list[str], host: Host) -> int:
             parsed = resolved.operations[0]
             document = _run(parsed, [*resolved.notes, *parsed.notes], host)
             if parsed.command == "export":  # its one document is Markdown
-                host.stdout.write(document["markdown"])
+                host.stdout.write(document["markdown"] + export.comment(document.get("notes", [])))
                 return None
             return document
         document, status[0] = tolerant_cli.run_batch(
@@ -130,7 +130,7 @@ def _run(parsed: Parsed, notes: list[dict], host: Host) -> dict:
     root = place.named_root(arguments.get("root"), host.environ, host.cwd)
     if root is None:
         strict = bool(arguments.get("fleet") or host.environ.get("WORK_LOG_FLEET"))
-        root = place.configured_root(config, strict, host.environ, host.cwd, host.home)
+        root = place.configured_root(config, strict, host.environ, host.cwd)
     store = Store(root, host.environ, host.clock, localtime=host.localtime)
     commands = Commands(
         store, lambda: place.author(config, host.environ, host.cwd),

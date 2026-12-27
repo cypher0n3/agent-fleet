@@ -46,7 +46,7 @@ class CommandCase(unittest.TestCase):
     def run_text(self, *argv: str, stdin: str = "") -> tuple[int, str]:
         """Run the tool and return its exit status and output."""
         out = io.StringIO()
-        host = Host(io.StringIO(stdin), out, io.StringIO(), self.env, self.cwd, self.folder / "home",
+        host = Host(io.StringIO(stdin), out, io.StringIO(), self.env, self.cwd,
                     lambda: self.now, self.folder / "none")
         return cli.main(list(argv), host), out.getvalue()
 
@@ -70,6 +70,8 @@ class CommandCase(unittest.TestCase):
 
 
 class AddTest(CommandCase):
+    """Adding entries, adding past ones, and appending."""
+
     def test_add_and_show(self) -> None:
         made = self.ok("add", "Built it", "--type", "done", "--task", "T-1", "--repo", "a", "--repo", "b",
                        "--ref", "PR:a/b#1", "--ref", "abc1234", "--body", "Two\nlines")
@@ -144,6 +146,8 @@ class AddTest(CommandCase):
 
 
 class ListTest(CommandCase):
+    """Listing, filtering, and exporting."""
+
     def setUp(self) -> None:
         super().setUp()
         self.ok("add", "Built the Harbor", "--type", "done", "--task", "T-1", "--repo", "a", "--body", "one\ntwo")
@@ -198,6 +202,16 @@ class ListTest(CommandCase):
         status, text = self.run_text("export", "--type", "done")
         self.assertEqual((status, text.splitlines()[:3]), (0, ["## Work Log", "", "### 2026-05-04:1 Built the Harbor"]))
 
+    def test_export_ends_with_its_notes_in_a_comment(self) -> None:
+        self.assertNotIn("<!--", self.run_text("export")[1])
+        text = self.run_text("export", "--from", "2026-05-04", "--a-->b", "x")[1]
+        body, _, rest = text.partition("\n<!--\n")
+        self.assertTrue(body.startswith("## Work Log"))
+        self.assertTrue(rest.endswith("-->\n"))
+        self.assertEqual(rest.count("-->"), 1)
+        self.assertEqual([note["code"] for note in yaml_subset.loads(rest.removesuffix("-->\n"))["notes"]],
+                         ["dropped", "defaulted"])
+
     def test_a_date_with_two_files_has_full_citations(self) -> None:
         self.ok("timezone", "Europe/Paris", "--force")
         self.now += timedelta(minutes=1)
@@ -209,6 +223,8 @@ class ListTest(CommandCase):
 
 
 class CommandLineTest(CommandCase):
+    """Help, switches, and input documents."""
+
     def test_help(self) -> None:
         self.assertEqual([item["command"] for item in self.ok("--help")["commands"]], cli.CLI.names())
         described = self.ok("add", "--help")["commands"][0]
@@ -235,6 +251,8 @@ class CommandLineTest(CommandCase):
 
 
 class DeleteTest(CommandCase):
+    """Deleting entries and days."""
+
     def test_entries(self) -> None:
         for title in ("One", "Two"):
             self.ok("add", title, "--type", "note")
@@ -256,6 +274,8 @@ class DeleteTest(CommandCase):
 
 
 class TimezoneTest(CommandCase):
+    """Showing, changing, and repairing the root's zone."""
+
     def test_a_new_root(self) -> None:
         self.assertEqual(self.ok("timezone"), {
             "file": str(self.root / "work-log.yaml"), "timezone": None, "host_timezone": "America/New_York"})
@@ -302,6 +322,8 @@ class TimezoneTest(CommandCase):
 
 
 class RootTest(CommandCase):
+    """Where the root is."""
+
     def file(self, *argv: str) -> Path:
         """Return the root file that the tool would use."""
         return Path(self.ok("timezone", *argv)["file"]).parent
@@ -329,6 +351,8 @@ class RootTest(CommandCase):
 
 
 class RefreshTest(CommandCase):
+    """The tool that makes the zone table."""
+
     def refresh(self, *argv: str, stdin: str = "") -> tuple[int, dict]:
         """Run the refresh tool on a table in the test's folder."""
         out = io.StringIO()
@@ -349,6 +373,8 @@ class RefreshTest(CommandCase):
 
 
 class ScriptTest(unittest.TestCase):
+    """The two scripts and the real host."""
+
     def run_script(self, name: str, *, library: bool) -> tuple[object, dict]:
         """Run a script with no arguments, with or without the library beside it."""
         out = io.StringIO()
@@ -372,7 +398,7 @@ class ScriptTest(unittest.TestCase):
         host = Host()
         self.assertEqual((host.stdin, host.stdout, host.stderr), (sys.stdin, sys.stdout, sys.stderr))
         self.assertIsNotNone(host.clock().tzinfo)
-        self.assertTrue(host.environ is not None and host.cwd.is_dir() and host.home)
+        self.assertTrue(host.environ is not None and host.cwd.is_dir())
 
 
 if __name__ == "__main__":

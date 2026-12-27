@@ -13,6 +13,8 @@ TODAY = date(2026, 5, 4)
 
 
 class DaysTest(unittest.TestCase):
+    """Dates, citations, references, entries, and export."""
+
     def test_dates(self) -> None:
         for text, expected in (("today", TODAY), (" Yesterday ", date(2026, 5, 3)), ("2026-01-02", date(2026, 1, 2))):
             with self.subTest(text=text):

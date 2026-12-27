@@ -18,6 +18,8 @@ TYPES = """<key name="tz">
 
 
 class ZoneTest(unittest.TestCase):
+    """Zones, their codes, and the table made from CLDR."""
+
     def setUp(self) -> None:
         self.folder = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.folder)

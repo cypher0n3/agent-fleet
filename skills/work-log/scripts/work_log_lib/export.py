@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 
+from agent_fleet_lib import yaml_subset
+
 _SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'`(])")
 
 
@@ -41,3 +43,10 @@ def _ref(ref: dict) -> str:
 def _sentences(text: str) -> list[str]:
     """Return text with one sentence to a line."""
     return [sentence for line in text.strip().split("\n") for sentence in _SENTENCE.split(line)]
+
+
+def comment(notes: list[dict]) -> str:
+    """Return the notes as a Markdown comment to end the document with, or nothing when there are none."""
+    if not notes:
+        return ""
+    return f"\n<!--\n{yaml_subset.dumps({'notes': notes}).replace('-->', '--&gt;')}-->\n"

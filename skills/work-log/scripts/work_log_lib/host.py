@@ -27,6 +27,5 @@ class Host:
     stderr: TextIO = field(default_factory=lambda: sys.stderr)
     environ: Mapping[str, str] = field(default_factory=lambda: os.environ)
     cwd: Path = field(default_factory=Path.cwd)
-    home: Path = field(default_factory=Path.home)
     clock: Callable[[], datetime] = utc_now
     localtime: Path = LOCALTIME

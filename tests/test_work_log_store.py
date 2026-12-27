@@ -16,6 +16,8 @@ MONDAY = date(2026, 5, 4)
 
 
 class StoreTest(StoreCase):
+    """The store: day files, the root's zone, and every change."""
+
     def refused(self, code: str, action: object, *args: object) -> FleetError:
         """Check that an action is refused with a code, and return the error."""
         with self.assertRaises(FleetError) as caught:
