@@ -10,10 +10,13 @@ The state machine behind the saved message is in [Herdr State Machines](state-ma
 
 Traces To: R-FMT-027, R-FMT-016, R-FMT-017, R-STATE-014, R-STATE-021, R-FMT-024, R-FMT-032
 
-A saved send message is a short record that only agents read, so it is NDJSON (R-FMT-027): one JSON object on one line, in the file `<id>.ndjson` under the target pane's folder in the send state folder.
+A saved send message is a short record that only agents read, so the store is NDJSON (R-FMT-027): one file, `saved-messages.ndjson`, in the send state folder, with one JSON object on one line for each message and a `pane` field that names the target pane.
 The send state folder is `$HERDR_SEND_STATE_DIR`, else `$XDG_STATE_HOME/herdr-send`, with the usual fallback.
-The folder holds one flat list of records for a pane, and no `sent/` or `dead/` folder, because the record's `state` is the only state (P-13).
-The file ends with a newline, and a tool refuses a file with more than one line.
+There is no folder for a pane and no `sent/` or `dead/` folder, because the record's `state` is the only state (P-13).
+A new record is appended to the file under the file's lock.
+A change of a record's state rewrites the whole file through a temporary file and an atomic rename, under the same lock, so a crash leaves the old file or the new one.
+The sweep removes finished records, as [Saved Message](state-machines-herdr.md#saved-message) says.
+The file ends with a newline, and a tool refuses a line that is not one JSON object.
 
 The fields of the object, with `schema` and `kind` first, are these.
 
@@ -62,7 +65,7 @@ An example, shown wrapped for reading but stored on one line:
 
 Traces To: R-OUT-018, R-FMT-004, R-FMT-024, R-OUT-013
 
-The deliverer log, kind `agent-fleet-deliverer-log`, is an append-only YAML file named `deliverer.yaml`, with a `records` list, in the pane's folder of the send state folder (P-03), in place of the old `deliverer.log`.
+The deliverer log, kind `agent-fleet-deliverer-log`, is an append-only YAML file named `deliverer.yaml`, with a `records` list, one file in the send state folder for every pane (P-03), in place of the old `deliverer.log`, and each record's `pane` field says which pane it is about.
 Each record holds `at`, `pane`, `event`, and `detail`.
 The event is one of the [deliverer events](state-machines-herdr.md#closed-lists), and the detail is a mapping of typed values, such as `message_id` and `reason`.
 A person reads the log, and no tool reads a value from it.
