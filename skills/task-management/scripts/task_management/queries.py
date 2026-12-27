@@ -173,7 +173,7 @@ def refs_command(session: Session, args: dict) -> dict:
                                                                            for row in rows), **shown,
                 "summary": {"count": len(rows), "text": f"{name} has {len(rows)} tasks, {done} done"}}
     if spec.ref_id is not None and not spec.prefix:
-        exact = {"kind": spec.kind, "id": spec.ref_id, **({"tracker": spec.tracker} if spec.tracker else {})}
+        exact = {"type": spec.kind, "id": spec.ref_id, **({"tracker": spec.tracker} if spec.tracker else {})}
         link = config.link(exact)
         if link:
             document["link"] = link

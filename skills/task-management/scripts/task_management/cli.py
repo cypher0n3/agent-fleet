@@ -40,7 +40,8 @@ SYNONYMS = {"state": "status", "path": "file", "desc": "description", "dependenc
             "depends_on": "add_depends_on", "depends": "add_depends_on", "tags": "add_tags", "labels": "add_tags",
             "repos": "add_repos", "criteria": "add_acceptance_criteria",
             "acceptance_criteria": "add_acceptance_criteria", "ref": "add_ref", "refs": "add_ref",
-            "files": "add_file", "regexp": "search"}
+            "files": "add_file", "regexp": "search", "ref_kind": "ref_type",
+            "remove_ref_kind": "remove_ref_type"}
 LIST_SYNONYMS = {"tags": "tag", "labels": "tag", "repos": "repo", "refs": "ref"}
 COMMON = ("file", "as")
 MUTATING = ("init", "add", "update", "done", "start", "remove", "move", "clean", "meta", "config")
@@ -92,7 +93,7 @@ def build_cli() -> tolerant_cli.Cli:
         _command("clean", ()),
         _command("meta", ("title", "created"), ("show",)),
         _command("refs", (), ("all",), (), ("spec",)),
-        _command("config", ("tracker", "type", "url"), ("user",), ("ref_kind", "remove_ref_kind", "remove_tracker")),
+        _command("config", ("tracker", "type", "url"), ("user",), ("ref_type", "remove_ref_type", "remove_tracker")),
     ))
 
 

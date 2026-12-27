@@ -5,7 +5,7 @@ meta:
   created: "2026-12-27T09:00:00-05:00"
   updated: "2026-12-27T15:04:05-05:00"
 config:
-  ref_kinds:
+  ref_types:
     - saga
   trackers:
     work:
@@ -44,7 +44,7 @@ todos:
     tags:
       - pool
     refs:
-      - kind: issue
+      - type: issue
         tracker: work
         id: example/repo#80
     created: "2026-12-27T09:00:00-05:00"

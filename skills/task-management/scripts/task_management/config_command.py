@@ -20,7 +20,7 @@ from .problems import refuse
 from .session import Session
 from .vocabulary import BUILT_IN_KINDS
 
-CHANGE_KEYS = ("ref_kind", "remove_ref_kind", "tracker", "remove_tracker", "type", "url")
+CHANGE_KEYS = ("ref_type", "remove_ref_type", "tracker", "remove_tracker", "type", "url")
 
 
 def valid_name(name: str) -> str:
@@ -34,14 +34,14 @@ def valid_name(name: str) -> str:
 
 def change(target: dict, args: dict, where: str) -> list[dict]:
     """Apply the change switches to a settings mapping in order, and return the changes made (R-TODOS-102)."""
-    kinds = list(target.get("ref_kinds", []))
+    kinds = list(target.get("ref_types", []))
     trackers = dict(target.get("trackers", {}))
-    for name in map(valid_name, args.get("remove_ref_kind", [])):
+    for name in map(valid_name, args.get("remove_ref_type", [])):
         if name not in kinds:
             extra = "; built-in kinds cannot be removed" if name in BUILT_IN_KINDS else ""
             raise refuse("settings_invalid", f"the kind {name!r} is not in {where}{extra}", subject=name)
         kinds.remove(name)
-    for name in map(valid_name, args.get("ref_kind", [])):
+    for name in map(valid_name, args.get("ref_type", [])):
         if name not in kinds:
             kinds.append(name)
     for name in map(valid_name, args.get("remove_tracker", [])):
@@ -51,9 +51,9 @@ def change(target: dict, args: dict, where: str) -> list[dict]:
     if any(key in args for key in ("tracker", "type", "url")):
         name = _tracker_name(args)
         trackers[name] = {"type": args["type"], **({"url": args["url"]} if "url" in args else {})}
-    changes = [records.change("ref_kinds", target.get("ref_kinds"), kinds or None),
+    changes = [records.change("ref_types", target.get("ref_types"), kinds or None),
                records.change("trackers", target.get("trackers"), trackers or None)]
-    for key, value in (("ref_kinds", kinds), ("trackers", trackers)):
+    for key, value in (("ref_types", kinds), ("trackers", trackers)):
         if value:
             target[key] = value
         else:
@@ -75,7 +75,7 @@ def effective(session: Session, body: dict) -> dict:
         kinds[layer].append(name)
     trackers = {name: dict(item) for name, item in sorted(layered.trackers.items())}
     text = f"{len(layered.kinds)} kinds, {len(trackers)} trackers"
-    return session.attach({"board": str(session.path), "user_file": str(layered.user_path), "ref_kinds": kinds,
+    return session.attach({"board": str(session.path), "user_file": str(layered.user_path), "ref_types": kinds,
                            "trackers": trackers, "summary": {"count": len(layered.kinds), "text": text}})
 
 

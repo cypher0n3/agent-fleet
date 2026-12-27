@@ -4,12 +4,14 @@ required:
   - schema
   - kind
 additionalProperties: false
+x-key-aliases:
+  ref_kinds: ref_types
 properties:
   schema:
     const: 1
   kind:
     const: agent-fleet-todo-settings
-  ref_kinds:
+  ref_types:
     type: array
     items:
       type: string

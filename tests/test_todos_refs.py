@@ -17,23 +17,35 @@ class RefTests(BoardCase):
 
     def test_short_and_mapping_forms_are_stored(self):
         self.todos("update", "story", "--add-ref", '{"kind": "pr", "id": "9", "url": "https://x/9"}')
-        self.assertEqual(self.task("story")["refs"][-1], {"kind": "pr", "id": "9", "url": "https://x/9"})
-        self.assertEqual(self.task("epic")["refs"][1], {"kind": "issue", "tracker": "github", "id": "o/r#1"})
+        self.assertEqual(self.task("story")["refs"][-1], {"type": "pr", "id": "9", "url": "https://x/9"})
+        self.assertEqual(self.task("epic")["refs"][1], {"type": "issue", "tracker": "github", "id": "o/r#1"})
 
     def test_bad_refs_are_refused(self):
         for text in ("nocolon", ":x", "issue:", '{"kind": "pr"}', '{"kind": "pr", "id": "1", "x": "y"}',
-                     '{"kind": "pr", "id": 1}', "{broken"):
+                     '{"kind": "pr", "id": 1}', '{"kind": "pr", "type": "pr", "id": "1"}', "{broken"):
             self.assertEqual(self.refused("update", "story", "--add-ref", text).error["code"], "ref_invalid", text)
+
+    def test_old_names_are_read_with_a_note(self):
+        shown = self.todos("update", "story", "--add-ref", '{"kind": "pr", "id": "7"}')
+        self.assertIn("kind", [note.get("from") for note in shown.notes])
+        old = self.todos("config", "--ref-kind", "oldname")
+        self.assertEqual(old.doc["result"]["outcome"], "updated")
+        self.assertEqual(self.body()["config"]["ref_types"], ["oldname"])
+        text = self.board.read_text(encoding="utf-8")
+        text = text.replace("ref_types:", "ref_kinds:").replace("- type: ", "- kind: ")
+        self.board.write_text(text, encoding="utf-8")
+        steps = [note.get("step") for note in self.todos("list").notes]
+        self.assertIn("key_synonym", steps)
 
     def test_kinds_are_read_by_case_and_unknown_ones_name_where_to_add_them(self):
         result = self.todos("update", "story", "--add-ref", "Plot_Thread:p1")
-        self.assertEqual(self.task("story")["refs"][-1]["kind"], "plot-thread")
+        self.assertEqual(self.task("story")["refs"][-1]["type"], "plot-thread")
         self.assertEqual(result.notes[0]["code"], "repaired")
         error = self.refused("update", "story", "--add-ref", "chaptr:3").error
         self.assertEqual(error["code"], "ref_invalid")
         self.assertIn("chapter", error["candidates"])
         self.assertEqual(self.refused("update", "story", "--add-ref", "zzzzqq:3").error["code"], "ref_invalid")
-        self.todos("config", "--ref-kind", "saga")
+        self.todos("config", "--ref-type", "saga")
         self.todos("update", "story", "--add-ref", "saga:1")
 
     def test_trackers_are_checked_and_inferred(self):
@@ -75,7 +87,7 @@ class RefTests(BoardCase):
         self.todos("update", "epic", "--add-ref", "issue@gh:o/r#7", "issue@jira:K-1", "issue:plain")
         shown = self.todos("show", "story").doc["task"]
         refs = shown["refs"]
-        self.assertEqual(refs[0], {"kind": "chapter", "id": "3"})
+        self.assertEqual(refs[0], {"type": "chapter", "id": "3"})
         self.assertEqual(refs[1]["inherited_from"], "epic")
         epic = self.todos("show", "epic").doc["task"]
         github = next(ref for ref in epic["refs"] if ref["id"] == "o/r#1")
@@ -84,7 +96,7 @@ class RefTests(BoardCase):
         self.assertNotIn("link", next(ref for ref in epic["refs"] if ref["id"] == "K-1"))
         self.assertNotIn("inherited_from", epic["subtasks"][0]["refs"][0])
         self.todos("update", "epic", "--add-ref", '{"kind": "pr", "id": "5", "url": "https://u/5"}')
-        pr = next(ref for ref in self.todos("show", "epic").doc["task"]["refs"] if ref["kind"] == "pr")
+        pr = next(ref for ref in self.todos("show", "epic").doc["task"]["refs"] if ref["type"] == "pr")
         self.assertEqual(pr["link"], "https://u/5")
         self.todos("update", "epic", "--add-ref", "issue@gh:no-slash-id")
         bad = next(ref for ref in self.todos("show", "epic").doc["task"]["refs"] if ref["id"] == "no-slash-id")
@@ -193,31 +205,31 @@ class ConfigTests(BoardCase):
         self.user = self.root / "config" / "agent-fleet" / "todos-config.yaml"
 
     def test_show_lists_each_kind_and_tracker_with_its_layer(self):
-        self.todos("config", "--ref-kind", "boardkind")
-        self.todos("config", "--user", "--ref-kind", "userkind", "--tracker", "mine", "--type", "other")
+        self.todos("config", "--ref-type", "boardkind")
+        self.todos("config", "--user", "--ref-type", "userkind", "--tracker", "mine", "--type", "other")
         shown = self.todos("config").doc
-        self.assertEqual(shown["ref_kinds"]["board"], ["boardkind"])
-        self.assertEqual(shown["ref_kinds"]["user"], ["userkind"])
-        self.assertIn("epic", shown["ref_kinds"]["built_in"])
+        self.assertEqual(shown["ref_types"]["board"], ["boardkind"])
+        self.assertEqual(shown["ref_types"]["user"], ["userkind"])
+        self.assertIn("epic", shown["ref_types"]["built_in"])
         self.assertEqual(shown["trackers"]["mine"], {"type": "other", "from": "user"})
         self.assertEqual(shown["trackers"]["github"]["from"], "built-in")
         self.assertEqual(shown["user_file"], str(self.user))
 
     def test_board_changes(self):
-        result = self.todos("config", "--ref-kind", "Saga", "saga", "--tracker", "T1", "--type", "jira", "--url", "u")
+        result = self.todos("config", "--ref-type", "Saga", "saga", "--tracker", "T1", "--type", "jira", "--url", "u")
         self.assertEqual(result.doc["result"]["outcome"], "updated")
         self.assertEqual(self.body()["config"]["trackers"], {"t1": {"type": "jira", "url": "u"}})
-        self.assertEqual(self.todos("config", "--ref-kind", "saga").doc["result"]["outcome"], "unchanged")
-        self.todos("config", "--remove-ref-kind", "saga", "--remove-tracker", "t1")
+        self.assertEqual(self.todos("config", "--ref-type", "saga").doc["result"]["outcome"], "unchanged")
+        self.todos("config", "--remove-ref-type", "saga", "--remove-tracker", "t1")
         self.assertNotIn("config", self.body())
-        self.assertEqual(self.run_todos("config", "--ref-kind", "saga", "--dry-run").code, 2)
+        self.assertEqual(self.run_todos("config", "--ref-type", "saga", "--dry-run").code, 2)
         self.assertNotIn("config", self.body())
 
     def test_config_errors(self):
-        self.assertEqual(self.refused("config", "--ref-kind", "Bad Name").error["code"], "field_invalid")
-        self.assertEqual(self.refused("config", "--remove-ref-kind", "epic").error["code"], "settings_invalid")
-        self.assertIn("built-in", self.refused("config", "--remove-ref-kind", "epic").error["message"])
-        self.assertNotIn("built-in", self.refused("config", "--remove-ref-kind", "zzz").error["message"])
+        self.assertEqual(self.refused("config", "--ref-type", "Bad Name").error["code"], "field_invalid")
+        self.assertEqual(self.refused("config", "--remove-ref-type", "epic").error["code"], "settings_invalid")
+        self.assertIn("built-in", self.refused("config", "--remove-ref-type", "epic").error["message"])
+        self.assertNotIn("built-in", self.refused("config", "--remove-ref-type", "zzz").error["message"])
         self.assertEqual(self.refused("config", "--remove-tracker", "zzz").error["code"], "settings_invalid")
         self.assertEqual(self.refused("config", "--tracker", "x").error["code"], "usage")
         self.assertEqual(self.refused("config", "--type", "jira").error["code"], "usage")
@@ -225,34 +237,34 @@ class ConfigTests(BoardCase):
                          "input_unrecognized")
 
     def test_user_file_changes_and_there_is_no_dry_run(self):
-        self.assertEqual(self.run_todos("config", "--user", "--ref-kind", "k", "--dry-run").code, 2)
+        self.assertEqual(self.run_todos("config", "--user", "--ref-type", "k", "--dry-run").code, 2)
         self.assertFalse(self.user.exists())
-        self.todos("config", "--user", "--ref-kind", "k")
+        self.todos("config", "--user", "--ref-type", "k")
         self.assertTrue(self.user.exists())
         self.assertEqual(self.user.read_text(encoding="utf-8").splitlines()[:2],
                          ["schema: 1", "kind: agent-fleet-todo-settings"])
-        self.assertEqual(self.todos("config", "--user", "--ref-kind", "k").doc["result"]["outcome"], "unchanged")
-        self.todos("config", "--user", "--remove-ref-kind", "k")
+        self.assertEqual(self.todos("config", "--user", "--ref-type", "k").doc["result"]["outcome"], "unchanged")
+        self.todos("config", "--user", "--remove-ref-type", "k")
 
     def test_a_user_file_without_its_header_is_ignored_with_a_note(self):
         self.user.parent.mkdir(parents=True)
-        self.user.write_text("ref_kinds:\n  - plain\n", encoding="utf-8")
+        self.user.write_text("ref_types:\n  - plain\n", encoding="utf-8")
         shown = self.todos("config")
-        self.assertEqual(shown.doc["ref_kinds"]["user"], [])
+        self.assertEqual(shown.doc["ref_types"]["user"], [])
         self.assertEqual(shown.notes[0]["code"], "source_ignored")
 
     def test_an_invalid_user_file_is_ignored_with_a_note_and_never_overwritten(self):
         self.user.parent.mkdir(parents=True)
-        self.user.write_text("ref_kinds: 3\n", encoding="utf-8")
+        self.user.write_text("ref_types: 3\n", encoding="utf-8")
         shown = self.todos("config")
         self.assertEqual(shown.notes[0]["code"], "source_ignored")
-        self.assertEqual(self.refused("config", "--user", "--ref-kind", "k").error["code"], "settings_invalid")
+        self.assertEqual(self.refused("config", "--user", "--ref-type", "k").error["code"], "settings_invalid")
         self.user.write_text("a: [1\n", encoding="utf-8")
         self.assertEqual(self.todos("config").notes[0]["code"], "source_ignored")
         self.user.write_bytes(b"\xff\xfe")
         self.assertEqual(self.todos("config").notes[0]["code"], "source_ignored")
         self.user.write_text("- a\n", encoding="utf-8")
         self.assertEqual(self.todos("config").notes[0]["code"], "source_ignored")
-        self.assertEqual(self.refused("config", "--user", "--ref-kind", "k").error["code"], "settings_invalid")
+        self.assertEqual(self.refused("config", "--user", "--ref-type", "k").error["code"], "settings_invalid")
         self.user.write_text("", encoding="utf-8")
-        self.todos("config", "--user", "--ref-kind", "k")
+        self.todos("config", "--user", "--ref-type", "k")

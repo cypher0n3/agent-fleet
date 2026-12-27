@@ -1,7 +1,7 @@
 # The schema of a whole task file (docs/specs/file-formats-task-management.md), in the JSON Schema subset of
 # docs/specs/yaml-lite.md. Closed lists are referenced from the shared closed-lists file.
 # The task statuses are the states of the task machine (models.TASK) and are checked by models.check_tree, so
-# `status` is a string here. A ref's kind is checked where a ref is given, since a board may add kinds.
+# `status` is a string here. A ref's type is checked where a ref is given, since a board may add types.
 $schema: https://json-schema.org/draft/2020-12/schema
 title: agent-fleet-todo
 type: object
@@ -32,8 +32,10 @@ properties:
   config:
     type: object
     additionalProperties: false
+    x-key-aliases:
+      ref_kinds: ref_types
     properties:
-      ref_kinds:
+      ref_types:
         type: array
         items:
           type: string
@@ -73,8 +75,10 @@ $defs:
         pattern: "^[a-z][a-z0-9_-]{0,31}$"
       type:
         type: string
-      kind:
+      tui:
         type: string
+    x-key-aliases:
+      kind: tui
   status:
     enum:
       - pending
@@ -143,10 +147,12 @@ $defs:
             type: string
           type:
             type: string
-          kind:
+          tui:
             type: string
           requires_human_review:
             type: boolean
+        x-key-aliases:
+          kind: tui
       claim:
         type: object
         required:
@@ -209,11 +215,13 @@ $defs:
         items:
           type: object
           required:
-            - kind
+            - type
             - id
           additionalProperties: false
+          x-key-aliases:
+            kind: type
           properties:
-            kind:
+            type:
               type: string
             tracker:
               type: string

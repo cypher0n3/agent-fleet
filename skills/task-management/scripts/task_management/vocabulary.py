@@ -13,7 +13,7 @@ STATUSES = TASK.states
 PRIORITIES = closed_lists.ALL["task_priorities"]
 FILE_OPERATIONS = closed_lists.ALL["file_operations"]
 TRACKER_TYPES = closed_lists.ALL["tracker_types"]
-BUILT_IN_KINDS = closed_lists.ALL["ref_kinds"]
+BUILT_IN_KINDS = closed_lists.ALL["ref_types"]
 
 DOMAINS = {"status": ("task_status", STATUSES), "priority": ("task_priority", PRIORITIES),
            "operation": ("file_operation", FILE_OPERATIONS)}

@@ -90,7 +90,7 @@ class Settings:
                 "ref_invalid", f"{value!r} is not a ref kind; add it with config, in the board settings or the user "
                 f"settings file {self.user_path}, or use other", subject=value,
                 candidates=_candidates(value, self.kinds),
-                remedies=[remedy("add the kind to the board", ["todos.py", "config", "--ref-kind", value]),
+                remedies=[remedy("add the kind to the board", ["todos.py", "config", "--ref-type", value]),
                           remedy("use the kind other")])
         if found != value:
             session.note("repaired", file=None, old=value, new=found)
@@ -142,7 +142,7 @@ def layers(body: dict, user: dict) -> Settings:
     board = body.get("config", {})
     kinds = {name: "built_in" for name in BUILT_IN_KINDS}
     for layer, source in (("user", user), ("board", board)):
-        kinds.update({name: kinds.get(name, layer) for name in source.get("ref_kinds", [])})
+        kinds.update({name: kinds.get(name, layer) for name in source.get("ref_types", [])})
     trackers = {name: {**item, "from": "built-in"} for name, item in BUILT_IN_TRACKERS.items()}
     for layer, source in (("user", user), ("board", board)):
         trackers.update({name: {**item, "from": layer} for name, item in source.get("trackers", {}).items()})

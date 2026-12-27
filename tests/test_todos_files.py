@@ -317,7 +317,7 @@ class CommandLineTests(BoardCase):
         home.mkdir(parents=True)
         (self.root / "agents" / "fleet-config.yaml").write_text(
             "schema: 1\nkind: agent-fleet-config\nfleet: demo\nagents:\n  coder:\n    purpose: build\n"
-            "    kind: tui\n    type: coder\n", encoding="utf-8")
+            "    tui: claude\n    type: coder\n", encoding="utf-8")
         environment = {"AGENT_WORK_ROOT": str(self.root), "XDG_CONFIG_HOME": str(self.root / "none")}
         types = identity.agent_types(identity.definitions_source(self.root / "agent_sources"))
         notes = []
@@ -325,8 +325,8 @@ class CommandLineTests(BoardCase):
         def who(given, env=None, cwd=home):
             return seams.caller_record(given, env or environment, cwd, lambda: types, notes)
 
-        self.assertEqual(who(None), {"name": "coder", "fleet": "demo", "type": "coder", "kind": "tui"})
-        self.assertEqual(who("Coder@Demo"), {"name": "coder", "fleet": "demo", "type": "coder", "kind": "tui"})
+        self.assertEqual(who(None), {"name": "coder", "fleet": "demo", "type": "coder", "tui": "claude"})
+        self.assertEqual(who("Coder@Demo"), {"name": "coder", "fleet": "demo", "type": "coder", "tui": "claude"})
         with self.assertRaises(FleetError) as unknown:
             who("Reviewer@Demo")
         self.assertEqual((unknown.exception.code, unknown.exception.candidates), ("agent_type_unknown", ["coder"]))

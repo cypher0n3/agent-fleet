@@ -67,7 +67,7 @@ class BoardCase(unittest.TestCase):
         """Write a fleet `demo` whose agents are `names`, each of type coder, with the lane each has in `lanes`."""
         lines = ["schema: 1", "kind: agent-fleet-config", "fleet: demo", "agents:"]
         for name in names:
-            lines += [f"  {name}:", "    purpose: build", "    kind: tui", "    type: coder"]
+            lines += [f"  {name}:", "    purpose: build", "    tui: claude", "    type: coder"]
             if lanes and name in lanes:
                 lines.append(f"    lane: {lanes[name]}")
         (self.root / "agents" / "fleet-config.yaml").write_text("\n".join(lines) + "\n", encoding="utf-8")

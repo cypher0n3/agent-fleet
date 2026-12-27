@@ -38,11 +38,11 @@ def apply_refs(body: dict, found: models.Found, args: dict, session: Session) ->
     if args.get("clear_refs"):
         task.pop("refs", None)
     for text in args.get("remove_ref", []):
-        ref = refs.resolve(refs.parse(text), config, session, infer=False)
+        ref = refs.resolve(refs.parse(text, session), config, session, infer=False)
         models.set_list(task, "refs", refs.remove(task, found.ancestors, ref))
     held = task.get("refs", [])
     for text in args.get("add_ref", []):
-        ref = refs.resolve(refs.parse(text), config, session)
+        ref = refs.resolve(refs.parse(text, session), config, session)
         if ref not in held:
             held.append(ref)
     models.set_list(task, "refs", held)

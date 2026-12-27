@@ -303,7 +303,7 @@ class ClaimTests(BoardCase):
     def test_a_claim_is_kept_for_the_same_claimant_and_refused_for_another(self):
         self.todos("start", "work", "--as", "a@demo")
         self.assertEqual(self.task("work")["claim"]["by"],
-                         {"name": "a", "fleet": "demo", "type": "coder", "kind": "tui"})
+                         {"name": "a", "fleet": "demo", "type": "coder", "tui": "claude"})
         first = self.task("work")["claim"]["at"]
         self.todos("start", "work", "--as", "a@demo")
         self.assertEqual(self.task("work")["claim"]["at"], first)
@@ -329,7 +329,7 @@ class ClaimTests(BoardCase):
         self.assertEqual(self.refused("start", "work", "--as", "b@other").error["code"], "not_assignee")
         self.todos("start", "work", "--as", "b@demo")
         self.assertEqual(self.task("work")["claim"]["by"],
-                         {"name": "b", "fleet": "demo", "type": "coder", "kind": "tui"})
+                         {"name": "b", "fleet": "demo", "type": "coder", "tui": "claude"})
 
 
 class RemoveMoveCleanTests(BoardCase):

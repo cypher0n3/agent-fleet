@@ -44,7 +44,7 @@ def caller_record(given: str | None, environment: Mapping[str, str], cwd: Path,
         raise FleetError("agent_type_unknown", f"the agent {name!r} is not in the fleet configuration, so its type "
                          "is not known", subject=name, candidates=sorted(agents)[:MAX_CANDIDATES],
                          remedies=[remedy("name an agent of the fleet, or add it to the agents map with a type")])
-    return identity.make_identity(name, fleet, kind, known, entry.get("kind")).record()
+    return identity.make_identity(name, fleet, kind, known, entry.get("tui")).record()
 
 
 def _identified(config: fleet_config.FleetConfig | None, cwd: Path, types: Callable[[], frozenset[str]],

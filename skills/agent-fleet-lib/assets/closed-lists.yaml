@@ -93,7 +93,7 @@ tracker_types:
   - other
 
 # The built-in kinds of a typed reference (docs/specs/task-management.md#ref-kinds); a board or a user may add more.
-ref_kinds:
+ref_types:
   - initiative
   - epic
   - feature
