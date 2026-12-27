@@ -196,6 +196,8 @@ properties:
                     - fleet
                     - type
                   additionalProperties: false
+                  x-key-aliases:
+                    kind: tui
                 - type: 'null'
             at:
               type: string
@@ -330,6 +332,8 @@ properties:
                       - fleet
                       - type
                     additionalProperties: false
+                    x-key-aliases:
+                      kind: tui
                   - type: 'null'
             required:
               - status

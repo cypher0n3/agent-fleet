@@ -16,7 +16,7 @@ from agent_fleet_lib import yaml_subset
 
 from .support import LogCase, load
 
-queries, repair, store = load("queries"), load("repair"), load("store")
+cli, queries, repair, store = load("cli"), load("queries"), load("repair"), load("store")
 
 SCRIPT = Path(__file__).resolve().parents[2] / "skills" / "decision-log" / "scripts" / "decision_log.py"
 
@@ -57,6 +57,10 @@ class EntryTests(LogCase):
         self.assertNotIn("--kind", switches)
         shorts = [item.get("short") for item in self.ok("list", "--help").doc["switches"]]
         self.assertIn("-e", shorts)
+
+    def test_card_letters_and_agent_names_are_never_close_matched(self):
+        exact = {item.name for command in cli.CLI.commands for item in command.spec.fields if item.exact}
+        self.assertEqual(exact, set(cli.EXACT))
 
     def test_help_exit_codes_is_the_shared_lookup(self):
         run = self.run_log("help", "exit-codes", path=False)

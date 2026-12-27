@@ -65,6 +65,9 @@ SYNONYMS = {
 SHORT = {"e": "search", "F": "fixed_strings", "i": "ignore_case", "s": "case_sensitive", "S": "smart_case",
          "w": "word_regexp", "x": "line_regexp", "v": "invert_match", "U": "multiline"}
 CASES = {"ignore_case": "ignore", "case_sensitive": "sensitive", "smart_case": "smart"}
+# Card letters used as targets and agent names: a close match is never applied to them (Q-DYM).
+EXACT = frozenset({"letter", "supersedes", "superseded_by", "duplicate_of", "parent", "follows", "by", "owner",
+                   "requester"})
 CHANGING = frozenset({"init", "add", "promote", "interim", "defer", "reopen", "answer", "close", "archive",
                       "follow-up"})
 DEFAULTS = {"add": {"type": "decision"}, "export": {"format": "markdown"}}
@@ -84,7 +87,8 @@ def _groups(name: str) -> tuple[tuple[str, ...], ...]:
 def _command(name: str) -> Command:
     """Return the `tolerant_cli` command of `name`."""
     strings, flags, lists, positionals = _groups(name)
-    fields = tuple(Field(item) for item in dict.fromkeys((*strings, *flags, *lists, *positionals)))
+    names = dict.fromkeys((*strings, *flags, *lists, *positionals))
+    fields = tuple(Field(item, exact=item in EXACT) for item in names)
     synonyms = {**SYNONYMS["tool"], **SYNONYMS.get(name, {})}
     spec = CommandSpec(name, fields, synonyms, changes=name in CHANGING)
     return Command(spec, frozenset(flags), frozenset(lists), positionals, SHORT if name == "list" else {},

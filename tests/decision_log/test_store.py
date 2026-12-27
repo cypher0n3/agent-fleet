@@ -162,7 +162,7 @@ class ParseTests(LogCase):
             run = self.ok("add", "Next?", "--option", "a", "--option", "b", "--recommend", "A", "--reason", "r")
         self.assertEqual(self.card("A")["history"][-1]["actor"],
                          {"name": "ada", "fleet": "alpha", "type": "coder", "tui": "claude"})
-        self.assertTrue(any("renamed kind to tui" in (item.get("to") or "") for item in run.notes), run.notes)
+        self.assertIn("key_synonym", [item.get("step") for item in run.notes])
 
     def test_a_stored_kind_in_evidence_and_blocks_is_read_as_type(self):
         def drift(body):
