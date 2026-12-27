@@ -50,6 +50,9 @@ codes:
   - code: force_required
     retryable: false
     exit: approval_required
+  - code: header_lookalike
+    retryable: true
+    exit: usage_error
   - code: herdr_error
     retryable: true
     exit: general_error
