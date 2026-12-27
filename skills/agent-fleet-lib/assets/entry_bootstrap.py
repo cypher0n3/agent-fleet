@@ -1,11 +1,23 @@
 """The entry bootstrap of every tool: finds agent-fleet-lib from the tool's own file (R-PKG-004, R-PKG-005).
 
-This docstring is not copied into a tool; only the code below is. The code stays at three lines so that the
-copies in many tools do not trip pylint's duplicate-code check, which starts at four identical lines."""
+This docstring is not copied into a tool; only the code below is. When the library is found, every other error
+is reported by the library's own loader (R-PKG-007); the one error this code reports itself is the library
+being missing, as a hand-written error record."""
 
-import sys as _sys
-from os.path import abspath as _a, isfile as _f, join as _j, realpath as _r
+import sys
+from pathlib import Path
 
-_M = "error: {code: skill_missing, message: the skill is not installed, subject: agent-fleet-lib, retryable: false}\n"
-_L = next((y for g in (_a, _r) if _f(_j(y := g(_j(__file__, "../../..")), "agent-fleet-lib", "SKILL.md"))), None)
-_sys.path[:0] = [_j(_L, "agent-fleet-lib", "scripts")] if _L else _sys.exit(_sys.stdout.write(_M) and 13)
+_MISSING_RECORD = (
+    "error:\n"
+    "  code: skill_missing\n"
+    "  message: agent-fleet-lib is not installed; install the agent-fleet skills with dotagents"
+    " (see the agent-fleet README)\n"
+    "  subject: agent-fleet-lib\n"
+    "  retryable: false\n"
+)
+_SKILLS_ROOTS = (Path(__file__).absolute().parents[2], Path(__file__).resolve().parents[2])
+_LIB_FOLDERS = [root / "agent-fleet-lib" for root in _SKILLS_ROOTS if (root / "agent-fleet-lib" / "SKILL.md").is_file()]
+if not _LIB_FOLDERS:
+    sys.stdout.write(_MISSING_RECORD)
+    raise SystemExit(13)
+sys.path.insert(0, str(_LIB_FOLDERS[0] / "scripts"))

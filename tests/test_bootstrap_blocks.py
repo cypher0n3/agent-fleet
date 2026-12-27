@@ -37,7 +37,7 @@ class BlockTests(unittest.TestCase):
         self.assertIsNone(blocks.sync_text(f"{blocks.END}\n{blocks.BEGIN}\n", SOURCE))
 
     def test_the_source_is_the_asset_file(self):
-        self.assertIn("_sys.path[:0]", blocks.source_text())
+        self.assertIn("sys.path.insert(0,", blocks.source_text())
 
 
 class TreeTests(unittest.TestCase):

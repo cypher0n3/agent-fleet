@@ -3,6 +3,7 @@
 Cites R-PKG-003, R-PKG-004, R-PKG-005, R-PKG-007, R-OUT-008, R-IMPL-005.
 """
 
+import ast
 import io
 import runpy
 import sys
@@ -122,7 +123,7 @@ class BootstrapTests(LayoutCase):
         return runpy.run_path(str(tool))
 
     def test_running_the_source_finds_the_real_library(self):
-        self.assertIn("_L", runpy.run_path(str(BOOTSTRAP)))
+        self.assertIn("_LIB_FOLDERS", runpy.run_path(str(BOOTSTRAP)))
 
     def test_found_in_each_layout(self):
         for tool in (self.tool, self.per_skill_links(), self.whole_folder_link(), self.partial_install()):
@@ -147,9 +148,12 @@ class BootstrapTests(LayoutCase):
         error = yaml_subset.loads(out.getvalue())["error"]
         self.assertIs(error["retryable"], False)
         self.assertEqual((error["code"], error["subject"]), ("skill_missing", "agent-fleet-lib"))
+        self.assertIn("install the agent-fleet skills with dotagents", error["message"])
         self.assertEqual(self.saved_path, sys.path)
 
-    def test_the_block_is_three_lines_of_code(self):
-        body = BOOTSTRAP.read_text(encoding="utf-8").split('"""', 2)[2]
-        code = [line for line in body.splitlines() if line.strip() and not line.startswith(("import ", "from "))]
-        self.assertEqual(len(code), 3)
+    def test_the_block_is_plain_readable_code(self):
+        source = BOOTSTRAP.read_text(encoding="utf-8")
+        self.assertNotIn(":=", source)
+        self.assertNotIn("sys.exit", source)
+        names = {node.id for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Name)}
+        self.assertEqual([name for name in names if len(name.lstrip("_")) < 2], [])
