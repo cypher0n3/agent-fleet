@@ -1,0 +1,254 @@
+"""Tests of the header check, old-format refusal, and the load and save of YAML and NDJSON files.
+
+Cites R-FMT-025, R-FMT-026, R-FMT-024, R-FMT-027, R-COMPAT-001 to R-COMPAT-005, R-COMPAT-007, R-MIG-002,
+R-PKG-008 (no private names in fixtures).
+"""
+
+import shutil
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+
+from agent_fleet_lib import envelope, file_check, fileio, locked_file, ndjson, schema_lite
+from agent_fleet_lib.errors import FleetError
+
+KIND = "agent-fleet-todo"
+SCHEMA = schema_lite.schema_for(KIND, {"type": "map", "required": ["n"], "fields": {
+    "n": {"type": "int"}, "items": {"type": "list", "items": {"type": "str"}}}})
+RECORDS = schema_lite.schema_for("agent-fleet-saved-message", {"type": "map", "required": ["n"], "fields": {
+    "n": {"type": "int"}}})
+
+
+class TempCase(unittest.TestCase):
+    """A scratch folder per test."""
+
+    def setUp(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        self.dir = Path(tmp)
+
+    def write(self, name, text):
+        """Write a file in the scratch folder and return its path."""
+        path = self.dir / name
+        path.write_text(text, encoding="utf-8")
+        return path
+
+
+class HeaderTests(TempCase):
+    """What file_check decides from the header alone."""
+
+    def check(self, text, kind=KIND):
+        """Return the version, or the error raised, for text."""
+        return file_check.check_text(text, "/f", kind)
+
+    def test_current_files(self):
+        self.assertEqual(self.check("schema: 1\nkind: agent-fleet-todo\nn: 1\n"), 1)
+        self.assertEqual(self.check("# note\n\nschema: 1   # v\nkind: agent-fleet-todo\n"), 1)
+        self.assertEqual(self.check("---\nschema: 1\nkind: agent-fleet-todo\n---\nbody\n"), 1)
+        self.assertEqual(self.check('{"schema":1,"kind":"agent-fleet-todo","n":1}\n'), 1)
+        self.assertEqual(self.check("\ufeffschema: 1\nkind: agent-fleet-todo\n"), 1)
+
+    def test_old_files_are_refused_with_the_migrate_remedy(self):
+        old = ["", "tasks: []\n", "kind: agent-fleet-todo\nschema: 1\n", "schema: 1\nn: 2\n",
+               "schema: one\nkind: agent-fleet-todo\n", "schema: 0\nkind: agent-fleet-todo\n",
+               "schema: 1\n", "not yaml at all: [\n", "{broken json\n", '{"n": 1}\n', '[1]\n',
+               '{"schema": true, "kind": "agent-fleet-todo"}\n', "schema: 1\nkind:\n"]
+        for text in old:
+            with self.subTest(text=text), self.assertRaises(FleetError) as caught:
+                self.check(text)
+            error = caught.exception
+            self.assertEqual((error.code, error.exit_code), ("old_format", 80))
+            self.assertIn("agent-fleet-migrate", error.message)
+            self.assertEqual(error.record()["remedies"][0]["skill"], "agent-fleet-migrate")
+            self.assertEqual(error.subject, "/f")
+
+    def test_unsupported_files(self):
+        for text in ("schema: 2\nkind: agent-fleet-todo\n", "schema: 1\nkind: agent-fleet-policy\n"):
+            with self.subTest(text=text), self.assertRaises(FleetError) as caught:
+                self.check(text)
+            self.assertEqual((caught.exception.code, caught.exception.exit_code), ("unsupported_file", 81))
+        self.assertEqual(caught.exception.record()["schema"], 1)
+        self.assertEqual(caught.exception.record()["kind"], "agent-fleet-policy")
+
+    def test_the_expected_kind_must_be_listed(self):
+        with self.assertRaises(ValueError):
+            self.check("schema: 1\nkind: x\n", "agent-fleet-nope")
+
+    def test_read_header_reads_only_the_start_and_leaves_the_file_alone(self):
+        path = self.write("a.yaml", "schema: 1\nkind: agent-fleet-todo\n" + "x: 1\n" * 100)
+        before = path.read_bytes()
+        self.assertEqual(file_check.read_header(path, KIND), 1)
+        old = self.write("old.yaml", "tasks: []\n")
+        with self.assertRaises(FleetError):
+            file_check.read_header(old, KIND)
+        self.assertEqual(path.read_bytes(), before)
+        self.assertEqual(old.read_text(), "tasks: []\n")
+        with self.assertRaises(FleetError) as caught:
+            file_check.read_header(self.dir / "none", KIND)
+        self.assertEqual(caught.exception.code, "file_missing")
+        with self.assertRaises(FleetError) as caught:
+            file_check.read_header(self.dir, KIND)
+        self.assertEqual(caught.exception.code, "file_unreadable")
+
+
+class YamlFileTests(TempCase):
+    """Load, save, and update."""
+
+    def test_round_trip_puts_the_header_first(self):
+        path = self.dir / "t.yaml"
+        envelope.save(path, SCHEMA, {"n": 2, "items": ["a"]})
+        self.assertEqual(path.read_text().splitlines()[:2], ["schema: 1", "kind: agent-fleet-todo"])
+        self.assertEqual(envelope.load(path, SCHEMA), {"n": 2, "items": ["a"]})
+
+    def test_old_file_is_untouched_by_load_and_update(self):
+        path = self.write("old.yaml", "n: 1\n")
+        with self.assertRaises(FleetError) as caught:
+            envelope.load(path, SCHEMA)
+        self.assertEqual(caught.exception.code, "old_format")
+        with self.assertRaises(FleetError):
+            envelope.update(path, SCHEMA, lambda body: body.update(n=5))
+        self.assertEqual(path.read_text(), "n: 1\n")
+
+    def test_damaged_new_file_is_yaml_invalid(self):
+        path = self.write("bad.yaml", "schema: 1\nkind: agent-fleet-todo\nn: [1\n")
+        with self.assertRaises(FleetError) as caught:
+            envelope.load(path, SCHEMA)
+        self.assertEqual((caught.exception.code, caught.exception.record()["line"]), ("yaml_invalid", 3))
+
+    def test_schema_is_checked_on_load_and_before_write(self):
+        path = self.write("s.yaml", "schema: 1\nkind: agent-fleet-todo\nn: x\n")
+        with self.assertRaises(FleetError) as caught:
+            envelope.load(path, SCHEMA)
+        self.assertEqual(caught.exception.code, "validation_failed")
+        good = self.dir / "g.yaml"
+        envelope.save(good, SCHEMA, {"n": 1})
+        before = good.read_text()
+        with self.assertRaises(FleetError):
+            envelope.save(good, SCHEMA, {"n": "x"})
+        self.assertEqual(good.read_text(), before)
+
+    def test_missing_file(self):
+        with self.assertRaises(FleetError) as caught:
+            envelope.load(self.dir / "none.yaml", SCHEMA)
+        self.assertEqual(caught.exception.code, "file_missing")
+
+    def test_update_creates_changes_and_refuses_without_changing(self):
+        path = self.dir / "u.yaml"
+        body = envelope.update(path, SCHEMA, lambda b: b.update(n=b["n"] + 1), create=lambda: {"n": 0})
+        self.assertEqual(body, {"n": 1})
+        envelope.update(path, SCHEMA, lambda b: b.update(n=b["n"] + 1), create=lambda: {"n": 0})
+        self.assertEqual(envelope.load(path, SCHEMA), {"n": 2})
+        with self.assertRaises(FleetError):
+            envelope.update(path, SCHEMA, lambda b: b.update(n="bad"))
+        self.assertEqual(envelope.load(path, SCHEMA), {"n": 2})
+        with self.assertRaises(FleetError):
+            envelope.update(self.dir / "absent.yaml", SCHEMA, lambda b: None)
+
+    def test_concurrent_updates_do_not_lose_a_write(self):
+        path = self.dir / "c.yaml"
+        envelope.save(path, SCHEMA, {"n": 0})
+
+        def bump():
+            for _ in range(10):
+                envelope.update(path, SCHEMA, lambda b: b.update(n=b["n"] + 1))
+
+        threads = [threading.Thread(target=bump) for _ in range(4)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertEqual(envelope.load(path, SCHEMA)["n"], 40)
+
+
+class NdjsonTests(TempCase):
+    """NDJSON files: the header is in every record."""
+
+    def test_append_and_load(self):
+        path = self.dir / "m.ndjson"
+        envelope.append_record(path, RECORDS, {"n": 1})
+        envelope.append_record(path, RECORDS, {"n": 2})
+        lines = path.read_text().splitlines()
+        self.assertEqual(lines[0], '{"schema":1,"kind":"agent-fleet-saved-message","n":1}')
+        self.assertEqual(len(lines), 2)
+        self.assertEqual(envelope.load_records(path, RECORDS), [{"n": 1}, {"n": 2}])
+
+    def test_old_file_is_refused_and_untouched(self):
+        path = self.write("old.ndjson", '{"n":1}\n')
+        with self.assertRaises(FleetError) as caught:
+            envelope.append_record(path, RECORDS, {"n": 2})
+        self.assertEqual(caught.exception.code, "old_format")
+        with self.assertRaises(FleetError):
+            envelope.load_records(path, RECORDS)
+        self.assertEqual(path.read_text(), '{"n":1}\n')
+
+    def test_an_empty_first_line_is_old(self):
+        path = self.write("empty.ndjson", "\n")
+        with self.assertRaises(FleetError) as caught:
+            envelope.append_record(path, RECORDS, {"n": 2})
+        self.assertEqual(caught.exception.code, "old_format")
+
+    def test_records_are_checked(self):
+        path = self.dir / "v.ndjson"
+        with self.assertRaises(FleetError):
+            envelope.append_record(path, RECORDS, {"n": "x"})
+        self.assertFalse(path.exists())
+        bad = self.write("bad.ndjson", '{"schema":1,"kind":"agent-fleet-saved-message","n":"x"}\n')
+        with self.assertRaises(FleetError) as caught:
+            envelope.load_records(bad, RECORDS)
+        self.assertEqual(caught.exception.code, "validation_failed")
+
+    def test_ndjson_reader(self):
+        self.assertEqual(ndjson.loads('{"a":1}\n\n{"b":"é"}\n', "/f"), [{"a": 1}, {"b": "é"}])
+        self.assertEqual(ndjson.dumps_line({"b": "é\n"}), '{"b":"é\\n"}')
+        for text in ("{bad\n", "[1]\n"):
+            with self.subTest(text=text), self.assertRaises(FleetError) as caught:
+                ndjson.loads(text, "/f")
+            self.assertEqual((caught.exception.code, caught.exception.record()["line"]), ("ndjson_invalid", 1))
+
+
+class FileIoTests(TempCase):
+    """Atomic writes and locks."""
+
+    def test_atomic_write_replaces_and_leaves_no_temporary_file(self):
+        path = self.write("a.txt", "old")
+        fileio.write_text_atomic(path, "new")
+        self.assertEqual(path.read_text(), "new")
+        self.assertEqual([p.name for p in self.dir.iterdir()], ["a.txt"])
+
+    def test_a_failed_write_keeps_the_old_file(self):
+        path = self.write("a.txt", "old")
+        with self.assertRaises(UnicodeEncodeError):
+            fileio.write_text_atomic(path, "bad \ud800")
+        self.assertEqual(path.read_text(), "old")
+        self.assertEqual([p.name for p in self.dir.iterdir()], ["a.txt"])
+
+    def test_read_text_errors_and_bom(self):
+        self.assertEqual(fileio.read_text(self.write("b.txt", "\ufeffhi")), "hi")
+        bad = self.dir / "bad.bin"
+        bad.write_bytes(b"\xff\xfe\x00")
+        cases = ((self.dir / "none", "file_missing"), (bad, "file_unreadable"), (self.dir, "file_unreadable"))
+        for path, code in cases:
+            with self.subTest(code=code), self.assertRaises(FleetError) as caught:
+                fileio.read_text(path)
+            self.assertEqual(caught.exception.code, code)
+
+    def test_lock_excludes_and_times_out(self):
+        path = self.dir / "f.yaml"
+        with locked_file.locked(path) as resolved:
+            self.assertEqual(resolved, path.resolve())
+            started = time.monotonic()
+            with self.assertRaises(FleetError) as caught:
+                with locked_file.locked(path, timeout=0.2):
+                    self.fail("the lock was taken twice")
+            self.assertGreaterEqual(time.monotonic() - started, 0.2)
+            self.assertEqual(caught.exception.code, "lock_timeout")
+        with locked_file.locked(path, timeout=0.2):
+            pass
+
+    def test_lock_is_beside_the_resolved_file(self):
+        target = self.write("real.yaml", "x")
+        link = self.dir / "link.yaml"
+        link.symlink_to(target)
+        self.assertEqual(locked_file.lock_path(link), self.dir.resolve() / "real.yaml.lock")

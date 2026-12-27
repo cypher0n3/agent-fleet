@@ -1,0 +1,126 @@
+# The one exit-code table of the suite (R-STATE-036, R-OUT-015), published in
+# docs/specs/output-contracts.md#exit-codes; the gate's table test compares the two.
+# Read by agent_fleet_lib.exit_codes. 0, 1, and 2 mean the same in every tool; every other code
+# belongs to the block reserved for its tool and means one thing across the suite.
+
+blocks:
+  herdr:
+    first: 10
+    last: 29
+  agent-fleet:
+    first: 30
+    last: 49
+  decision-log:
+    first: 50
+    last: 59
+  task-management:
+    first: 60
+    last: 69
+  work-log:
+    first: 70
+    last: 79
+  agent-fleet-lib:
+    first: 80
+    last: 89
+
+codes:
+  - code: 0
+    name: ok
+    tool: all
+    meaning: success, or nothing to do
+  - code: 1
+    name: error
+    tool: all
+    meaning: an error; the error record's `code` says which
+  - code: 2
+    name: usage
+    tool: all
+    meaning: a usage error
+  - code: 10
+    name: refused_busy
+    tool: herdr
+    meaning: a retryable refusal of the input box, such as typed text
+  - code: 11
+    name: refused_blocked
+    tool: herdr
+    meaning: a blocked dialog is open
+  - code: 12
+    name: refused_not_ready
+    tool: herdr
+    meaning: the target is not ready
+  - code: 13
+    name: target_missing
+    tool: herdr
+    meaning: no agent matches the target
+  - code: 14
+    name: not_in_herdr
+    tool: herdr
+    meaning: the caller is outside herdr
+  - code: 15
+    name: refused_permanent
+    tool: herdr
+    meaning: a refusal that waiting cannot fix, such as no profile
+  - code: 16
+    name: target_invalid
+    tool: herdr
+    meaning: the target can never be used by this call
+  - code: 17
+    name: message_dead
+    tool: herdr
+    meaning: a saved message died
+  - code: 18
+    name: uncertain
+    tool: herdr
+    meaning: delivery may have happened
+  - code: 20
+    name: herdr_error
+    tool: herdr
+    meaning: a herdr command failed
+  - code: 21
+    name: invalid_input
+    tool: herdr
+    meaning: the text, a header part, or a file is invalid
+  - code: 30
+    name: needs_trust
+    tool: agent-fleet
+    meaning: a launch stopped at a trust dialog and the agent was left running
+  - code: 31
+    name: agent_check_differences
+    tool: agent-fleet
+    meaning: the agent check found differences
+  - code: 32
+    name: stale_heartbeat
+    tool: agent-fleet
+    meaning: the fleet monitor's heartbeat is stale or a watchdog alert is open
+  - code: 33
+    name: already_running
+    tool: agent-fleet
+    meaning: a second instance of a single-instance tool was refused
+  - code: 34
+    name: allocation_refused
+    tool: agent-fleet
+    meaning: a backend allocation was refused
+  - code: 35
+    name: config_fatal
+    tool: agent-fleet
+    meaning: the daemon's own policy or state is unusable, which a service manager must not restart
+  - code: 50
+    name: answered
+    tool: decision-log
+    meaning: `check` found the card answered
+  - code: 51
+    name: closed_without_answer
+    tool: decision-log
+    meaning: `check` found the card withdrawn, superseded, or a duplicate
+  - code: 52
+    name: card_missing
+    tool: decision-log
+    meaning: `check` found no card with the letter
+  - code: 80
+    name: old_format
+    tool: agent-fleet-lib
+    meaning: a file is in an old format (see [Old-Format Refusal](old-format-refusal.md))
+  - code: 81
+    name: unsupported_file
+    tool: agent-fleet-lib
+    meaning: a file has a newer schema than the tool reads, or a kind that the tool does not accept

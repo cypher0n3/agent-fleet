@@ -1,0 +1,73 @@
+# Closed lists shared by every tool of the suite, published in docs/specs/file-formats.md and
+# docs/specs/output-contracts.md. Read by agent_fleet_lib.closed_lists and nowhere else.
+# A tool never adds a value at run time; a value is added here, in one place.
+
+# One kind per tool-maintained file type, each prefixed `agent-fleet-` (R-FMT-025, R-FMT-026).
+kinds:
+  - agent-fleet-config
+  - agent-fleet-policy
+  - agent-fleet-monitor-state
+  - agent-fleet-wake-log
+  - agent-fleet-event-log
+  - agent-fleet-alert
+  - agent-fleet-message
+  - agent-fleet-wake
+  - agent-fleet-backend-registry
+  - agent-fleet-budget-watch
+  - agent-fleet-todo
+  - agent-fleet-decision-log
+  - agent-fleet-work-log-root
+  - agent-fleet-work-log-day
+  - agent-fleet-saved-message
+  - agent-fleet-deliverer-log
+
+# Sender names no agent may take (R-FMT-020); every name that begins `operator` is reserved too.
+reserved_names:
+  - operator
+  - fleet-monitor
+
+# The `type` of an identity besides an agent type from the agent definitions (R-FMT-034).
+address_types:
+  - human
+  - lane
+
+# Error record codes (R-OUT-008); a tool's own codes are added here.
+error_codes:
+  - agent_type_unknown
+  - agent_types_unavailable
+  - file_missing
+  - file_unreadable
+  - identity_invalid
+  - lock_timeout
+  - ndjson_invalid
+  - old_format
+  - output_folder_unsafe
+  - pattern_invalid
+  - reserved_name
+  - skill_missing
+  - state_unknown_value
+  - time_invalid
+  - transition_refused
+  - unsupported_file
+  - usage
+  - validation_failed
+  - yaml_invalid
+
+# The outcome of a command that changes something (R-OUT-003).
+outcomes:
+  - created
+  - updated
+  - removed
+  - unchanged
+  - refused
+
+# Notes about a value the tool defaulted, corrected, repaired, or created (R-OUT-011).
+note_codes:
+  - claim_skipped_no_fleet
+  - created
+  - defaulted
+  - dropped
+  - folded_breaks
+  - normalized
+  - repaired
+  - would_create

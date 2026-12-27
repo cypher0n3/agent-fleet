@@ -1,0 +1,20 @@
+# The schema index (docs/specs/file-formats.md#schemas): the current schema version of each kind.
+# A format change is a bump of the number here and a new schema file in the owning skill.
+# The unit that owns a file type adds the path of its schema file beside its version.
+schemas:
+  agent-fleet-config: 1
+  agent-fleet-policy: 1
+  agent-fleet-monitor-state: 1
+  agent-fleet-wake-log: 1
+  agent-fleet-event-log: 1
+  agent-fleet-alert: 1
+  agent-fleet-message: 1
+  agent-fleet-wake: 1
+  agent-fleet-backend-registry: 1
+  agent-fleet-budget-watch: 1
+  agent-fleet-todo: 1
+  agent-fleet-decision-log: 1
+  agent-fleet-work-log-root: 1
+  agent-fleet-work-log-day: 1
+  agent-fleet-saved-message: 1
+  agent-fleet-deliverer-log: 1
