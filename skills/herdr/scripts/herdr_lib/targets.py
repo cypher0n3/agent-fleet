@@ -54,7 +54,7 @@ def _qualify(ctx: Context, name: str, label: str, agents: list[dict]) -> list[di
     return [row for row in agents if _workspace_of(row) in spaces]
 
 
-def resolve(ctx: Context, requested: str, expect_kind: str | None, external: bool = False) -> Found:
+def resolve(ctx: Context, requested: str, expect_tui: str | None, external: bool = False) -> Found:
     """Return the one agent `requested` names, or raise the refusal that says why there is none."""
     agents = list_agents(ctx.runner)
     bare = requested
@@ -79,6 +79,6 @@ def resolve(ctx: Context, requested: str, expect_kind: str | None, external: boo
     kind = str(row.get("agent") or (row.get("agent_session") or {}).get("agent") or "")
     if not external and row["pane_id"] == ctx.own_pane:
         raise refuse("own_pane", "an agent cannot send to its own pane", subject=requested)
-    if expect_kind and kind != expect_kind:
-        raise refuse("wrong_kind", f"expected kind {expect_kind!r} but the target is {kind!r}", subject=requested)
+    if expect_tui and kind != expect_tui:
+        raise refuse("wrong_kind", f"expected kind {expect_tui!r} but the target is {kind!r}", subject=requested)
     return Found(str(row["pane_id"]), str(row.get("name") or ""), kind)

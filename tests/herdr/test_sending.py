@@ -385,7 +385,7 @@ class InputTests(SendingCase):
         self.herdr.agents = [agent("w1:p1", "me")]
         self.assertEqual(self.reason(target="me"), ("own_pane", 1))
         self.herdr.agents = [agent()]
-        self.assertEqual(self.reason(expect_kind="codex"), ("wrong_kind", 1))
+        self.assertEqual(self.reason(expect_tui="codex"), ("wrong_kind", 1))
 
     def test_a_number_switch_that_is_not_a_number_of_seconds_is_a_usage_error(self):
         for bad in ("x", "-1", float("nan")):

@@ -40,7 +40,7 @@ class Options:
     tui: str | None = None
     disable_working: bool = False
     raw_fallback: bool = False
-    expect_kind: str | None = None
+    expect_tui: str | None = None
     # Set when resolution itself refused for a raw-fallback reason: the agent is not detected, or has no profile.
     undetected: str | None = None
 
@@ -232,7 +232,7 @@ def build(ctx: Context, requested: str, options: Options, external: bool = False
     """Resolve `requested` and return its Target; with `--raw-fallback`, keep a target that herdr no longer detects
     (only by exact pane id) or that has no profile, for tier 3."""
     try:
-        found = resolve(ctx, requested, options.expect_kind, external)
+        found = resolve(ctx, requested, options.expect_tui, external)
     except FleetError as error:
         if options.raw_fallback and error.code in ("target_missing", "no_agents_found") and PANE_ID.match(requested):
             return Target(ctx, requested, Found(requested, "", ""), replace(options, undetected="target_missing"))

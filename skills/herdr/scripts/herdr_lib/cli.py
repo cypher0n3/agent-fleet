@@ -33,9 +33,9 @@ PROG = "herdr_send.py"
 # Each command: its about text, then its string switches, bare switches, repeatable switches, and positionals.
 TABLE = {
     "check": ("Run every check against a target and send nothing",
-              ("target tui expect_kind wait interval config fleet", "disable_working raw_fallback", "", "target")),
+              ("target tui expect_tui wait interval config fleet", "disable_working raw_fallback", "", "target")),
     "prompt": ("Send a message to an agent when its input box is empty",
-               ("target stdin tui expect_kind from text file wait interval config fleet",
+               ("target stdin tui expect_tui from text file wait interval config fleet",
                 "reply no_header external_caller disable_working raw_fallback no_handoff again dry_run", "",
                 "target stdin")),
     "run": ("Send a command line to a shell pane",
@@ -45,8 +45,9 @@ TABLE = {
                 ("action target from interval config fleet", "all", "ids", "action ids")),
 }
 SYNONYMS = {
-    "check": {"profile": "tui", "kind": "expect_kind", "timeout": "wait"},
-    "prompt": {"profile": "tui", "message": "text", "msg": "text", "text_file": "file", "kind": "expect_kind",
+    "check": {"profile": "tui", "kind": "expect_tui", "expect_kind": "expect_tui", "timeout": "wait"},
+    "prompt": {"profile": "tui", "message": "text", "msg": "text", "text_file": "file", "kind": "expect_tui",
+               "expect_kind": "expect_tui",
                "timeout": "wait", "sender": "from", "name": "from"},
     "run": {"profile": "tui", "message": "text", "msg": "text", "text_file": "file"},
     "pending": {"sender": "from", "name": "from"},
@@ -80,7 +81,7 @@ def namespace(operation: tolerant_cli.Parsed) -> argparse.Namespace:
     found = {item.name: False if item.name in command.flags else None for item in command.spec.fields}
     found.update(operation.arguments)
     found["from_"] = found.pop("from", None)
-    for name in ("target", "all", "dry_run", "ids", "action", "stdin", "text", "file", "pane", "tui", "expect_kind",
+    for name in ("target", "all", "dry_run", "ids", "action", "stdin", "text", "file", "pane", "tui", "expect_tui",
                  "wait", "interval", "reply", "no_header", "external_caller", "disable_working", "raw_fallback",
                  "no_handoff", "again"):
         found.setdefault(name, None)

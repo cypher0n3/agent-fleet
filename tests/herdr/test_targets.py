@@ -14,10 +14,10 @@ from .support import HerdrCase, agent, write_fleet
 class ResolveTests(HerdrCase):
     """targets.resolve."""
 
-    def code(self, requested, expect_kind=None, external=False):
+    def code(self, requested, expect_tui=None, external=False):
         """Return the code resolve raises, or the Found it returns."""
         try:
-            return targets.resolve(self.ctx, requested, expect_kind, external)
+            return targets.resolve(self.ctx, requested, expect_tui, external)
         except FleetError as error:
             return error.code
 

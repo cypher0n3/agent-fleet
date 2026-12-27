@@ -160,7 +160,7 @@ def prompt_args(**changes: object):
     """Return the namespace of a `prompt` call, with every switch present."""
     base = {"target": "worker", "text": "Please review the change carefully.", "file": None, "stdin": None,
             "from_": "captain@demo", "reply": False, "no_header": False, "external_caller": False, "tui": None,
-            "expect_kind": None, "disable_working": False, "raw_fallback": False, "wait": None, "interval": None,
+            "expect_tui": None, "disable_working": False, "raw_fallback": False, "wait": None, "interval": None,
             "no_handoff": False, "again": False, "dry_run": False, "config": None, "fleet": None, "pane": None,
             "all": False, "ids": None, "action": None}
     base.update(changes)

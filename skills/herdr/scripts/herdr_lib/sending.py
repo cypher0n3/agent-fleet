@@ -221,7 +221,7 @@ def _record(ctx: Context, args: argparse.Namespace, target: target_mod.Target, s
 def options_of(args: argparse.Namespace) -> target_mod.Options:
     """Return the send options a saved message keeps for the background deliverer."""
     return target_mod.Options(tui=args.tui, disable_working=bool(args.disable_working),
-                              raw_fallback=bool(args.raw_fallback), expect_kind=args.expect_kind)
+                              raw_fallback=bool(args.raw_fallback), expect_tui=args.expect_tui)
 
 
 def poll(waiter: Waiter, target: target_mod.Target) -> FleetError | None:
