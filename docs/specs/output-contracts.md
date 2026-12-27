@@ -48,7 +48,7 @@ Traces To: R-OUT-003, R-OUT-012, R-OUT-014
 
 A command that changes something reports `result`, a record with these fields.
 
-- `outcome`: one of `created`, `updated`, `removed`, `unchanged`, and `refused`.
+- `outcome`: one of `created`, `updated`, `removed`, `unchanged`, `refused`, `would_create`, `would_update`, `would_remove`, and `would_repair`, the last four being the outcomes of a dry run.
 - `type`: the type of item, such as `policy`, `grant`, `backend`, or `task`.
 - `id`: the item's id.
 - `path`: the file path.
@@ -81,7 +81,7 @@ When standard error is not a terminal, nothing is printed there.
 Traces To: R-OUT-011
 
 A value the tool defaulted, normalized, folded, repaired, or created is a record in `notes`, with `code`, the `switch` or `file` it concerns, and `from` and `to` when a value changed.
-The codes are a closed list: `defaulted`, `normalized`, `folded_breaks`, `repaired`, `would_repair`, `saved_original`, `created`, `would_create`, `dropped`, `ignored`, `skipped_locked`, `no_captains`, `claim_skipped_no_fleet`, `clean_fallback`, `unknown_key_stripped`, and `source_ignored`.
+The codes are a closed list: `defaulted`, `normalized`, `folded_breaks`, `repaired`, `would_repair`, `saved_original`, `created`, `would_create`, `dropped`, `ignored`, `skipped_locked`, `no_captains`, `claim_skipped_no_fleet`, `clean_fallback`, `unknown_key_stripped`, `source_ignored`, and `field_conflict`.
 Notes are part of the one document, and a tool prints nothing for them on standard error.
 A batch's check pass collects its notes and prints none, as it does today.
 
@@ -142,6 +142,7 @@ When standard error is a terminal, the one-line error ends with `exit <code> (<r
 
 The classification of every error code follows R-OUT-022.
 An error code caused by bad input is retryable and carries its remedy, as `unknown_switch` does for a switch that a command which changes something does not declare (BR-02).
+The error code `field_conflict` is retryable and exits `refused_retryable` (10), because the operator or an agent can hand-edit the file to clear it.
 The permanent codes are those of an integrity failure, `old_format`, `unsupported_file`, `registry_unreadable`, and `config_fatal`, and those of a condition only the operator can clear, such as `lock_held` by a dead process and `force_required`, which waits for the operator's explicit approval and so exits with `approval_required` (BR-01).
 
 The fleet monitor's service unit prevents a restart on the exit statuses `11` and `16`, in place of the old `78`, `80`, and `35`.

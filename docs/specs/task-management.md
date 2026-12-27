@@ -128,6 +128,12 @@ The todos file is a kind of the shared repair helper, with its table in `repair.
 A repair error is an error record with the code `repair_failed`, exit `general_error` (1), and the command does not run.
 The read-only view can contain normalised data; only an explicit mutation persists those repairs.
 
+A task whose `status_history` does not end on its `status` is a field conflict, and the repair does not fix it, because choosing which of the two is right would be a guess.
+Every read command still shows the board, with a `field_conflict` note that names the task by its id in `subject`.
+A command that would change that task, or its subtasks, refuses with the error record `field_conflict`, exit `refused_retryable` (10), `retryable: true`, and the task as its `subject`.
+The remedy is to hand-edit the task's `status` back to the last status in its history, or to add the missing history entry, as the remedy text says.
+A command that changes any other task still runs, so the rest of the board stays editable.
+
 ## IDs
 
 Traces To: R-TODOS-015, R-TODOS-016, R-TODOS-017, R-TODOS-018, R-TODOS-019, R-TODOS-020, R-TODOS-085, R-TODOS-086, R-FLEET-091
@@ -400,7 +406,7 @@ Traces To: R-TODOS-099, R-TODOS-100, R-TODOS-101
 Settings come in three layers, most specific first.
 
 1. The board: the task file's top-level `config` mapping, with optional `ref_types`, a list of unique type names, and `trackers`, a mapping of tracker name to `{type, url}`; the schema refuses any other key.
-2. The user's file: `${XDG_CONFIG_HOME:-~/.config}/agent-fleet/todos-config.yaml`, beside `cli.yaml`, as [Layout](config-paths.md#layout) lists, holding the same two keys, checked against the same schema definition.
+2. The user's file: `${XDG_CONFIG_HOME:-~/.config}/agent-fleet/todos-config.yaml`, beside `cli.yaml`, as [Layout](config-paths.md#layout) lists, kind `agent-fleet-todo-settings`, with `schema` and `kind` first and then the same two keys, checked against `todos-settings-schema.yaml`.
    A missing file is no settings; a file that cannot be read or parsed, or that fails the schema, reports a note record of code `source_ignored`, with the path in `file` and no reason text, since a note has only `code`, `switch` or `file`, and `from` and `to`, and counts as no settings.
 3. The built-in types and trackers above.
 
