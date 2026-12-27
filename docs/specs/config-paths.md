@@ -24,7 +24,7 @@ The configuration folders hold these files, each optional:
       hang_watch.yaml
       launchd/
   cli.yaml                  # shared CLI settings, from Command Input
-  todos-config.yaml         # task tool ref kinds and trackers
+  todos-config.yaml         # task tool ref types and trackers
 ```
 
 `~/.config` stands for `${XDG_CONFIG_HOME:-~/.config}` throughout, and `XDG_CONFIG_HOME` counts when it is set and not empty.
