@@ -51,7 +51,6 @@ note_codes:
   - defaulted
   - dropped
   - folded_breaks
-  - ignored
   - normalized
   - output_not_saved
   - returned_existing

@@ -61,7 +61,7 @@ def read_user(path: Path, session: Session) -> dict:
     except (OSError, UnicodeDecodeError, yaml_subset.YamlError, schema_lite.SchemaValidationError) as error:
         reason = str(error)
     if reason is not None:
-        session.note("ignored", file=str(path), old=reason)
+        session.note("source_ignored", file=str(path), old=reason)
         return {}
     return data
 
