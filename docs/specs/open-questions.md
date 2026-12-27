@@ -36,7 +36,7 @@ These choices fill a gap that the requirements leave, and each can change withou
 1. The policy key names `prompting.wake_cadence` and `backend_check`, the event names `wake_delayed` and `backend_check`, and the codes `captain_working`, `delay_bound`, `seat_working`, `no_slot`, and `status_not_allowed`.
 2. The names of the switches that the requirements leave open, `--clean` for a clean relaunch and `--supersedes` for a replacement decision card, the closed list of session states `known`, `pending`, and `unknown`, and the decision-log switches `--fleet NAME` and `--strict` with `DECISION_LOG_STRICT`, the codes `session_pending` and `clean_fallback` (R-STATE-073, R-STATE-074).
 3. The monitor state file's shape: the keys, the seat record's fields, where each machine's state is stored, with the owning module of each key (R-STATE-040), where the owners listed in [Monitor State File](file-formats-agent-fleet.md#monitor-state-file) are specification choices.
-4. The one `ack WAKE_ID [--outcome CODE]` command that writes the stored state of a wake or a check, so that no tool reads an event back (R-STATE-026), and the code `outcome_already_set`.
+4. The one `ack WAKE_ID [--outcome CODE]` command that writes the stored state of a wake or a check, so that no tool reads an event back (R-STATE-026), where a later different outcome appends a new `ack` event and the latest one is stored, and the same outcome again is an `ignored` note.
 5. The mapping of a pool task to the state `started` while it is `blocked` or `in_review`.
 6. The decision that the work log day file stores no time zone name, since its folder suffix gives it (R-FMT-015).
 7. The loading mechanism: the two-root lookup, the generated entry bootstrap, and the `require_skill` function (R-PKG-005).

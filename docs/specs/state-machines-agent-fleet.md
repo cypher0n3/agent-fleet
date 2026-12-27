@@ -246,7 +246,7 @@ The transitions are:
 - `ambiguous` or `superseded` to `acknowledged` on `ack`.
 - `ambiguous` or `superseded` to `abandoned` on `actor_removed` or `retention_expired`.
 
-An acknowledgement is made by the event-log tool's one `ack WAKE_ID [--outcome CODE]` command, which records receipt at once and takes the outcome with it or later by the same command, and sets the record's state under the state file's lock and appends the audit event.
+An acknowledgement is made by the event-log tool's one `ack WAKE_ID [--outcome CODE]` command, which records receipt at once and takes the outcome with it or later by the same command, where a later different outcome replaces the stored one and appends a new audit event, and sets the record's state under the state file's lock and appends the audit event.
 The daemon reads the stored state only, so a rotated or edited log changes nothing.
 A retry reuses the id, and the retry matches the record's reason set, so a reordered or extended reason set supersedes it.
 The reason sets are compared as sets of `code` and `subject`.

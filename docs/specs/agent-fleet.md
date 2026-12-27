@@ -897,7 +897,8 @@ It writes an `ack` event with this data and sets the wake's or the check's store
 
 - An outcome counts only when it names the wake id of the wake being checked and was recorded after that wake.
 - `none_needed` counts only for a duty wake that carried no flag needing action; a duty wake that carried a flag needs `acted` or `escalated`, and a `none_needed` for it is not an outcome.
-- An outcome is set once: the same call again changes nothing, and a different outcome for a wake that already has one is refused with the error code `outcome_already_set` and the exit reason `general_error` (1).
+- A later `ack WAKE_ID --outcome CODE` with a different outcome appends a new `ack` event, because the event log is append-only, and the latest outcome is the one stored, so a captain's codes can progress, such as `read` and then `acting`.
+  The same outcome again appends nothing and reports a note of code `ignored` that names the outcome in `from`.
 
 A quartermaster duty wake is flagged when any duty result it carries reports a flag needing action, or a due result is missing or stale.
 The daemon reads the flags from the result files' own fields, and never from the quartermaster's claim:
