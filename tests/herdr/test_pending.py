@@ -303,7 +303,7 @@ class RepairTests(StoreCase):
                 self._without_ended_at()
                 with self.assertRaises(FleetError) as caught:
                     self.store.records(strict=True)
-                self.assertEqual((caught.exception.code, caught.exception.retryable), ("invalid_input", True))
+                self.assertEqual((caught.exception.code, caught.exception.retryable), ("input_unrecognized", True))
                 self.assertEqual(caught.exception.subject, "a")
                 self.assertIn("ended_at", caught.exception.remedies[0]["label"])
 

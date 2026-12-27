@@ -115,7 +115,7 @@ class Store:
         if record["state"] == "sent" and record.get("sent_at"):
             notes.append(note("repaired", switch="ended_at", old=None, new=record["sent_at"], step="default_filled"))
             return record["sent_at"]
-        raise FleetError("invalid_input", f"the saved message {record['id']} is {record['state']} and has no "
+        raise FleetError("input_unrecognized", f"the saved message {record['id']} is {record['state']} and has no "
                          "ended_at, which cannot be derived", subject=record["id"],
                          remedies=[remedy("add the time the message ended as ended_at to its line in "
                                           "saved-messages.ndjson, or remove the line")])
