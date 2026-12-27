@@ -19,10 +19,10 @@ from .context import Context
 from .outcomes import is_refusal, refuse
 from .pending import Store, all_stores, summarize
 from .runner import list_agents
-from .sending import (Report, base_report, check_herdr_env, failure_fields, failure_report, number, options_of,
+from .sending import (Report, base_report, check_herdr_env, failure_fields, failure_report, number, options_of, poll,
                       read_message)
 from .targets import PANE_ID, resolve
-from .waiting import DEFAULT_INTERVAL, WaitTimeout, Waiter
+from .waiting import DEFAULT_INTERVAL, Waiter
 
 LIST_LIMIT = 50
 
@@ -46,13 +46,7 @@ def _check(ctx: Context, args: argparse.Namespace) -> tuple[Report, int]:
     check_herdr_env(ctx)
     target = target_mod.build(ctx, args.target, options_of(args))
     waiter = Waiter(ctx, number(args, "wait", 0.0), number(args, "interval", DEFAULT_INTERVAL))
-    error = None
-    try:
-        waiter.until_ready(target.check_ready)
-    except WaitTimeout as timeout:
-        error = timeout.last
-    except FleetError as refused:
-        error = refused
+    error = poll(waiter, target)
     report = base_report("check", target, waiter)
     store = Store(ctx.state_dir, target.pane)
     report.update(pending_for_target=[summarize(r) for r in store.waiting()],
@@ -98,7 +92,7 @@ def _stores(ctx: Context, target: str | None) -> list[Store]:
     return [Store(ctx.state_dir, resolve(ctx, target, None).pane)]
 
 
-def _mine(record: dict, sender: str | None, fleet: str | None) -> bool:
+def sent_by(record: dict, sender: str | None, fleet: str | None) -> bool:
     """Return whether the record was saved by `sender`; a bare name matches in the target's fleet."""
     if sender is None:
         return True
@@ -118,7 +112,7 @@ def _list(ctx: Context, args: argparse.Namespace) -> tuple[Report, int]:
     panes, warnings, totals = [], [], {"waiting": 0, "dead": 0, "sent": 0}
     for store in _stores(ctx, args.target):
         store.sweep(ctx.clock())
-        mine = [record for record in store.records() if _mine(record, args.from_, fleet)]
+        mine = [record for record in store.records() if sent_by(record, args.from_, fleet)]
         groups = {"waiting": [r for r in mine if r["state"] in ("waiting", "claimed")],
                   "dead": [r for r in mine if r["state"] in ("dead_unsent", "dead_possibly_delivered")],
                   "sent": [r for r in mine if r["state"] == "sent"]}
@@ -155,7 +149,7 @@ def _drop(ctx: Context, args: argparse.Namespace) -> tuple[Report, int]:
     dropped, missing = [], list(ids)
     for store in _stores(ctx, args.target):
         for record in store.waiting():
-            selected = record["id"] in missing or bulk and _mine(record, args.from_, fleet)
+            selected = record["id"] in missing or bulk and sent_by(record, args.from_, fleet)
             # `drop` changes only a waiting message under its lock, so one another caller is sending is skipped.
             if selected and store.drop(record["id"], ctx.clock()) is not None:
                 dropped.append(record["id"])

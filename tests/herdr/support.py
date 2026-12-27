@@ -5,6 +5,8 @@ Satisfies R-IMPL-005 (tests run a fake of the herdr command line and the clock, 
 
 from __future__ import annotations
 
+import argparse
+import contextlib
 import io
 import random
 import tempfile
@@ -50,6 +52,8 @@ class FakeClock:
 class FakeHerdr:
     """The herdr command line, answering from a list of agents and a queue of screens for each pane."""
 
+    dialog = "Allow this command?\n  1. Yes\n  2. No"
+
     def __init__(self, agents: list[dict] | None = None, screens: dict[str, list[str]] | None = None) -> None:
         self.agents = agents if agents is not None else [agent()]
         self.screens = {pane: list(items) for pane, items in (screens or {}).items()}
@@ -58,7 +62,6 @@ class FakeHerdr:
         self.reads: list[list[str]] = []
         self.fail: dict[str, str] = {}
         self.agent_get_hook = None
-        self.dialog = "Allow this command?\n  1. Yes\n  2. No"
 
     def _check(self, argv: list[str]) -> None:
         for prefix, message in self.fail.items():
@@ -98,9 +101,9 @@ class HerdrCase(unittest.TestCase):
     """A test case with a state folder, a fake herdr, a fake clock, and a context."""
 
     def setUp(self) -> None:
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        self.root = Path(folder.name)
+        stack = contextlib.ExitStack()
+        self.addCleanup(stack.close)
+        self.root = Path(stack.enter_context(tempfile.TemporaryDirectory()))
         self.state = self.root / "state"
         self.clock = FakeClock()
         self.herdr = FakeHerdr(screens={"w1:p2": [fixture("claude_empty.ansi")]})
@@ -143,3 +146,14 @@ def write_fleet(case: HerdrCase, home: str = "Worker") -> None:
         (agents / name).mkdir(parents=True, exist_ok=True)
     (agents / "fleet-config.yaml").write_text(FLEET_CONFIG, encoding="utf-8")
     case.ctx = case.make_context(cwd=agents / home)
+
+
+def prompt_args(**changes: object):
+    """Return the namespace of a `prompt` call, with every switch present."""
+    base = {"target": "worker", "text": "Please review the change carefully.", "file": None, "stdin": None,
+            "from_": "captain@demo", "reply": False, "no_header": False, "external_caller": False, "tui": None,
+            "expect_kind": None, "disable_working": False, "raw_fallback": False, "wait": None, "interval": None,
+            "no_handoff": False, "again": False, "dry_run": False, "config": None, "fleet": None, "pane": None,
+            "all": False, "ids": None, "action": None}
+    base.update(changes)
+    return argparse.Namespace(**base)

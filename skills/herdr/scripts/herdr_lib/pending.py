@@ -135,11 +135,11 @@ class Store:
         with locked(self.path(record["id"])):
             self._write(self.path(record["id"]), record)
 
-    def change(self, message_id: str, fields: dict, *, state: str | None = None, source: tuple[str, ...] = (),
-               event: str | None = None) -> dict | None:
+    def change(self, message_id: str, fields: dict, *, state: str | None = None,
+               source: tuple[str, ...] = ()) -> dict | None:
         """Change a message under its lock and return it; None when it is gone or not in one of `source`.
 
-        With `state`, the machine must allow the move from the stored state (`event` is its guard name when guarded).
+        With `state`, the machine must allow the move from the stored state.
         """
         path = self.path(message_id)
         if not path.exists():
@@ -226,4 +226,5 @@ def all_stores(root: Path) -> list[Store]:
     """Return a store for every pane folder (`w1-p2`) under the state folder; any other folder is not a pane's."""
     if not root.is_dir():
         return []
-    return [Store(root, entry.name) for entry in sorted(root.iterdir()) if entry.is_dir() and _DIR_NAME.match(entry.name)]
+    return [Store(root, entry.name) for entry in sorted(root.iterdir())
+            if entry.is_dir() and _DIR_NAME.match(entry.name)]

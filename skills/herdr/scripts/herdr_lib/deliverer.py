@@ -37,13 +37,16 @@ def deliver_one(ctx: Context, store: Store, record: dict, interval: float) -> tu
     try:
         target = target_mod.build(ctx, store.pane, _options(record), external=True)
     except FleetError as error:
-        if error.code == "target_missing":
+        if error.code in ("target_missing", "no_agents_found"):
             for waiting in store.waiting():
                 store.kill(waiting["id"], ctx.clock(), "target_gone")
             return "target_gone", {"message_id": message_id, "reason": error.code}
         raise
-    delivery = Delivery(ctx, target, store, message_id, lambda claimed: handoff.log(ctx, store, "claimed",
-                                                                                      message_id=claimed))
+
+    def on_claim(claimed: str) -> None:
+        handoff.log(ctx, store, "claimed", message_id=claimed)
+
+    delivery = Delivery(ctx, target, store, message_id, on_claim)
 
     def attempt() -> None:
         # Sweep first, so a claim left by a crashed caller is retired instead of refusing until expiry.
@@ -59,7 +62,8 @@ def deliver_one(ctx: Context, store: Store, record: dict, interval: float) -> tu
         return "expired", {"message_id": message_id, "reason": timeout.last.code}
     outcome = delivery.outcome or {}
     if outcome.get("result") == "dead":
-        return "killed", {"message_id": message_id, "dead_reason": outcome.get("dead_reason")}
+        event = "expired" if outcome.get("dead_reason") == "expired" else "killed"
+        return event, {"message_id": message_id, "dead_reason": outcome.get("dead_reason")}
     if not outcome.get("by_me"):
         return "skipped_other_sender", {"message_id": message_id}
     steered = outcome.get("steer") or {}

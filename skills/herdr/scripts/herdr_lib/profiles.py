@@ -43,8 +43,8 @@ FALLBACK_FRAME = FrameShape(rule_chars="─━", left="─━", right="─━", 
 
 
 @dataclass(frozen=True)
-class Profile:
-    """One harness: how it frames its input, what an empty input looks like, and how it steers."""
+class Layout:
+    """How a harness frames its input and how it steers."""
 
     name: str
     steer: str
@@ -53,6 +53,12 @@ class Profile:
     frame: FrameShape | None
     prompt: re.Pattern[str] | None
     footer: dict[str, re.Pattern[str]]
+
+
+@dataclass(frozen=True)
+class Profile(Layout):
+    """One harness: its layout, and what an idle or unsafe screen looks like."""
+
     idle: tuple[re.Pattern[str], ...]
     unsafe_submit: tuple[re.Pattern[str], ...]
     reflow_tail: str | None = None

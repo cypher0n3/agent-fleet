@@ -2,7 +2,8 @@
 
 Cites R-STATE-016 to R-STATE-020 (a closed list of outcomes and reasons, each reason with its outcome, retryable
 flag, and stop flag), R-STATE-017 (the exit mapping is the shared table's), R-OUT-022 and OQ-05 (a refusal of bad
-input is retryable), OQ-06 (no exit number belongs to the send tool), R-STATE-007 (the machine `SEND_OUTCOME`), R-SEND-009.
+input is retryable), OQ-06 (no exit number belongs to the send tool), R-STATE-007 (the machine
+`SEND_OUTCOME`), R-SEND-009.
 """
 
 import unittest

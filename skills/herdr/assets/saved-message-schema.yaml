@@ -96,6 +96,8 @@ properties:
       - "null"
     x-format: instant
 required:
+  - schema
+  - kind
   - id
   - state
   - target

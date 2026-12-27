@@ -9,7 +9,7 @@ of the caller's workspace), R-SEND-016 (the caller check prevents mistakes and i
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 from agent_fleet_lib import caller, identity
 from agent_fleet_lib.records import note

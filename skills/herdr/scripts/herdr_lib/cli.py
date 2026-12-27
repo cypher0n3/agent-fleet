@@ -67,7 +67,8 @@ def _groups(name: str) -> tuple[tuple[str, ...], ...]:
 def _command(name: str) -> Command:
     strings, flags, lists, positionals = _groups(name)
     fields = tuple(Field(item) for item in dict.fromkeys((*strings, *flags, *lists, *positionals)))
-    return Command(CommandSpec(name, fields, SYNONYMS.get(name, {}), changes=name in CHANGING), frozenset(flags), frozenset(lists), positionals)
+    spec = CommandSpec(name, fields, SYNONYMS.get(name, {}), changes=name in CHANGING)
+    return Command(spec, frozenset(flags), frozenset(lists), positionals)
 
 
 CLI = Cli(tuple(_command(name) for name in TABLE))
@@ -156,5 +157,5 @@ def main(argv: list[str] | None = None, stdout: TextIO | None = None, stderr: Te
     document, code = done[0]
     error = document.get("error")
     if code and error and stderr.isatty():
-        stderr.write(f"Error: {error['message']}; exit {code} ({error['reason']})\n")
+        stderr.write(f"Error: {error['message']}; exit {code} ({error['code']})\n")
     return code

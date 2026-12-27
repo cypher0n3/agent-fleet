@@ -46,7 +46,8 @@ def message_key(text: str) -> tuple[str, bool]:
     return head + body[:QUEUED_KEY_CHARS], False
 
 
-def _squash(row: str) -> str:
+def squash(row: str) -> str:
+    """Return a row with its queued glyph and all whitespace removed, for comparing text across a reflow."""
     return WHITESPACE.sub("", QUEUED_GLYPH.sub("", row.strip()))
 
 
@@ -71,8 +72,8 @@ def queued_rows(lines: list[str], profile: Profile) -> list[str]:
     prompt_row = start - 1 if profile.prompt is None else start
     box = followups_box(lines, prompt_row)
     if box is not None:
-        return [_squash(row.strip().removeprefix(FRAME_SIDE).removesuffix(FRAME_SIDE)) for row in box]
-    return [_squash(row) for row in lines[max(0, prompt_row - QUEUED_ROW_WINDOW):prompt_row]]
+        return [squash(row.strip().removeprefix(FRAME_SIDE).removesuffix(FRAME_SIDE)) for row in box]
+    return [squash(row) for row in lines[max(0, prompt_row - QUEUED_ROW_WINDOW):prompt_row]]
 
 
 def _starts_here(rows: list[str], start: int, key: str, exact: bool) -> bool:

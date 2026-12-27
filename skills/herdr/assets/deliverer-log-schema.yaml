@@ -27,5 +27,7 @@ properties:
         - detail
       additionalProperties: false
 required:
+  - schema
+  - kind
   - records
 additionalProperties: false

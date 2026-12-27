@@ -10,18 +10,21 @@ state, and a working target under `--disable-working` refuse; a working target o
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from agent_fleet_lib.errors import FleetError
 
 from . import detect
 from .context import Context
-from .outcomes import is_refusal, refuse
+from .outcomes import refuse
 from .profiles import Profile, load_profiles, profile_for
 from .runner import get_agent
 from .stamps import instant
 from .targets import PANE_ID, Found, resolve
 
+# The refusals that come from reading the screen; any other leaves the input unchecked.
+SCREEN_REASONS = frozenset({"typed_text", "unrecognized_chrome", "no_input_frame", "no_prompt_row", "unsafe_submit",
+                            "raw_unsafe"})
 KNOWN_STATUSES = ("idle", "done", "working", "blocked", "unknown")
 # Visible signs that a pane is working, holds queued input, or shows a dialog. The raw tier cannot prove the box
 # empty, so any of them refuses it.
@@ -38,22 +41,31 @@ class Options:
     disable_working: bool = False
     raw_fallback: bool = False
     expect_kind: str | None = None
+    # Set when resolution itself refused for a raw-fallback reason: the agent is not detected, or has no profile.
+    undetected: str | None = None
 
 
 class Target:
     """A resolved target and the latest observation of it."""
 
-    def __init__(self, ctx: Context, requested: str, found: Found, options: Options, undetected: str | None = None):
+    def __init__(self, ctx: Context, requested: str, found: Found, options: Options):
         self.ctx = ctx
         self.requested = requested
         self.found = found
         self.options = options
-        # Set when resolution itself refused for a raw-fallback reason: the agent is not detected, or has no profile.
-        self.undetected = undetected
-        self.profile: Profile | None = profile_for(found.kind, options.tui)
         self.raw_reason: str | None = None
         self.screen_before: list[str] = []
         self.observed: dict = {"input": "unchecked"}
+
+    @property
+    def undetected(self) -> str | None:
+        """Why resolution found no usable agent, when it did not."""
+        return self.options.undetected
+
+    @property
+    def profile(self) -> Profile | None:
+        """The profile in force: `--tui`, else the detected kind's."""
+        return profile_for(self.found.kind, self.options.tui)
 
     @property
     def pane(self) -> str:
@@ -153,7 +165,7 @@ class Target:
             self.screen_before = self._read_screen(self.profile)
             detect.classify(self.screen_before, self.profile)
         except FleetError as error:
-            self.observed["input"] = error.code if is_refusal(error) else "unchecked"
+            self.observed["input"] = error.code if error.code in SCREEN_REASONS else "unchecked"
             raise
         self.observed["input"] = "empty"
         self._unchanged(agent["state_change_seq"])
@@ -168,7 +180,7 @@ class Target:
             self.screen_before = self._read_screen(self.profile)
             self._raw_screen()
         except FleetError as error:
-            self.observed["input"] = error.code if is_refusal(error) else "unchecked"
+            self.observed["input"] = error.code if error.code in SCREEN_REASONS else "unchecked"
             raise
         if agent is not None:
             self._unchanged(agent["state_change_seq"])
@@ -222,15 +234,15 @@ def build(ctx: Context, requested: str, options: Options, external: bool = False
     try:
         found = resolve(ctx, requested, options.expect_kind, external)
     except FleetError as error:
-        if options.raw_fallback and error.code == "target_missing" and PANE_ID.match(requested):
-            return Target(ctx, requested, Found(requested, "", ""), options, undetected="target_missing")
+        if options.raw_fallback and error.code in ("target_missing", "no_agents_found") and PANE_ID.match(requested):
+            return Target(ctx, requested, Found(requested, "", ""), replace(options, undetected="target_missing"))
         raise
     if profile_for(found.kind, options.tui) is not None:
         return Target(ctx, requested, found, options)
     if not options.raw_fallback:
         raise refuse("no_profile", f"no TUI profile for {options.tui or found.kind!r}; cannot prove the input empty "
                                    "(fail closed)", subject=requested)
-    return Target(ctx, requested, found, options, undetected="no_profile")
+    return Target(ctx, requested, found, replace(options, undetected="no_profile"))
 
 
 def profile_names() -> list[str]:

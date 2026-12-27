@@ -31,7 +31,8 @@ class FlagTests(HerdrCase):
         self.assertIsNone(self.code("worker@demo", False))
 
     def test_external_needs_from_and_a_caller_outside_every_pane(self):
-        self.environ.pop("HERDR_ENV"), self.environ.pop("HERDR_PANE_ID")
+        self.environ.pop("HERDR_ENV")
+        self.environ.pop("HERDR_PANE_ID")
         self.assertEqual(self.code(None, True), "external_caller_misuse")
         self.assertIsNone(self.code("fleet-monitor", True))
         self.environ["HERDR_ENV"] = "1"
@@ -43,7 +44,8 @@ class FlagTests(HerdrCase):
     def test_the_operator_names_are_refused_for_everyone_and_fleet_monitor_for_non_external(self):
         for name in ("operator", "Operator@demo", "operator-two", "OPERATORS"):
             self.assertEqual(self.code(name, False), "reserved_sender", name)
-        self.environ.pop("HERDR_ENV"), self.environ.pop("HERDR_PANE_ID")
+        self.environ.pop("HERDR_ENV")
+        self.environ.pop("HERDR_PANE_ID")
         self.assertEqual(self.code("operator", True), "reserved_sender")
         self.assertEqual(self.code("fleet-monitor", False), "reserved_sender")
         self.assertEqual(self.code("Fleet_Monitor@demo", False), "reserved_sender")

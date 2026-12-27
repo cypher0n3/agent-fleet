@@ -12,12 +12,13 @@ wording), R-FLEET-016 (older saved messages go first), R-OUT-001 (one YAML docum
 from __future__ import annotations
 
 import argparse
+import math
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
 from agent_fleet_lib import identity
-from agent_fleet_lib.errors import FleetError
+from agent_fleet_lib.errors import FleetError, UsageError
 from agent_fleet_lib.fileio import read_text
 from agent_fleet_lib.records import note
 
@@ -44,9 +45,8 @@ def number(args: argparse.Namespace, name: str, default: float) -> float:
         parsed = float(value)
     except (TypeError, ValueError):
         parsed = -1.0
-    if parsed < 0 or parsed != parsed:
-        raise FleetError("usage_error", f"--{name} takes a number of seconds, 0 or more, not {value!r}",
-                         subject=name)
+    if parsed < 0 or math.isnan(parsed):
+        raise UsageError(f"--{name} takes a number of seconds, 0 or more, not {value!r}", subject=name)
     return parsed
 
 
@@ -160,7 +160,6 @@ class Delivery:
         self.own_id = own_id
         self.delivered_first: list[str] = []
         self.outcome: dict | None = None
-        self.sent_by_me: list[str] = []
 
     def _settled_elsewhere(self) -> dict | None:
         """Return the final state of this caller's message when another sender settled it."""
@@ -168,7 +167,7 @@ class Delivery:
         if record is None or record["state"] in ("waiting", "claimed"):
             return None
         if record["state"] == "sent":
-            return {"result": "sent", "by_me": self.own_id in self.sent_by_me, "steer": None}
+            return {"result": "sent", "by_me": False, "steer": None}
         return {"result": "dead", "dead_reason": record.get("dead_reason", record["state"])}
 
     def attempt(self) -> None:
@@ -193,7 +192,6 @@ class Delivery:
             raise refuse("send_failed_after_typing", f"herdr failed after the text may have been typed: "
                                                      f"{error.message}", message_id=record["id"]) from error
         self.store.mark_sent(record["id"], self.ctx.clock(), tier=self.target.tier)
-        self.sent_by_me.append(record["id"])
         block = steer.after_send(self.ctx, self.target.pane, self.target.profile, record["text"],
                                  self.target.observed.get("agent_status"), self.target.screen_before)
         if record["id"] != self.own_id:
@@ -209,7 +207,8 @@ class Delivery:
 
 
 def _record(ctx: Context, args: argparse.Namespace, target: target_mod.Target, store: Store, prepared: Prepared,
-            address: str, own: str | None, wait: float) -> dict:
+            sender: tuple[str, str | None], wait: float) -> dict:
+    address, own = sender
     now = ctx.clock()
     return {"id": store.new_id(now), "target": address_of(ctx, args.target, target.found), "pane": target.pane,
             "from": address, "from_pane": own, "text": prepared.text, "digest": prepared.digest,
@@ -225,6 +224,17 @@ def options_of(args: argparse.Namespace) -> target_mod.Options:
                               raw_fallback=bool(args.raw_fallback), expect_kind=args.expect_kind)
 
 
+def poll(waiter: Waiter, target: target_mod.Target) -> FleetError | None:
+    """Check the target until it is ready or the wait runs out; return the last refusal, or None when ready."""
+    try:
+        waiter.until_ready(target.check_ready)
+    except WaitTimeout as timeout:
+        return timeout.last
+    except FleetError as refused:
+        return refused
+    return None
+
+
 def base_report(command: str, target: target_mod.Target, waiter: Waiter) -> Report:
     """Return the fields every attempt's report has."""
     return {"command": command, "target": target.describe(), "waited_seconds": waiter.waited(),
@@ -236,13 +246,7 @@ def dry_run_report(ctx: Context, args: argparse.Namespace, target: target_mod.Ta
                    store: Store) -> tuple[Report, int]:
     """Check the target and say what would be sent; nothing is sent or saved."""
     waiter = Waiter(ctx, number(args, "wait", 0.0), number(args, "interval", DEFAULT_INTERVAL))
-    error = None
-    try:
-        waiter.until_ready(target.check_ready)
-    except WaitTimeout as timeout:
-        error = timeout.last
-    except FleetError as refused:
-        error = refused
+    error = poll(waiter, target)
     report = base_report("prompt", target, waiter)
     profile = target.profile
     report.update(text=text, argv=["herdr", *target.send_argv(), text],
@@ -292,8 +296,8 @@ def _prompt(ctx: Context, args: argparse.Namespace) -> tuple[Report, int]:
     store.sweep(ctx.clock())
     existing = prepared.existing
     if existing is None:
-        existing = _record(ctx, args, target, store, prepared, sender.address if sender else (args.from_ or ""), own,
-                           wait)
+        existing = _record(ctx, args, target, store, prepared,
+                           (sender.address if sender else (args.from_ or ""), own), wait)
         store.save(existing)
     else:
         ctx.notes.append(_note("defaulted", "text", None, "the existing message, which already holds this request"))
