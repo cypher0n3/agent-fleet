@@ -7,7 +7,7 @@ Traces To: R-TODOS-001
 The standalone task tool is implemented; lane assignment and claims are the approved extension specified below.
 The requirements are in [Task Management Requirements](../requirements/task-management-requirements.md).
 
-This specification describes the task-management skill and its lane extension: the entry point `todos.py`, the `todos_lib` package beside it, the schema `todos-schema.json`, and the example `todos-example.yaml`.
+This specification describes the task-management skill and its lane extension: the entry point `todos.py`, the `todos_lib` package beside it, the schema `todos-schema.yaml`, and the example `todos-example.yaml`.
 The agent-facing instructions are in `SKILL.md`.
 The tool uses only the standard library and the packages of the shared skill `agent-fleet-lib`.
 
@@ -56,7 +56,7 @@ A missing file is the error code `file_not_found` with the path as its `subject`
 Traces To: R-TODOS-009
 
 The file is a YAML mapping read and written through `yaml_lite`.
-`todos-schema.json` is the one definition of the fields, their types, and their allowed values, and it is checked with `schema_lite`; this specification does not list them again.
+`todos-schema.yaml` is the one definition of the fields, their types, and their allowed values, and it is checked with `schema_lite`; this specification does not list them again.
 The `claim` record holds the agent that holds a fleet task claim, as [Claim](file-formats-task-management.md#claim) defines.
 `refs` and the top-level `config` section are described in [Refs](#refs).
 The example `todos-example.yaml` shows a valid file, and a unit test keeps it valid.
@@ -401,7 +401,7 @@ Settings come in three layers, most specific first.
 
 1. The board: the task file's top-level `config` mapping, with optional `ref_kinds`, a list of unique kind names, and `trackers`, a mapping of tracker name to `{type, url}`; the schema refuses any other key.
 2. The user's file: `${XDG_CONFIG_HOME:-~/.config}/agent-fleet/todos-config.yaml`, beside `cli.yaml`, as [Layout](config-paths.md#layout) lists, holding the same two keys, checked against the same schema definition.
-   A missing file is no settings; a file that cannot be read or parsed, or that fails the schema, reports a note record of code `ignored`, with the path in `file` and the reason in `detail`, and counts as no settings.
+   A missing file is no settings; a file that cannot be read or parsed, or that fails the schema, reports a note record of code `source_ignored`, with the path in `file` and no reason text, since a note has only `code`, `switch` or `file`, and `from` and `to`, and counts as no settings.
 3. The built-in kinds and trackers above.
 
 The known kinds are the union of the three layers.

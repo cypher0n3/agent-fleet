@@ -414,7 +414,7 @@ Readers take no lock: `list`, `show`, and `check` read whichever whole file the 
 
 ## Validation Schema
 
-`skills/decision-log/assets/decision-log-schema.json` is the JSON Schema for the file, within the [schema subset](yaml-lite.md#schema-subset).
+`skills/decision-log/assets/decision-log-schema.yaml` is the schema for the file, in the YAML schema form, within the [schema subset](yaml-lite.md#schema-subset).
 The subset has no `minItems` or `maxItems`, so the schema leaves the option count to the tool's own checks below.
 It checks the shape and types of the file and of every card.
 

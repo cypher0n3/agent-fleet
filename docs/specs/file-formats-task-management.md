@@ -5,7 +5,7 @@
 This document specifies the on-disk format of the task file kept by the `task-management` skill.
 It applies the rules of [File Formats](file-formats.md) and meets the [On-Disk Format Requirements](../requirements/on-disk-format-requirements.md).
 The status machine is in [Task Management State Machines](state-machines-task-management.md).
-The schema file `skills/task-management/assets/todos-schema.json` stays the one definition of field types, and it changes as this document says.
+The schema file `skills/task-management/assets/todos-schema.yaml` stays the one definition of field types, and it changes as this document says.
 
 ## File Layout
 
