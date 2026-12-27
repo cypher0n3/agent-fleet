@@ -258,6 +258,7 @@ class ConfigTests(BoardCase):
         self.user.write_text("ref_types: 3\n", encoding="utf-8")
         shown = self.todos("config")
         self.assertEqual(shown.notes[0]["code"], "source_ignored")
+        self.assertEqual(set(shown.notes[0]), {"code", "file"})
         self.assertEqual(self.refused("config", "--user", "--ref-type", "k").error["code"], "settings_invalid")
         self.user.write_text("a: [1\n", encoding="utf-8")
         self.assertEqual(self.todos("config").notes[0]["code"], "source_ignored")

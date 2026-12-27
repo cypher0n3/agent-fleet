@@ -57,11 +57,8 @@ def read_user(path: Path, session: Session) -> dict:
     try:
         data = yaml_subset.loads(path.read_text(encoding="utf-8"))
         schema_lite.validate(data, USER_SCHEMA)
-        reason = None
-    except (OSError, UnicodeDecodeError, yaml_subset.YamlError, schema_lite.SchemaValidationError) as error:
-        reason = str(error)
-    if reason is not None:
-        session.note("source_ignored", file=str(path), old=reason)
+    except (OSError, UnicodeDecodeError, yaml_subset.YamlError, schema_lite.SchemaValidationError):
+        session.note("source_ignored", file=str(path))
         return {}
     return data
 
