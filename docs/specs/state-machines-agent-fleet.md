@@ -197,6 +197,7 @@ Inventory machine 4.
 The routine-duties wake carries the check-in and the routine duties, which include the backlog review, the backlog cleanup and the search for new work.
 The state is stored in the captain's entry as `routine_duties.state`, with the time of the last delivered routine-duties wake as `routine_duties.last_wake_at`.
 The `last_wake_at` field is read by this machine, so no unread field remains (R-STATE-040).
+The time a routine-duties wake is due is not stored: it is derived as `last_wake_at` plus the cadence, or, when no wake was ever delivered, the time the captain was first seen, and the machine compares it with the clock on each tick.
 
 The states are:
 
@@ -224,7 +225,8 @@ Traces To: R-STATE-030, R-STATE-031, R-STATE-026, R-STATE-001, R-STATE-002, R-ST
 Machine: `wake_delivery.WAKE_RECORD`.
 Inventory machine 5.
 A wake whose delivery is uncertain has one record, under its wake id, in the `wakes` map of the monitor state file.
-The record holds `actor`, `role`, `reasons` (a list of `code` and `subject` records), `form` (`inline` or `file`), `file`, `first_attempt_at`, and `state`.
+The record holds `actor`, `role`, `reasons` (a list of `code` and `subject` records), `form` (`inline` or `file`), `file`, `first_attempt_at`, `state`, and `outcome`.
+The `outcome` is the code that the latest `ack` gave, or null before any, so an `ack` that repeats it is an `ignored` note and a different one replaces it (OQ-17f).
 The old `pending_wake` maps, `pending_reasons`, `unresolved_wakes`, and `legacy_pending_wake` do not exist.
 
 The states are:
