@@ -10,22 +10,18 @@ R-STATE-036 (the exit status is that of the error, else of a failed batch operat
 
 from __future__ import annotations
 
-import os
 import re
-import sys
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
-from datetime import datetime
 from pathlib import Path
 from typing import TextIO
 
-from agent_fleet_lib import exit_help, fleet_config, records, time_forms, tolerant_cli
+from agent_fleet_lib import fleet_config, records, tolerant_cli
 from agent_fleet_lib.errors import UsageError
 from agent_fleet_lib.fileio import read_text
 from agent_fleet_lib.input_repair import CommandSpec, Field
 from agent_fleet_lib.tolerant_cli import Cli, Command
 
-from . import herdr_names, mail
+from . import cli_run, mail
+from .cli_run import Handled, Process
 
 COMMON = ("config", "fleet", "dry_run")
 TABLE = {
@@ -39,7 +35,6 @@ SYNONYMS = {
     "send": {"body": "text", "message": "text", "msg": "text", "text_file": "file", "title": "subject"},
     "list": {"full": "all"},
 }
-Handled = tuple[dict, list[Callable[[], None]]]
 
 
 def _command(name: str) -> Command:
@@ -104,67 +99,17 @@ def _handle(operation: tolerant_cli.Parsed, ctx: mail.Context) -> Handled:
     return document, [move] if move else []
 
 
-@dataclass
-class Process:
-    """What the run reads from the process: environment, working folder, clock, standard input, and herdr lookup."""
-
-    environ: Mapping[str, str] = field(default_factory=lambda: os.environ)
-    cwd: Path = field(default_factory=Path.cwd)
-    clock: Callable[[], datetime] = time_forms.now_datetime
-    stdin: TextIO = field(default_factory=lambda: sys.stdin)
-    pane_name: Callable[[str], str | None] = herdr_names.pane_name
-
-
-def _context(operation: tolerant_cli.Parsed, extra: list[dict], process: Process) -> mail.Context:
+def handle(operation: tolerant_cli.Parsed, process: Process, extra: list[dict]) -> Handled:
+    """Run one operation of `agent_mail.py` and return its document and the moves to make after it is printed."""
     given = operation.arguments
     config = fleet_config.load(given.get("config"), process.environ, process.cwd, given.get("fleet"))
-    return mail.Context(config, process.environ, process.cwd, process.clock, bool(given.get("dry_run")),
-                        process.pane_name, [*extra, *operation.notes])
-
-
-def run(argv: list[str], process: Process) -> tuple[dict, int, list]:
-    """Run one call; return its document, its exit status, and the moves to make once it is printed."""
-    if [part.lower().replace("_", "-") for part in argv[:2]] == ["help", "exit-codes"]:
-        return exit_help.help_document(argv[2] if len(argv) > 2 else None), 0, []
-    resolved = tolerant_cli.resolve(CLI, argv, process.stdin, process.environ,
-                                    fleet_config.config_folder(process.environ))
-    if resolved.help is not None:
-        return resolved.help, 0, []
-    moves: list[Callable[[], None]] = []
-
-    def one(operation: tolerant_cli.Parsed) -> dict:
-        ctx = _context(operation, resolved.notes, process)
-        document, after = _handle(operation, ctx)
-        moves.extend(after)
-        return {**document, **({"notes": ctx.notes} if ctx.notes else {})}
-
-    if len(resolved.operations) == 1:
-        return one(resolved.operations[0]), 0, moves
-    document, status = tolerant_cli.run_batch(resolved.operations, one)
-    return document, status, moves
+    ctx = mail.Context(config, process.environ, process.cwd, process.clock, bool(given.get("dry_run")),
+                       process.pane_name, [*extra, *operation.notes])
+    document, moves = _handle(operation, ctx)
+    return {**document, **({"notes": ctx.notes} if ctx.notes else {})}, moves
 
 
 def main(argv: list[str] | None = None, stdout: TextIO | None = None, stderr: TextIO | None = None,
          process: Process | None = None) -> int:
-    """Run the command line and return the exit status; every failure is an error record on standard output.
-
-    The moves a command makes to `read/` run only after its document was printed and flushed.
-    """
-    stdout, stderr = stdout or sys.stdout, stderr or sys.stderr
-    done: list = []
-
-    def command() -> dict:
-        document, status, moves = run(sys.argv[1:] if argv is None else argv, process or Process())
-        done.extend([status, moves])
-        return document
-
-    status = records.run(command, stdout, stderr)
-    if status or not done:
-        return status
-    stdout.flush()
-
-    def make_moves() -> None:
-        for move in done[1]:
-            move()
-
-    return records.run(lambda: make_moves() or None, stdout, stderr) or done[0]
+    """Run the command line and return the exit status."""
+    return cli_run.main(CLI, handle, argv, stdout, stderr, process)

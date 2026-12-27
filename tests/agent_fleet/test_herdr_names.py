@@ -18,7 +18,7 @@ herdr_names = load("herdr_names")
 def fake_runner(agent=None, error=None):
     """Return a stand-in for `herdr_lib.runner`; the real herdr is not run in a test, since it needs a live server."""
     module = types.ModuleType("herdr_lib.runner")
-    module.HerdrRunner = lambda: object()
+    module.HerdrRunner = object
 
     def get_agent(_runner, pane):
         if error:

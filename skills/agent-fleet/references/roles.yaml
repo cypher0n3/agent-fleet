@@ -1,0 +1,64 @@
+# The shipped role catalog (docs/specs/fleet-roles.md#the-role-list). A project's `roles` map is merged over it by
+# role name. `subagent` is a file stem in `agent_sources/`, or null for a role with none.
+roles:
+  captain:
+    purpose: Plans the work, dispatches it, and lands it.
+    subagent: null
+    dispatched: false
+  envoy:
+    purpose: Gives the operator one thread for fleet direction.
+    subagent: null
+    dispatched: false
+  quartermaster:
+    purpose: Takes the shared-resource duties from the admiral.
+    subagent: null
+    dispatched: false
+  admiral:
+    purpose: Sets strategy across fleets and manages shared resources unless a quartermaster is configured.
+    subagent: null
+    dispatched: false
+  watcher:
+    purpose: Watches seats, notifications, or events and relays what matters.
+    subagent: null
+    dispatched: false
+  builder:
+    purpose: Implements one scoped change at a time, with tests.
+    subagent: coder
+    dispatched: true
+  reviewer:
+    purpose: Reviews changes and reports findings; never edits code.
+    subagent: reviewer
+    dispatched: true
+    read_only: true
+  tester:
+    purpose: Runs test suites and reports failures with their causes.
+    subagent: test-runner
+    dispatched: true
+  writer:
+    purpose: Writes and audits documentation.
+    subagent: docs-writer
+    dispatched: true
+  spec-author:
+    purpose: Writes requirements and technical specifications.
+    subagent: spec-author
+    dispatched: true
+  feature-author:
+    purpose: Writes feature files that trace to the requirements.
+    subagent: feature-author
+    dispatched: true
+  planner:
+    purpose: Turns a task into a test-gated execution plan.
+    subagent: planner
+    dispatched: true
+  researcher:
+    purpose: Gathers facts from the repository, its documentation, and the web.
+    subagent: researcher
+    dispatched: true
+  architect:
+    purpose: Answers design and rules questions against the record.
+    subagent: architect
+    dispatched: true
+  investigator:
+    purpose: Investigates a hard problem to its root cause.
+    subagent: investigator
+    dispatched: true
