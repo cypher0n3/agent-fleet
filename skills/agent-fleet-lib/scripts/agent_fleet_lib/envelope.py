@@ -33,16 +33,17 @@ def loads_text(text: str, schema: Schema, path: Path, notes: list[dict] | None =
         data = yaml_subset.loads(text)
     except yaml_subset.YamlError as error:
         raise FleetError("yaml_invalid", f"{path}: {error}", subject=str(path), line=error.line) from error
-    repaired, found = repair_document(schema.root, data)
-    check(schema, repaired, str(path), "file_invalid")
+    found = repair_document(schema.root, data)
+    check(schema, data, str(path), "file_invalid")
     if notes is not None:
         notes.extend(found)
-    return {key: value for key, value in repaired.items() if key not in _HEADER}
+    return data.detach(*_HEADER)
 
 
 def dumps_text(body: dict, schema: Schema, path: Path) -> str:
     """Return the file text for body after the schema check; the header comes first."""
-    document = {"schema": schema.version, "kind": schema.kind, **body}
+    header = {"schema": schema.version, "kind": schema.kind}
+    document = body.attach(header) if isinstance(body, yaml_subset.CommentedMap) else {**header, **body}
     check(schema, document, str(path))
     return yaml_subset.dumps(document)
 
@@ -80,11 +81,11 @@ def load_records(path: Path, schema: Schema, notes: list[dict] | None = None) ->
     bodies = []
     for number, record in enumerate(records, 1):
         check_fields(path, schema.kind, record.get("schema"), record.get("kind"))
-        repaired, found = repair_document(schema.root, record)
-        check(schema, repaired, f"{path} record {number}", "file_invalid")
+        found = repair_document(schema.root, record)
+        check(schema, record, f"{path} record {number}", "file_invalid")
         if notes is not None:
             notes.extend(found)
-        bodies.append({key: value for key, value in repaired.items() if key not in _HEADER})
+        bodies.append({key: value for key, value in record.items() if key not in _HEADER})
     return bodies
 
 

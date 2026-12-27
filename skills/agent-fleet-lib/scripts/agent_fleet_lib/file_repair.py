@@ -6,8 +6,9 @@ R-FMT-024 (the repaired file is still checked against its schema).
 
 `repair_document` walks a schema beside the stored value. A string that is not in its `enum` goes through the
 value steps of `input_repair` (punctuation, case, separator, and the alias dictionary named by the schema's
-`x-aliases`); a property missing from an object takes the schema's `default` for it. Each repair is a note, and
-nothing else changes: the caller writes the repaired value back at its next save.
+`x-aliases`); a property missing from an object takes the schema's `default` for it. The document is changed where
+it stands, so a loaded one keeps its comments and layout. Each repair is a note, and the caller writes the repaired
+value back at its next save.
 """
 
 from __future__ import annotations
@@ -18,30 +19,39 @@ from .records import note
 from .schema_lite import resolve
 
 
-def _repair(schema: dict, value: object, path: str, root: dict, dictionary: dict, notes: list[dict]) -> object:
+def _repair_enum(schema: dict, value: str, path: str, dictionary: dict, notes: list[dict]) -> str:
+    field = Field(path, allowed=tuple(schema["enum"]), alias_domain=schema.get("x-aliases"))
+    try:
+        return repair_value(field, value, dictionary, notes)
+    except FleetError:
+        return value
+
+
+def _repair_in_place(schema: dict, value: object, path: str, root: dict, dictionary: dict,
+                     notes: list[dict]) -> object:
+    """Repair `value` where it stands, so a loaded document keeps its comments and layout; return its new value."""
     schema = resolve(schema, root)
     if isinstance(value, str) and "enum" in schema and value not in schema["enum"]:
-        field = Field(path, allowed=tuple(schema["enum"]), alias_domain=schema.get("x-aliases"))
-        try:
-            return repair_value(field, value, dictionary, notes)
-        except FleetError:
-            return value
+        return _repair_enum(schema, value, path, dictionary, notes)
     if isinstance(value, dict):
-        repaired = {name: _repair(schema.get("properties", {}).get(name, {}), item, f"{path}.{name}", root,
-                                  dictionary, notes) for name, item in value.items()}
-        for name, sub in schema.get("properties", {}).items():
+        properties = schema.get("properties", {})
+        for name in list(value):
+            value[name] = _repair_in_place(properties.get(name, {}), value[name], f"{path}.{name}", root,
+                                           dictionary, notes)
+        for name, sub in properties.items():
             default = resolve(sub, root).get("default")
-            if name not in repaired and default is not None:
-                repaired[name] = default
+            if name not in value and default is not None:
+                value[name] = default
                 notes.append(note("defaulted", switch=f"{path}.{name}", new=default, step="default_filled"))
-        return repaired
-    if isinstance(value, list):
-        return [_repair(schema.get("items", {}), item, f"{path}[{index}]", root, dictionary, notes)
-                for index, item in enumerate(value)]
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            value[index] = _repair_in_place(schema.get("items", {}), item, f"{path}[{index}]", root, dictionary,
+                                            notes)
     return value
 
 
-def repair_document(schema: dict, document: object, dictionary: dict | None = None) -> tuple[object, list[dict]]:
-    """Return the document with every deterministic repair made, and a note for each."""
+def repair_document(schema: dict, document: object, dictionary: dict | None = None) -> list[dict]:
+    """Repair the document in place with every deterministic repair, and return a note for each."""
     notes: list[dict] = []
-    return _repair(schema, document, "$", schema, dictionary or DICTIONARY, notes), notes
+    _repair_in_place(schema, document, "$", schema, dictionary or DICTIONARY, notes)
+    return notes

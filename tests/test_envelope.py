@@ -190,6 +190,13 @@ class RepairTests(TempCase):
         self.assertIn("status: in_progress", path.read_text())
         self.assertNotIn("WIP", path.read_text())
 
+    def test_comments_and_layout_survive_a_load_and_save(self):
+        text = ("# kept\nschema: 1   # version\nkind: agent-fleet-todo\n# about n\nn: 1   # count\n"
+                "status: WIP   # old spelling\ntasks:\n  # first\n  - status: todo\n")
+        path = self.write("c.yaml", text)
+        envelope.update(path, REPAIRING, lambda body: body.update(n=2))
+        self.assertEqual(path.read_text(), text.replace("n: 1 ", "n: 2 ").replace("WIP ", "in_progress ").replace("todo", "pending"))
+
     def test_a_missing_field_takes_its_declared_default(self):
         path = self.write("d.yaml", "schema: 1\nkind: agent-fleet-todo\nn: 1\n")
         notes = []
