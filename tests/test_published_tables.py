@@ -21,6 +21,20 @@ TRANSITION = re.compile(rf"^- {GROUP} to {GROUP} on {GROUP}")
 STATE = re.compile(r"^- `(\w+)`:")
 
 
+PENDING = {
+    "agent_lifecycle.LIFECYCLE": "agent-fleet", "wake_cycle.WAKE_TICK": "agent-fleet",
+    "reasons.BACKLOG_REVIEW": "agent-fleet", "mail.WAKE_FILE": "agent-fleet", "mail.INBOX_MESSAGE": "agent-fleet",
+    "alerts.ALERT": "agent-fleet", "noidle.CHECK": "agent-fleet", "noidle.EPISODE": "agent-fleet",
+    "captain_cards.STUCK_INPUT": "agent-fleet", "degraded.DAEMON": "agent-fleet", "watchlist.WATCH": "agent-fleet",
+    "notify.NOTIFICATION": "agent-fleet", "board.POOL_UNIT": "agent-fleet", "trust.TRUST": "agent-fleet",
+    "budget_watch_state.READING": "agent-fleet", "budget_watch_state.ALERT": "agent-fleet",
+    "outcomes.SEND_OUTCOME": "herdr", "pending.SAVED_MESSAGE": "herdr", "handoff.DELIVERER": "herdr",
+    "claims.CLAIM": "task-management",
+}
+"""Machines the specification publishes whose tables belong to a skill unit that is not built yet, each with its
+owning skill. A machine is on this list or in `machine_tables.PUBLISHED`; moving one means editing both."""
+
+
 def list_items(lines):
     """Return the list items of a section, each with its wrapped continuation lines joined on."""
     items = []
@@ -144,6 +158,14 @@ class PublishedTableTests(unittest.TestCase):
     def test_every_table_is_published(self):
         self.assertFalse(set(tables.PUBLISHED) - set(self.sections),
                          f"not published in {SPECS}: {sorted(set(tables.PUBLISHED) - set(self.sections))}")
+
+    def test_every_published_machine_is_built_or_pending_with_its_owner(self):
+        found = set(self.sections)
+        unplaced = found - set(tables.PUBLISHED) - set(PENDING)
+        self.assertFalse(unplaced, f"published but neither built nor pending: {sorted(unplaced)}")
+        self.assertFalse(set(PENDING) & set(tables.PUBLISHED), "a machine is both built and pending")
+        self.assertFalse(set(PENDING) - found, f"pending but not published: {sorted(set(PENDING) - found)}")
+        self.assertTrue(all(PENDING.values()))
 
     def test_each_published_machine_equals_its_table(self):
         for key, machine in tables.PUBLISHED.items():
