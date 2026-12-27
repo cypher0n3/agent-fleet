@@ -1,0 +1,161 @@
+"""Deterministic repair of bad command input, before any refusal.
+
+Satisfies owner ruling OQ-05 (repair first; a refusal caused by bad input is retryable), R-OUT-011 (each repair
+is a note with a step token), R-OUT-008 and R-OUT-009 (a refusal is an error record with candidates and a
+remedy, apart from the reason), R-OUT-013 (no meaning is read from wording).
+
+Repair follows xorc and is deterministic only. The steps, in order, are:
+
+- keys: `case_fold`, `separator_fold` (`-` and spaces read as `_`), `key_synonym` (the command's own table),
+  then `unknown_key_stripped`; a null value is `null_stripped`.
+- values of a closed list: `case_fold`, `separator_fold`, `alias_dictionary` (the versioned list in
+  `assets/aliases.yaml`).
+- a missing key: `default_filled`, only from a default the command's specification declares.
+
+There is no fuzzy or edit-distance matching, no invented value, and no guessed default. A value that no step
+maps is refused with the steps tried and at most MAX_CANDIDATES of the allowed values as candidates.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from .assets import load_asset
+from .errors import FleetError, remedy
+from .records import note
+
+MAX_CANDIDATES = 8
+KEY_STEPS = ["case_fold", "separator_fold", "key_synonym"]
+VALUE_STEPS = ["case_fold", "separator_fold", "alias_dictionary"]
+
+
+class _Missing:
+    """The type of MISSING: a field that declares no default."""
+
+
+MISSING = _Missing()
+
+
+def fold(text: str) -> str:
+    """Return text in lowercase with `-` and spaces read as `_`, the form every comparison uses."""
+    return text.strip().lower().replace("-", "_").replace(" ", "_")
+
+
+@dataclass(frozen=True)
+class Field:
+    """One argument key of a command: its closed list of values if it has one, its alias domain, and its rule."""
+
+    name: str
+    allowed: tuple[str, ...] | None = None
+    alias_domain: str | None = None
+    default: object = MISSING
+    required: bool = False
+
+
+@dataclass(frozen=True)
+class CommandSpec:
+    """The argument keys of one command, and its own key synonyms (folded synonym to field name)."""
+
+    name: str
+    fields: tuple[Field, ...]
+    synonyms: dict[str, str] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        names = {item.name for item in self.fields}
+        for synonym, target in self.synonyms.items():
+            if target not in names or synonym != fold(synonym):
+                raise ValueError(f"{self.name}: the synonym {synonym!r} must be folded and name a field")
+
+
+@dataclass(frozen=True)
+class Repaired:
+    """The repaired arguments and the note of each repair."""
+
+    arguments: dict
+    notes: list[dict]
+
+
+def load_dictionary() -> dict:
+    """Read and check the alias dictionary: a version and, for each domain, folded aliases to values."""
+    data = load_asset("aliases.yaml")
+    if not isinstance(data.get("version"), int):
+        raise ValueError("the alias dictionary needs an integer version")
+    for domain, aliases in data["values"].items():
+        for alias in aliases:
+            if alias != fold(alias):
+                raise ValueError(f"{domain}: the alias {alias!r} is not in folded form")
+    return data
+
+
+DICTIONARY = load_dictionary()
+
+
+def _refuse(message: str, subject: object, steps: list[str], candidates: list | None = None,
+            **details: object) -> FleetError:
+    shown = candidates[:MAX_CANDIDATES] if candidates is not None else None
+    if candidates is not None and len(candidates) > MAX_CANDIDATES:
+        details["candidates_total"] = len(candidates)
+    return FleetError("input_unrecognized", message, subject=subject, candidates=shown, steps_tried=list(steps),
+                      remedies=[remedy("correct the input and run the command again")], **details)
+
+
+def _resolve_key(spec: CommandSpec, names: set[str], key: str, notes: list[dict]) -> str | None:
+    """Return the field `key` names after key repair, or None when no step maps it."""
+    if key in names:
+        return key
+    for step, candidate in (("case_fold", key.lower()), ("separator_fold", fold(key))):
+        if candidate in names:
+            notes.append(note("repaired", switch=key, old=key, new=candidate, step=step))
+            return candidate
+    target = spec.synonyms.get(fold(key))
+    if target is not None:
+        notes.append(note("repaired", switch=key, old=key, new=target, step="key_synonym"))
+    return target
+
+
+def _repair_value(item: Field, value: object, dictionary: dict, notes: list[dict]) -> object:
+    """Return `value` as a member of the field's closed list, or raise `input_unrecognized`."""
+    allowed = item.allowed or ()
+    if value in allowed:
+        return value
+    if isinstance(value, str):
+        aliases = dictionary["values"].get(item.alias_domain, {})
+        for step, candidate in (("case_fold", value.lower()), ("separator_fold", fold(value)),
+                                ("alias_dictionary", aliases.get(fold(value)))):
+            if candidate in allowed:
+                notes.append(note("repaired", switch=item.name, old=value, new=candidate, step=step))
+                return candidate
+    raise _refuse(f"{value!r} is not a value of {item.name}", item.name, VALUE_STEPS, list(allowed), value=value)
+
+
+def repair(spec: CommandSpec, arguments: dict, dictionary: dict | None = None) -> Repaired:
+    """Return the arguments of a command after every deterministic repair, with a note for each.
+
+    Raises `input_unrecognized` (retryable) when a value or a required key cannot be repaired, or when two keys
+    name the same field.
+    """
+    dictionary = dictionary or DICTIONARY
+    names = {item.name for item in spec.fields}
+    notes: list[dict] = []
+    result: dict = {}
+    for key, value in arguments.items():
+        target = _resolve_key(spec, names, key, notes)
+        if target is None:
+            notes.append(note("dropped", switch=key, step="unknown_key_stripped"))
+        elif value is None:
+            notes.append(note("dropped", switch=key, step="null_stripped"))
+        elif target in result:
+            raise _refuse(f"{key!r} repeats the field {target}", target, KEY_STEPS, conflict=[key, target])
+        else:
+            result[target] = value
+    for item in spec.fields:
+        if item.allowed is not None and item.name in result:
+            result[item.name] = _repair_value(item, result[item.name], dictionary, notes)
+        if item.name in result:
+            continue
+        if item.default is not MISSING:
+            result[item.name] = item.default
+            notes.append(note("defaulted", switch=item.name, new=item.default, step="default_filled"))
+        elif item.required:
+            raise _refuse(f"{item.name} is required", item.name, KEY_STEPS)
+    return Repaired(result, notes)

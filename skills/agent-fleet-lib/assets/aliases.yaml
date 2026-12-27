@@ -1,0 +1,14 @@
+# The versioned alias dictionary of input repair (owner ruling OQ-05): an explicit, reviewed list of
+# spellings that mean one closed value. Repair never guesses; a spelling not listed here is refused with
+# the allowed values as candidates. Keys are folded (lowercase, `_` for `-` and spaces) and map to a
+# value of the closed list of their domain. Change an entry only with a bump of `version`.
+version: 1
+values:
+  task_status:
+    canceled: cancelled
+    complete: done
+    completed: done
+    dup: duplicate
+    started: in_progress
+    todo: pending
+    wip: in_progress

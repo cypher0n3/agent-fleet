@@ -28,13 +28,16 @@ All modules are in the package `agent_fleet_lib` under `scripts/`.
 - `time_forms`: stored instants and the compact time in ids and file names.
 - `identity`: `name@fleet` strings and identity records.
 - `machine`, `machine_tables`: the state-machine framework and the tables of the machines the specification publishes.
-- `records`, `errors`, `exit_codes`: the output document, error and note records, and the exit-code table.
+- `records`, `errors`, `exit_codes`, `exit_help`: the output document, error and note records, the one exit-code table coded by reason, and the shared `help exit-codes` lookup.
+- `input_repair`: deterministic repair of bad input (case and separator folding, the alias dictionary, key synonyms, declared defaults), with a note for each repair and a retryable refusal when none applies.
 - `text_matcher`, `long_output`: the rg-style matcher and the saved-output folder.
 - `closed_lists`, `assets`: the closed lists in `assets/closed-lists.yaml`, and the shared data files.
 
 ## Data Files
 
 - `assets/closed-lists.yaml`: the closed lists.
-- `assets/exit-codes.yaml`: the one exit-code table.
+- `assets/exit-codes.yaml`: the one exit-code table, with a reason, meaning, and remedy for each code.
+- `assets/error-codes.yaml`: each error code with its exit reason and whether a corrected call can succeed.
+- `assets/aliases.yaml`: the versioned alias dictionary of input repair.
 - `assets/schemas.yaml`: the current schema version of each file kind.
 - `assets/entry_bootstrap.py`: the source copy of the entry bootstrap.
