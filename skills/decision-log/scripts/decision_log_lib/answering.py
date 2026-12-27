@@ -1,7 +1,7 @@
 """Recording an answer: evidence, option resolution, ruling numbers, and interim result.
 
 Satisfies R-FLEET-086 (`--option` resolves an option reference and adds an option when the operator chose
-something new, keeping the earlier list in `option_history`), R-FMT-029 (evidence `where` is a kind and a
+something new, keeping the earlier list in `option_history`), R-FMT-029 (evidence `where` is a type and a
 reference), R-FLEET-035 (a ruling stands on a quoted statement: `--evidence` is required and never derived),
 R-FMT-021 (a ruling number is `last_ruling + 1`, never reused), R-STATE-049 (an answer to an interim card says
 whether it confirms or overrides the interim ruling), R-STATE-023 and R-STATE-024 (a status change through the
@@ -32,7 +32,7 @@ def _evidence(session: Session, args: argparse.Namespace) -> dict:
     if args.evidence_where:
         where = fixes.evidence_where(session, args.evidence_where)
     elif session.pane():
-        where = {"kind": "pane", "ref": session.pane()}
+        where = {"type": "pane", "ref": session.pane()}
         session.note("defaulted", "--evidence-where", None, f"pane:{where['ref']}")
     else:
         raise refuse("--evidence-where is needed outside herdr, as KIND:REF", "--evidence-where",

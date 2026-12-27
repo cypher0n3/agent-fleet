@@ -131,8 +131,8 @@ properties:
           items:
             type: object
             properties:
-              kind:
-                $ref: closed-lists#/card_ref_kinds
+              type:
+                $ref: closed-lists#/card_ref_types
               id:
                 type: string
               tracker:
@@ -140,9 +140,11 @@ properties:
               url:
                 type: string
             required:
-              - kind
+              - type
               - id
             additionalProperties: false
+            x-key-aliases:
+              kind: type
         note:
           type: object
           properties:
@@ -186,7 +188,7 @@ properties:
                     type:
                       type: string
                       minLength: 1
-                    kind:
+                    tui:
                       type: string
                       pattern: ^[a-z][a-z0-9_-]{0,31}$
                   required:
@@ -233,14 +235,16 @@ properties:
                 where:
                   type: object
                   properties:
-                    kind:
-                      $ref: closed-lists#/evidence_kinds
+                    type:
+                      $ref: closed-lists#/evidence_types
                     ref:
                       type: string
                   required:
-                    - kind
+                    - type
                     - ref
                   additionalProperties: false
+                  x-key-aliases:
+                    kind: type
                 when:
                   type: string
                   x-format: instant
@@ -318,7 +322,7 @@ properties:
                       type:
                         type: string
                         minLength: 1
-                      kind:
+                      tui:
                         type: string
                         pattern: ^[a-z][a-z0-9_-]{0,31}$
                     required:

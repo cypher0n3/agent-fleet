@@ -24,7 +24,7 @@ class AnswerTests(LogCase):
         self.assertEqual((run.doc["status"], run.doc["ruling"]), ("answered", 1))
         self.assertEqual(self.card("A")["answer"], {
             "option": "A", "by": "operator@alpha", "ruling": 1, "record": "rec-1",
-            "evidence": {"quote": "Use Postgres.", "where": {"kind": "session", "ref": "grill 1"},
+            "evidence": {"quote": "Use Postgres.", "where": {"type": "session", "ref": "grill 1"},
                          "when": "2026-12-27T09:50:00-05:00"},
             "recorded_by": {"pane": "w1:p1"}, "at": "2026-12-27T10:01:00-05:00"})
         self.assertEqual(self.body()["meta"]["last_ruling"], 1)
@@ -33,7 +33,7 @@ class AnswerTests(LogCase):
         run = self.answer("A", "--option", "A")
         self.assertEqual([note["switch"] for note in run.notes if note["code"] == "defaulted"],
                          ["--evidence-where", "--evidence-when"])
-        self.assertEqual(self.card("A")["answer"]["evidence"]["where"], {"kind": "pane", "ref": "w1:p1"})
+        self.assertEqual(self.card("A")["answer"]["evidence"]["where"], {"type": "pane", "ref": "w1:p1"})
 
     def test_outside_herdr_the_place_is_needed(self):
         self.env.pop("HERDR_PANE_ID")

@@ -6,9 +6,10 @@ ambiguity is never guessed: whatever is left is refused by the schema), R-FMT-01
 form is rewritten in it), OQ-05 (repair first, then refuse).
 
 The repairs here are only the ones that belong to this file: key order, a time in another form, a missing
-`history` (one entry from the status and the creation time), and a counter `meta.last_ruling` that is absent or
-lower than a held ruling. Aliased or differently cased values and declared defaults are repaired by the shared
-stored-file repair (`file_repair`), which `store` runs next.
+`history` (one entry from the status and the creation time), a counter `meta.last_ruling` that is absent or
+lower than a held ruling, and a stored identity `kind`, which is read as `tui` (Q-KIND). Aliased or differently cased
+values, a key synonym, and declared defaults are repaired by the shared stored-file repair (`file_repair`), which
+`store` runs next.
 """
 
 from __future__ import annotations
@@ -56,6 +57,13 @@ def _answer_times(answer: object, where: str, found: list[str]) -> None:
         _times(answer["evidence"], ("when",), where, found)
 
 
+def _tui(record: object, where: str, found: list[str]) -> None:
+    """Rename the `kind` of a stored identity record to `tui` (Q-KIND); the shared repair skips a nullable record."""
+    if isinstance(record, dict) and "kind" in record and "tui" not in record:
+        dict.__setitem__(record, "tui", dict.pop(record, "kind"))
+        found.append(f"renamed kind to tui in an identity record of {where}")
+
+
 def _card(card: dict, found: list[str]) -> dict:
     where = f"card {card.get('letter', '?')}"
     for name in ("archived_at", "followed_up_at"):
@@ -72,6 +80,9 @@ def _card(card: dict, found: list[str]) -> dict:
     for entry in [*card.get("history", ()), *card.get("option_history", ())]:
         if isinstance(entry, dict):
             _times(entry, ("at",), where, found)
+            _tui(entry.get("actor"), where, found)
+    if isinstance(card.get("interim"), dict):
+        _tui(card["interim"].get("applied_by"), where, found)
     _answer_times(card.get("answer"), where, found)
     before = list(card)
     if list(in_order(card, FIELD_ORDER)) != before:

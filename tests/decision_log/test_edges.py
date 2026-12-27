@@ -223,7 +223,7 @@ class NotesTests(LogCase):
         card = self.card("A")
         self.assertEqual(card["answer"]["recorded_by"], {"agent": "ada@alpha", "pane": "w1:p1"})
         self.assertEqual(card["history"][-1]["actor"], {"name": "ada", "fleet": "alpha", "type": "coder",
-                                                        "kind": "claude"})
+                                                        "tui": "claude"})
 
     def test_a_change_with_no_caller_and_no_by_is_refused_naming_the_remedy(self):
         self.init()

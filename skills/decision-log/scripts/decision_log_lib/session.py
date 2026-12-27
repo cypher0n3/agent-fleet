@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from agent_fleet_lib import caller, fleet_config, identity, records, time_forms
+from agent_fleet_lib import caller, closed_lists, fleet_config, identity, records, time_forms
 from agent_fleet_lib.errors import FleetError, remedy
 
 NO_FLEET = "no fleet is known for this log; write the name as name@fleet"
@@ -112,7 +112,7 @@ class Session:
         """Return the identity record of `name@fleet`: a reserved operator name is a human, else the agents map says."""
         name, fleet = identity.parse_address(address)
         if identity.is_reserved(name):
-            return identity.make_identity(name, fleet, "human", identity.ADDRESS_TYPES).record()
+            return identity.make_identity(name, fleet, "human", closed_lists.BUILTIN_TYPES).record()
         config = self._config()
         entry = config.agents.get(config.entry_key(name) or "", {}) if config else {}
         folder = identity.definitions_folder(caller.SKILLS_ROOT, (config.body if config else {})
@@ -123,7 +123,7 @@ class Session:
                              "agents map, whose entry sets `type`, or run from the agent's folder", subject=address,
                              switch="--by")
         return identity.make_identity(name, fleet, found, identity.agent_types(identity.definitions_source(folder)),
-                                      entry.get("kind")).record()
+                                      entry.get("tui")).record()
 
     def recorder(self, by: str | None) -> dict:
         """Return the identity record of who acted: the `--by` agent, else the caller; refuse when neither is known."""

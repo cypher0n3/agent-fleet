@@ -24,7 +24,7 @@ class InterimTests(LogCase):
         self.tick(minutes=5)
         run = self.ok("interim", "A", "--option", "b", "--reason", "keep moving", "--by", "coder")
         card = self.card("A")
-        coder = {"name": "coder", "fleet": "alpha", "type": "coder", "kind": "claude"}
+        coder = {"name": "coder", "fleet": "alpha", "type": "coder", "tui": "claude"}
         self.assertEqual(card["status"], "interim")
         self.assertEqual(card["interim"], {"option": "B", "reason": "keep moving", "applied_by": coder,
                                            "at": "2026-12-27T10:05:00-05:00"})

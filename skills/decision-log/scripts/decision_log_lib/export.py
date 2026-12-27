@@ -2,7 +2,7 @@
 
 Satisfies R-FLEET-074 (the session's cards in ask order, as a `Resolved Questions` section with lists and no
 tables, one sentence a line, so the text passes the Markdown lint), R-FMT-029 (an evidence place is printed from
-its kind and reference), R-OUT-001 (export is the one command whose output is Markdown, by design), R-OUT-008
+its type and reference), R-OUT-001 (export is the one command whose output is Markdown, by design), R-OUT-008
 (a session with no cards is a retryable error).
 """
 
@@ -41,7 +41,7 @@ def _answer(label: str, answer: dict) -> list[str]:
         found.append(f"  - Answered by: {answer['by']}")
     evidence = answer["evidence"]
     found.append(f"  - Evidence: {evidence['quote'].splitlines()[0] if evidence['quote'] else ''}")
-    found.append(f"  - Given at: {evidence['where']['kind']}:{evidence['where']['ref']}, {evidence['when']}")
+    found.append(f"  - Given at: {evidence['where']['type']}:{evidence['where']['ref']}, {evidence['when']}")
     return found
 
 

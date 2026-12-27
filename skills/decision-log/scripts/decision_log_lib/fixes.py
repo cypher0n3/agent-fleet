@@ -2,7 +2,7 @@
 
 Satisfies R-FLEET-085 (clear intent is fixed and reported), R-FLEET-089 (an escaped line break is a line
 break), R-FLEET-077 to R-FLEET-079 (letters and enumerated values are case-folded), R-FMT-029 (an evidence
-`where` is a kind and a reference; a typed reference holds a kind and an id), R-OUT-008 and R-OUT-009 (a
+`where` is a type and a reference; a typed reference holds a type and an id), R-OUT-008 and R-OUT-009 (a
 refusal that remains is retryable and names the input and the remedy), OQ-05 (repair first, then refuse).
 """
 
@@ -18,9 +18,9 @@ from .session import Session
 
 _ESCAPED_BREAK = re.compile(r"(?<!\\)\\n")
 _PANE_WORDS = re.compile(r"(?:herdr\s+)?pane[\s:]+(\S+)", re.IGNORECASE)
-_KIND_SPLIT = re.compile(r"([A-Za-z]+)[\s:]\s*(\S.*)")
+_TYPE_SPLIT = re.compile(r"([A-Za-z]+)[\s:]\s*(\S.*)")
 _URL = re.compile(r"https?://\S+")
-DEFAULT_REF_KIND = "task"
+DEFAULT_REF_TYPE = "task"
 
 
 def refuse(message: str, subject: object = None, remedies: list[dict] | None = None, **details: object) -> FleetError:
@@ -86,40 +86,40 @@ def ruling(session: Session, value: str) -> int:
 
 
 def evidence_where(session: Session, value: str) -> dict:
-    """Return the `{kind, ref}` record of an evidence place typed as `KIND:REF`, or in a form that is exactly one."""
-    kinds = ALL["evidence_kinds"]
+    """Return the `{type, ref}` record of an evidence place typed as `TYPE:REF`, or in a form that is exactly one."""
+    types = ALL["evidence_types"]
     given = value.strip()
     pane = _PANE_WORDS.fullmatch(given)
-    found = _KIND_SPLIT.fullmatch(given)
+    found = _TYPE_SPLIT.fullmatch(given)
     if _URL.fullmatch(given):
-        record = {"kind": "url", "ref": given}
+        record = {"type": "url", "ref": given}
     elif pane:
-        record = {"kind": "pane", "ref": pane.group(1)}
-    elif found and found.group(1).lower() in kinds:
-        record = {"kind": found.group(1).lower(), "ref": found.group(2).strip()}
+        record = {"type": "pane", "ref": pane.group(1)}
+    elif found and found.group(1).lower() in types:
+        record = {"type": found.group(1).lower(), "ref": found.group(2).strip()}
     else:
-        raise refuse(f"--evidence-where {value!r} must be KIND:REF with KIND one of {', '.join(kinds)}", value,
-                     [remedy("give the place as KIND:REF", ["--evidence-where", f"{kinds[0]}:REF"])],
-                     candidates=list(kinds))
-    shown = f"{record['kind']}:{record['ref']}"
+        raise refuse(f"--evidence-where {value!r} must be TYPE:REF with TYPE one of {', '.join(types)}", value,
+                     [remedy("give the place as TYPE:REF", ["--evidence-where", f"{types[0]}:REF"])],
+                     candidates=list(types))
+    shown = f"{record['type']}:{record['ref']}"
     if shown != value:
         session.note("normalized", "--evidence-where", value, shown)
     return record
 
 
 def reference(session: Session, value: str) -> dict:
-    """Return the typed reference `{kind, id}` of `KIND:ID`, or of a bare id, which is a task."""
+    """Return the typed reference `{type, id}` of `TYPE:ID`, or of a bare id, which is a task."""
     given = value.strip()
-    kind, separator, ident = given.partition(":")
-    kinds = ALL["card_ref_kinds"]
-    if separator and kind.lower() in kinds and ident:
-        record = {"kind": kind.lower(), "id": ident}
-    elif given and not (separator and kind.isalpha() and not ident):
-        record = {"kind": DEFAULT_REF_KIND, "id": given}
+    word, separator, ident = given.partition(":")
+    types = ALL["card_ref_types"]
+    if separator and word.lower() in types and ident:
+        record = {"type": word.lower(), "id": ident}
+    elif given and not (separator and word.isalpha() and not ident):
+        record = {"type": DEFAULT_REF_TYPE, "id": given}
     else:
-        raise refuse(f"--blocks {value!r} must be KIND:ID with KIND one of {', '.join(kinds)}, or a task id", value,
-                     candidates=list(kinds))
-    shown = f"{record['kind']}:{record['id']}"
+        raise refuse(f"--blocks {value!r} must be TYPE:ID with TYPE one of {', '.join(types)}, or a task id", value,
+                     candidates=list(types))
+    shown = f"{record['type']}:{record['id']}"
     if shown != value:
         session.note("normalized", "--blocks", value, shown)
     return record

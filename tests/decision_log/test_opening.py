@@ -148,7 +148,7 @@ class AddTests(LogCase):
                       "--blocks", "T-1")
         card = self.card("A")
         self.assertEqual(card["requester"], "fleet-monitor@alpha")
-        self.assertEqual(card["blocks"], [{"kind": "task", "id": "T-1"}, {"kind": "card", "id": "B"}])
+        self.assertEqual(card["blocks"], [{"type": "task", "id": "T-1"}, {"type": "card", "id": "B"}])
         run = self.ok("add", "Heads up", "--type", "note", "--note-level", "FYI",
                       "--note-link", "https://example.com", "--note-captain", "cap")
         self.assertEqual(self.card("B")["note"], {"level": "fyi", "link": "https://example.com",

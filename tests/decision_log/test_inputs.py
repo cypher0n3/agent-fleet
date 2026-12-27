@@ -189,16 +189,16 @@ class FixTests(unittest.TestCase):
                  "https://example.com/x": ("url", "https://example.com/x"), "file:/a/b": ("file", "/a/b")}
         for given, (kind, ref) in cases.items():
             with self.subTest(given=given):
-                self.assertEqual(fixes.evidence_where(self.session, given), {"kind": kind, "ref": ref})
+                self.assertEqual(fixes.evidence_where(self.session, given), {"type": kind, "ref": ref})
         with self.assertRaises(FleetError) as caught:
             fixes.evidence_where(self.session, "somewhere")
         self.assertEqual(caught.exception.candidates, ["channel", "file", "pane", "session", "url"])
 
     def test_references(self):
-        self.assertEqual(fixes.reference(self.session, "T-1"), {"kind": "task", "id": "T-1"})
-        self.assertEqual(fixes.reference(self.session, "Card:B"), {"kind": "card", "id": "B"})
-        self.assertEqual(fixes.reference(self.session, "task:T-2"), {"kind": "task", "id": "T-2"})
-        self.assertEqual(fixes.reference(self.session, "x:y"), {"kind": "task", "id": "x:y"})
+        self.assertEqual(fixes.reference(self.session, "T-1"), {"type": "task", "id": "T-1"})
+        self.assertEqual(fixes.reference(self.session, "Card:B"), {"type": "card", "id": "B"})
+        self.assertEqual(fixes.reference(self.session, "task:T-2"), {"type": "task", "id": "T-2"})
+        self.assertEqual(fixes.reference(self.session, "x:y"), {"type": "task", "id": "x:y"})
         for bad in ("", "card:"):
             with self.subTest(bad=bad), self.assertRaises(FleetError):
                 fixes.reference(self.session, bad)

@@ -153,6 +153,29 @@ class ParseTests(LogCase):
         self.assertIn("# kept: moved", self.path.read_text(encoding="utf-8"))
         self.assertEqual(list(self.card("A"))[:3], ["letter", "type", "blocking"])
 
+    def test_a_stored_kind_in_an_identity_record_is_read_as_tui(self):
+        def drift(body):
+            body["cards"][0]["history"][-1]["actor"] = {"name": "ada", "fleet": "alpha", "type": "coder",
+                                                        "kind": "claude"}
+        self.edit(drift)
+        with mock.patch("tempfile.gettempdir", return_value=str(self.dir)):
+            run = self.ok("add", "Next?", "--option", "a", "--option", "b", "--recommend", "A", "--reason", "r")
+        self.assertEqual(self.card("A")["history"][-1]["actor"],
+                         {"name": "ada", "fleet": "alpha", "type": "coder", "tui": "claude"})
+        self.assertTrue(any("renamed kind to tui" in (item.get("to") or "") for item in run.notes), run.notes)
+
+    def test_a_stored_kind_in_evidence_and_blocks_is_read_as_type(self):
+        def drift(body):
+            body["cards"][0]["answer"]["evidence"]["where"] = {"kind": "session", "ref": "s 1"}
+            body["cards"][0]["blocks"] = [{"kind": "task", "id": "T-1"}]
+        self.edit(drift)
+        with mock.patch("tempfile.gettempdir", return_value=str(self.dir)):
+            run = self.ok("add", "Next?", "--option", "a", "--option", "b", "--recommend", "A", "--reason", "r")
+        card = self.card("A")
+        self.assertEqual(card["answer"]["evidence"]["where"], {"type": "session", "ref": "s 1"})
+        self.assertEqual(card["blocks"], [{"type": "task", "id": "T-1"}])
+        self.assertIn("key_synonym", [item.get("step") for item in run.notes])
+
     def test_a_missing_history_is_derived_from_the_status(self):
         self.edit(lambda body: body["cards"][0].pop("history"))
         run = self.ok("add", "Next?", "--option", "a", "--option", "b", "--recommend", "A", "--reason", "r")
