@@ -12,6 +12,8 @@ from pathlib import Path
 
 from pylint.checkers import symilar
 
+from agent_fleet_lib.bootstrap_blocks import BEGIN, END
+
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location("pylint_skip_bootstrap", ROOT / "tools" / "pylint_skip_bootstrap.py")
 plugin = importlib.util.module_from_spec(SPEC)
@@ -25,13 +27,13 @@ DUPLICATE = '''def shared(values):
         total += value
     return total
 '''
-BLOCK = '''# BEGIN agent-fleet entry bootstrap (generated)
+BLOCK = f'''{BEGIN}
 import sys
 FIRST = sys.argv
 SECOND = FIRST
 THIRD = SECOND
 FOURTH = THIRD
-# END agent-fleet entry bootstrap
+{END}
 '''
 
 
@@ -39,17 +41,22 @@ class BlankingTests(unittest.TestCase):
     """The marked block is blanked and nothing else."""
 
     def test_only_the_marked_block_is_blanked(self):
-        lines = ["a = 1", "# BEGIN agent-fleet entry bootstrap (x)", "b = 2", "# END agent-fleet entry bootstrap",
-                 "c = 3", "# END agent-fleet entry bootstrap"]
-        self.assertEqual(plugin.blank_generated_block(lines),
-                         ["a = 1", "", "", "", "c = 3", "# END agent-fleet entry bootstrap"])
+        lines = ["a = 1", BEGIN, "b = 2", END, "c = 3", END, BEGIN, "d = 4", END]
+        self.assertEqual(plugin.blank_generated_block(lines), ["a = 1", "", "", "", "c = 3", END, "", "", ""])
+
+    def test_a_marker_must_match_in_full(self):
+        lines = ["# BEGIN agent-fleet entry bootstrap", "b = 2", END, BEGIN + " extra", "c = 3", END]
+        self.assertEqual(plugin.blank_generated_block(lines), lines)
+
+    def test_a_begin_with_no_end_blanks_nothing(self):
+        lines = ["a = 1", BEGIN, "b = 2", "c = 3"]
+        self.assertEqual(plugin.blank_generated_block(lines), lines)
 
     def test_register_replaces_the_checker_function_once(self):
         saved = symilar.stripped_lines
         self.addCleanup(setattr, symilar, "stripped_lines", saved)
         plugin.register(None)
-        result = symilar.stripped_lines(["x = 1", "# BEGIN agent-fleet entry bootstrap", "y = 2",
-                                         "# END agent-fleet entry bootstrap"], False, False, False, False)
+        result = symilar.stripped_lines(["x = 1", BEGIN, "y = 2", END], False, False, False, False)
         self.assertEqual([line.text for line in result], ["x = 1"])
 
 
@@ -73,5 +80,14 @@ class PylintRunTests(unittest.TestCase):
             self.skipTest("pylint is not installed")
         self.assertEqual(self.run_pylint([BLOCK, BLOCK, BLOCK]).returncode, 0)
         failed = self.run_pylint([DUPLICATE, DUPLICATE])
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn("duplicate-code", failed.stdout)
+
+    def test_an_unmatched_begin_leaves_a_later_duplicate_reported(self):
+        if subprocess.run([sys.executable, "-m", "pylint", "--version"], capture_output=True, check=False).returncode:
+            self.skipTest("pylint is not installed")
+        unmatched = f"{BEGIN}\n{DUPLICATE}"
+        self.assertEqual(plugin.blank_generated_block(unmatched.splitlines()), unmatched.splitlines())
+        failed = self.run_pylint([unmatched, unmatched])
         self.assertNotEqual(failed.returncode, 0)
         self.assertIn("duplicate-code", failed.stdout)
