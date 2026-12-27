@@ -54,7 +54,8 @@ check-bootstrap:
 
 # No tracked file holds a home-folder path with a user name (R-PKG-008); `me`, `user`, and `example` are
 # placeholders, not user names. Patterns for private repository,
-# agent, host, and fleet names are never committed; a local PRIVATE_PATTERNS_FILE supplies them.
+# agent, host, and fleet names are never committed; a local file supplies them: PRIVATE_PATTERNS_FILE, else
+# ${XDG_CONFIG_HOME:-~/.config}/agent-fleet/private-patterns.txt (OQ-08).
 scan-private:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -66,11 +67,17 @@ scan-private:
         echo "Error: a home-folder path with a user name is committed." >&2
         exit 1
     fi
-    if [ -n "${PRIVATE_PATTERNS_FILE:-}" ]; then
-        if grep -Ef "$PRIVATE_PATTERNS_FILE" $files; then
-            echo "Error: a private name is committed." >&2
+    patterns="${PRIVATE_PATTERNS_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/agent-fleet/private-patterns.txt}"
+    if [ -f "$patterns" ]; then
+        # -l lists file names only, so a matching private name is never printed (OQ-08).
+        matched=$(grep -lEf "$patterns" $files || true)
+        if [ -n "$matched" ]; then
+            echo "$matched"
+            echo "Error: a private name is committed in the files above." >&2
             exit 1
         fi
+    else
+        echo "scan-private: skipped: no pattern file at $patterns"
     fi
 
 # The unit tests with line and branch coverage; the bar is 100 percent (R-IMPL-006).
