@@ -5,9 +5,9 @@ the nearest agent home under `layout.agents_file`, a `+<lane>` folder allowed ju
 subfolder of a home is the same agent, a lane or `_` data folder is not a home), R-PEER-012 (the name is matched
 to the agents map in any case, and the map key's spelling is kept), R-FLEET-218 and R-ROLE-019 (the fleet is the
 loaded configuration's fleet), R-FMT-018 (the address form `name@fleet`), R-FMT-033 and R-FMT-034 (the caller is
-also one identity record `name`, `fleet`, `type`, and `kind`, for history `by`, interim `applied_by`, and claim
+also one identity record `name`, `fleet`, `type`, and `tui`, for history `by`, interim `applied_by`, and claim
 `by`). The `type` is the agents map entry's `type`, else its `role` when that is an installed agent type; it is
-checked against the closed list read from the agent definitions (`identity.agent_types`).
+checked against the closed list of the agent definitions and the built-in types (`identity.agent_types`).
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from pathlib import Path
 from .errors import FleetError, remedy
 from .fleet_config import FLEET_VARIABLE, FleetConfig
 from .records import note
-from .identity import KIND_PATTERN, agent_types, check_name, definitions_folder, definitions_source
+from .identity import TUI_PATTERN, agent_types, check_name, definitions_folder, definitions_source
 from .input_repair import MAX_CANDIDATES
 
 
@@ -27,19 +27,19 @@ SKILLS_ROOT = Path(__file__).resolve().parents[3]
 
 @dataclass(frozen=True)
 class Caller:
-    """The calling agent: its name as the agents map spells it, fleet, `name@fleet` address, type, and TUI kind."""
+    """The calling agent: its name as the agents map spells it, fleet, `name@fleet` address, type, and TUI name."""
 
     name: str
     fleet: str
     address: str
     type: str
-    kind: str | None = None
+    tui: str | None = None
 
     def record(self) -> dict:
-        """Return the stored identity record: `name`, `fleet`, `type`, and `kind` when it is known."""
+        """Return the stored identity record: `name`, `fleet`, `type`, and `tui` when it is known."""
         result = {"name": self.name, "fleet": self.fleet, "type": self.type}
-        if self.kind is not None:
-            result["kind"] = self.kind
+        if self.tui is not None:
+            result["tui"] = self.tui
         return result
 
 
@@ -102,6 +102,6 @@ def identify(config: FleetConfig, cwd: Path, types: frozenset[str] | None = None
     if types is None:
         source = definitions_folder(SKILLS_ROOT, config.body.get("agent_types", {}).get("source"))
         types = agent_types(definitions_source(source))
-    kind = config.agents[key].get("kind")
+    tui = config.agents[key].get("tui")
     return Caller(name, config.fleet, f"{name}@{check_name(config.fleet, 'fleet')}", _type_of(config, key, types),
-                  kind if isinstance(kind, str) and KIND_PATTERN.fullmatch(kind) else None)
+                  tui if isinstance(tui, str) and TUI_PATTERN.fullmatch(tui) else None)

@@ -32,7 +32,7 @@ reserved_names:
   - fleet-monitor
 
 # The built-in `type` values of an identity, which have no agent definition file (R-FMT-034, OQ-TYPES).
-address_types:
+builtin_types:
   - human
   - lane
   - captain
