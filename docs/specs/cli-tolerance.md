@@ -205,7 +205,7 @@ The earlier per-tool exit code `1` for such an error is retired.
 A refused state change or other failure that is not about the arguments is not a usage error and is unchanged.
 
 A command that changes anything, such as a file, a record, a pane, or a setting, refuses a switch it does not declare, however close the name is to a declared one, and it does nothing else first (BR-02, R-FLEET-251).
-The refusal is a usage error with the error code `unknown_switch`, the unknown token as its `subject`, the command's declared switches whose names are close as its `candidates`, and the corrected command as its remedy when exactly one synonym or alias of [Argument Rewrite](#argument-rewrite) resolves it.
+The refusal is a usage error with the error code `unknown_switch`, the exit reason `usage_error` (2), and `retryable: true` in its error record, as every usage error from bad input has, with the unknown token as its `subject`, the command's declared switches whose names are close as its `candidates`, and the corrected command as its remedy when exactly one synonym or alias of [Argument Rewrite](#argument-rewrite) resolves it.
 A close name is a candidate only and is never applied, and a mutating command never abbreviates a switch or passes unknown switches on to the code that changes something.
 The rule follows OQ-05 and OQ-05a, since stripping a mistyped `--dry-run` would run the change for real.
 A command that changes nothing keeps the other half of BR-02: it strips an unknown switch, with its value when it has one, and reports one `unknown_key_stripped` note that names the switch, so the read still runs (OQ-05a).
