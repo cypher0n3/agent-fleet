@@ -28,7 +28,6 @@ PENDING = {
     "captain_cards.STUCK_INPUT": "agent-fleet", "degraded.DAEMON": "agent-fleet", "watchlist.WATCH": "agent-fleet",
     "notify.NOTIFICATION": "agent-fleet", "board.POOL_UNIT": "agent-fleet", "trust.TRUST": "agent-fleet",
     "budget_watch_state.READING": "agent-fleet", "budget_watch_state.ALERT": "agent-fleet",
-    "outcomes.SEND_OUTCOME": "herdr", "pending.SAVED_MESSAGE": "herdr", "handoff.DELIVERER": "herdr",
     "claims.CLAIM": "task-management",
 }
 """Machines the specification publishes whose tables belong to a skill unit that is not built yet, each with its

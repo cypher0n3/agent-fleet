@@ -67,3 +67,110 @@ repair_steps:
   - repeat_collapsed
   - separator_fold
   - unknown_key_stripped
+
+# The result of a send attempt (R-STATE-016); the attempt's own start state is not an outcome.
+send_outcomes:
+  - sent
+  - queued
+  - refused_retryable
+  - refused_permanent
+  - target_missing
+  - target_invalid
+  - message_dead
+  - usage_error
+  - not_in_herdr
+  - herdr_error
+  - invalid_input
+  - uncertain
+
+# The reason of a refusal in a send report (R-STATE-018); each is also an error code with its exit reason.
+send_reasons:
+  - typed_text
+  - unrecognized_chrome
+  - no_input_frame
+  - no_prompt_row
+  - state_changed
+  - unsafe_submit
+  - raw_unsafe
+  - claimed_elsewhere
+  - recheck
+  - blocked
+  - not_ready
+  - working
+  - unknown_state
+  - not_interactive_ready
+  - no_profile
+  - missing_field
+  - target_missing
+  - no_agents_found
+  - own_pane
+  - wrong_kind
+  - ambiguous_target
+  - agent_owned_run_target
+  - target_error
+  - send_failed_after_typing
+  - not_in_herdr
+  - herdr_error
+  - invalid_input
+  - missing_header_part
+  - unreadable_file
+  - external_caller_misuse
+  - reserved_sender
+  - no_header_not_slash_command
+
+# What a command that is not a send attempt reports as its `result`.
+command_results:
+  - ready
+  - dry_run
+  - listed
+  - dropped
+  - done
+
+# The steering method of a TUI profile (R-SEND-010) and the result a send report gives (R-SEND-012).
+steer_methods:
+  - enter
+  - enter_then_enter
+  - setting
+  - none_verified
+steer_results:
+  - not_applicable
+  - agent_handles
+  - not_needed
+  - steered
+  - already_steering
+  - sent_not_steered_ambiguous
+  - sent_not_steered_check_failed
+queued_row_states:
+  - queued
+  - steering
+  - absent
+  - ambiguous
+
+# The states of a saved send message (R-STATE-014) and the reason a dead one died (R-STATE-021).
+saved_message_states:
+  - waiting
+  - claimed
+  - sent
+  - dead_unsent
+  - dead_possibly_delivered
+  - dropped
+dead_unsent_reasons:
+  - expired
+  - target_gone
+  - failed
+  - sender_name_cutover
+dead_possibly_delivered_reasons:
+  - interrupted_during_send
+  - send_failed
+
+# The events of the deliverer log (R-OUT-018).
+deliverer_events:
+  - started
+  - claimed
+  - sent
+  - retried
+  - skipped_other_sender
+  - expired
+  - killed
+  - target_gone
+  - error
