@@ -69,10 +69,10 @@ The file has one top-level key, `backends`, a list with one entry per backend an
 - `endpoint`: string; required for `local` and refused for `cloud`; the base URL the local backend serves requests on.
 - `models`: list of strings; required and non-empty for `local` and refused for `cloud`; the models the local backend serves.
 - `load`: mapping; optional for `local` and refused for `cloud`; how to read live load, absent when a local backend offers no status endpoint:
-  - `kind`: string, required; `prometheus` for a Prometheus-style `/metrics` endpoint such as llama.cpp serves, or `ollama_ps` for Ollama's `/api/ps`.
+  - `type`: string, required; `prometheus` for a Prometheus-style `/metrics` endpoint such as llama.cpp serves, or `ollama_ps` for Ollama's `/api/ps`.
   - `path`: string, required; the path appended to `endpoint`, for example `/metrics` or `/api/ps`.
   - `metric`: string; required for `prometheus`, the gauge whose value is the number of requests in flight.
-- `kinds`: list of agent kinds, optional for `cloud` and refused for `local`; the kinds this plan serves, such as `codex`, `claude`, or `grok`, so a fleet's allocation on the plan limits how many agents of each kind it runs (R-FLEET-194).
+- `tuis`: list of TUI names, optional for `cloud` and refused for `local`; the TUIs this plan serves, such as `codex`, `claude`, or `grok`, so a fleet's allocation on the plan limits how many agents of each TUI it runs (R-FLEET-194).
   Each cloud account, plan, or API key is its own entry, named without the key, so a fleet can be allocated agents per key; the entry never holds the key itself.
   An agent whose entry names no backend counts against the cloud entry that lists its kind when exactly one does; when several do, as for a subscription and an API key of one provider, the agent's entry must name its backend, and validation says so.
 - `notes`: string, optional for both `local` and `cloud`; free-form information or instructions for whoever uses the backend, in short prose of at most 500 characters.
@@ -114,7 +114,7 @@ The daemon never refuses a dispatch, and wakes stay information (R-FLEET-054).
 The enforcement points are `fleet_agents.py agent launch` and `agent relaunch` of [Fleet Configuration and Agent File Layout](fleet-config.md), and the notional work gate's local check, which calls the same function before it allows a local seat.
 
 - An entry's `backend` is a backend name, or a list of names that all serve the agent, in order of preference.
-  An entry with no `backend` uses the cloud entry whose `kinds` lists the agent's kind, when exactly one does, and a start is refused with that reason when several do.
+  An entry with no `backend` uses the cloud entry whose `tuis` lists the agent's TUI, when exactly one does, and a start is refused with that reason when several do.
 - Before it starts the agent, the tool reads the registry and the live herdr listing and computes, for each listed backend whose `status` is `available`, the fleet's room: its `agents` allocation minus the fleet's live agents recorded on that backend.
   A backend with no `lane_limits` entry for the fleet gives it no allocation there, and a start on it is not checked, as before.
 - It starts the agent on the backend with the most room, breaking ties by the most room across all fleets, then by list order, and passes the chosen backend through the kind's `backend` template as today.
@@ -143,7 +143,7 @@ A row matches a live seat only by both agent name and pane; every read that has 
 Recording again for the same agent replaces its row; when the row names another fleet, only the quartermaster or the operator may replace it, and anyone else is refused with the recorded fleet named.
 A row whose agent has an entry in any fleet is ignored.
 
-A seat with no entry, in scope or placed, uses the one cloud registry entry whose `kinds` lists its kind, and is `unassigned` otherwise; `backend_allocation.kind_backends` is the one function that lists those entries for a start and for counting.
+A seat with no entry, in scope or placed, uses the one cloud registry entry whose `tuis` lists its TUI, and is `unassigned` otherwise; `backend_allocation.kind_backends` is the one function that lists those entries for a start and for counting.
 
 The chosen backend is recorded in the host-wide `backend-seats.yaml` in the quartermaster's state directory, one entry per live agent with its fleet, agent name, backend, and start time, under a lock.
 The record is pruned against the live herdr listing on every read, so a closed seat frees its place without a command, and it is the only record of which backend a multi-backend agent runs on.
@@ -271,14 +271,14 @@ The tool supports these subcommands:
 
 - `list [--type local|cloud]`: prints the entries in YAML, with limits and notes, optionally filtered by type.
 - `show NAME`: prints one entry in YAML, with its limits and notes.
-- `add NAME --type TYPE --lanes N [--ruling LOG:N] [--status S] [--notes TEXT] [--endpoint URL] [--model M ...] [--kind KIND ...]`: creates a new entry, with `status` defaulting to `available`.
+- `add NAME --type TYPE --lanes N [--ruling LOG:N] [--status S] [--notes TEXT] [--endpoint URL] [--model M ...] [--tui TUI ...]`: creates a new entry, with `status` defaulting to `available`.
   Refuses a name that already exists and names `set`.
-  `--kind` sets the entry's `kinds` list, and the registry validation refuses it on a `local` entry.
+  `--tui` sets the entry's `tuis` list, and the registry validation refuses it on a `local` entry.
 - `set NAME KEY VALUE`: changes one scalar setting (`lanes`, `status`, `notes`, `endpoint`, or `type`).
   `set NAME lanes N [--ruling LOG:N]` updates total lanes.
   `set NAME models --model M [--model M ...]` replaces the model list.
-  `set NAME load --kind KIND --path PATH [--metric NAME]` sets how live load is read for a local backend, and takes exactly one `--kind`.
-  `set NAME kinds --kind KIND [--kind KIND ...]` replaces a cloud entry's `kinds` list, and the registry validation refuses it on a `local` entry.
+  `set NAME load --type TYPE --path PATH [--metric NAME]` sets how live load is read for a local backend, and takes exactly one `--type`.
+  `set NAME tuis --tui TUI [--tui TUI ...]` replaces a cloud entry's `tuis` list, and the registry validation refuses it on a `local` entry.
 - `unset NAME KEY`: clears an optional setting (`notes` or `load`).
 - `limit NAME FLEET N --ruling LOG:N`: sets one fleet's limit on the backend.
 - `limit NAME FLEET --remove`: removes one fleet's limit from the backend.

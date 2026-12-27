@@ -88,7 +88,7 @@ A card is a mapping with these keys, written in this order:
 - `status`: one of the seven card states `open`, `interim`, `deferred`, `answered`, `withdrawn`, `superseded`, and `duplicate`; see [Decision Card](state-machines-decision-log.md#decision-card).
 - `history`, `interim`, `revisit_at`, `archived_at`, `followed_up_at`, and `supersedes`: the fields of [Card Fields](file-formats-decision-log.md#card-fields).
 - `requester`: optional; the `name@fleet` address of who opened the card, such as `captain@demo` or `fleet-monitor@demo`.
-- `blocks`: optional; a list of typed references to the work this card blocks, as [Typed References](file-formats.md#typed-references) defines, such as task-management tasks.
+- `blocks`: optional; a list of typed references to the work this card blocks, as [Typed References](file-formats.md#typed-references) shapes them, with `kind` from the closed list `card_ref_kinds` (`card`, `issue`, `pull_request`, `task`, and `url`) of [Card References](file-formats-decision-log.md#card-references), such as task-management tasks.
 - `created`: the timestamp the card was added; for a historical card, the past time given with `--at`; see [Historical Cards](#historical-cards).
 - `historical`: optional, `true` only on a card added with `--at`.
 - `recorded_at`: present exactly when `historical` is, the timestamp the card was really added.
@@ -152,9 +152,9 @@ When a project keeps a separate record repository, the ruling is also committed 
 
 A ruling stands on the operator's own words, and the tool relies on the agent recording it to quote them properly, not on any technical gate.
 
-- `answer` requires `--evidence QUOTE`, the source's words quoted verbatim (the operator's, for a ruling), and records `--evidence-where KIND:REF`, where they were given, such as a session or a channel, and `--evidence-when TIMESTAMP`, when they were given.
+- `answer` requires `--evidence QUOTE`, the source's words quoted verbatim (the operator's, for a ruling), and records `--evidence-where TYPE:REF`, where they were given, such as a session or a channel, and `--evidence-when TIMESTAMP`, when they were given.
   `--evidence-when` is normalised to the local-offset timestamp form, and a `--evidence-when` more than 5 minutes after the current time is refused, since evidence cannot postdate its recording.
-  `--evidence-where` takes the pair `KIND:REF`, with the kind from `session`, `pane`, `channel`, `file`, and `url`, and a bare text is a usage error that lists the kinds (see [Evidence](file-formats-decision-log.md#evidence)).
+  `--evidence-where` takes the pair `TYPE:REF`, with the type from `session`, `pane`, `channel`, `file`, and `url`, and a bare text is a usage error that lists the types (see [Evidence](file-formats-decision-log.md#evidence)).
   `--evidence-where` and `--evidence-when` are defaulted when omitted, and the accepted timestamp forms are those of [Tolerant CLI](cli-tolerance.md#tool-sections).
 - The agent recording a ruling is responsible for exact quoting and accurate evidence.
 - A ruling without a verbatim quote of the operator is not an operator ruling, whatever the card says.
@@ -297,7 +297,7 @@ It fails when the file already exists; it checks that while holding the lock, so
 - `--blocking` marks a card that blocks work, and a note card, `--type note`, takes `--level`, `--link`, and `--captain` for its `note` fields.
 - `--owner NAME` and `--context TEXT` are optional on a decision.
 - `--session NAME`, `--parent LETTER`, and `--follows LETTER` place the card; see [Sessions](#sessions).
-- `--requester ADDRESS`, `--blocks REF ...`, and `--key KEY` are optional, with `--blocks` taking typed references.
+- `--requester ADDRESS`, `--blocks REF ...`, and `--key KEY` are optional, with `--blocks` taking typed references whose kind is in `card_ref_kinds`.
 - `--at TIMESTAMP` backdates the card; see [Historical Cards](#historical-cards).
 
 The output names the card's letter, its `ask` label when the new card is in a session, and whether it was created, as `created: true`, or already open under the same key or as the same retried request, as `created: false`, in which case it names only the letter.
@@ -337,7 +337,7 @@ The citation is a letter, `<log-id>:<letter>`, or a ruling citation `<log-id>:<n
 
 ### `answer`
 
-`answer LETTER --evidence QUOTE [--evidence-where KIND:REF] [--evidence-when TIMESTAMP] [--option OPTION] [--option-text TEXT] [--note TEXT] [--by ADDRESS] [--record REF] [--operator] [--interim-result confirms|overrides]` records the answer with its evidence and recorder, assigns a ruling number to an operator ruling, and sets the status to `answered`.
+`answer LETTER --evidence QUOTE [--evidence-where TYPE:REF] [--evidence-when TIMESTAMP] [--option OPTION] [--option-text TEXT] [--note TEXT] [--by ADDRESS] [--record REF] [--operator] [--interim-result confirms|overrides]` records the answer with its evidence and recorder, assigns a ruling number to an operator ruling, and sets the status to `answered`.
 `--operator` states that the evidence quotes the operator; it makes a question's answer a ruling, and a decision's answer is a ruling with or without it.
 `--interim-result` is required when the card holds an `interim` mapping (R-STATE-049), and a card is never answered twice, because `answered` is final (see [Replacing an Answered Card](#replacing-an-answered-card)).
 `answer` declares `--option` as its `stray_switch`, so the example of `answer A B` is `answer A --option B`, as [Usage Errors](cli-tolerance.md#usage-errors) orders.
