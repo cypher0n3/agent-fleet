@@ -139,7 +139,7 @@ def _unknown_switch(spec: CommandSpec, names: set[str], key: str) -> FleetError:
     """Return the usage error for a switch a command that changes something does not declare (BR-02).
 
     The candidates are the declared switches whose names are close, or all of them when none is close and there
-    are few. A close name is applied only by `_resolve_key`, never here.
+    are few. A close name is only ever a candidate and is never applied (a value is another matter: `repair_value`).
     """
     return FleetError("unknown_switch", f"{key!r} is not a switch of {spec.name or 'the tool'}", subject=key,
                       candidates=candidates_for(fold(key), sorted(names)),
@@ -153,15 +153,26 @@ def _refuse(message: str, subject: object, steps: list[str], candidates: list | 
                       remedies=[remedy("correct the input and run the command again")], **details)
 
 
+def _folded_member(base: str, names: object) -> tuple[str, str] | None:
+    """Return the step and the member of `names` that `base` matches once both sides are put in one form."""
+    members = [name for name in names if isinstance(name, str)]
+    for step, probe, form in (("punctuation_strip", base, str), ("case_fold", base.lower(), str.lower),
+                              ("separator_fold", fold(base), fold)):
+        for member in members:
+            if form(member) == probe:
+                return step, member
+    return None
+
+
 def _resolve_key(spec: CommandSpec, names: set[str], key: str, notes: list[dict]) -> str | None:
     """Return the field `key` names after key repair, or None when no step maps it."""
     if key in names:
         return key
     base = strip_wrappers(key)
-    for step, candidate in (("punctuation_strip", base), ("case_fold", base.lower()), ("separator_fold", fold(base))):
-        if candidate in names:
-            notes.append(note("repaired", switch=key, old=key, new=candidate, step=step))
-            return candidate
+    found = _folded_member(base, names)
+    if found is not None:
+        notes.append(note("repaired", switch=key, old=key, new=found[1], step=found[0]))
+        return found[1]
     target = spec.synonyms.get(fold(base))
     if target is not None:
         notes.append(note("repaired", switch=key, old=key, new=target, step="key_synonym"))
@@ -182,11 +193,12 @@ def repair_value(item: Field, value: object, dictionary: dict, notes: list[dict]
     if isinstance(value, str):
         aliases = dictionary["values"].get(item.alias_domain, {})
         base = strip_wrappers(value)
-        for step, candidate in (("punctuation_strip", base), ("case_fold", base.lower()),
-                                ("separator_fold", fold(base)), ("alias_dictionary", aliases.get(fold(base)))):
-            if candidate in allowed:
-                notes.append(note("repaired", switch=item.name, old=value, new=candidate, step=step))
-                return candidate
+        found = _folded_member(base, allowed)
+        if found is None and aliases.get(fold(base)) in allowed:
+            found = "alias_dictionary", aliases[fold(base)]
+        if found is not None:
+            notes.append(note("repaired", switch=item.name, old=value, new=found[1], step=found[0]))
+            return found[1]
         near = one_edit_names(fold(base), list(allowed))
         if len(near) == 1 and not item.exact:
             notes.append(note("repaired", switch=item.name, old=value, new=near[0], step="close_match"))

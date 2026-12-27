@@ -11,6 +11,7 @@ schemas:
   agent-fleet-backend-registry: 1
   agent-fleet-budget-watch: 1
   agent-fleet-todo: 1
+  agent-fleet-todo-settings: 1
   agent-fleet-decision-log: 1
   agent-fleet-work-log-root: 1
   agent-fleet-work-log-day: 1
@@ -28,3 +29,4 @@ schemas:
 schema_files:
   agent-fleet-saved-message: skills/herdr/assets/saved-message-schema.yaml
   agent-fleet-deliverer-log: skills/herdr/assets/deliverer-log-schema.yaml
+  agent-fleet-todo-settings: skills/task-management/assets/todos-settings-schema.yaml

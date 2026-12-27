@@ -72,6 +72,16 @@ class IdentityTests(unittest.TestCase):
         self.assertEqual(file_repair.repair_document(identity.RECORD_SCHEMA, both), [])
         self.assertIn("kind", both)
 
+    def test_from_record_forwards_the_notes_and_leaves_the_record_alone(self):
+        record = {"name": "worker1", "fleet": "alpha", "type": "coder", "kind": "pi"}
+        notes = []
+        self.assertEqual(identity.from_record(record, TYPES, notes).tui, "pi")
+        self.assertEqual([n["step"] for n in notes], ["key_synonym"])
+        self.assertIn("kind", record)
+        self.assertEqual(identity.from_record(record, TYPES).tui, "pi")
+        with self.assertRaises(FleetError):
+            identity.from_record("worker1", TYPES)
+
     def test_refusals(self):
         with self.assertRaises(FleetError) as caught:
             identity.make_identity("worker1", "alpha", "worker1", TYPES)

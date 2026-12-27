@@ -38,6 +38,9 @@ codes:
   - code: external_caller_misuse
     retryable: true
     exit: usage_error
+  - code: field_conflict
+    retryable: true
+    exit: refused_retryable
   - code: file_invalid
     retryable: false
     exit: integrity_failure
