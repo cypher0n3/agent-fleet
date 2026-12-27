@@ -1,0 +1,19 @@
+kind: agent-fleet-work-log-root
+root:
+  type: map
+  required:
+    - meta
+    - timezone
+  fields:
+    meta:
+      type: map
+      required:
+        - created
+        - updated
+      fields:
+        created:
+          type: instant
+        updated:
+          type: instant
+    timezone:
+      type: str

@@ -1,0 +1,91 @@
+kind: agent-fleet-work-log-day
+root:
+  type: map
+  required:
+    - meta
+    - entries
+  fields:
+    meta:
+      type: map
+      required:
+        - created
+        - updated
+        - last_entry
+      fields:
+        created:
+          type: instant
+        updated:
+          type: instant
+        last_entry:
+          type: int
+          id_counter: true
+    entries:
+      type: list
+      items:
+        type: map
+        required:
+          - id
+          - kind
+          - title
+          - created
+        fields:
+          id:
+            type: int
+          key:
+            type: str
+          kind:
+            type: enum
+            closed: work_log_entry_kinds
+          title:
+            type: str
+          body:
+            type: str
+          agent:
+            type: address
+          task:
+            type: str
+          repos:
+            type: list
+            items:
+              type: str
+          refs:
+            type: list
+            items:
+              type: map
+              required:
+                - kind
+                - id
+              fields:
+                kind:
+                  type: enum
+                  closed: ref_kinds
+                tracker:
+                  type: str
+                id:
+                  type: str
+                url:
+                  type: str
+          created:
+            type: instant
+          historical:
+            type: bool
+          recorded_at:
+            type: instant
+          appends:
+            type: list
+            items:
+              type: map
+              required:
+                - at
+                - by
+                - text
+              fields:
+                at:
+                  type: instant
+                by:
+                  type: address
+                kind:
+                  type: enum
+                  closed: work_log_append_kinds
+                text:
+                  type: str
