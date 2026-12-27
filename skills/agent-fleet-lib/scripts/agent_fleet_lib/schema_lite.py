@@ -14,9 +14,10 @@ A schema describes the whole file: `schema` is a `const` integer and `kind` a `c
 validation reaches it.
 
 Extensions, all with an `x-` prefix: `x-format` asserts `instant` or `address`; `x-id-counter`, `x-aliases`
-(the alias dictionary domain of a closed value), and `x-key-aliases` (stored key synonyms of an object, synonym to
-key) annotate. `$ref` also takes `closed-lists#/<name>`, which is an enum of that list in
-`assets/closed-lists.yaml`, so no schema copies a closed list.
+(the alias dictionary domain of a closed value), `x-key-aliases` (stored key synonyms of an object, synonym to
+key), and `x-exact` (a closed value that repair never corrects by a close match) annotate. `$ref` also takes
+`closed-lists#/<name>`, which is an enum of that list in `assets/closed-lists.yaml`, so no schema copies a closed
+list.
 """
 
 from __future__ import annotations
@@ -27,16 +28,16 @@ from pathlib import Path
 
 from . import yaml_subset
 from .closed_lists import ALL
-from .errors import FleetError
+from .errors import FleetError, remedy
 from .file_kinds import SCHEMA_VERSIONS, check_kind
 from .fileio import read_text
-from .identity import parse_address
+from .address import parse_address
 from .time_forms import parse
 
 MAX_PROBLEMS = 20
 CLOSED_REF = "closed-lists#/"
 ANNOTATIONS = frozenset({"$schema", "$id", "$comment", "title", "description", "default", "examples", "format",
-                         "$defs", "x-id-counter", "x-aliases", "x-key-aliases"})
+                         "$defs", "x-id-counter", "x-aliases", "x-key-aliases", "x-exact"})
 KEYWORDS = ANNOTATIONS | {"type", "enum", "const", "properties", "required", "additionalProperties", "items",
                           "uniqueItems", "minLength", "maxLength", "pattern", "minimum", "maximum", "oneOf", "$ref",
                           "x-format"}
@@ -157,7 +158,9 @@ def _object_problems(schema: dict, value: dict, path: str, root: dict) -> list[d
         if name in properties:
             found.extend(_problems(properties[name], item, where, root))
         elif schema.get("additionalProperties") is False:
-            found.append(_problem(where, "unknown_field"))
+            twin = schema.get("x-key-aliases", {}).get(name)
+            found.append(_problem(where, "unknown_field", same_as=f"{path}.{twin}") if twin in value
+                         else _problem(where, "unknown_field"))
         elif isinstance(schema.get("additionalProperties"), dict):
             found.extend(_problems(schema["additionalProperties"], item, where, root))
     return found
@@ -248,5 +251,7 @@ def check(schema: Schema, document: object, subject: str, code: str = "validatio
     """
     found = iter_errors(document, schema.root)
     if found:
+        twins = [remedy(f"remove one of the keys {item['path']} and {item['same_as']}")
+                 for item in found if "same_as" in item]
         raise FleetError(code, f"{subject} does not match the {schema.kind} schema", subject=subject,
-                         problem_count=len(found), problems=found[:MAX_PROBLEMS])
+                         problem_count=len(found), problems=found[:MAX_PROBLEMS], remedies=twins)

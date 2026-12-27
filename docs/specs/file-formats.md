@@ -51,6 +51,7 @@ The kinds are one closed list in the module `file_kinds` of `agent-fleet-lib`, o
 - `agent-fleet-backend-registry`: the host-wide backend registry.
 - `agent-fleet-budget-watch`: the budget watch file.
 - `agent-fleet-todo`: a task file.
+- `agent-fleet-todo-settings`: the task tool's per-user settings file.
 - `agent-fleet-decision-log`: a decision log.
 - `agent-fleet-work-log-root`: the work log root file.
 - `agent-fleet-work-log-day`: a work log day file.
@@ -114,7 +115,8 @@ A pane is never part of an address, and it is stored in its own `pane` field whe
 
 A tool that accepts a bare name resolves it to `name@fleet` with the one resolver `identity.resolve()` before it stores or prints it, and a name with no resolvable fleet is a usage error.
 The reserved sender names, `operator` and every name beginning `operator`, and `fleet-monitor`, are one closed list in the module `identity`, and they are compared without regard to case.
-Names are matched without regard to case on input, and the stored name keeps the spelling of its key in the agents map.
+Names are matched without regard to case on input, and a stored address is lowercase (OQ-12).
+The lookup of an agent's folder still uses the spelling of the agents-map key.
 
 An identity record has `name`, `fleet`, and `type`, and `tui` when the TUI is known, named as herdr's `--tui` names it (Q-KIND).
 The `name@fleet` string is also the form of command input and display.
@@ -127,7 +129,7 @@ The `type` of an identity is a built-in type, an agent type, or `lane`.
 The built-in types are `captain`, `admiral`, `watcher`, `human`, and `lane`, and they have no definition files (OQ-TYPES).
 The agent types are the closed list read from the host skills collection's agent definitions, whose file stems are the type names, such as `researcher`, `reviewer`, `coder`, and `investigator`.
 The tool finds the definitions in the folder named by the configuration key `agent_types.source`, which defaults to the folder `agent_sources` beside the skills root.
-A tool refuses a type that is in neither the built-in types nor that list, and it never stores an agent's name or its TUI kind as a type.
+A tool refuses a type that is in neither the built-in types nor that list, and it never stores an agent's name or its `tui` as a type.
 
 ## Counters and Derived Fields
 

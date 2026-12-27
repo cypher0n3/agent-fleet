@@ -233,7 +233,7 @@ Carries: new (owner decision).
 
 ### R-FMT-028: Agent Type Comes From the Agent Definitions
 
-A task assignee's `agent_type` SHALL hold an agent type from the closed list of predefined agent definitions, such as `researcher`, `reviewer`, `coder`, or `investigator`, and SHALL NOT hold an agent's name or its TUI kind.
+A task assignee's `agent_type` SHALL hold an agent type from the closed list of predefined agent definitions, such as `researcher`, `reviewer`, `coder`, or `investigator`, and SHALL NOT hold an agent's name or its `tui`.
 
 Carries: new (owner decision; finding F03).
 
