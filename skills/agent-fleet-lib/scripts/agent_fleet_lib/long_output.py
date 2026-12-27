@@ -41,10 +41,17 @@ def private_folder(base: Path | None = None) -> Path:
     return folder
 
 
-def days_to_keep(environ: Mapping[str, str] | None = None) -> int:
-    """Return the days to keep saved files: `AGENT_TOOL_OUTPUT_DAYS` when it is a whole number of 1 or more."""
+def days_to_keep(environ: Mapping[str, str] | None = None, notes: list[dict] | None = None) -> int:
+    """Return the days to keep saved files: `AGENT_TOOL_OUTPUT_DAYS` when it is a whole number of 1 or more.
+
+    Any other value is ignored, the default is used, and a `source_ignored` note is added to `notes`.
+    """
     text = (os.environ if environ is None else environ).get(DAYS_VARIABLE, "").strip()
-    return int(text) if text.isdigit() and int(text) >= 1 else KEEP_DAYS
+    if text.isdigit() and int(text) >= 1:
+        return int(text)
+    if text and notes is not None:
+        notes.append({"code": "source_ignored", "switch": DAYS_VARIABLE, "from": text, "to": KEEP_DAYS})
+    return KEEP_DAYS
 
 
 def prune(folder: Path, now: float, keep_days: int = KEEP_DAYS) -> int:
@@ -70,11 +77,16 @@ class _Saved:
 
 
 def save(text: str, *, base: Path | None = None, moment: datetime | None = None, name: str = "output") -> dict:
-    """Save text in the private folder after pruning old files; return `{path, lines}` for the saved-output record."""
+    """Save text in the private folder after pruning old files; return the saved-output record fields.
+
+    The result is `{path, lines}`, and `notes` when the keep-days variable was invalid.
+    """
+    notes: list[dict] = []
     folder = private_folder(base)
-    prune(folder, time.time(), days_to_keep())
+    prune(folder, time.time(), days_to_keep(notes=notes))
     stamp = time_forms.unique_compact(moment or time_forms.now_datetime(), _Saved(folder, name))
     path = folder / f"{stamp}-{name}.yaml"
     with open(path, "x", encoding="utf-8") as handle:
         handle.write(text)
-    return {"path": str(path), "lines": text.count("\n")}
+    saved = {"path": str(path), "lines": text.count("\n")}
+    return {**saved, "notes": notes} if notes else saved

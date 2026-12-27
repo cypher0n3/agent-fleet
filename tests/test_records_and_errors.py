@@ -6,6 +6,7 @@ Cites R-OUT-001 to R-OUT-006, R-OUT-008 to R-OUT-011, R-OUT-019, R-OUT-020, R-ST
 import io
 import os
 import signal
+import subprocess
 import time
 import unittest
 from unittest import mock
@@ -161,20 +162,33 @@ class EmitTests(unittest.TestCase):
         self.assertEqual(yaml_subset.loads(out.getvalue())["error"]["code"], "terminated")
         self.assertIs(signal.getsignal(signal.SIGTERM), before)
 
-    def test_an_unsaveable_long_document_is_printed_whole_with_a_note(self):
-        out, err = io.StringIO(), io.StringIO()
-
+    def test_an_unsaveable_long_document_is_printed_whole_with_a_note_record(self):
         def unsafe(_text):
             raise FleetError("output_folder_unsafe", "not private")
 
         def broken(_text):
             raise OSError("disk full")
 
-        for saver in (unsafe, broken):
-            out, err = io.StringIO(), io.StringIO()
-            records.emit({"items": list(range(10))}, out, limit=3, saver=saver, stderr=err)
-            self.assertIn("- 9", out.getvalue())
-            self.assertTrue(err.getvalue().startswith("Note: the output could not be saved"))
-        with mock.patch("sys.stderr", err):
-            records.emit({"items": list(range(10))}, io.StringIO(), limit=3, saver=broken)
-        self.assertIn("disk full", err.getvalue())
+        for saver, reason in ((unsafe, "not private"), (broken, "disk full")):
+            out = io.StringIO()
+            records.emit({"items": list(range(10))}, out, limit=3, saver=saver)
+            shown = yaml_subset.loads(out.getvalue())
+            self.assertEqual(shown["items"][-1], 9)
+            self.assertEqual(shown["notes"], [{"code": "output_not_saved", "switch": "output", "reason": reason}])
+
+    def test_a_saver_note_goes_in_the_saved_output_record(self):
+        out = io.StringIO()
+        notes = [{"code": "source_ignored", "switch": "AGENT_TOOL_OUTPUT_DAYS", "from": "x", "to": 30}]
+        records.emit({"items": list(range(10)), "summary": "s"}, out, limit=3,
+                     saver=lambda _text: {"path": "/p", "lines": 11, "notes": notes})
+        self.assertEqual(yaml_subset.loads(out.getvalue()),
+                         {"output": {"saved_to": "/p", "lines": 11}, "summary": "s", "notes": notes})
+
+    def test_a_failure_while_printing_is_an_error_record_not_a_traceback(self):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch("agent_fleet_lib.records.emit", side_effect=subprocess.SubprocessError("boom")):
+            self.assertEqual(records.run(lambda: {"a": 1}, out, err), 1)
+        self.assertEqual(yaml_subset.loads(out.getvalue())["error"]["code"], "internal_error")
+        out = io.StringIO()
+        with mock.patch("agent_fleet_lib.records.emit", side_effect=FleetError("usage", "bad")):
+            self.assertEqual(records.run(lambda: {"a": 1}, out, err), 2)

@@ -54,8 +54,12 @@ def load(path: Path, schema: Schema, notes: list[dict] | None = None) -> dict:
 
 
 def save(path: Path, schema: Schema, body: dict) -> None:
-    """Write body to path atomically, after the schema check; the caller holds `locked(path)` when it also reads."""
-    write_text_atomic(path, dumps_text(body, schema, path))
+    """Write body to path atomically, after the schema check, under the file's lock.
+
+    A caller that also reads uses `update`, which holds the lock across the read and the write.
+    """
+    with locked(path) as real:
+        write_text_atomic(real, dumps_text(body, schema, path))
 
 
 def update(path: Path, schema: Schema, change: Callable[[dict], None], create: Callable[[], dict] | None = None,
@@ -68,7 +72,7 @@ def update(path: Path, schema: Schema, change: Callable[[dict], None], create: C
     with locked(path) as real:
         body = load(real, schema, notes) if real.exists() or create is None else create()
         change(body)
-        save(real, schema, body)
+        write_text_atomic(real, dumps_text(body, schema, path))
     return body
 
 

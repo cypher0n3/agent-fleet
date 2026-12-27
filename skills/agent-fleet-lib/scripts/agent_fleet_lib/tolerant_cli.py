@@ -245,11 +245,13 @@ def _options(command: Command, options: object) -> dict:
     return {_key(command, str(key)): value for key, value in options.items()}
 
 
-def plan(cli: Cli, document: object, line: Parsed | None = None, dictionary: dict | None = None) -> list[Parsed]:
+def plan(cli: Cli, document: object, line: Parsed | None = None, dictionary: dict | None = None,
+         switches: list[str] | None = None) -> list[Parsed]:
     """Return every operation of `document`, repaired; nothing runs when any operation has a problem.
 
     A parsed command line overrides the same key in each operation. When it names a command, the document is
-    that command's options alone (R-FLEET-153).
+    that command's options alone (R-FLEET-153). `switches` are command-line switches with no command named; each
+    operation reads them against its own command and they win over its options.
     """
     named = None if line is None or cli.implicit else cli.find(line.command)
     if named is not None:
@@ -265,19 +267,23 @@ def plan(cli: Cli, document: object, line: Parsed | None = None, dictionary: dic
             problems.append({"op": f"{position} {command.spec.name}".strip(), "message": error.message,
                              "candidates": error.candidates or []})
             continue
-        operations.append(Parsed(command.spec.name, {**repaired.arguments, **(line.arguments if line else {})},
-                                 repaired.notes))
+        over = line.arguments if line else _switch_arguments(cli, command, switches, dictionary) if switches else {}
+        operations.append(Parsed(command.spec.name, {**repaired.arguments, **over}, repaired.notes))
     if problems:
         raise FleetError("input_unrecognized", f"{len(problems)} operations have problems", subject="input",
                          steps_tried=_STEPS, problems=problems)
     return operations
 
 
-def load_document(text: str, source: str) -> object:
-    """Return the document of `text`, YAML or JSON; one line naming an existing file is that file's document."""
+def load_document(text: str, source: str, follow: bool = True) -> object:
+    """Return the document of `text`, YAML or JSON.
+
+    One line naming an existing file is that file's document, followed once: a file that names a file is not
+    followed again, so a file that names itself is read as text and refused.
+    """
     lines = text.strip().splitlines()
-    if len(lines) == 1 and Path(lines[0].strip()).is_file():
-        return load_document(read_text(Path(lines[0].strip())), lines[0].strip())
+    if follow and len(lines) == 1 and Path(lines[0].strip()).is_file():
+        return load_document(read_text(Path(lines[0].strip())), lines[0].strip(), False)
     try:
         return yaml_subset.loads(text)
     except yaml_subset.YamlError as yaml_error:
@@ -391,6 +397,31 @@ def _first_is_document(cli: Cli, word: str) -> bool:
     return cli.find(word) is None and Path(word).is_file()
 
 
+def _without_word(cli: Cli, argv: list[str]) -> list[str]:
+    """Return argv without its first positional, the one that named the document, wherever it stands."""
+    index = 0
+    while argv[index] != "--" and argv[index].startswith("--"):
+        index += 1 if "=" in argv[index] or cli.is_flag(argv[index][2:]) or index + 1 >= len(argv) else 2
+    return [*argv[:index], *argv[index + 2:]] if argv[index] == "--" else [*argv[:index], *argv[index + 1:]]
+
+
+def _override(cli: Cli, argv: list[str], dictionary: dict | None) -> tuple[Parsed | None, list[str] | None]:
+    """Return what the command line overrides in a document: a parsed command line when it names a command (or
+    the tool has no subcommands), else its bare switches to read against each operation's own command."""
+    pairs, words = _split(cli, argv)
+    if cli.implicit or words:
+        return parse(cli, argv, dictionary, True), None
+    return None, argv if pairs else None
+
+
+def _switch_arguments(cli: Cli, command: Command, argv: list[str], dictionary: dict | None) -> dict:
+    """Return the switches of `argv` read as overrides for `command`."""
+    arguments: dict = {}
+    for raw, value in _split(cli, argv)[0]:
+        _store(command, arguments, [], raw, value)
+    return repair(command.spec, arguments, dictionary, True).arguments
+
+
 def _carried(cli: Cli, source: str | None, argv: list[str], stdin: TextIO,
              wait: Callable[[], float]) -> Carried | None:
     """Return the document this call carries, or None when it carries none."""
@@ -422,9 +453,9 @@ def resolve(cli: Cli, argv: list[str], stdin: TextIO, environ: Mapping[str, str]
     if carried is None:
         return Resolved([parse(cli, rest, dictionary)], notes)
     document = load_document(carried.text, carried.source)
-    rest = rest[1:] if carried.positional else rest
-    line = parse(cli, rest, dictionary, True) if cli.implicit or _split(cli, rest)[1] else None
-    return Resolved(plan(cli, document, line, dictionary), notes)
+    rest = _without_word(cli, rest) if carried.positional else rest
+    line, switches = _override(cli, rest, dictionary)
+    return Resolved(plan(cli, document, line, dictionary, switches), notes)
 
 
 def run_batch(operations: list[Parsed], run: Callable[[Parsed], dict | None]) -> tuple[dict, int]:

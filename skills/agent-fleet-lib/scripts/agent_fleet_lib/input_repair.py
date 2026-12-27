@@ -65,6 +65,7 @@ class CommandSpec:
     name: str
     fields: tuple[Field, ...]
     synonyms: dict[str, str] = field(default_factory=dict)
+    changes: bool = False  # a command that changes something refuses an unknown key; a read-only one strips it
 
     def __post_init__(self) -> None:
         names = {item.name for item in self.fields}
@@ -157,8 +158,8 @@ def repair(spec: CommandSpec, arguments: dict, dictionary: dict | None = None, p
     """Return the arguments of a command after every deterministic repair, with a note for each.
 
     Raises `input_unrecognized` (retryable) when a value or a required key cannot be repaired, or when two keys
-    name the same field. A `partial` repair is for arguments that only override another source: it neither
-    fills defaults nor requires a key.
+    name the same field. A command whose spec has `changes` refuses an unknown key. A `partial` repair is for
+    arguments that only override another source: it neither fills defaults nor requires a key.
     """
     dictionary = dictionary or DICTIONARY
     names = {item.name for item in spec.fields}
@@ -167,6 +168,9 @@ def repair(spec: CommandSpec, arguments: dict, dictionary: dict | None = None, p
     given: dict[str, str] = {}
     for key, value in arguments.items():
         target = _resolve_key(spec, names, key, notes)
+        if target is None and spec.changes:
+            raise _refuse(f"{key!r} is not an argument of {spec.name or 'the tool'}", key,
+                          ["case_fold", "separator_fold", "key_synonym"], sorted(names), value=key)
         if target is None:
             notes.append(note("dropped", switch=key, step="unknown_key_stripped"))
         elif value is None:

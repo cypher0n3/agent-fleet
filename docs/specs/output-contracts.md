@@ -80,7 +80,7 @@ When standard error is not a terminal, nothing is printed there.
 Traces To: R-OUT-011
 
 A value the tool defaulted, normalized, folded, repaired, or created is a record in `notes`, with `code`, the `switch` or `file` it concerns, and `from` and `to` when a value changed.
-The codes are a closed list: `defaulted`, `normalized`, `folded_breaks`, `repaired`, `created`, `would_create`, `dropped`, and `claim_skipped_no_fleet`.
+The codes are a closed list: `defaulted`, `normalized`, `folded_breaks`, `repaired`, `created`, `would_create`, `dropped`, `claim_skipped_no_fleet`, `source_ignored` (a setting that was invalid and was ignored), and `output_not_saved` (a long output that could not be saved was printed whole; the note holds the `reason`).
 Notes are part of the one document, and a tool prints nothing for them on standard error.
 A batch's check pass collects its notes and prints none, as it does today.
 

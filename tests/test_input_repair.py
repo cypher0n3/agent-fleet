@@ -189,3 +189,21 @@ class DictionaryTests(unittest.TestCase):
 
     def test_fold(self):
         self.assertEqual(ir.fold("  In-Progress Now "), "in_progress_now")
+
+
+class ChangingCommandTests(unittest.TestCase):
+    """A command that changes something refuses an unknown key; a read-only one strips it (ruling BR-02)."""
+
+    def test_an_unknown_key_is_refused_with_candidates_by_a_changing_command(self):
+        spec = ir.CommandSpec("add", (ir.Field("title"), ir.Field("kind")), changes=True)
+        with self.assertRaises(FleetError) as caught:
+            ir.repair(spec, {"title": "t", "colour": "red"})
+        self.assertEqual((caught.exception.code, caught.exception.retryable), ("input_unrecognized", True))
+        self.assertEqual(caught.exception.candidates, ["kind", "title"])
+        self.assertEqual(ir.repair(spec, {"Title": "t"}).arguments, {"title": "t"})
+
+    def test_a_read_only_command_strips_it_with_a_note(self):
+        spec = ir.CommandSpec("show", (ir.Field("title"),))
+        repaired = ir.repair(spec, {"title": "t", "colour": "red"})
+        self.assertEqual(repaired.arguments, {"title": "t"})
+        self.assertEqual([n["step"] for n in repaired.notes], ["unknown_key_stripped"])

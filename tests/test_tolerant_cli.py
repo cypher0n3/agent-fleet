@@ -296,6 +296,41 @@ class ResolveTests(unittest.TestCase):
         resolved = self.resolve(SINGLE, ["--input", str(path), "--file", "b"])
         self.assertEqual(resolved.operations[0].arguments, {"file": "b", "name": "n"})
 
+    def test_bare_switches_override_every_operation_of_a_document(self):
+        path = self.folder / "ops.yaml"
+        path.write_text("- add:\n    kind: finding\n    title: One\n- add:\n    kind: question\n")
+        for argv in ([str(path), "--title", "Line"], ["--title", "Line", str(path)], [str(path), "--title=Line"],
+                     ["--title", "Line", "--input", str(path)]):
+            with self.subTest(argv=argv):
+                resolved = self.resolve(CLI, argv)
+                self.assertEqual([op.arguments["title"] for op in resolved.operations], ["Line", "Line"])
+        resolved = self.resolve(CLI, [str(path), "--type", "finding"])
+        self.assertEqual([op.arguments["kind"] for op in resolved.operations], ["finding", "finding"])
+        self.assertEqual(self.resolve(CLI, [str(path)]).operations[1].arguments, {"kind": "question"})
+
+    def test_only_the_positional_that_named_the_document_is_removed(self):
+        path = self.folder / "w.yaml"
+        path.write_text("name: a\n")
+        both = tc.Cli((tc.Command(ir.CommandSpec("", (ir.Field("name"), ir.Field("mode"))), positionals=()),))
+        other = self.folder / "x.yaml"
+        other.write_text("name: b\n")
+        self.assertEqual(self.resolve(both, ["--mode", "m", str(path)]).operations[0].arguments,
+                         {"name": "a", "mode": "m"})
+        self.assertEqual(self.resolve(both, [str(path), "--mode", "m"]).operations[0].arguments,
+                         {"name": "a", "mode": "m"})
+        resolved = self.resolve(both, ["--", str(path)])
+        self.assertEqual(resolved.operations[0].arguments, {"name": "a"})
+
+    def test_a_file_that_names_itself_is_not_followed_again(self):
+        path = self.folder / "self.txt"
+        path.write_text(f"{path}\n")
+        with self.assertRaises(FleetError) as caught:
+            tc.load_document(path.read_text(), str(path))
+        self.assertEqual(caught.exception.code, "input_unrecognized")
+        inner = self.folder / "in.yaml"
+        inner.write_text("a: 1\n")
+        self.assertEqual(tc.load_document(f"{inner}\n", "x"), {"a": 1})
+
     def test_piped_batch_without_input_switch(self):
         resolved = self.resolve(CLI, [], "add:\n  kind: finding\n")
         self.assertEqual(resolved.operations[0].command, "add")

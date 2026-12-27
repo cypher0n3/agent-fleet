@@ -47,6 +47,7 @@ note_codes:
   - dropped
   - folded_breaks
   - normalized
+  - output_not_saved
   - repaired
   - source_ignored
   - would_create

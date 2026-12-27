@@ -10,8 +10,8 @@ printed there otherwise), R-STATE-036 (the exit status comes from the error).
 from __future__ import annotations
 
 import signal
-import sys
 from collections.abc import Callable
+from subprocess import SubprocessError
 from typing import TextIO
 
 from . import long_output, yaml_subset
@@ -69,11 +69,12 @@ def render(document: dict) -> str:
 
 
 def emit(document: dict, stdout: TextIO, *, limit: int = long_output.LINE_LIMIT,
-         saver: Callable[[str], dict] | None = None, stderr: TextIO | None = None) -> None:
+         saver: Callable[[str], dict] | None = None) -> None:
     """Print document, or save it and print the saved-output record when it runs over `limit` lines (R-OUT-006).
 
-    The record holds `output: {saved_to, lines}` and the document's `summary` field when it has one. When the
-    folder is unsafe or the write fails, the whole document is printed and a note says why goes to `stderr`.
+    The record holds `output: {saved_to, lines}`, the document's `summary` field when it has one, and any `notes`
+    of the save. When the folder is unsafe or the write fails, the whole document is printed with an
+    `output_not_saved` note record saying why in its `notes`.
     """
     text = render(document)
     if text.count("\n") <= limit:
@@ -82,12 +83,14 @@ def emit(document: dict, stdout: TextIO, *, limit: int = long_output.LINE_LIMIT,
     try:
         saved = (saver or long_output.save)(text)
     except (FleetError, OSError) as error:
-        (stderr or sys.stderr).write(f"Note: the output could not be saved ({error}); printing all of it\n")
-        stdout.write(text)
+        failure = {**note("output_not_saved", switch="output"), "reason": str(error)}
+        stdout.write(render({**document, "notes": [*document.get("notes", []), failure]}))
         return
     record: dict = {"output": {"saved_to": saved["path"], "lines": saved["lines"]}}
     if "summary" in document:
         record["summary"] = document["summary"]
+    if saved.get("notes"):
+        record["notes"] = saved["notes"]
     stdout.write(render(record))
 
 
@@ -104,7 +107,7 @@ def emit_error(error: FleetError, stdout: TextIO, stderr: TextIO) -> int:
 # one of them (KeyboardInterrupt and SystemExit are not among them). It is not `Exception` itself.
 UNEXPECTED = (ArithmeticError, AssertionError, AttributeError, BufferError, EOFError, ImportError, LookupError,
               MemoryError, NameError, OSError, ReferenceError, RuntimeError, StopIteration, SyntaxError, SystemError,
-              TypeError, ValueError)
+              SubprocessError, TypeError, ValueError)
 
 
 class Terminated(Exception):
@@ -125,6 +128,8 @@ def run(command: Callable[[], dict | None], stdout: TextIO, stderr: TextIO) -> i
     previous = signal.signal(signal.SIGTERM, _raise_terminated)
     try:
         document = command()
+        if document is not None:
+            emit(document, stdout)
     except FleetError as error:
         return emit_error(error, stdout, stderr)
     except KeyboardInterrupt:
@@ -135,6 +140,4 @@ def run(command: Callable[[], dict | None], stdout: TextIO, stderr: TextIO) -> i
         return emit_error(FleetError("internal_error", f"{type(error).__name__}: {error}"), stdout, stderr)
     finally:
         signal.signal(signal.SIGTERM, previous)
-    if document is not None:
-        emit(document, stdout, stderr=stderr)
     return 0

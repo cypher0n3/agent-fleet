@@ -204,6 +204,20 @@ class LoadTests(Base):
         (crew / "ada").mkdir()
         self.error("config_conflict", config.resolve_path, config.inbox, "ada")
 
+    def test_a_lane_is_checked_and_a_path_may_not_leave_the_work_root(self):
+        self.tracked("agents:\n  ada:\n    purpose: x\n    kind: claude\n    lane: ../out\n"
+                     "  bob:\n    purpose: x\n    kind: claude\n    lane: Bad Lane\n")
+        config = self.load()
+        self.error("identity_invalid", config.resolve_path, config.inbox, "ada")
+        self.error("identity_invalid", config.resolve_path, config.inbox, "bob")
+        outside = self.top / "outside"
+        outside.mkdir()
+        (self.work / "agents" / "sneaky").symlink_to(outside)
+        self.tracked("agents:\n  sneaky:\n    purpose: x\n    kind: claude\n")
+        config = self.load()
+        error = self.error("config_invalid", config.resolve_path, config.inbox, "sneaky")
+        self.assertIn("outside the work root", error.message)
+
     def test_resolve_path_when_nothing_exists(self):
         config = self.load()
         self.assertEqual(config.resolve_path(config.inbox, "zed"), self.work / "agents" / "zed" / "_inbox")

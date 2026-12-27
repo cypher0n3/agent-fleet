@@ -181,11 +181,13 @@ class FleetConfig:
         """Return the work root joined to the template for `name`, a `+<lane>` folder placed before the name.
 
         Each component matches an existing entry in any case and keeps the entry's spelling; two entries that
-        differ only in case are a `config_conflict`.
+        differ only in case are a `config_conflict`. The lane is checked as a name, and a path that leaves the work
+        root, through a symbolic link too, is a `config_invalid` (R-PEER-010).
         """
         parts = list(PurePosixPath(self.expand(template, name)).parts)
         lane = self.agents.get(self.entry_key(name) or "", {}).get("lane")
         if lane:
+            check_name(lane, "lane")
             parts.insert(_name_component(template.replace("{root}", self.root)), f"+{lane}")
         found = self.work_root
         for part in parts:
@@ -195,6 +197,9 @@ class FleetConfig:
                 raise FleetError("config_conflict", f"{matches[0]} and {matches[1]} differ only in case",
                                  subject=str(found), names=[entry.name for entry in matches])
             found = matches[0] if matches else found / part
+        if not found.resolve().is_relative_to(self.work_root.resolve()):
+            raise FleetError("config_invalid", f"{found} is outside the work root {self.work_root}",
+                             subject=str(found))
         return found
 
 

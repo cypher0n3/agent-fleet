@@ -4,6 +4,7 @@ Cites R-FMT-025, R-FMT-026, R-FMT-024, R-FMT-027, R-COMPAT-001 to R-COMPAT-005, 
 R-PKG-008 (no private names in fixtures).
 """
 
+import fcntl
 import os
 import shutil
 import stat
@@ -320,12 +321,35 @@ class FileIoTests(TempCase):
         target = self.write("real.yaml", "schema: 1\nkind: agent-fleet-todo\nn: 1\n")
         link = self.dir / "link.yaml"
         link.symlink_to(target)
-        stale = self.dir / ".real.yaml.99999.tmp"
+        stale = self.dir / ".real.yaml.99999-ab.tmp"
         stale.write_text("left by a dead writer")
+        os.utime(stale, (1, 1))
+        young = self.dir / ".real.yaml.99998-cd.tmp"
+        young.write_text("a writer still at work")
         envelope.update(link, SCHEMA, lambda body: body.update(n=2))
         self.assertTrue(link.is_symlink())
         self.assertEqual(envelope.load(target, SCHEMA), {"n": 2})
         self.assertFalse(stale.exists())
+        self.assertTrue(young.exists())
+
+    def test_save_takes_the_lock_itself_and_temporary_names_are_unique(self):
+        path = self.write("s.yaml", "schema: 1\nkind: agent-fleet-todo\nn: 1\n")
+        with locked_file.locked(path):
+            other = os.open(locked_file.lock_path(path), os.O_RDWR)
+            try:
+                with self.assertRaises(BlockingIOError):
+                    fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            finally:
+                os.close(other)
+        envelope.save(path, SCHEMA, {"n": 3})
+        self.assertEqual(envelope.load(path, SCHEMA), {"n": 3})
+        names = []
+        real_replace = os.replace
+        with mock.patch("os.replace", side_effect=lambda src, dst: (names.append(Path(src).name),
+                                                                    real_replace(src, dst))[1]):
+            fileio.write_text_atomic(path, "a: 1\n")
+            fileio.write_text_atomic(path, "a: 2\n")
+        self.assertEqual(len(set(names)), 2)
 
     def test_read_text_errors_and_bom(self):
         self.assertEqual(fileio.read_text(self.write("b.txt", "\ufeffhi")), "hi")

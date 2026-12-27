@@ -88,12 +88,26 @@ class LongOutputTests(unittest.TestCase):
             self.assertEqual(long_output.days_to_keep(env), days, env)
         with mock.patch.dict(os.environ, {"AGENT_TOOL_OUTPUT_DAYS": "5"}):
             self.assertEqual(long_output.days_to_keep(), 5)
+        notes = []
+        self.assertEqual(long_output.days_to_keep({"AGENT_TOOL_OUTPUT_DAYS": "soon"}, notes), 30)
+        self.assertEqual(notes, [{"code": "source_ignored", "switch": "AGENT_TOOL_OUTPUT_DAYS", "from": "soon",
+                                  "to": 30}])
+        notes.clear()
+        long_output.days_to_keep({"AGENT_TOOL_OUTPUT_DAYS": "3"}, notes)
+        long_output.days_to_keep({}, notes)
+        self.assertEqual(notes, [])
+        with mock.patch.dict(os.environ, {"AGENT_TOOL_OUTPUT_DAYS": "5"}):
             folder = long_output.private_folder(self.base)
             old = folder / "old.yaml"
             old.write_text("x")
             os.utime(old, (time.time() - 6 * 86400,) * 2)
             long_output.save("y\n", base=self.base, moment=MOMENT)
             self.assertFalse(old.exists())
+
+    def test_an_invalid_keep_days_adds_a_note_to_the_saved_record(self):
+        with mock.patch.dict(os.environ, {"AGENT_TOOL_OUTPUT_DAYS": "soon"}):
+            saved = long_output.save("y\n", base=self.base, moment=MOMENT)
+        self.assertEqual(saved["notes"][0]["code"], "source_ignored")
 
     def test_prune_counts(self):
         folder = long_output.private_folder(self.base)
