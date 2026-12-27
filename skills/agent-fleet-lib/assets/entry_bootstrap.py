@@ -1,3 +1,7 @@
+"""The entry bootstrap of every tool: finds agent-fleet-lib from the tool's own file (R-PKG-004, R-PKG-005).
+
+This docstring is not copied into a tool; only the code below is."""
+
 import json as _json
 import os as _os
 import sys as _sys
@@ -20,11 +24,12 @@ def _fleet_locate(tool_file, skill="agent-fleet-lib"):
     lines = ["error:", "  code: skill_missing", f"  message: {_json.dumps(message)}",
              f"  subject: {_json.dumps(skill)}", "  candidates:"]
     lines += [f"    - {_json.dumps(_os.path.join(root, skill))}" for root in roots]
-    lines += ["  remedies:", "    - label: install the whole agent-fleet suite", f"      skill: {_json.dumps(skill)}"]
+    lines += ["  retryable: false", "  remedies:", "    - label: install the whole agent-fleet suite",
+              f"      skill: {_json.dumps(skill)}"]
     _sys.stdout.write("\n".join(lines) + "\n")
     if _sys.stderr.isatty():
-        _sys.stderr.write(f"Error: {message}\n")
-    raise SystemExit(1)
+        _sys.stderr.write(f"Error: {message}; exit 13 (missing_skill)\n")
+    raise SystemExit(13)
 
 
 _fleet_locate(__file__)

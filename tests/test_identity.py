@@ -37,7 +37,7 @@ class AddressTests(unittest.TestCase):
         self.assertEqual((caught.exception.code, caught.exception.exit_code), ("usage", 2))
 
     def test_reserved_names(self):
-        for name in ("operator", "operator-2", "Operator", "fleet-monitor"):
+        for name in ("operator", "operator-2", "Operator", "fleet-monitor", "Fleet_Monitor", "fleet monitor", "OPERATOR_X"):
             with self.subTest(name=name):
                 self.assertTrue(identity.is_reserved(name))
         self.assertFalse(identity.is_reserved("worker1"))

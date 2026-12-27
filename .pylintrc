@@ -1,7 +1,5 @@
 [MASTER]
 ignore=.venv,.markdownlint-repo,__pycache__
-# The bootstrap source is a code block that every tool embeds, not a module; each tool's copy is linted in place.
-ignore-patterns=^entry_bootstrap\.py$
 init-hook='import sys; sys.path.insert(0, "skills/agent-fleet-lib/scripts")'
 
 [MESSAGES CONTROL]

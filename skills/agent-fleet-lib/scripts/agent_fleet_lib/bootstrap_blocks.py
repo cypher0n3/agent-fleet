@@ -28,7 +28,9 @@ def source_text() -> str:
 
 
 def render_block(source: str) -> str:
-    """Return the marker lines and the source between them, ending in a newline."""
+    """Return the marker lines and the source between them, ending in a newline; a leading docstring stays out."""
+    if source.startswith('"""'):
+        source = source.split('"""', 2)[2].lstrip("\n")
     return f"{BEGIN}\n{source.rstrip()}\n{END}\n"
 
 

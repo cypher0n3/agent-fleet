@@ -15,6 +15,7 @@ from pathlib import Path
 
 from .closed_lists import ADDRESS_TYPES, RESERVED_NAMES
 from .errors import FleetError, UsageError
+from .input_repair import fold
 
 NAME_PATTERN = re.compile(r"[a-z][a-z0-9_-]{0,31}")
 RECORD_KEYS = ("name", "fleet", "type", "kind")
@@ -58,9 +59,12 @@ def check_name(name: object, what: str = "name") -> str:
 
 
 def is_reserved(name: str) -> bool:
-    """Return whether a sender name is reserved: `fleet-monitor`, `operator`, or any name beginning `operator`."""
-    folded = name.casefold()
-    return folded in RESERVED_NAMES or folded.startswith("operator")
+    """Return whether a sender name is reserved: `fleet-monitor`, `operator`, or any name beginning `operator`.
+
+    The comparison is after `input_repair.fold`, so `Fleet_Monitor` and `fleet monitor` are reserved too.
+    """
+    folded = fold(name)
+    return folded in {fold(reserved) for reserved in RESERVED_NAMES} or folded.startswith("operator")
 
 
 def check_agent_name(name: str) -> str:

@@ -141,14 +141,15 @@ class BootstrapTests(LayoutCase):
             found = skill_loader.find_skill("agent-fleet-lib", tool)
             self.assertEqual(Path(sys.path[0]).resolve(), found.resolve() / "scripts")
 
-    def test_missing_library_prints_the_error_record_and_exits_1(self):
+    def test_missing_library_prints_the_error_record_and_exits_133(self):
         locate = self.load()["_fleet_locate"]
         (self.repo / "agent-fleet-lib" / "SKILL.md").unlink()
         out, err = io.StringIO(), io.StringIO()
         with mock.patch("sys.stdout", out), mock.patch("sys.stderr", err), self.assertRaises(SystemExit) as caught:
             locate(str(self.partial_install()))
-        self.assertEqual(caught.exception.code, 1)
+        self.assertEqual(caught.exception.code, 13)
         error = yaml_subset.loads(out.getvalue())["error"]
+        self.assertIs(error["retryable"], False)
         self.assertEqual((error["code"], error["subject"]), ("skill_missing", "agent-fleet-lib"))
         self.assertEqual(len(error["candidates"]), 2)
         self.assertEqual(error["remedies"][0]["skill"], "agent-fleet-lib")
@@ -161,3 +162,4 @@ class BootstrapTests(LayoutCase):
         with mock.patch("sys.stdout", io.StringIO()), mock.patch("sys.stderr", err), self.assertRaises(SystemExit):
             locate(str(self.tool))
         self.assertTrue(err.getvalue().startswith("Error: the skill agent-fleet-lib is not installed"))
+        self.assertTrue(err.getvalue().endswith("; exit 13 (missing_skill)\n"))
