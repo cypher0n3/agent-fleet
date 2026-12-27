@@ -13,7 +13,7 @@ Traces To: R-STATE-009, R-STATE-053, R-STATE-054, R-STATE-055, R-STATE-056, R-ST
 Machine: `models.TASK`.
 Inventory machine 18.
 A task's `status` is required and is one of the states below.
-A task with no status fails the schema, and no reader treats a missing status as `pending`.
+A task with no status is repaired to `pending` with a `repaired` note when the file is read (OQ-05, R-TODOS-057, R-OUT-023), and the repaired file is written at the next save, so no reader acts on a missing status.
 
 The states are:
 

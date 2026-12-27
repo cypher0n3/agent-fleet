@@ -33,7 +33,7 @@ Rationale: Short operational notes capture human guidance such as peak-hour slow
 One command-line tool (`fleet_backends.py`) SHALL create, read, update, and delete registry entries and limits, replacing `fleet_monitor_policy.py backends` with no alias, as the registry's only writer apart from the operator's direct edits (R-FLEET-020).
 Each mutating command SHALL validate the resulting registry before an atomic write under the shared lock, SHALL leave the file untouched when invalid, SHALL preserve comments and untouched keys, and SHALL log each change to the event log with the old and new values and without endpoints.
 `add` SHALL refuse a name that already exists and name `set`; the other commands SHALL refuse an unknown name and list the known names.
-`add` and `set` SHALL set a `cloud` entry's `kinds` list (one `--kind` per kind) and SHALL refuse it on a `local` entry.
+`add` and `set` SHALL set a `cloud` entry's `tuis` list (one `--tui` per TUI) and SHALL refuse it on a `local` entry.
 `remove` SHALL refuse while any agent entry names the backend, listing those agents.
 A limit move (`limit NAME --move N --from FLEET --to FLEET --ruling LOG:N`) SHALL lower one fleet's limit and raise the other's in one atomic write so the total never changes.
 
@@ -100,7 +100,7 @@ A full fleet SHALL collect neither an under-dispatch alarm nor a captain outcome
 
 ### R-FLEET-220: Seats With No Entry Are Counted by Kind
 
-A live seat with no agents-map entry and no backend record SHALL be counted, in wakes and capacity views, on the one cloud registry entry whose `kinds` lists its detected agent kind, as R-FLEET-052 counts an entry that names no `backend`, and SHALL be counted as `unassigned` when no entry or more than one lists it.
+A live seat with no agents-map entry and no backend record SHALL be counted, in wakes and capacity views, on the one cloud registry entry whose `tuis` lists its detected TUI, as R-FLEET-052 counts an entry that names no `backend`, and SHALL be counted as `unassigned` when no entry or more than one lists it.
 A seat with a temporary-agent record (R-FLEET-221) SHALL belong to the recorded fleet.
 Any other seat a fleet's worker workspaces or watched names already hold SHALL stay with that fleet.
 Any other such seat SHALL belong to the only configured fleet when the host has one, else to the one fleet of the other agents in its herdr workspace.

@@ -45,9 +45,9 @@ A timestamp is in the stored time form, so `created`, `recorded_at`, `answer.at`
 
 Traces To: R-FMT-029, R-FMT-018
 
-An answer's `evidence.where` is a record of `kind` and `ref`, in place of text (P-07).
-The `kind` is one of `session`, `pane`, `channel`, `file`, and `url`, and the `ref` is the identifier within that kind, such as a pane id.
-The tool's `--evidence-where` switch takes the pair `KIND:REF`, and a bare text is a usage error that lists the kinds.
+An answer's `evidence.where` is a record of `type` and `ref`, in place of text (P-07).
+The `type` is one of the closed list `evidence_types`, `session`, `pane`, `channel`, `file`, and `url`, and the `ref` is the identifier within that type, such as a pane id.
+The tool's `--evidence-where` switch takes the pair `TYPE:REF`, and a bare text is a usage error that lists the types.
 `recorded_by` always holds `pane`, the value of `HERDR_PANE_ID` or null when the recorder is outside herdr, and holds `agent`, a `name@fleet` address, only when the recorder's folder identifies an agent; otherwise `agent` is left out.
 
 ## Types and Blocking
@@ -57,5 +57,13 @@ Traces To: R-FMT-029, R-OUT-013, R-OUT-014
 A card's `type` is one of `decision`, `question`, and `note` (P-08, OQ-14), and the card has no `kind` field, because `kind` names only a file format.
 A card also carries the boolean `blocking`, false by default, which is true for a card that blocks work, such as the card an agent opens to ask for direction, so no tool tests the start of its question.
 A `note` card is an agent's note to the operator, with `note` holding `level`, `link`, and `captain` as separate fields, so the context carries no `Level:`, `Link:`, or `Captain:` lines.
-A card's `blocks` is a list of typed references (see [Typed References](file-formats.md#typed-references)) to the work that it blocks.
+A card's `blocks` is a list of typed references, records of `type`, `id`, and optionally `tracker` and `url` as [Typed References](file-formats.md#typed-references) shapes them, to the work that it blocks, with `type` from the closed list `card_ref_types` of [Card References](#card-references).
 The migration maps the old `kind: blocked` to `blocking: true` and the old `kind: note` to `type: note`.
+
+## Card References
+
+Traces To: R-FMT-029
+
+The closed list `card_ref_types` holds the types that a card's `blocks` may name: `card`, `issue`, `pull_request`, `task`, and `url`.
+It is separate from the shared `ref_types` list of [Typed References](file-formats.md#typed-references), and it is neither extended by the `ref_types` setting nor extends it.
+A tool refuses a type outside the list with the error code `unknown_ref_type`, the type as its `subject`, and the five types as its `candidates`.

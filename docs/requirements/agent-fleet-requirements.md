@@ -254,7 +254,7 @@ The fleet implementation SHALL meet R-IMPL-001 through R-IMPL-007, which state t
 - tests with a fake herdr runner
 - radon MI grade A and xenon B
 - no third-party packages such as `ruamel.yaml` or `jsonschema`
-- YAML read and written through the in-repository round-trip YAML subset library, and schemas checked by a small in-repository validator for the JSON Schema subset the fleet schemas use
+- YAML read and written through the in-repository round-trip YAML subset library, and schemas checked by a small in-repository validator for the YAML schema subset the fleet schemas use
 
 Rationale: Consistent quality standards across the codebase.
 High test coverage catches regressions.
@@ -600,7 +600,7 @@ An agent's entry in the project fleet configuration SHALL be the only source for
 An entry MAY name one backend, or several backends that serve the same agent, in which case each start of the agent SHALL use one of them (R-FLEET-195).
 An agent SHALL count as local only when the backend it runs on resolves to a readable `local` entry in the registry.
 Every other agent (naming a `cloud` entry, naming a missing entry, when the registry is missing or unreadable, with no `backend`, or with no entry) SHALL count as cloud, so a missing entry or unreadable registry can only block local notional work.
-An agent whose entry names no `backend` SHALL use the one cloud registry entry whose `kinds` lists its agent kind, and SHALL be counted as `unassigned` when no entry or more than one lists it; it SHALL NOT be guessed from its model.
+An agent whose entry names no `backend` SHALL use the one cloud registry entry whose `tuis` lists its TUI, and SHALL be counted as `unassigned` when no entry or more than one lists it; it SHALL NOT be guessed from its model.
 A cloud `backend` SHALL be passed to the agent's launch command only when its kind has a `backend` template, and SHALL NOT be an error without one.
 The backend an agent was started on SHALL be recorded for as long as the agent is live, and only then.
 The fleet policy SHALL NOT hold a `seats.local` list, the policy schema SHALL refuse that key, and no fallback, conversion, or `local` subcommand SHALL be provided.
@@ -778,10 +778,10 @@ The agents map and the tool that launches agents from it are defined under Fleet
 ### R-FLEET-067: Fleet Configuration File
 
 The system SHALL read fleet configuration from a file named `fleet-config.yaml`, which replaces the former `agent-kinds.yaml` override.
-The file SHALL accept these keys: `root`, the agent root directory relative to the work root; `layout.agents_file` and `layout.inbox`, the path templates of R-FLEET-068; and `kinds`, the agent-kinds map of the former override.
+The file SHALL accept these keys: `root`, the agent root directory relative to the work root; `layout.agents_file` and `layout.inbox`, the path templates of R-FLEET-068; and `tuis`, the TUI map of the former override.
 The selected file SHALL also accept `agents`, the map of R-FLEET-126.
 Every key SHALL be optional, and an absent key SHALL take the built-in default for the `agents/` layout.
-Entries under `kinds` SHALL merge over the built-in agent kinds key by key, as the former override did.
+Entries under `tuis` SHALL merge over the built-in TUIs key by key, as the former override did.
 
 Rationale: One file for every fleet setting keeps file placement and intended setup together.
 
@@ -1208,8 +1208,8 @@ The [Fleet Configuration and Agent File Layout](../specs/fleet-config.md) specif
 
 The selected fleet configuration SHALL accept an optional `agents` map.
 Each key SHALL be the agent's name in the case used for its tab and thread name, and the herdr name SHALL be the lowercase form of that key.
-Each entry SHALL hold the intended `purpose` and `kind`, and MAY hold `model`, `effort`, `backend`, `captain`, `args`, `seat_dir`, `lane`, `role`, `specializations`, and `lifetime`.
-`purpose` and `kind` SHALL be required.
+Each entry SHALL hold the intended `purpose` and `tui`, and MAY hold `model`, `effort`, `backend`, `captain`, `args`, `seat_dir`, `lane`, `role`, `specializations`, and `lifetime`.
+`purpose` and `tui` SHALL be required.
 `model`, `effort`, and `backend` SHALL be passed to the kind as written, and an absent `model` or `effort` SHALL leave the runtime's own default in force.
 `backend` SHALL name an entry in the backend registry, and the endpoint SHALL stay in that registry.
 `captain` SHALL name the captain that dispatches and relaunches the agent, and when it is absent the agent SHALL be a captain itself or the fleet SHALL have one captain.
@@ -1221,20 +1221,22 @@ Each agent's home and inbox SHALL come from the layout of R-FLEET-068 through th
 
 Rationale: Herdr cannot report the intended model, effort, or purpose, so recording them is not a second copy of live state.
 
-### R-FLEET-127: Fleet Configuration JSON Schema
+### R-FLEET-127: Fleet Configuration Schema
 
-A JSON Schema, draft 2020-12, shipped at `skills/agent-fleet/references/fleet-config.schema.json`, SHALL describe the whole `fleet-config.yaml`, including the `agents` map.
+A schema in the YAML schema subset, shipped at `skills/agent-fleet/references/fleet-config-schema.yaml`, SHALL describe the whole `fleet-config.yaml`, including the `agents` map.
 Every tool that reads the file SHALL validate it against that schema first.
 The schema SHALL fix the required keys, the types, the lengths this specification states, and the closed key sets, and SHALL refuse unknown keys.
 The agent-kinds schema SHALL accept `start_args`, `session_args`, `setting_args`, and `launch`, and SHALL refuse `relaunch_command`.
-Rules that need another file, or a comparison between keys, SHALL be checked in code: names that differ only in case, whether `kind`, `captain`, and `backend` exist, and whether the kind has a template for each value the entry sets.
+Rules that need another file, or a comparison between keys, SHALL be checked in code: names that differ only in case, whether `tui`, `captain`, and `backend` exist, and whether the TUI has a template for each value the entry sets.
 `entry validate` SHALL run the schema and those checks, and SHALL name the key and the rule for each error.
+
+Amended by: R-FMT-024.
 
 ### R-FLEET-128: Entry Commands
 
 `skills/agent-fleet/scripts/fleet_agents.py` SHALL create, read, update, and delete `agents` entries, SHALL print YAML, and SHALL accept agent names in any case.
 `entry list` SHALL accept `--captain NAME`, and `entry list` and `entry show` SHALL include each entry's resolved home and inbox paths.
-`entry add` SHALL take the name, `--purpose`, and `--kind`, and MAY take `--model`, `--effort`, `--backend`, `--captain`, `--seat-dir`, `--lane`, and repeatable `--arg VALUE`.
+`entry add` SHALL take the name, `--purpose`, and `--tui`, and MAY take `--model`, `--effort`, `--backend`, `--captain`, `--seat-dir`, `--lane`, and repeatable `--arg VALUE`.
 `entry add` SHALL refuse a name that already exists and SHALL name `entry set`.
 `entry set`, `entry unset`, `entry remove`, and `entry show` SHALL refuse an unknown name and SHALL list the known names.
 `entry remove` SHALL delete the entry only, and SHALL leave the agent, its home, and its inbox in place.
