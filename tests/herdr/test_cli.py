@@ -48,9 +48,9 @@ class HelpTests(CliCase):
         self.assertEqual((status, [c["command"] for c in document["commands"]]),
                          (0, ["check", "prompt", "run", "deliver", "pending"]))
         document, _ = self.call("prompt", "--help")
-        self.assertEqual([c["command"] for c in document["commands"]], ["prompt"])
-        self.assertIn("--from", document["commands"][0]["switches"])
-        self.assertEqual(document["commands"][0]["arguments"], ["TARGET", "STDIN"])
+        self.assertEqual(document["command"], "prompt")
+        self.assertIn("--from", [item["switch"] for item in document["switches"]])
+        self.assertEqual(document["positionals"], ["target", "stdin"])
 
     def test_help_exit_codes_prints_the_shared_table_or_one_row(self):
         document, status = self.call("help", "exit-codes")

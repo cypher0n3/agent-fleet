@@ -68,7 +68,7 @@ def _command(name: str) -> Command:
     strings, flags, lists, positionals = _groups(name)
     fields = tuple(Field(item) for item in dict.fromkeys((*strings, *flags, *lists, *positionals)))
     spec = CommandSpec(name, fields, SYNONYMS.get(name, {}), changes=name in CHANGING)
-    return Command(spec, frozenset(flags), frozenset(lists), positionals)
+    return Command(spec, frozenset(flags), frozenset(lists), positionals, summary=TABLE[name][0])
 
 
 CLI = Cli(tuple(_command(name) for name in TABLE))
@@ -85,18 +85,6 @@ def namespace(operation: tolerant_cli.Parsed) -> argparse.Namespace:
                  "no_handoff", "again"):
         found.setdefault(name, None)
     return argparse.Namespace(**found)
-
-
-def usage(name: str | None) -> dict:
-    """Return the help document of the tool, or of one command."""
-    shown = []
-    for item in [name] if name else list(TABLE):
-        strings, flags, lists, positionals = _groups(item)
-        switches = [value for value in dict.fromkeys((*strings, *flags, *lists)) if value not in positionals]
-        shown.append({"command": item, "about": TABLE[item][0], "arguments": [value.upper() for value in positionals],
-                      "switches": ["--" + value.replace("_", "-") for value in switches]})
-    return {"usage": f"{PROG} COMMAND [SWITCHES]; `-` reads the message from standard input",
-            "exit_codes": f"{PROG} help exit-codes [CODE|NAME] prints the shared exit-code table", "commands": shown}
 
 
 def _dispatch(ctx: Context, operation: tolerant_cli.Parsed) -> tuple[dict, int]:
@@ -122,9 +110,9 @@ def records_action(args: argparse.Namespace) -> str:
 
 def run(argv: list[str], ctx: Context) -> tuple[dict, int]:
     """Run one call and return its document and exit status."""
-    if "-h" in argv or "--help" in argv:
-        first = next((CLI.find(word) for word in argv if CLI.find(word)), None)
-        return usage(first.spec.name if first else None), 0
+    shown = tolerant_cli.help_document(CLI, argv)
+    if shown is not None:
+        return shown, 0
     if argv[:1] == ["help"] and argv[1:2] in (["exit-codes"], ["exit_codes"]):
         return exit_help.help_document(argv[2] if len(argv) > 2 else None), 0
     document, status = _dispatch(ctx, tolerant_cli.parse(CLI, argv))
