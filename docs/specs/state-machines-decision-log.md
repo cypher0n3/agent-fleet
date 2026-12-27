@@ -37,11 +37,10 @@ The transitions are:
 - `open` to `interim` or `deferred` or `answered` or `withdrawn` or `superseded` or `duplicate` on `status_set`.
 - `interim` to `answered` or `withdrawn` or `superseded` or `duplicate` on `status_set`.
 - `deferred` to `open` or `answered` or `withdrawn` or `superseded` on `status_set`.
-- `answered` to `open` on `owner_reopens`.
+- `answered` to `superseded` on `status_set`.
 
 The table has no other transition, so `withdrawn`, `superseded`, and `duplicate` have no way out.
-`answered` is final because it resolves the card, and its one exit is the owner's reopen, a guarded transition.
-A reopen needs the switch `--owner-reopens` and a note, and it clears nothing: the earlier answer moves to the card's `revisions`.
+`answered` is final because it resolves the card (owner ruling OQ-13), so an answer is never reopened; its one exit is a guarded transition to `superseded`.
 A refused change gives the `transition_refused` error of [Refused Transitions](state-machines.md#refused-transitions).
 
 ### History

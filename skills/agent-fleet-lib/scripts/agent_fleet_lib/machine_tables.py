@@ -116,7 +116,7 @@ CARD = Machine(
         rule("open", ("interim", "deferred", *_CARD_FINAL), "status_set"),
         rule("interim", _CARD_FINAL, "status_set"),
         rule("deferred", ("open", "answered", "withdrawn", "superseded"), "status_set"),
-        rule("answered", "open", "owner_reopens", guarded=True),
+        rule("answered", "superseded", "status_set", guarded=True),
     ],
     waiting={
         "interim": "the owner answers, or the card is withdrawn, superseded, or marked duplicate",

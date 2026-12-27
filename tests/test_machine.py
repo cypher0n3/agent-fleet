@@ -124,10 +124,11 @@ class TableTests(unittest.TestCase):
         self.assertEqual(card.allowed("interim"), ("answered", "duplicate", "superseded", "withdrawn"))
         self.assertEqual(card.allowed("deferred"), ("answered", "open", "superseded", "withdrawn"))
         self.assertEqual(card.allowed("answered"), ())
-        self.assertEqual(card.check("answered", "open", guard="owner_reopens").target, "open")
-        for closed in ("withdrawn", "superseded", "duplicate"):
-            with self.assertRaises(FleetError):
-                card.check(closed, "open", guard="owner_reopens")
+        self.assertEqual(card.check("answered", "superseded", guard="status_set").target, "superseded")
+        for closed, target in (("answered", "open"), ("withdrawn", "open"), ("superseded", "open"),
+                               ("duplicate", "open"), ("answered", "superseded")):
+            with self.assertRaises(FleetError):  # OQ-13: answered is final; a reopen no longer exists
+                card.check(closed, target)
         self.assertEqual(card.final, {"answered", "withdrawn", "superseded", "duplicate"})
 
     def test_backend_statuses_follow_r_state_044_to_047(self):
