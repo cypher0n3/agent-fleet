@@ -52,8 +52,8 @@ def _record_fields(line: str) -> tuple[object, object]:
 def check_fields(path: Path | str, expected_kind: str, schema: object, kind: object) -> int:
     """Return the file's schema version when `schema` and `kind` say it is current; else raise.
 
-    A missing header or a lower schema is `old_format` (exit 80). A higher schema or another kind is
-    `unsupported_file` (exit 81), with the supported `schema` and the file's `kind` as fields.
+    A missing header or a lower schema is `old_format` (exit 11). A higher schema or another kind is
+    `unsupported_file` (exit 16), with the supported `schema` and the file's `kind` as fields.
     """
     current = SCHEMA_VERSIONS[check_kind(expected_kind)]
     if not isinstance(schema, int) or isinstance(schema, bool) or not isinstance(kind, str) or schema < current:

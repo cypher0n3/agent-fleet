@@ -13,7 +13,7 @@ from pathlib import Path
 
 from . import ndjson, yaml_subset
 from .errors import FleetError
-from .file_check import check_fields, check_text
+from .file_check import check_fields, check_text, read_header
 from .fileio import read_text, write_text_atomic
 from .locked_file import locked
 from .schema_lite import Schema, validate
@@ -56,16 +56,19 @@ def update(path: Path, schema: Schema, change: Callable[[dict], None],
     A missing file is started from `create()` when given, else `file_missing` is raised. A failed check
     leaves the file as it was.
     """
-    with locked(path):
-        body = load(path, schema) if path.exists() or create is None else create()
+    with locked(path) as real:
+        body = load(real, schema) if real.exists() or create is None else create()
         change(body)
-        save(path, schema, body)
+        save(real, schema, body)
     return body
 
 
 def load_records(path: Path, schema: Schema) -> list[dict]:
     """Read an NDJSON file and return its records without their header fields, each checked against the schema."""
-    records = ndjson.loads(read_text(path), str(path))
+    text = read_text(path)
+    if text.strip():
+        read_header(path, schema.kind)
+    records = ndjson.loads(text, str(path))
     bodies = []
     for number, record in enumerate(records, 1):
         check_fields(path, schema.kind, record.get("schema"), record.get("kind"))

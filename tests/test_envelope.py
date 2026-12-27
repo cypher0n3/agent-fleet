@@ -4,12 +4,15 @@ Cites R-FMT-025, R-FMT-026, R-FMT-024, R-FMT-027, R-COMPAT-001 to R-COMPAT-005, 
 R-PKG-008 (no private names in fixtures).
 """
 
+import os
 import shutil
+import stat
 import tempfile
 import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from agent_fleet_lib import envelope, file_check, fileio, locked_file, ndjson, schema_lite
 from agent_fleet_lib.errors import FleetError
@@ -184,6 +187,17 @@ class NdjsonTests(TempCase):
             envelope.load_records(path, RECORDS)
         self.assertEqual(path.read_text(), '{"n":1}\n')
 
+    def test_load_checks_the_header_before_parsing(self):
+        path = self.write("junk.ndjson", '{"n":1}\nnot json at all\n')
+        with self.assertRaises(FleetError) as caught:
+            envelope.load_records(path, RECORDS)
+        self.assertEqual(caught.exception.code, "old_format")
+        newer = self.write("newer.ndjson", '{"schema":9,"kind":"agent-fleet-saved-message"}\n{bad\n')
+        with self.assertRaises(FleetError) as caught:
+            envelope.load_records(newer, RECORDS)
+        self.assertEqual(caught.exception.code, "unsupported_file")
+        self.assertEqual(envelope.load_records(self.write("blank.ndjson", "\n"), RECORDS), [])
+
     def test_an_empty_first_line_is_old(self):
         path = self.write("empty.ndjson", "\n")
         with self.assertRaises(FleetError) as caught:
@@ -224,6 +238,40 @@ class FileIoTests(TempCase):
             fileio.write_text_atomic(path, "bad \ud800")
         self.assertEqual(path.read_text(), "old")
         self.assertEqual([p.name for p in self.dir.iterdir()], ["a.txt"])
+
+    def test_atomic_write_through_a_symlink_keeps_the_link_and_the_mode(self):
+        target = self.write("real.txt", "old")
+        target.chmod(0o640)
+        link = self.dir / "link.txt"
+        link.symlink_to(target)
+        fileio.write_text_atomic(link, "new")
+        self.assertTrue(link.is_symlink())
+        self.assertEqual(target.read_text(), "new")
+        self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o640)
+        self.assertEqual(sorted(p.name for p in self.dir.iterdir()), ["link.txt", "real.txt"])
+
+    def test_atomic_write_takes_a_given_mode_and_syncs_the_directory(self):
+        path = self.write("m.txt", "old")
+        calls = []
+        real_fsync = os.fsync
+        with mock.patch("os.fsync", side_effect=lambda fd: (calls.append(fd), real_fsync(fd))[1]):
+            fileio.write_text_atomic(path, "x", mode=0o600)
+        self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+        self.assertEqual(len(calls), 2)  # the file, then its directory
+        fresh = self.dir / "fresh.txt"
+        fileio.write_text_atomic(fresh, "y\r\nz")
+        self.assertEqual(fresh.read_bytes(), b"y\r\nz")
+
+    def test_update_writes_through_a_symlink_and_the_lock_removes_stale_temporaries(self):
+        target = self.write("real.yaml", "schema: 1\nkind: agent-fleet-todo\nn: 1\n")
+        link = self.dir / "link.yaml"
+        link.symlink_to(target)
+        stale = self.dir / ".real.yaml.99999.tmp"
+        stale.write_text("left by a dead writer")
+        envelope.update(link, SCHEMA, lambda body: body.update(n=2))
+        self.assertTrue(link.is_symlink())
+        self.assertEqual(envelope.load(target, SCHEMA), {"n": 2})
+        self.assertFalse(stale.exists())
 
     def test_read_text_errors_and_bom(self):
         self.assertEqual(fileio.read_text(self.write("b.txt", "\ufeffhi")), "hi")
