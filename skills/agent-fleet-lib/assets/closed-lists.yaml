@@ -13,6 +13,7 @@ kinds:
   - agent-fleet-backend-registry
   - agent-fleet-budget-watch
   - agent-fleet-todo
+  - agent-fleet-todo-settings
   - agent-fleet-decision-log
   - agent-fleet-work-log-root
   - agent-fleet-work-log-day
@@ -50,8 +51,10 @@ note_codes:
   - defaulted
   - dropped
   - folded_breaks
+  - ignored
   - normalized
   - output_not_saved
+  - returned_existing
   - repaired
   - source_ignored
   - would_create
@@ -67,3 +70,61 @@ repair_steps:
   - repeat_collapsed
   - separator_fold
   - unknown_key_stripped
+# The values of the task file's closed fields (docs/specs/file-formats-task-management.md). The task statuses
+# are the states of the task machine, `machine_tables.TASK`, and are not repeated here.
+task_priorities:
+  - critical
+  - high
+  - medium
+  - low
+
+file_operations:
+  - create
+  - read
+  - update
+  - delete
+
+tracker_types:
+  - github
+  - gitlab
+  - jira
+  - other
+
+# The built-in kinds of a typed reference (docs/specs/task-management.md#ref-kinds); a board or a user may add more.
+ref_kinds:
+  - initiative
+  - epic
+  - feature
+  - story
+  - task
+  - subtask
+  - bug
+  - spike
+  - issue
+  - pr
+  - milestone
+  - release
+  - sprint
+  - requirement
+  - spec
+  - project
+  - component
+  - module
+  - area
+  - system
+  - document
+  - section
+  - book
+  - part
+  - chapter
+  - scene
+  - character
+  - plot-thread
+  - location
+  - level
+  - quest
+  - mechanic
+  - asset
+  - encounter
+  - build
+  - other

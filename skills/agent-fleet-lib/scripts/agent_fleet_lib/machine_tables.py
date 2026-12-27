@@ -2,7 +2,7 @@
 
 Satisfies R-STATE-001 to R-STATE-004 and R-STATE-015 (closed states and transitions, final marks,
 waiting states), R-STATE-007 (the published tables equal these, checked by tests/test_published_tables.py),
-R-STATE-023 and R-STATE-024 (decision card), R-STATE-053 to R-STATE-055 (task), R-STATE-044 to
+R-STATE-023 and R-STATE-024 (decision card), R-STATE-053 to R-STATE-055 (task), R-STATE-041 (claim), R-STATE-044 to
 R-STATE-047 (backend), R-STATE-030 (uncertain wake), R-STATE-032 to R-STATE-035 (seat), R-STATE-001 to
 R-STATE-004 (lock and grant).
 
@@ -107,6 +107,18 @@ TASK = Machine(
     },
 )
 
+CLAIM = Machine(
+    "claim",
+    ("unclaimed", "claimed"),
+    (),
+    [
+        rule("unclaimed", "claimed", "start"),
+        rule("claimed", "claimed", "same_claimant_starts_again"),
+        rule("claimed", "unclaimed", "status_leaves_in_progress"),
+    ],
+    waiting={"claimed": "the status leaves in_progress, which clears the claim"},
+)
+
 _CARD_FINAL = ("answered", "withdrawn", "superseded", "duplicate")
 
 CARD = Machine(
@@ -132,5 +144,6 @@ PUBLISHED = {
     "backends.BACKEND": BACKEND,
     "wake_delivery.WAKE_RECORD": WAKE_RECORD,
     "models.TASK": TASK,
+    "claims.CLAIM": CLAIM,
     "states.CARD": CARD,
 }

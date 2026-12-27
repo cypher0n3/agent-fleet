@@ -2,13 +2,35 @@
 # spellings that mean one closed value. Repair never guesses; a spelling not listed here is refused with
 # the allowed values as candidates. Keys are folded (lowercase, `_` for `-` and spaces) and map to a
 # value of the closed list of their domain. Change an entry only with a bump of `version`.
-version: 1
+version: 2
 values:
   task_status:
+    active: in_progress
     canceled: cancelled
     complete: done
     completed: done
+    doing: in_progress
+    dropped: cancelled
     dup: duplicate
+    new: pending
+    open: pending
+    review: in_review
     started: in_progress
     todo: pending
     wip: in_progress
+  task_priority:
+    med: medium
+    minor: low
+    normal: medium
+    p0: critical
+    p1: high
+    p2: medium
+    p3: low
+    urgent: critical
+  file_operation:
+    add: create
+    edit: update
+    modify: update
+    new: create
+    remove: delete
+    rm: delete
