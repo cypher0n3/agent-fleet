@@ -60,6 +60,7 @@ BACKEND = Machine(
         rule("away", "available", "away_until_passed"),
         rule(("available", "reserved", "away"), "suspect", "marked_suspect"),
         rule("suspect", "available", "health_check_passed"),
+        rule("suspect", "suspect", "health_check_failed"),
         rule(("reserved", "away"), "available", "operator_releases"),
     ],
     waiting={

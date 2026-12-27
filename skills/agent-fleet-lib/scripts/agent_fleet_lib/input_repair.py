@@ -18,6 +18,7 @@ maps is refused with the steps tried and at most MAX_CANDIDATES of the allowed v
 
 from __future__ import annotations
 
+import difflib
 from dataclasses import dataclass, field
 
 from .assets import load_asset
@@ -97,6 +98,18 @@ def load_dictionary() -> dict:
 DICTIONARY = load_dictionary()
 
 
+def _unknown_switch(spec: CommandSpec, names: set[str], key: str) -> FleetError:
+    """Return the usage error for a switch a command that changes something does not declare (BR-02).
+
+    The candidates are the declared switches whose names are close, or all of them when none is; a close name is
+    only ever a candidate and is never applied.
+    """
+    close = difflib.get_close_matches(fold(key), sorted(names), n=MAX_CANDIDATES) or sorted(names)
+    return FleetError("unknown_switch", f"{key!r} is not a switch of {spec.name or 'the tool'}", subject=key,
+                      candidates=close[:MAX_CANDIDATES], steps_tried=["case_fold", "separator_fold", "key_synonym"],
+                      remedies=[remedy("use a declared switch, and run the command again")])
+
+
 def _refuse(message: str, subject: object, steps: list[str], candidates: list | None = None,
             **details: object) -> FleetError:
     shown = candidates[:MAX_CANDIDATES] if candidates is not None else None
@@ -169,8 +182,7 @@ def repair(spec: CommandSpec, arguments: dict, dictionary: dict | None = None, p
     for key, value in arguments.items():
         target = _resolve_key(spec, names, key, notes)
         if target is None and spec.changes:
-            raise _refuse(f"{key!r} is not an argument of {spec.name or 'the tool'}", key,
-                          ["case_fold", "separator_fold", "key_synonym"], sorted(names), value=key)
+            raise _unknown_switch(spec, names, key)
         if target is None:
             notes.append(note("dropped", switch=key, step="unknown_key_stripped"))
         elif value is None:

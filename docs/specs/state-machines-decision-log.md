@@ -37,11 +37,11 @@ The transitions are:
 - `open` to `interim` or `deferred` or `answered` or `withdrawn` or `superseded` or `duplicate` on `status_set`.
 - `interim` to `answered` or `withdrawn` or `superseded` or `duplicate` on `status_set`.
 - `deferred` to `open` or `answered` or `withdrawn` or `superseded` on `status_set`.
-- `answered` to `superseded` on `replaced`, when a replacement card is named.
+- `answered` to `superseded` on `superseded`, when a replacement card is named.
 
 The table has no other transition, so `withdrawn`, `superseded`, and `duplicate` have no way out.
 `answered` is final: no command reopens it, revises its answer, or clears it, and the owner changes an answer only by opening a new card.
-The one move out of `answered` is to `superseded`, on `replaced`, when the new card is added with `--supersedes LETTER ...`.
+The one move out of `answered` is to `superseded`, on `superseded`, when the new card is added with `--supersedes LETTER ...`.
 The new card records `supersedes` as the list of the old cards' letters, each old card records `closed.superseded_by` with the new letter, all in the same locked write, and each old card keeps its answer.
 A card that is not `answered` is superseded the same way by `close --superseded-by`.
 A refused change gives the `transition_refused` error of [Refused Transitions](state-machines.md#refused-transitions).

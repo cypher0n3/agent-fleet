@@ -135,7 +135,7 @@ class TableTests(unittest.TestCase):
         backend = tables.BACKEND
         self.assertEqual(backend.states, ("available", "reserved", "away", "suspect"))
         self.assertEqual(backend.check("suspect", "available").event, "health_check_passed")
-        self.assertEqual(backend.allowed("suspect"), ("available",))
+        self.assertEqual(backend.allowed("suspect"), ("available", "suspect"))
         self.assertEqual(backend.check("away", "away").event, "reported_away_again")
         self.assertEqual(set(backend.waiting), {"away", "suspect"})
 

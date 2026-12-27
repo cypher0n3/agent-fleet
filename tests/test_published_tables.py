@@ -23,7 +23,7 @@ STATE = re.compile(r"^- `(\w+)`:")
 
 PENDING = {
     "agent_lifecycle.LIFECYCLE": "agent-fleet", "wake_cycle.WAKE_TICK": "agent-fleet",
-    "reasons.BACKLOG_REVIEW": "agent-fleet", "mail.WAKE_FILE": "agent-fleet", "mail.INBOX_MESSAGE": "agent-fleet",
+    "reasons.ROUTINE_DUTIES": "agent-fleet", "mail.WAKE_FILE": "agent-fleet", "mail.INBOX_MESSAGE": "agent-fleet",
     "alerts.ALERT": "agent-fleet", "noidle.CHECK": "agent-fleet", "noidle.EPISODE": "agent-fleet",
     "captain_cards.STUCK_INPUT": "agent-fleet", "degraded.DAEMON": "agent-fleet", "watchlist.WATCH": "agent-fleet",
     "notify.NOTIFICATION": "agent-fleet", "board.POOL_UNIT": "agent-fleet", "trust.TRUST": "agent-fleet",
@@ -72,6 +72,8 @@ def parse_machine(lines):
         state = STATE.match(item)
         if state:
             name = state.group(1)
+            if name in states:  # a later list of the section, such as the setters, names the states again
+                continue
             states.append(name)
             if "Final." in item:
                 final.add(name)
@@ -89,13 +91,13 @@ def parse_machine(lines):
 
 
 def exit_code_rows(text):
-    """Return `(code, reason, meaning, remedy)` rows of the published exit-code section."""
+    """Return `(code, name, meaning)` rows of the published exit-code section."""
     section = text[text.index("## Exit Codes"):text.index("## Kickoff Document")]
     rows = []
     for line in section.splitlines():
-        match = re.match(r"- `(\d+)`: `(\w+)`, (.*); remedy: (.*)\.$", line)
+        match = re.match(r"- `(\d+)`, `(\w+)`: (.*)\.$", line)
         if match:
-            rows.append((int(match.group(1)), match.group(2), match.group(3), match.group(4)))
+            rows.append((int(match.group(1)), match.group(2), match.group(3)))
     return sorted(rows)
 
 
@@ -179,7 +181,7 @@ class PublishedTableTests(unittest.TestCase):
 
     def test_exit_code_table_equals_the_published_one(self):
         text = (SPECS / "output-contracts.md").read_text(encoding="utf-8")
-        code_rows = sorted((row["code"], row["reason"], lower_first(row["meaning"]), lower_first(row["remedy"]))
+        code_rows = sorted((row["code"], row["name"], lower_first(row["meaning"]))
                            for row in exit_codes.TABLE["codes"])
         self.assertEqual(exit_code_rows(text), code_rows)
 

@@ -77,9 +77,12 @@ codes:
   - code: transition_refused
     retryable: true
     exit: refused_retryable
+  - code: unknown_switch
+    retryable: true
+    exit: usage_error
   - code: unsupported_file
     retryable: false
-    exit: integrity_failure
+    exit: general_error
   - code: usage
     retryable: true
     exit: usage_error

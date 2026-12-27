@@ -46,7 +46,7 @@ class ExitCodeTests(unittest.TestCase):
         for row in exit_codes.TABLE["codes"]:
             self.assertTrue(row["meaning"] and row["remedy"])
         self.assertIn("agent-fleet-migrate", [r["remedy"] for r in exit_codes.TABLE["codes"]
-                                              if r["reason"] == "old_format"][0])
+                                              if r["name"] == "old_format"][0])
 
     def test_defects_are_named(self):
         def with_rows(change):
@@ -55,9 +55,9 @@ class ExitCodeTests(unittest.TestCase):
             return table
 
         cases = {
-            "repeat code": lambda rows: rows.append({**rows[3], "reason": "other"}),
+            "repeat code": lambda rows: rows.append({**rows[3], "name": "other"}),
             "repeat reason": lambda rows: rows.append({**rows[3], "code": 99}),
-            "fixed renamed": lambda rows: rows[0].update(reason="fine"),
+            "fixed renamed": lambda rows: rows[0].update(name="fine"),
             "not a status": lambda rows: rows[3].update(code=256),
             "not an int": lambda rows: rows[3].update(code="10"),
             "extra field": lambda rows: rows[3].update(extra=1),
@@ -91,12 +91,12 @@ class ExitHelpTests(unittest.TestCase):
 
     def test_all_rows_by_code_and_by_name(self):
         self.assertEqual(len(exit_help.lookup()), len(exit_codes.TABLE["codes"]))
-        self.assertEqual(exit_help.lookup("17")[0]["reason"], "approval_required")
+        self.assertEqual(exit_help.lookup("17")[0]["name"], "approval_required")
         self.assertEqual(closed_lists.ERROR_TABLE["force_required"]["exit"], "approval_required")
-        self.assertEqual(exit_help.lookup("11")[0]["reason"], "old_format")
+        self.assertEqual(exit_help.lookup("11")[0]["name"], "old_format")
         self.assertEqual(exit_help.lookup("Old-Format")[0]["code"], 11)
-        self.assertEqual(exit_help.help_document("0")["exit_codes"][0]["reason"], "success")
-        self.assertEqual(set(exit_help.lookup("lock_held")[0]), {"code", "reason", "meaning", "remedy"})
+        self.assertEqual(exit_help.help_document("0")["exit_codes"][0]["name"], "success")
+        self.assertEqual(set(exit_help.lookup("lock_held")[0]), {"code", "name", "meaning", "remedy"})
 
     def test_an_unknown_query_is_refused_with_the_choices(self):
         with self.assertRaises(FleetError) as caught:

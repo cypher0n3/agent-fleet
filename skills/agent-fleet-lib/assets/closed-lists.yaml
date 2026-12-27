@@ -9,9 +9,7 @@ kinds:
   - agent-fleet-monitor-state
   - agent-fleet-wake-log
   - agent-fleet-event-log
-  - agent-fleet-alert
   - agent-fleet-message
-  - agent-fleet-wake
   - agent-fleet-backend-registry
   - agent-fleet-budget-watch
   - agent-fleet-todo
@@ -20,6 +18,12 @@ kinds:
   - agent-fleet-work-log-day
   - agent-fleet-saved-message
   - agent-fleet-deliverer-log
+  - agent-fleet-budget-records
+  - agent-fleet-backend-seats
+  - agent-fleet-pace
+  - agent-fleet-temp-agents
+  - agent-fleet-hang-watch
+  - agent-fleet-fleet-rename
 
 # Sender names no agent may take (R-FMT-020); every name that begins `operator` is reserved too.
 reserved_names:

@@ -78,7 +78,7 @@ class HeaderTests(TempCase):
         for text in ("schema: 2\nkind: agent-fleet-todo\n", "schema: 1\nkind: agent-fleet-policy\n"):
             with self.subTest(text=text), self.assertRaises(FleetError) as caught:
                 self.check(text)
-            self.assertEqual((caught.exception.code, caught.exception.exit_code), ("unsupported_file", 16))
+            self.assertEqual((caught.exception.code, caught.exception.exit_code), ("unsupported_file", 1))
         self.assertEqual(caught.exception.record()["schema"], 1)
         self.assertEqual(caught.exception.record()["kind"], "agent-fleet-policy")
 

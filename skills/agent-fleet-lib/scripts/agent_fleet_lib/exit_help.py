@@ -15,10 +15,10 @@ def lookup(query: str | None = None) -> list[dict]:
     if query is None:
         return [dict(row) for row in rows]
     wanted = query.strip().lower().replace("-", "_")
-    found = [dict(row) for row in rows if wanted in (str(row["code"]), row["reason"])]
+    found = [dict(row) for row in rows if wanted in (str(row["code"]), row["name"])]
     if not found:
         raise FleetError("input_unrecognized", f"{query!r} is not an exit code or reason", subject=query,
-                         candidates=[f"{row['code']} {row['reason']}" for row in rows], steps_tried=["case_fold"])
+                         candidates=[f"{row['code']} {row['name']}" for row in rows], steps_tried=["case_fold"])
     return found
 
 

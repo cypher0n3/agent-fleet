@@ -198,8 +198,13 @@ class ChangingCommandTests(unittest.TestCase):
         spec = ir.CommandSpec("add", (ir.Field("title"), ir.Field("kind")), changes=True)
         with self.assertRaises(FleetError) as caught:
             ir.repair(spec, {"title": "t", "colour": "red"})
-        self.assertEqual((caught.exception.code, caught.exception.retryable), ("input_unrecognized", True))
+        self.assertEqual((caught.exception.code, caught.exception.exit_code, caught.exception.retryable),
+                         ("unknown_switch", 2, True))
+        self.assertEqual(caught.exception.subject, "colour")
         self.assertEqual(caught.exception.candidates, ["kind", "title"])
+        with self.assertRaises(FleetError) as close:
+            ir.repair(spec, {"titel": "t"})
+        self.assertEqual(close.exception.candidates, ["title"])
         self.assertEqual(ir.repair(spec, {"Title": "t"}).arguments, {"title": "t"})
 
     def test_a_read_only_command_strips_it_with_a_note(self):

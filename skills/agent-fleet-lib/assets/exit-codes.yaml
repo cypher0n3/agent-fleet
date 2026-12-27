@@ -3,54 +3,54 @@
 # the two. Read by agent_fleet_lib.exit_codes. Fine-grained codes stay in the error record.
 codes:
   - code: 0
-    reason: success
-    meaning: The command succeeded, or there was nothing to do
+    name: success
+    meaning: The command did what was asked, or found nothing to do
     remedy: None needed
   - code: 1
-    reason: general_error
-    meaning: The command failed for a reason with no code of its own
+    name: general_error
+    meaning: 'An error that has no row of its own; the error record''s `code` says which'
     remedy: Read the error record's code and message
   - code: 2
-    reason: usage_error
-    meaning: The command line was wrong
+    name: usage_error
+    meaning: The command line is wrong; the error record shows a corrected example
     remedy: Fix the arguments, and run the command with --help
   - code: 10
-    reason: refused_retryable
-    meaning: The command refused its input or the item's state, and a corrected call can succeed
+    name: refused_retryable
+    meaning: A check refused for a reason that a corrected or a later call can clear, such as a busy input box
     remedy: Read the error record's remedies and candidates, correct the input, and run the command again
   - code: 11
-    reason: old_format
-    meaning: A file is in an old format, and the file was not changed
+    name: old_format
+    meaning: 'A file is in an old format; the remedy names the `agent-fleet-migrate` skill (see [Old-Format Refusal](old-format-refusal.md))'
     remedy: Convert the file with the agent-fleet-migrate skill
   - code: 12
-    reason: lock_held
-    meaning: Another process holds the file's lock
+    name: lock_held
+    meaning: Another process holds the lock, or a second instance of a single-instance tool was refused
     remedy: Wait, and run the command again
   - code: 13
-    reason: missing_skill
-    meaning: A skill of the suite is not installed
+    name: missing_skill
+    meaning: A required sibling skill is absent; the remedy names the install source
     remedy: Install the whole suite through the host skills collection
   - code: 14
-    reason: target_not_ready
-    meaning: The target agent cannot take input now
+    name: target_not_ready
+    meaning: The target agent or backend is not ready, such as a blocked dialog, a trust dialog, or no room
     remedy: Wait until the target is ready, or read its pane, and try again
   - code: 15
-    reason: budget_refused
-    meaning: A budget rule refused the action
+    name: budget_refused
+    meaning: The budget gate refused the start
     remedy: Wait for the budget window, or ask the quartermaster or admiral for a grant
   - code: 16
-    reason: integrity_failure
-    meaning: A file or a stored state failed an integrity check
+    name: integrity_failure
+    meaning: A file, a state, or a policy is unusable in a way that only the operator can clear, which a service manager must not restart
     remedy: Do not retry; an operator must inspect the file the error record names
   - code: 17
-    reason: approval_required
+    name: approval_required
     meaning: The change needs the user's explicit approval
     remedy: Get the user's approval, then rerun with --force
   - code: 130
-    reason: interrupted
-    meaning: The command was interrupted
+    name: interrupted
+    meaning: The caller interrupted the command
     remedy: Run the command again
   - code: 143
-    reason: terminated
+    name: terminated
     meaning: The command was terminated
     remedy: Run the command again once the cause is cleared

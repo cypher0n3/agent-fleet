@@ -7,9 +7,7 @@ schemas:
   agent-fleet-monitor-state: 1
   agent-fleet-wake-log: 1
   agent-fleet-event-log: 1
-  agent-fleet-alert: 1
   agent-fleet-message: 1
-  agent-fleet-wake: 1
   agent-fleet-backend-registry: 1
   agent-fleet-budget-watch: 1
   agent-fleet-todo: 1
@@ -18,3 +16,9 @@ schemas:
   agent-fleet-work-log-day: 1
   agent-fleet-saved-message: 1
   agent-fleet-deliverer-log: 1
+  agent-fleet-budget-records: 1
+  agent-fleet-backend-seats: 1
+  agent-fleet-pace: 1
+  agent-fleet-temp-agents: 1
+  agent-fleet-hang-watch: 1
+  agent-fleet-fleet-rename: 1
