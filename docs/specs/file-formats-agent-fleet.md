@@ -151,7 +151,7 @@ The event names are these.
 - Agents lane and rename changes: `agent_lane_move`, `agent_lane_map`, `agent_lane_board`, `agent_lane_watch`, `agent_rename_move`, `agent_rename_map`, `agent_rename_policy`, `agent_rename_watch`, `agent_trust`, and `agent_entry_change`.
 - Backends: `backend_add`, `backend_set`, `backend_unset`, `backend_remove`, `backend_limit_set`, `backend_limit_move`, `backend_limit_remove`, and `over_allocation`.
 - Agents and seats: `agent_launch`, `agent_relaunch`, `agent_stop`, `seat_new`, `seat_gone`, `watch_miss`, `watch_drop`, and `watch_drop_failed`.
-- Wakes and checks: `miss`, `checked`, `outcome`, `review_wake`, `review_retry`, `ack`, `wake_delayed`, and `backend_check`.
+- Wakes and checks: `miss`, `checked`, `review_wake`, `review_retry`, `ack`, `wake_delayed`, and `backend_check`.
 - Health and notices: `degraded`, `recovered`, `notify`, `delivery`, `alert_opened`, `alert_closed`, `note`, and `send_exception`.
 
 The list is the initial closed list, and [Open Questions](open-questions.md) asks that it be checked against every line family that the code writes today.
@@ -160,8 +160,8 @@ The detail of an entry is free text and no tool reads a value from it.
 A reader that needs a value reads `data`.
 
 An agent may add a `note` event, whose only content is its `detail`, and no tool reads meaning from a note (R-FMT-030).
-A captain's acknowledgement of a wake is an `ack` event with `data.wake_id`, an optional `data.outcome` from the closed list `read`, `acting`, `deferred`, and `declined`, absent in an old ack that has only `data.wake_id`, and an optional `detail` (R-FMT-031).
-The `ack` and `outcome` commands of the event-log tool also set the wake or check state in the monitor state file, so no tool reads these events back to learn a state (see [Uncertain Wake](state-machines-agent-fleet.md#uncertain-wake)).
+A captain's acknowledgement of a wake is an `ack` event with `data.wake_id`, an optional `data.outcome` from the closed list `read`, `acting`, `deferred`, `declined`, `acted`, `escalated`, and `none_needed`, absent in an old ack that has only `data.wake_id`, and an optional `detail` (R-FMT-031).
+The one `ack` command of the event-log tool, `ack WAKE_ID [--outcome CODE]`, records receipt at once and adds the outcome with the ack or later, and it also sets the wake or check state in the monitor state file, so no tool reads these events back to learn a state (see [Uncertain Wake](state-machines-agent-fleet.md#uncertain-wake)).
 
 The log's rotation carries no line forward, because no ladder state lives in the log.
 A rotated file's name holds a compact time for sorting only, and no tool reads a time from it.

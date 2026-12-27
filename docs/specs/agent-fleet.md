@@ -820,7 +820,7 @@ Built in the agent-fleet skill, each a script in `skills/agent-fleet/scripts/` (
   In a work root whose fleet configuration has a `meta` block, the repositories it counts are the children of [Inventory](meta-repos.md#inventory) instead of `repos/<name>/`, so a child's worktrees in any layout count against its cap; a child that is not initialized is a count that fails, with a pointer to the `sync` recipe.
   The counter loads each work root's configuration with the `--fleet` name, and a configuration it cannot load is an error record, exit `integrity_failure` (16).
   It is read-only, and kickoff's per-repo hygiene counts use the same library.
-- Event log writer, `event-log append`, which also has the `exception`, `ack`, and `outcome` commands that store the state they record.
+- Event log writer, `event-log append`, which also has the `exception` command and the one `ack` command, `ack WAKE_ID [--outcome CODE]`, and both store the state they record (OQ-17f).
 - Hang watch: folded into the fleet-monitor daemon as described there, with the captain-keyed watch list and its writer, multi-captain instances through the `captains` list, miss handling, and batched wakes limited to one per captain per interval.
 - Quartermaster wake instance: a daemon instance with a `quartermaster` object and a duty `schedule` in policy.
 
@@ -887,16 +887,17 @@ The visible outcomes for a captain are read live, never from the captain's own c
 - Blocked card: a decision-log card in the captain's fleet log, with `blocking: true` and the captain as requester, was created after the wake.
 - Reaching `gates.min_other_agents_working` or becoming full clears the captain check without collecting a miss.
 
-The visible outcome for either duty recipient is one `outcome` event that recipient writes itself with the `outcome` command of the event log tool, with this data:
+The visible outcome for either duty recipient is given with the one acknowledgement command, `ack WAKE_ID --outcome CODE` of the event log tool, which the recipient runs itself (OQ-17f).
+The command records receipt at once, and the outcome can come with that call or be added later by the same command on the same wake.
+It writes an `ack` event with this data and sets the wake's or the check's stored state:
 
-- `data.recipient`: the recipient's address.
-- `data.duty`: the wake id.
-- `data.kind`: the kind of outcome.
+- `data.wake_id`: the wake id, the identity in the delivered wake, independent of content placement.
+- `data.outcome`: optional, the outcome code.
+  For a duty wake it is one of `acted`, `escalated`, or `none_needed`, a closed set, and the event's `actor` is the recipient's address.
 
-- `<wake id>` is the identity in the delivered wake, independent of content placement.
-- `<kind>` is one of `acted`, `escalated`, or `none_needed`, a closed set.
-- A line counts only when it has this form, names the wake id of the wake being checked, and was written after that wake.
-- `none_needed` counts only for a duty wake that carried no flag needing action; a duty wake that carried a flag needs `acted` or `escalated`, and a `none_needed` line for it is not an outcome.
+- An outcome counts only when it names the wake id of the wake being checked and was recorded after that wake.
+- `none_needed` counts only for a duty wake that carried no flag needing action; a duty wake that carried a flag needs `acted` or `escalated`, and a `none_needed` for it is not an outcome.
+- An outcome is set once: the same call again changes nothing, and a different outcome for a wake that already has one is refused with the error code `outcome_already_set` and the exit reason `general_error` (1).
 
 A quartermaster duty wake is flagged when any duty result it carries reports a flag needing action, or a due result is missing or stale.
 The daemon reads the flags from the result files' own fields, and never from the quartermaster's claim:
@@ -909,7 +910,7 @@ The daemon reads the flags from the result files' own fields, and never from the
 
 The check fails open toward flagged: an unknown `flag` value, an `over_cap` that is not a boolean, and a result file that is unreadable or malformed each count as a flag.
 
-The daemon never writes an `outcome` event, so its own events (`review_wake`, `checked`, `miss`, `meter`, `degraded`, and the others) never count as a quartermaster's outcome.
+The daemon never writes an `ack` event, so its own events (`review_wake`, `checked`, `miss`, `meter`, `degraded`, and the others) never count as a quartermaster's outcome.
 
 Because the check runs in the daemon and reads the board, herdr, the decision log, and the inbox, an admiral holding the quartermaster duties never judges its own misses.
 
@@ -919,10 +920,10 @@ Traces To: R-FLEET-065
 
 Allocate a unique wake id before rendering or choosing delivery form, in the inbox id form of [Inbox Files](file-formats-agent-fleet.md#inbox-files): the compact local time with offset (R-FMT-035), the sender name, and the slug of the wake's subject, or of its first reason when it has none, with `-2`, `-3` after a clash in the same second.
 An inline wake carries `Wake id: <wake id>` in its body; a long wake also uses that id as its filename stem and in its pointer.
-The same id is the `data.duty` of the quartermaster's `outcome` event.
+The same id is the `data.wake_id` of the quartermaster's `ack` event.
 
-The captain echoes the id with one mechanism: it records an `ack` event with `data.wake_id` and an optional `data.outcome` in the fleet event log with the `ack` command of the event log tool, which also sets the wake's state (R-STATE-026).
-An `ack` event is an acknowledgement for the audit trail and is never an outcome, because outcome checks are evidence-based, read live from the board, herdr, the decision log, and the inbox (Outcome Checks), and a captain's own claim never counts.
+The captain echoes the id with one mechanism: it records an `ack` event with `data.wake_id` and an optional `data.outcome` in the fleet event log with the `ack` command of the event log tool, which also sets the wake's state (R-STATE-026), and a captain's outcome is `read`, `acting`, `deferred`, or `declined`.
+A captain's `ack` event is an acknowledgement for the audit trail and is never a visible outcome of its own, because outcome checks are evidence-based, read live from the board, herdr, the decision log, and the inbox (Outcome Checks), and a captain's own claim never counts.
 
 A retry reuses the id.
 A retry is triggered only by an ambiguous send, which is a `herdr_send.py` timeout (a timeout record) or any result the sender cannot classify as delivered or not delivered.
@@ -950,7 +951,7 @@ Deferral, covered by the wake preconditions in the Fleet Monitor Daemon section 
 
 Delivered-but-inert wakes are judged by evidence, never by pane status:
 
-- Outcome checks use only the work evidence defined in Outcome Checks: a board change or dispatch, a notional-work entry, a blocked card, reaching the minimum, or the quartermaster's own `outcome` event.
+- Outcome checks use only the work evidence defined in Outcome Checks: a board change or dispatch, a notional-work entry, a blocked card, reaching the minimum, or the quartermaster's own `ack` event with a duty outcome.
   Pane status, including a pane that reads `working`, is not an outcome.
 - A pane that shows a rate-limit or capacity screen, or `working` with no evidence across windows, therefore takes misses on the ladder like any other wake with no outcome.
 - An approval dialog is a `blocked` state: the captain's wake is skipped as `captain_blocked`, a pane `blocked` for one outcome window continuously is hung under the Escalation Ladder and goes to the operator by card, and the daemon never answers the dialog (R-FLEET-035, R-FLEET-036).
@@ -962,7 +963,7 @@ Traces To: R-FLEET-049, R-FLEET-050, R-FLEET-051, R-FLEET-064
 The daemon writes these events through the event log writer, as history; the ladder's state is the check's record in the monitor state file (R-STATE-027):
 
 - a `review_wake` event, with `data.captain`, `data.reason`, `data.wake_id`, and an optional `data.agent`, when it delivers a review wake or a duty wake;
-- a `checked` event, with `data.captain`, `data.reason`, `data.outcome`, and an optional `data.agent`, when a check finds a visible outcome, where `data.outcome` is one of `board`, `notional`, `blocked_card`, `motion`, `minimum_working`, or `quartermaster_line` (the quartermaster's own `outcome` event, which keeps its own name so the two writers never share a form);
+- a `checked` event, with `data.captain`, `data.reason`, `data.outcome`, and an optional `data.agent`, when a check finds a visible outcome, where `data.outcome` is one of `board`, `notional`, `blocked_card`, `motion`, `minimum_working`, or `quartermaster_line` (the quartermaster's own `ack` event with a duty outcome, written by the recipient and never by the daemon);
 - a `miss` event, with `data.count`, `data.captain`, `data.reason`, `data.rung`, and an optional `data.agent`, when a check misses, where `data.rung` is one of `reprompt`, `admiral`, or `operator`.
   `minimum_working` means the minimum number of working agents was reached, and the optional `data.agent` is the `name@fleet` address of the agent that a `stall_likely` or `blocked` reason is about (maintainer additions).
   The miss count and rung are also stored in the check's record of the monitor state file, and no tool reads them back from the log (R-STATE-027).
@@ -1010,11 +1011,11 @@ The quartermaster ladder, by miss count `n`:
    The alert names the quartermaster, the duty wake id, and the miss count, and no decision-log card is opened for it.
    Every operator alert file carries its key in the `key` field of its front matter (see [Alert File](file-formats-agent-fleet.md#alert-file)) and never in its name, which is the alert's inbox id; the quartermaster's key is `quartermaster-alert:<quartermaster name>:<episode start stamp>`, with the stamp a compact local time such as `20261212T100000-0500`, and its `notify` events use that key as their `data.key`.
    Strategic duty alerts use `admiral-alert:<admiral name>:<episode start stamp>` instead, so simultaneous resource and strategic alerts from an admiral holding both duties keep separate files.
-   The daemon writes one alert file per escalation episode, from the miss that reaches the operator until the next counted `outcome` event, and not one per window.
+   The daemon writes one alert file per escalation episode, from the miss that reaches the operator until the next counted duty outcome `ack` event, and not one per window.
 
 A quartermaster pane hung or unreadable for one outcome window with no outcome check open, because no duty wake has been delivered yet, takes the operator rung too.
 The daemon writes a `miss` event with `data.rung` set to `operator` and `data.reason` set to `duty` once per resource episode (`admiral_duty` for a strategic episode), writes the operator alert file, which says the pane hung before any delivered duty wake in place of a wake id, and opens a duty check that holds the episode.
-A later duty wake joins that check, and the quartermaster's `outcome` event for it ends the episode, as for any duty check.
+A later duty wake joins that check, and the quartermaster's `ack` event with a duty outcome for it ends the episode, as for any duty check.
 An alert file that cannot be written is logged as an error and leaves the check marked not alerted, and the daemon retries it on each later tick until it is written, writing no further `miss` event for the retry; the retried alert keeps the hung-before-any-wake wording while the check has no duty wake.
 Each such alert names the miss count of the `miss` event it follows, so the alert and the event log agree.
 

@@ -23,7 +23,7 @@ Each entry names the owning tool, the commands whose run repairs the file, and t
   Its kind is the policy schema, `skills/agent-fleet/references/policy-schema.yaml`.
 - The hang watch list, owned by `fleet_monitor_policy.py watch`: `watch add` and `watch remove`.
   Its kind is a mapping of captain name to a list of unique agent names, and it has no schema.
-- The event log, owned by `event_log.py`: `append`, `exception`, `ack`, and `outcome`.
+- The event log, owned by `event_log.py`: `append`, `exception`, and `ack`.
   Its kind is `agent-fleet-event-log`, with the schema of [Agent Fleet Files](file-formats-agent-fleet.md#event-log).
 
 The herdr pending queue is not in scope: each saved message is one NDJSON record, with its header, that only `herdr_send.py` writes and that an agent has no reason to open, and the tool already skips a record it cannot read.

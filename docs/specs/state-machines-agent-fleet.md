@@ -246,7 +246,7 @@ The transitions are:
 - `ambiguous` or `superseded` to `acknowledged` on `ack`.
 - `ambiguous` or `superseded` to `abandoned` on `actor_removed` or `retention_expired`.
 
-An acknowledgement is made by the event-log tool's `ack` command, which sets the record's state under the state file's lock and appends the audit event.
+An acknowledgement is made by the event-log tool's one `ack WAKE_ID [--outcome CODE]` command, which records receipt at once and takes the outcome with it or later by the same command, and sets the record's state under the state file's lock and appends the audit event.
 The daemon reads the stored state only, so a rotated or edited log changes nothing.
 A retry reuses the id, and the retry matches the record's reason set, so a reordered or extended reason set supersedes it.
 The reason sets are compared as sets of `code` and `subject`.
@@ -389,7 +389,7 @@ The miss count and rung survive a restart in the same record.
 A miss is written once per outcome window and never per delivery attempt.
 
 The reset outcome is a code from the closed list `board`, `notional`, `blocked_card`, `motion`, `fleet_full`, `minimum_working`, `duty_acted`, `duty_escalated`, and `duty_none_needed`.
-A duty outcome is recorded by the event-log tool's `outcome` command, which sets the check's state under the lock the way `ack` does.
+A duty outcome is recorded by the same `ack WAKE_ID --outcome CODE` command with the code `acted`, `escalated`, or `none_needed`, which sets the check's state under the lock (OQ-17f).
 Pane status is never an outcome.
 `duty_none_needed` counts only for a duty wake that carried no flag needing action.
 
