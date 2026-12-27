@@ -75,7 +75,7 @@ Rationale: An armada can run without a dedicated quartermaster while preserving 
 ### R-FLEET-147: Low-Work and Independent Duty Wake Triggers
 
 Captain wakes SHALL follow R-FLEET-008 and [Wake Triggers](../specs/backend-capacity.md#wake-triggers).
-An old policy containing `prompting.backlog_review_seconds`, `prompting.review_seconds`, or `gates.running_review_max_agents` SHALL load, and policy `check` and the daemon log SHALL name each as ignored.
+An old policy containing `prompting.backlog_review_seconds`, `prompting.review_seconds`, or `gates.running_review_max_agents` SHALL be refused as an old format (R-COMPAT-005), and policy `check` SHALL name each as removed.
 The captain outcome check SHALL open only after a delivered wake below the minimum and not full, and its second window SHALL start on delivery of the reminder.
 
 ### R-FLEET-148: No Idleness Within Backend Limits
@@ -92,10 +92,10 @@ The minimum SHALL be a floor, not a target, and a full fleet SHALL NOT trigger a
 
 ### R-FLEET-150: Full Fleets Hold Low-Work Wakes
 
-The daemon SHALL hold both `work-pending` and `backlog-review` while every backend the fleet can use is full or unavailable, and SHALL allow these wakes when fullness cannot be shown.
-The tick log SHALL name each held reason as `work-pending: fleet full` or `backlog-review: fleet full`.
-A held reason SHALL consume no cooldown and SHALL fire on the first tick after a thread frees when the captain is idle and the low-work state still holds; a released backlog review SHALL fire once.
-Hourly duties and hang reasons SHALL keep their cadence, and the hourly wake SHALL list an empty board when applicable even while full.
+The daemon SHALL hold `work_pending` while every backend the fleet can use is full or unavailable, and SHALL allow it when fullness cannot be shown.
+The tick log SHALL name the held reason as `work-pending: fleet full`.
+A held reason SHALL consume no cooldown and SHALL fire on the first tick after a thread frees when the captain is idle and the low-work state still holds.
+Routine duties and hang reasons SHALL keep their cadence, and the routine-duties wake SHALL list an empty board when applicable even while full.
 A full fleet SHALL collect neither an under-dispatch alarm nor a captain outcome miss.
 
 ### R-FLEET-220: Seats With No Entry Are Counted by Kind

@@ -12,23 +12,43 @@ Traces To: R-STATE-039, R-STATE-040, R-STATE-012, R-STATE-013, R-STATE-027, R-ST
 
 The fleet monitor's state file is `state.yaml`, kind `agent-fleet-monitor-state`, in the fleet's state folder.
 Its schema lists every key, and the monitor checks the file against it on load and before every write.
-Every key has a reader recorded beside the schema, and a key with no reader is refused by the schema test.
-Only the monitor and the commands named below write the file, and each write is under the file's lock.
+There is one such file for each fleet, and every top-level key has one owning module, or a stated owner for each part of it, the module that writes it and reads it back, named in the list below (R-STATE-040).
+No registry of readers is kept or tested, and a key that its owning module does not read is removed from the schema.
+Only the owning modules write the file, and each write is under the file's lock.
 The file holds explicit states and no flag that only makes sense with another flag.
 
 The top-level keys are these.
 
 - `meta`: `created` and `updated`.
+  Owner: `fleet_monitor.py`.
 - `heartbeat`: `at`, the time of the last completed tick, and `next_tick_due`.
+  Owner: `fleet_monitor.py`.
 - `daemon`: `state` (see [Daemon Health](state-machines-agent-fleet.md#daemon-health)), `backoff_seconds`, and `since`.
+  Owner: `fleet_monitor.py`.
 - `seats`: a map from `name@fleet` to the seat record below.
+  Owner: `seat_watch.py`, except the seat record's `session`, which `fleet_agents.py` owns because the launch and relaunch commands write it.
 - `captains`: a map from a captain's name to the captain record below.
+  Owner: `fleet_monitor.py`.
 - `checks`: the no-idle checks, a map from `<scope>:<subject>` to the check record of [Captain No-Idle Check](state-machines-agent-fleet.md#captain-no-idle-check).
+  Owner: `fleet_monitor.py`.
 - `wakes`: the uncertain wakes, a map from wake id to the record of [Uncertain Wake](state-machines-agent-fleet.md#uncertain-wake).
+  Owner: `fleet_monitor.py`.
 - `episodes`: the groups `hung_pane` and `missing_captain`, each a map from a name to the episode record of [Episodes](state-machines-agent-fleet.md#episodes).
+  Owner: `fleet_monitor.py`.
 - `degraded`: the active degraded conditions, a map from `<component>.<condition>` to its record.
+  Owner: `fleet_monitor.py` for the conditions of the component `fleet-monitor`, and `seat_watch.py` for those of the component `seat-watch`.
 - `notifications`: a map from a notification key to its record.
-- `grants`: a map from a grant id to `status`, per [Grants](state-machines.md#grants).
+  Owner: `fleet_notify.py`.
+- `readings`: a map from a pool name to the pool's readings, as the reading record below.
+  Owner: `meter_reader.py`.
+- `notional`: a map from a pool name to the notional gate's record for it, as below.
+  Owner: `fleet_monitor_policy.py`, whose `notional-gate` command is the gate.
+- `notes`: the agent notes' counters, as below.
+  Owner: `fleet_notify.py`.
+- `send_exceptions`: a map from an exception id to its record of `target`, `wrapper_error`, `result`, and `at`.
+  Owner: `event_log.py`, whose `exception` command writes it.
+- `grants`: a map from a grant record id to the grant's `status`, `started_at`, and `baseline`, the pool's `used` value at the grant's first use, with the last two null until the status is `started`, per [Grants](state-machines.md#grants).
+  Owner: `fleet_backends.py`.
 
 The seat record holds the state of one watched seat (R-STATE-012) and the data that a state needs beside it (R-STATE-008).
 
@@ -45,9 +65,17 @@ The captain record holds the state of one captain the monitor wakes (R-STATE-013
 
 - `state`: the result of the last tick, one of the [wake cycle](state-machines-agent-fleet.md#captain-wake-cycle) results.
 - `backoff`, `pacing`, `hold`, and `dispatch`, as [Per-Captain Wake Record](state-machines-agent-fleet.md#per-captain-wake-record) lists.
-- `backlog`: `state` and `last_wake_at`.
+- `routine_duties`: `state` and `last_wake_at`.
 - `cadence`: `duty_at` and `hang_at`, the times of the last delivered duty and hang wakes.
 - `stuck`: `state`, `draft_hash`, `ticks`, and `card_key`.
+
+The reading record of a pool holds `latest`, the newest reading, `latest_ok`, the newest readable reading, `latest_live`, the newest reading that was not a dry run, `latest_settled`, the newest readable reading of a window that was not pending, `last_no_drift`, the newest reading whose window drift was `none`, `day_start`, the first reading of the local day, and `recent`, a list of the readings whose value changed in the last 24 hours, oldest first.
+A reading is a record of `read_at`, `result` (`ok` or `unreadable`), `dry_run`, and, for `ok`, `type`, the value type from the closed list `used_percent`, `used_amount`, and `balance_amount`, as [Windows and Readings](fleet-budget.md#windows-and-readings) defines, `used`, `start`, `resets`, `drift`, `early_reset`, and the optional `free_resets`, `applicable`, and `free_expires`, or, for `unreadable`, `error`.
+Each field holds a reading or null, and nothing in the log is read to find any of them.
+
+The notional gate's record of a pool holds `seats`, a map from a seat name to `kind`, `model`, `effort`, `started_at`, `used`, and `resets`, written when the gate allows the seat and removed when the seat's task leaves `in_progress`, `burn_check`, null or a record of `started_at`, `used`, and `resets`, and `burn`, a map from a model to a map from an effort to a list of the last ten measured points per hour, oldest first.
+
+The notes record holds `last_shown`, a map from a note level to the time of the last note shown at that level, `held`, a list of records of `key`, `at`, and `cause` (`rate_limit` or `quiet_hours`) for the notes held since the last note shown, and `recent`, a list of records of `at`, `level`, and `result` for the notes of the last 24 hours, oldest first.
 
 A reload that changes a captain's work area or name removes that captain's record.
 An example, shortened:
@@ -79,7 +107,7 @@ seats:
 captains:
   captain:
     state: delivered
-    backlog:
+    routine_duties:
       state: idle
       last_wake_at: 2026-12-27T11:04:05-05:00
 checks: {}
@@ -89,6 +117,13 @@ episodes:
   missing_captain: {}
 degraded: {}
 notifications: {}
+readings: {}
+notional: {}
+notes:
+  last_shown: {}
+  held: []
+  recent: []
+send_exceptions: {}
 grants: {}
 ```
 
@@ -111,11 +146,12 @@ The closed list is the data file `skills/agent-fleet/assets/event-names.yaml`, w
 
 The event names are these.
 
-- Budget: `meter`, `grant_add`, `grant_remove`, `grant_start`, `notional_start`, `burn`, `window_end`, `day_end`, `budget_end`, and `budget_override`.
+- Budget: `meter`, `carried`, `jump`, `amount`, `amount_warn`, `amount_stop`, `spill`, `stop`, `breach`, `floor`, `early_reset`, `reset_usable`, `reset_expiring`, `window_drift`, `meter_up`, `meter_down`, `budget_add`, `meter_command`, `window_end`, `day_end`, `grant_start`, `notional_start`, `burn`, `budget_end`, and `budget_override`.
+- Agents lane and rename changes: `agent_lane_move`, `agent_lane_map`, `agent_lane_board`, `agent_lane_watch`, `agent_rename_move`, `agent_rename_map`, `agent_rename_policy`, `agent_rename_watch`, `agent_trust`, and `agent_entry_change`.
 - Backends: `backend_add`, `backend_set`, `backend_unset`, `backend_remove`, `backend_limit_set`, `backend_limit_move`, `backend_limit_remove`, and `over_allocation`.
 - Agents and seats: `agent_launch`, `agent_relaunch`, `agent_stop`, `seat_new`, `seat_gone`, `watch_miss`, `watch_drop`, and `watch_drop_failed`.
-- Wakes and checks: `miss`, `checked`, `outcome`, `review_wake`, `review_retry`, and `ack`.
-- Health and notices: `degraded`, `recovered`, `notify`, `delivery`, `alert_opened`, `alert_closed`, and `note`.
+- Wakes and checks: `miss`, `checked`, `outcome`, `review_wake`, `review_retry`, `ack`, `wake_delayed`, and `backend_check`.
+- Health and notices: `degraded`, `recovered`, `notify`, `delivery`, `alert_opened`, `alert_closed`, `note`, and `send_exception`.
 
 The list is the initial closed list, and [Open Questions](open-questions.md) asks that it be checked against every line family that the code writes today.
 
@@ -158,18 +194,18 @@ Every other field keeps its name and meaning.
 
 ## Alert File
 
-Traces To: R-STATE-001, R-FMT-024
+Traces To: R-STATE-001, R-FMT-024, R-FMT-011
 
-An operator alert is one YAML file in the operator's inbox, kind `agent-fleet-alert` (P-04).
+An operator alert is one inbox file in the operator's inbox, with `kind: agent-fleet-message` and `message_kind: alert` (P-04).
 It replaces the old header line, the appended trailer line, and the file name suffix.
+Its front matter has the fields of [Inbox Files](#inbox-files) and the fields below, and the alert's text is the body.
 
 - `id`: an opaque id, which is also the file stem, with a compact time.
 - `key`: the episode's key, which is a stored field and is never read back from the file name.
 - `class`: the episode class, set when the alert opens.
 - `state`: `open`, `closed`, or `damaged` as [Operator Alert](state-machines-agent-fleet.md#operator-alert) defines, where `damaged` is only ever read and never written.
-- `opened_at` and `closed_at`: the times, with `closed_at` null while open.
-- `from` and `to`: addresses.
-- `text`: the alert's text for people.
+- `closed_at`: the time the alert closed, null while open.
+  The time it opened is the `sent` field, so no instant is stored twice (R-FMT-016).
 
 ## Inbox Files
 
@@ -178,7 +214,9 @@ Traces To: R-FMT-010, R-FMT-011, R-FMT-012, R-FMT-013, R-FMT-032, R-FMT-035, R-F
 Every inbox file is front matter and a body.
 A file's kind is in its front matter, so no file is classified by its name or by sniffing.
 
-A message, kind `agent-fleet-message`, has these front matter fields in order: `schema`, `kind`, `id`, `from`, `to`, `sent`, `subject`, `in_reply_to`, and `pane`.
+Every inbox file has `kind: agent-fleet-message`, one schema, and a `message_kind` field from the closed list `message`, `wake`, and `alert` (OQ-11).
+The common front matter fields, in order, are `schema`, `kind`, `message_kind`, `id`, `from`, `to`, `sent`, `subject`, `in_reply_to`, and `pane`.
+A message has `message_kind: message` and only the common fields.
 
 - `id`: unique within the fleet, built as the compact local time, the sender's name, and the recipient's name, joined with hyphens, with `-<n>` after a clash.
   It is also the file stem, so the file is `<id>.md`.
@@ -189,7 +227,7 @@ A message, kind `agent-fleet-message`, has these front matter fields in order: `
 - `pane`: the sender's herdr pane, when known.
 
 A message is never changed after it is written, and its read state is the folder that holds it, `read/` for read and the inbox top for unread (R-FMT-013).
-A wake file, kind `agent-fleet-wake`, has `schema`, `kind`, `id` (the wake id), `from`, `to`, `sent`, `expires`, `reasons` (a list of `code` and `subject` records), and `state`.
+A wake file has `message_kind: wake`, and beside the common fields it has `expires`, `reasons` (a list of `code` and `subject` records), and `state`; its `id` is the wake id.
 The wake id is the file stem, and `state` is one of the wake file states of [Wake File](state-machines-agent-fleet.md#wake-file) (P-05).
 The body of a wake file is the wake text and may stay free text.
 An example message:
@@ -198,6 +236,7 @@ An example message:
 ---
 schema: 1
 kind: agent-fleet-message
+message_kind: message
 id: 20261227T150405-0500-captain-worker1
 from: captain@demo
 to: worker1@demo
@@ -209,15 +248,77 @@ Please review the change on the branch and reply when done.
 
 ## Budget Watch File
 
-Traces To: R-FMT-024, R-OUT-012, R-STATE-040
+Traces To: R-FMT-024, R-OUT-012, R-STATE-040, R-FMT-025
 
-The budget watch file, kind `agent-fleet-budget-watch`, keeps its keys and changes these values.
+The budget watch file, kind `agent-fleet-budget-watch`, holds `pools`, a map from pool name to the pool's watch state, and each pool state holds these keys.
 
-- A candidate window is `window: {start, resets}`, two fields, in place of the string `<start>|<resets_at>` (P-09).
-- A degraded key is `degraded: {component, condition}`, two fields, in place of `<component>: <what>` (P-09).
-- A delivery outcome of an alert is a record of `recipient`, `outcome`, and `exit_code`, with `outcome` from the closed list of [Budget Reading and Alert](state-machines-agent-fleet.md#budget-reading-and-alert) (P-11).
-- An alert's delivery progression is `state` and `steps_done`, in place of the booleans `complete`, `logged`, and `inbox`.
-- A recipient list is a list of records, and an empty list is `[]` and never the word `nobody`.
+- `last_sample`: the previous reading, a record of `used`, `read_at`, `window`, and the optional `target`, `day_target`, and `spent`.
+- `last_window`: the pool's newest window shortfall, a record of `at`, `used`, `target`, and `short`, or null before the first window ends.
+- `down` and `failures`: whether the meter is marked down, and the count of consecutive unreadable reads.
+- `book`: a map from an alert's key to the alert record of [Budget Reading and Alert](state-machines-agent-fleet.md#budget-reading-and-alert), kept for today and yesterday only.
+- `amount_markers`: a list of marker records, kept for today and yesterday only.
+
+A window is the record `{start, resets, read_at, drift, early_reset}` wherever one is stored, in place of the string `<start>|<resets_at>` (P-09).
+`start` and `resets` are times, `read_at` is the time of the reading that showed the window, and `drift` is the closed-list state of the window's drift, one of `none`, `moved`, and `mismatch`, with `early_reset` as its own field of the window and not a drift state.
+A degraded key is `degraded: {component, condition}`, two fields, in place of `<component>: <what>` (P-09).
+
+An alert record holds `day`, `type`, `pool`, `window`, `scope`, `line`, `values`, `text`, `recipients`, `workers`, `worker_text`, `outcomes`, and `state`.
+
+- `recipients` and `workers` are lists of records, each with `recipient` as a `name@fleet` address, and an empty list is `[]` and never the word `nobody`.
+- `outcomes` is a list of records of `recipient`, `outcome`, and `exit_code`, with `outcome` from the closed list of [Budget Reading and Alert](state-machines-agent-fleet.md#budget-reading-and-alert) (P-11).
+- `state` and `steps_done` are the alert's delivery progression, in place of the booleans `complete`, `logged`, and `inbox`.
+
+A marker record holds `type`, `window`, `scope`, `line`, and `day`, which are the four parts that the old key joined with a vertical bar and the day of its last sighting (P-09).
+No stored key is a string that holds several fields.
+
+## Budget Records File
+
+Traces To: R-FMT-024, R-FMT-025, R-FMT-014, R-FMT-018
+
+The budget record store, kind `agent-fleet-budget-records`, is host-wide, in the quartermaster's state folder, and only `add` and `end` write it.
+It holds `records`, a list in the order written, and each record keeps the fields of [Writing Records](fleet-budget.md#writing-records) with these changes.
+
+- `id` is `<pool>-<type>-<compact local time of set_at>`, with `-2`, `-3` added for two records of the same pool and kind in one second.
+- `set_by` is a record of `address`, a `name@fleet` string, `role`, and `pane`, with the pane as its own field (R-FMT-032).
+- Every time follows the stored time form, and `until` and `due` may be absent.
+
+## Backend Seats File
+
+Traces To: R-FMT-024, R-FMT-025, R-STATE-040
+
+The record of the backend each live agent runs on, kind `agent-fleet-backend-seats`, is host-wide, in the quartermaster's state folder, written under a lock.
+It holds `seats`, a list of records, each with `fleet`, `agent`, `backend`, and `started_at`.
+Every read prunes the list against the live herdr listing, so a closed seat frees its place without a command.
+
+## Temp Agents File
+
+Traces To: R-FMT-024, R-FMT-025
+
+The record of temporary agents, kind `agent-fleet-temp-agents`, sits beside the backend seats file, written under a lock.
+It holds `agents`, a list of records, each with `fleet`, `agent`, `pane`, and `started_at`.
+A row matches a live seat only by both agent name and pane, as [Seats With No Entry](backend-capacity.md#seats-with-no-entry) states.
+
+## Pace File
+
+Traces To: R-FMT-024, R-FMT-025, R-OUT-001
+
+The check-in result file, kind `agent-fleet-pace`, is the YAML document that `fleet-budget check-in` prints, with the header added, written to the quartermaster's state folder in place of a second form.
+It holds `generated_at`, `records`, `pools`, and `alerts_today`, as [Check-In](fleet-budget.md#check-in) shows, and it is replaced whole by each check-in.
+
+## Hang Watch File
+
+Traces To: R-FMT-024, R-FMT-025, R-STATE-038
+
+The hang watch list, kind `agent-fleet-hang-watch`, is in the fleet's configuration folder and is written only by `fleet-monitor-policy watch`.
+It holds `captains`, a map from a captain's name to a list of watch records.
+A watch record holds `name`, a herdr name, or `pane`, a pane id for a seat that herdr cannot name, and the miss count of the name lives in the monitor state file (R-STATE-038).
+
+## Fleet Rename Record
+
+Traces To: R-FMT-024, R-FMT-025
+
+The record of a fleet rename in progress, kind `agent-fleet-fleet-rename`, is the file `.fleet-rename.yaml` in the `fleets` folder.
+It holds `old`, `new`, and `started_at`, and the command removes it after the last step.
 
 ## Backend Registry
 
@@ -229,16 +330,18 @@ The host-wide backend registry, kind `agent-fleet-backend-registry`, keeps its k
 - `reserved_for`: a fleet name, required when `status` is `reserved` and refused otherwise.
 - `away_until`: a time, required when `status` is `away` and refused otherwise.
 - `suspect_since` and `last_check_at`: times, present when `status` is `suspect`.
+- `consecutive_failures`: an integer, present when `status` is `suspect`.
+- `set_by` and `set_at`: the address and the time of the last change of `status`, always present (R-STATE-068).
 
 ## Policy and Fleet Configuration
 
-Traces To: R-STATE-061, R-STATE-060, R-STATE-063, R-STATE-050, R-FMT-024
+Traces To: R-STATE-061, R-STATE-060, R-STATE-063, R-STATE-066, R-STATE-050, R-FMT-024
 
 The policy, kind `agent-fleet-policy`, and the fleet configuration, kind `agent-fleet-config`, keep their keys and add the header.
-The policy adds two optional keys under `prompting`.
+The policy keeps `prompting.duty_seconds`, the period of the routine-duties wake, and adds these optional keys.
 
-- `wake_cadence`: `daily`, `hourly`, or `every-4-hours`, defaulting to `every-4-hours`.
-- `backlog_review_period_seconds`: an integer of at least 60, defaulting to the cadence's seconds.
+- `prompting.duty_seconds`: an integer of at least 60, in seconds, defaulting to 14400.
+- `prompting.check_in_delay_bound_seconds`: the longest time that the routine-duties wake waits for an idle captain; an integer of at least 60, in seconds, defaulting to the value of `prompting.duty_seconds`.
+- `backend_check`: a mapping with `every_seconds`, an integer of at least 60 defaulting to 900, and `limit_seconds`, an integer of at least 1 defaulting to 60.
 
-The key names are the specification's choice and are listed in [Open Questions](open-questions.md).
 The policy command is the one validating writer, and its three validation points do not change.

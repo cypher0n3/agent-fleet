@@ -21,7 +21,7 @@ Every command SHALL use the file named by `--file`, else the file named by the `
 
 ### R-TODOS-003: Missing File
 
-Every command except `init` SHALL exit with code 1, print an error to standard error, and create no file when the file does not exist.
+Every command except `init` SHALL exit with code 1, report an error record, and create no file when the file does not exist.
 
 ### R-TODOS-004: Success Exit Code
 
@@ -333,13 +333,13 @@ Amended by: R-STATE-009.
 
 ### R-TODOS-057: Absent Status and Priority
 
-A task with no `status` SHALL be treated as `pending`, and a task with no `priority` as `medium`.
+A task with no `status` SHALL be repaired to `pending` with a note (R-OUT-023), and a task with no `priority` SHALL be treated as `medium`.
 
 ## List and Show Requirements
 
 These requirements define what `list`, `show`, and `meta` print.
 
-Amended by: R-STATE-009.
+Amended by: R-OUT-023, R-STATE-009.
 
 ### R-TODOS-058: Open Tasks by Default
 
@@ -454,14 +454,17 @@ A task MAY carry `refs`, a list of entries that each hold a `kind` and an `id`, 
 
 A ref's kind SHALL be one of the built-in kinds the [Task Management](../specs/task-management.md#ref-kinds) specification lists, which include `other`, or a kind added by the board's settings or the user's settings file.
 
-### R-TODOS-090: Kind Slips Are Corrected
+### R-TODOS-090: Kind Slips Are Repaired by Rule
 
-A kind given to `add`, `update`, `list`, or `refs` that differs only in case from a known kind, or is a clear misspelling of exactly one known kind, SHALL be read as that kind, with a `Note:` line on standard error that names both.
-A misspelling equally close to two known kinds SHALL be an error that names both.
+A kind given to `add`, `update`, `list`, or `refs` SHALL be repaired only by the deterministic steps of R-FLEET-250 that resolve to exactly one known kind: a difference of case, a difference of separators, or a match in the alias dictionary, with a note record that names both.
+A value that matches two known kinds by a step SHALL be an error that names both, and a misspelling SHALL NOT be repaired by fuzzy or edit-distance matching (R-FLEET-251).
+Known kinds close to an unrepairable value MAY appear as candidates in the refusal, and SHALL NOT be applied.
+
+Amended by: R-FLEET-250.
 
 ### R-TODOS-091: Unknown Kind
 
-A kind that is neither known nor a clear misspelling of a known kind SHALL make the command exit with code 1 and change nothing, with an error that names the board's settings, the user's settings file, and the kind `other`.
+A kind that is neither known nor repaired by a deterministic step SHALL make the command exit with code 1 and change nothing, with an error that names the board's settings, the user's settings file, and the kind `other`.
 
 ### R-TODOS-092: Ref Input Forms
 
@@ -478,7 +481,7 @@ A kind that is neither known nor a clear misspelling of a known kind SHALL make 
 ### R-TODOS-095: Trackers
 
 A ref's `tracker` SHALL name a tracker defined in the board's settings, the user's settings file, or the built-in trackers `github`, `gitlab`, and `jira`.
-A tracker name SHALL have its slips corrected as R-TODOS-090 does for kinds, and an unknown tracker SHALL make the command exit with code 1 and change nothing.
+A tracker name SHALL be repaired by rule as R-TODOS-090 does for kinds, and an unknown tracker SHALL make the command exit with code 1 and change nothing.
 
 ### R-TODOS-096: Tracker Links
 

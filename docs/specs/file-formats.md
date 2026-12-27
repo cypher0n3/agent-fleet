@@ -47,9 +47,7 @@ The kinds are one closed list in the module `file_kinds` of `agent-fleet-lib`, o
 - `agent-fleet-monitor-state`: the monitor state file.
 - `agent-fleet-wake-log`: the wake log.
 - `agent-fleet-event-log`: the event log.
-- `agent-fleet-alert`: an operator alert file.
-- `agent-fleet-message`: an inbox message.
-- `agent-fleet-wake`: a wake file in an inbox.
+- `agent-fleet-message`: an inbox file, whatever its message kind.
 - `agent-fleet-backend-registry`: the host-wide backend registry.
 - `agent-fleet-budget-watch`: the budget watch file.
 - `agent-fleet-todo`: a task file.
@@ -58,9 +56,15 @@ The kinds are one closed list in the module `file_kinds` of `agent-fleet-lib`, o
 - `agent-fleet-work-log-day`: a work log day file.
 - `agent-fleet-saved-message`: a saved send message.
 - `agent-fleet-deliverer-log`: the background deliverer's log.
+- `agent-fleet-budget-records`: the budget record store.
+- `agent-fleet-backend-seats`: the record of the backend each live agent runs on.
+- `agent-fleet-pace`: the budget check-in result file.
+- `agent-fleet-temp-agents`: the record of temporary agents.
+- `agent-fleet-hang-watch`: the hang watch list.
+- `agent-fleet-fleet-rename`: the record of a fleet rename in progress.
 
-The inbox kinds `agent-fleet-message`, `agent-fleet-wake`, and `agent-fleet-alert` are also the message kinds of R-FMT-011.
-The mail tool's `kind` value for an item is the file kind, so one field and one list serve both requirements, and the choice is recorded in [Open Questions](open-questions.md).
+Every inbox file has the one kind `agent-fleet-message` and one schema, and a separate field `message_kind` holds its message kind from the closed list `message`, `wake`, and `alert` (R-FMT-011, OQ-11).
+The field `kind` names only the file format, in every file.
 
 ## Closed Lists
 
@@ -70,7 +74,7 @@ A closed list is defined in one place and read from there.
 The lists that belong to a state machine are defined in its owning module and published in its section.
 The other lists are in the data file `skills/agent-fleet-lib/assets/closed-lists.yaml`, one key for each list, and the gate's table test compares it with this documentation and with the code.
 The lists are: the file kinds, the event names, the skip codes, the remedy codes, the notes codes, the error codes, the reset outcomes, the send outcomes and reasons, the dead reasons, the reserved sender names, the address types, and the agent types.
-A value is lowercase snake_case, with the three wake cadence values of the requirements, `daily`, `hourly`, and `every-4-hours`, as the one exception, because they are written as the requirement writes them.
+A value is lowercase snake_case, with no exception: the wake cadence is stored as a number of seconds, and its presets are setup choices only.
 A tool refuses a value that is not in its list, and a tool never adds a value to a list at run time.
 
 ## Time Forms
@@ -86,6 +90,8 @@ A task's `due` stays a date, `YYYY-MM-DD`, with no time of day.
 A file holds an instant once.
 A record never holds the same instant in two fields or two forms, so the herdr saved message drops its second expiry field.
 
+A required time field is never null, and no record is exempt from the schema because it was migrated (R-MIG-004).
+A field that is null in the formats above is optional by design, such as `closed_at` while an alert is open.
 A tool reads a time from a timestamp field, and from nothing else.
 It never reads a time from an id or a file name, and it never reads a time from the name of a backup file.
 
@@ -100,7 +106,8 @@ A work log entry's instants carry the root's offset at that moment.
 
 Traces To: R-FMT-018, R-FMT-019, R-FMT-020, R-FMT-032, R-FMT-033, R-FMT-034, R-FMT-028
 
-A stored reference to an agent is the string `name@fleet`.
+A stored reference to an agent for plain attribution, which says who sent or who wrote, is the string `name@fleet`.
+A stored reference for assignment or acting, which says who is assigned or who acted, is an identity record (R-FMT-018, R-FMT-033, OQ-12).
 The operator is `operator@<fleet>`, the fleet monitor is `fleet-monitor@<fleet>`, and a lane is `<lane>@<fleet>`.
 A pane is never part of an address, and it is stored in its own `pane` field when it is known.
 
@@ -108,9 +115,12 @@ A tool that accepts a bare name resolves it to `name@fleet` with the one resolve
 The reserved sender names, `operator` and every name beginning `operator`, and `fleet-monitor`, are one closed list in the module `identity`, and they are compared without regard to case.
 Names are matched without regard to case on input, and the stored name keeps the spelling of its key in the agents map.
 
-Where a stored item needs more than an address, it holds the identity as a record with `name`, `fleet`, and `type`, and `kind` when the TUI kind is known.
-The `name@fleet` string is the form of command input and display, and the reference form of items that need only the address, such as `from`, `to`, `by`, and `claim.by`.
-Which items hold a record is in each file's section, and the owner is asked to confirm the reading in [Open Questions](open-questions.md).
+An identity record has `name`, `fleet`, and `type`, and `kind` when the TUI kind is known.
+The `name@fleet` string is also the form of command input and display.
+
+These fields hold the string, as plain attribution: a message's `from` and `to`, the event log's `actor`, a decision card's `requester`, `owner`, `answer.by`, and `recorded_by`, a work log entry's `agent` and each append's `by`, a saved message's `from`, and the `recipient` of a budget alert.
+These fields hold the record, as assignment or acting: a task's `assignee`, a task's `claim.by`, the `actor` of every entry in a task's `status_history` and in a decision card's `history`, and the `applied_by` of a card's `interim` mapping.
+A field of any other file holds the form of its own section.
 
 The `type` of an identity is an agent type, `human`, or `lane`.
 The agent types are the closed list read from the host skills collection's agent definitions, whose file stems are the type names, such as `researcher`, `reviewer`, `coder`, and `investigator`.
@@ -132,7 +142,7 @@ The derived fields removed are these.
 - A task's `completed` time (see [Task File](file-formats-task-management.md)).
 - A work log day file's `meta.id`, which is its file name, and `meta.timezone`, which is its folder's code.
 - A decision card's filing in an `open` or an `answered` list, which the `status` field already says, so the two lists become one.
-- The stored `violation` flag of a no-idle check, the `unresolved_wakes` list, the `pending_reasons` copy, and the `clock.backlog` stamp of the monitor state.
+- The stored `violation` flag of a no-idle check, the `unresolved_wakes` list, the `pending_reasons` copy, and the `clock.backlog` stamp, and the separate backlog-review period of the monitor state.
 
 A day file stores at its top level only what neither its name nor the root file gives, which is its `meta.created`, `meta.updated`, and `meta.last_entry`.
 
@@ -143,8 +153,10 @@ Traces To: R-FMT-024, R-MIG-003, R-STATE-039
 Each tool-maintained file has one schema file in the repository, in the `assets/` folder of its owning skill, written in the schema subset that `schema_lite` checks.
 The tool checks the file against the schema on every load and before every write.
 A write that fails the check changes nothing and reports the error record `validation_failed` with the schema path of the first failure.
-The monitor state file's schema lists every key (R-STATE-039), and a registry beside it names the reader of each key (see [No State From Logs and No Unread Fields](state-machines.md#no-state-from-logs-and-no-unread-fields)).
-The schemas are the published formats that a separate migration tool reads to write files that the suite accepts.
+The monitor state file's schema lists every key (R-STATE-039), and the specification names the owning module of each key (R-STATE-040, [Monitor State File](file-formats-agent-fleet.md#monitor-state-file)).
+These per-kind schema files, listed in the index below, are the one source of the formats.
+A separate migration tool reads them to write files that the suite accepts, and it loads them once they are published.
+Until then the migration tool keeps its own `assets/formats.yaml`, written from these specifications; that file is a stopgap and not a second source, and it is replaced by the schema files, never kept beside them.
 An index file, `skills/agent-fleet-lib/assets/schemas.yaml`, lists each kind, its current schema version, and the schema file's path.
 
 ## Agent-Only Short Records
@@ -166,7 +178,7 @@ Traces To: R-FMT-029
 - P-05: [Inbox Files](file-formats-agent-fleet.md#inbox-files).
 - P-06: [Task File](file-formats-task-management.md#assignee).
 - P-07: [Decision Log File](file-formats-decision-log.md#evidence).
-- P-08: [Decision Log File](file-formats-decision-log.md#kinds-and-notes).
+- P-08: [Decision Log File](file-formats-decision-log.md#types-and-blocking).
 - P-09: [Budget Watch File](file-formats-agent-fleet.md#budget-watch-file).
 - P-10: [Typed References](#typed-references).
 - P-11: [Budget Watch File](file-formats-agent-fleet.md#budget-watch-file).
@@ -178,8 +190,18 @@ Traces To: R-FMT-029
 
 ## Typed References
 
-Traces To: R-FMT-029
+Traces To: R-FMT-029, R-TODOS-089, R-TODOS-090, R-TODOS-091
 
 A reference to another item is a record of `kind`, `id`, and optionally `tracker` and `url`, the shape the task file already uses for `refs`.
 The work log's `refs` and the decision log's `blocks` take this shape (P-10).
-The `kind` values are the task file's ref kinds, one closed list.
+The built-in kinds are these, `other` covering anything not listed.
+This list and the `ref_kinds` setting below are the only definition of a reference kind, and the task file, the work log, and the decision log all use it.
+
+- Agile and tracker units: `initiative`, `epic`, `feature`, `story`, `task`, `subtask`, `bug`, `spike`, `issue`, `pr` for a pull or merge request, `milestone`, `release`, `sprint`, `requirement`, and `spec`.
+- Generic structure: `project`, `component`, `module`, `area`, `system`, `document`, and `section`.
+- Writing: `book`, `part`, `chapter`, `scene`, `character`, `plot-thread`, and `location`.
+- Games: `level`, `quest`, `mechanic`, `asset`, `encounter`, and `build`, with `character` shared with writing.
+- `other`.
+
+The settings key `ref_kinds`, a list of unique kind names in the board's `config` mapping and in the user's settings file, adds kinds to the built-in list, as [Settings](task-management.md#settings) describes.
+A kind that is in neither the built-in list nor `ref_kinds` is refused with the error code `unknown_ref_kind`, as [Ref Kinds](task-management.md#ref-kinds) describes, and the decision log's `--blocks` and the work log's `--ref` switches resolve a kind the same way.

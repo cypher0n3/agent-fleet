@@ -81,12 +81,11 @@ The daemon SHALL NOT fall back to the pane ID of an agent whose pane holds only 
 
 ### R-FLEET-008: Wake Reasons
 
-The daemon SHALL wake an idle or done captain below `gates.min_other_agents_working` only when the fleet is not full, using `work-pending` when ready work exists and `backlog-review` otherwise.
+The daemon SHALL wake an idle or done captain below `gates.min_other_agents_working` only when the fleet is not full, using `work_pending` when ready work exists, and, when none exists, leaving the backlog review to the routine-duties wake (R-STATE-060).
 For this trigger, ready work SHALL mean actionable tasks with status `pending`; `in_progress` tasks alone SHALL NOT count as ready work.
-`work-pending` SHALL repeat under the cooldown and hourly cap.
-`backlog-review` SHALL fire once per entry into that state and SHALL stay pending until delivered while the state holds.
-`hourly-duties` SHALL fire independently every `prompting.duty_seconds`, including while the captain is working.
-`stall-likely` and `blocked: <agent>` SHALL reach a working captain under the hang-watch cadence.
+`work_pending` SHALL repeat under the cooldown and hourly cap.
+`routine_duties` SHALL fire every `prompting.duty_seconds`, as the one combined wake of R-STATE-060, delayed while the captain is working under R-STATE-062 and R-STATE-069 and never skipped.
+`stall_likely` and `blocked: <agent>` SHALL reach a working captain under the hang-watch cadence.
 Blocked tasks, running reviews, and no-idle reminders SHALL be wake content rather than independent captain wake reasons.
 `stuck-input` SHALL remain an operator-facing signal rather than a wake delivery.
 
@@ -357,7 +356,7 @@ The watcher SHALL report why each seat went away, telling a seat whose process e
 The watcher SHALL reconcile against the live herdr listing when it starts, so that a gap between runs loses no seat change.
 While subscribed, the watcher SHALL also reconcile against the live listing at a fixed interval, so that an event the stream missed still reaches the hang watch list.
 When the event stream drops or herdr restarts, the watcher SHALL fall back to polling the listing and SHALL retry the subscription with backoff.
-Only one seat watcher SHALL run per fleet: a watcher started while another holds the fleet's instance lock SHALL change and log nothing, print why to standard error, and exit with its own documented status.
+Only one seat watcher SHALL run per fleet: a watcher started while another holds the fleet's instance lock SHALL change and log nothing, report why as an error record, and exit with the exit reason `lock_held`.
 
 ### R-FLEET-033: Repository Hygiene Counter
 
@@ -485,11 +484,11 @@ These requirements define how captains and the quartermaster avoid ending a wake
 
 A captain or the quartermaster SHALL NOT end a wake idle with nothing in motion while backend limits permit dispatch.
 Ready work waiting for a thread SHALL be queued work rather than idleness.
-When a captain is woken for `backlog-review` and its board has no actionable work, it SHALL, in that same wake, reach one of these outcomes:
+When a captain is woken with a backlog review and its board has no actionable work, it SHALL, in that same wake, reach one of these outcomes:
 
 - refill the board from directed sources, which are operator decisions, open issues, approved plans and specifications, and review findings on its own work;
 - queue notional work under R-FLEET-046;
-- record a `blocked: need direction` card in the decision log and escalate to the admiral and the operator.
+- record a blocking card (`blocking: true`) in the decision log that asks for direction, and escalate to the admiral and the operator.
 
 Reaching the configured working-agent minimum SHALL clear the captain outcome check without a miss.
 A wake that ends with none of these outcomes SHALL be a protocol violation.
@@ -527,7 +526,7 @@ Rationale: One wording cannot drift from itself.
 ### R-FLEET-048: Captain Outcome Checks
 
 For a delivered wake while the fleet is below its minimum and not full, the daemon SHALL open a visible-outcome check with a configured window, 10 minutes by default.
-A visible outcome SHALL be any of: a board change, a dispatch, a notional-work entry, or a `blocked: need direction` card.
+A visible outcome SHALL be any of: a board change, a dispatch, a notional-work entry, or a blocking decision-log card that asks for direction.
 A fleet at its minimum or full SHALL NOT collect a captain outcome miss.
 The daemon's outcome check SHALL stay independent of the captain and SHALL NOT be judged by the captain.
 An outcome SHALL be work evidence and never pane status, and a wake deferred for an occupied input box SHALL NOT count as a miss.
@@ -545,7 +544,7 @@ A window that closes with no visible outcome SHALL be a miss, and the daemon SHA
 3. Third miss, or a captain pane that is hung or unreadable: alert the operator.
 
 A captain SHALL have one ladder across qualifying delivered wakes and reminder content, a miss SHALL be recorded once per outcome window and not per delivery attempt, and an undelivered reminder SHALL remain pending until the next eligible wake.
-A rotation of the event log SHALL NOT restart a ladder below its last recorded rung, and each rotation SHALL carry each ladder's newest miss or outcome-check line forward into the new log, marked as carried and otherwise unchanged.
+A rotation of the event log SHALL NOT restart a ladder below its last recorded rung, because the rung and the miss count are stored in the check's record of the monitor state file and the rotation carries nothing forward.
 The daemon SHALL NOT answer an approval dialog, which is a blocked state carded to the operator.
 A captain or quartermaster pane SHALL count as hung or unreadable when herdr reports it blocked or unknown, or a read fails, continuously for one outcome window.
 A captain pane that is hung or unreadable for one outcome window before any delivered wake, so with no outcome check open, SHALL raise the same operator alert, once per episode, unless the captain is missing, which has its own alert.
@@ -559,11 +558,11 @@ Before a captain counts as missing, the daemon SHALL fall back to matching the c
 A wake that finds a captain or a watched seat only by fallback or missing by name SHALL carry the herdr rename fix for the captain to run, and the fix SHALL end once the names are fixed.
 The missing-captain alert and the wake SHALL give the rename remedy only when the installed herdr has `herdr agent rename`, and otherwise SHALL say to restart the agent under the name.
 A visible outcome SHALL reset the ladder, and every rung SHALL be written to the fleet event log.
-The miss count SHALL be read back from the fleet event log, where the daemon records each review wake and its outcome.
+The miss count SHALL be stored in the check's record of the monitor state file, and the fleet event log SHALL hold the history of each review wake and its outcome as an audit copy that no tool reads back.
 
 Rationale: Escalating by steps gives a captain one firmer chance before a human is pulled in.
 
-Amended by: R-STATE-027.
+Amended by: R-STATE-027, R-STATE-026.
 
 ### R-FLEET-050: Quartermaster Outcome Checks
 
@@ -634,7 +633,7 @@ Rationale: Captains, not the daemon, know their work, so visibility lets them st
 
 ### R-FLEET-055: Backend Section in Dispatch Wakes
 
-Every dispatch-encouraging wake (`work-pending`, `backlog-review`, or `hourly-duties`) SHALL carry the backend section specified in [Wake Section](../specs/backend-capacity.md#wake-section), with a reminder to stay within limits and one line per backend the fleet uses or has a limit on, plus unassigned agents.
+Every dispatch-encouraging wake (`work_pending` or `routine_duties`) SHALL carry the backend section specified in [Wake Section](../specs/backend-capacity.md#wake-section), with a reminder to stay within limits and one line per backend the fleet uses or has a limit on, plus unassigned agents.
 Each backend line SHALL give the backend's status, for local backends its live load read within a short timeout (or `load unknown`, with Ollama's loaded-model count shown as `load unknown (<n> models loaded)` under R-FLEET-145), and this fleet's `agents` count (`agents <total> (<working> working)`) against this fleet's lane limit there, omitting `notes` to keep wakes short.
 Each available backend with a fleet limit SHALL show spare threads, or `unknown` when unreadable, with `OVER LIMIT` replacing spare when over the limit.
 Unavailable backends and backends with no fleet limit SHALL omit spare.
@@ -660,7 +659,7 @@ Rationale: Closing seats at a hard cap overshoots it, and a leftover allocation 
 
 ### R-FLEET-057: Operator Grants and Lower-Only Overrides
 
-A grant SHALL be a time-boxed entry in the fleet-monitor policy naming a pool, an amount, an expiry, and who made it, as R-FLEET-099 states, and SHALL NOT be a decision-log card.
+A grant SHALL be a time-boxed budget record naming a pool, an amount, an expiry, and who made it, with its status and start baseline kept in the fleet monitor's state file and not in the policy, which holds only who may grant what (OQ-17c), and SHALL NOT be a decision-log card.
 A grant SHALL replace the reserve, pace gate, and reset-eve limits, and only those, for its pool, amount, and expiry.
 Notional work under a grant SHALL still use only the pool's cheap models, unless the grant itself names models, and the burn check SHALL stay in force.
 A grant whose recorded start baseline is missing SHALL be treated as fully spent, and a grant on a pool whose meter cannot be read SHALL NOT start.
@@ -680,12 +679,14 @@ Rationale: Spending money or working blind on usage, or with no one watching, ne
 
 ### R-FLEET-059: Budget Meter Reader
 
-Each budget pool in the policy SHALL name the command that prints its usage, and the fleet SHALL provide one meter reader that runs it within a timeout and records the reading with a timestamp as an entry in the fleet event log, without adding a state file.
+Each budget pool in the policy SHALL name the command that prints its usage, and the fleet SHALL provide one meter reader that runs it within a timeout and stores the reading with a timestamp in the monitor state file and records it as an audit entry in the fleet event log.
 The pace gate, the budget pace check, and the admiral (or a configured quartermaster) SHALL share that reader.
 A failed command, or a reading older than a configured age, SHALL count as unreadable, meaning no notional work on that pool.
 Usage SHALL be read from each provider's own meter, and pace decisions SHALL use the window's straight-line mark and not the short-term rate, because meters move in whole-percent steps.
 
 Rationale: A guessed or stale reading can overspend a budget the operator did not open.
+
+Amended by: R-STATE-026.
 
 ## Liveness and Board Integrity Requirements
 
@@ -866,6 +867,8 @@ A switch given at both positions with different values SHALL be a usage error th
 
 Rationale: An agent that puts `--file` before the subcommand should not fail because the parser declares `--file` after it.
 
+Amended by: R-FLEET-250.
+
 ### R-FLEET-078: Closed Synonym Table per Tool
 
 A tool SHALL accept the synonyms listed for its command in its specification section, each resolving to the one canonical switch it names.
@@ -883,7 +886,7 @@ Rationale: `c` for card `C`, or `Decision` for `decision`, is the same request.
 ### R-FLEET-080: Derivable Values Are Defaulted
 
 A tool SHALL default a required value that it can derive from the clock or the environment, and the specification section of each tool SHALL name the exact source of each derived default.
-A tool SHALL report each defaulted value on standard error, naming the switch and the value used.
+A tool SHALL report each defaulted value as a note record in its document, naming the switch and the value used.
 A required value that cannot be derived SHALL remain a usage error.
 
 Rationale: An agent should not have to type what the tool already knows, but the record must show what the tool chose.
@@ -924,7 +927,7 @@ Rationale: One mechanism per concern keeps every tool's tolerance identical and 
 
 ### R-FLEET-085: Clear Intent is Fixed and Reported
 
-When an agent's input to a tool has one clear intent, the tool SHALL fix it automatically and SHALL report each fix on standard error as a note record (R-OUT-011).
+When an agent's input to a tool has one clear intent, the tool SHALL fix it automatically and SHALL report each fix as a note record in its document (R-OUT-011).
 Only an input with two plausible meanings SHALL be an error, and that error SHALL be an error record (R-OUT-008) that names the candidates and show a corrected example.
 A tool that keeps history SHALL keep the exact input there.
 
@@ -944,7 +947,7 @@ Rationale: An operator who picks something the card did not list has made a clea
 ### R-FLEET-087: Option Input is Cleaned
 
 The decision log SHALL resolve a recommendation given as text by the same rules as an answer's option, and SHALL strip a letter prefix from each option text given to `add` or `promote` and collapse option texts that differ only in case.
-It SHALL report each such fix on standard error.
+It SHALL report each such fix as a note record in its document.
 
 Rationale: `A) foo` as an option text would otherwise be stored with its letter twice, and a repeated option would offer the same choice twice.
 
@@ -956,14 +959,14 @@ Rationale: An agent writes the whole switch, and a prefix that matches today may
 
 ### R-FLEET-089: Escaped Line Breaks Are Read as Line Breaks
 
-A tool SHALL read a literal backslash followed by `n` in the value of a free-text switch as a line break, and SHALL report the fix on standard error.
+A tool SHALL read a literal backslash followed by `n` in the value of a free-text switch as a line break, and SHALL report the fix as a note record in its document.
 The specification names the free-text switches of each tool.
 
 Rationale: An agent that cannot type a newline into a shell argument writes `\n` and means a line break.
 
 ### R-FLEET-090: Event Text is Folded to One Line
 
-The event log writer SHALL replace each run of line breaks in the detail of an entry with one separator, SHALL report the fix on standard error, and SHALL still refuse an entry with an empty detail where one is required, an event name outside the closed list of R-FMT-002, and a detail with a non-printable character.
+The event log writer SHALL replace each run of line breaks in the detail of an entry with one separator, SHALL report the fix as a note record, and SHALL still refuse an entry with an empty detail where one is required, an event name outside the closed list of R-FMT-002, and a detail with a non-printable character.
 The detail is free text that no tool parses (R-FMT-003).
 
 Rationale: The log holds one line per event, and an event with a line break has one clear meaning once folded.
@@ -985,7 +988,7 @@ Rationale: A repeated prompt after a timeout would otherwise deliver the same te
 
 ### R-FLEET-093: Todos Output Follows the Other Tools
 
-`todos.py` SHALL write each error to standard error as an error record (R-OUT-008), and `todos.py add` SHALL print the identifier of the task in its result record (R-OUT-001, R-OUT-003), as one YAML document on standard output.
+`todos.py` SHALL report each error as an error record (R-OUT-008), and `todos.py add` SHALL print the identifier of the task in its result record (R-OUT-001, R-OUT-003), as one YAML document on standard output.
 
 Rationale: An agent reads the identifier from a result it can parse, and tells an error from a result by the stream.
 
@@ -1000,11 +1003,11 @@ Amended by: R-OUT-001.
 
 A run that explicitly mutates a tool-maintained file in scope SHALL repair unambiguous drift in that file, such as formatting, indentation, quoting, key order, the case of an enumerated value, a timestamp form, identical duplicate keys, and a derivable missing field.
 A file in an old format SHALL NOT be repaired this way and SHALL be reported under R-COMPAT-005.
-The repair SHALL be implemented once, in a shared helper, and SHALL be reported on standard error, one line per repair.
+The repair SHALL be implemented once, in a shared helper, and SHALL be reported as one note record per repair.
 
 Rationale: An agent that edited a file by hand meant a valid file, and a fix that costs no retry hides nothing when it is reported.
 
-Amended by: R-COMPAT-005.
+Amended by: R-COMPAT-005, R-FLEET-250.
 
 ### R-FLEET-095: A Copy Precedes Every Repair
 
@@ -1026,18 +1029,18 @@ Rationale: A wrong guess silently changes state that other agents rely on, and a
 This requirement keeps text with line breaks from being typed into a pane in a way that submits it early or lets it pose as another sender.
 The [Safe-Send Integration](../specs/agent-fleet.md#safe-send-integration) specification describes how it is met.
 
-Amended by: R-COMPAT-005.
+Amended by: R-COMPAT-005, R-FLEET-251.
 
 ### R-FLEET-097: Typed Multi-Line Text Follows the Delivery Path
 
 `herdr_send.py` SHALL deliver text that holds line breaks only through a path that delivers it as one message, and SHALL fold the line breaks of text bound for any other path into one line.
-It SHALL read a carriage return as a line feed, SHALL report each fix on standard error, and SHALL refuse with a usage error a later line that imitates a message header.
+It SHALL read a carriage return as a line feed, SHALL report each fix as a note record, and SHALL refuse with a usage error a later line that imitates a message header.
 
 Rationale: One path pastes the text as a block, while another types it key by key, where a line break submits the message early, and a later line that looks like a header could pose as another sender.
 
 ## Budget Grant Requirements
 
-These requirements move budget grants out of the decision log into the fleet-monitor policy, where only the quartermaster or the operator can write them.
+These requirements move budget grants out of the decision log into the budget record store, where only the quartermaster or the operator can write them, with each grant's status in the monitor state file.
 
 ### R-FLEET-098: Only the Quartermaster Duty Holder or the Operator Grants
 
@@ -1097,7 +1100,7 @@ The agent-fleet and herdr skills, kickoff guidance, examples, and generated stan
 
 ### R-FLEET-120: Apply Recent Decisions Before Dispatch
 
-On every wake, a captain SHALL use `decision_log.py list --fleet --status answered --since <previous wake time>` to check decisions recorded since its last wake and apply any that change dispatch or todos, updating the board before dispatching.
+On every wake, a captain SHALL use `decision_log.py list --strict --status answered --since <previous wake time>` to check decisions recorded since its last wake and apply any that change dispatch or todos, updating the board before dispatching.
 
 ### R-FLEET-121: Decision Log Change-Date Filters
 
@@ -1123,9 +1126,8 @@ The watchdog SHALL detect a loaded but stopped launchd daemon through read-only 
 ### R-FLEET-124: Relaunch Continuity by Default
 
 A relaunch SHALL read the pane and session from herdr and SHALL record the pane in the fleet event log before the agent exits, and SHALL record the session id once it is known.
-A relaunch SHALL resume the existing session by default and SHALL start fresh only when explicitly directed, omitting the session arguments while reusing the agent's tab, pane, name, and home and setting its thread name again.
-A requested resume without a session value, for a kind whose session comes only from herdr, SHALL stop with an `Error:` line that says `--fresh` needs direction to start without context, and SHALL ask the operator rather than silently starting fresh.
-That error SHALL name the agent, SHALL say nothing was closed, and SHALL name both `--session ID` and `--fresh`, and the tool SHALL NOT send the exit.
+A relaunch SHALL resume the existing session by default and SHALL start clean when `--clean` is given or when the stored session is `unknown` as R-STATE-074 says, omitting the session arguments while reusing the agent's tab, pane, name, and home and setting its thread name again.
+A relaunch whose stored session is `pending` SHALL be refused as R-STATE-074 says, naming the agent and saying nothing was closed, and the tool SHALL NOT send the exit.
 A kind whose `quit_line` names the resume line MAY have no herdr session.
 The session SHALL be `--session`, then herdr's agent_session, and only then the quit line, unless `quit_line` sets `herdr: false`.
 Before the exit, `--dry-run` and the pre-exit report SHALL show that session as `from the exit line`.
@@ -1136,30 +1138,30 @@ That echo is the command this tool ran, quoted the same way as the start, at the
 The fresh echo omits the session arguments, and the resume echo includes them.
 The last line that is either echo is the anchor, including when that line is also a quit line.
 A quit id SHALL be a match after that anchor.
-When the event log's last launch or relaunch for that pane records a resume of an id, that id is the session unless a quit line after that resume's echo names a different id.
+When the seat's session record for that pane holds a resume of an id, that id is the session unless a quit line after that resume's echo names a different id.
 When that record is a fresh start, a quit line after the fresh echo is required, and none means no session.
-Those two readings apply before the text-only anchor, and the text-only anchor applies only when the log has no start for that pane.
+Those two readings apply before the text-only anchor, and the text-only anchor applies only when the seat's session record holds no start for that pane.
 An up relaunch SHALL take herdr's agent_session when the kind trusts herdr and herdr has one, otherwise the quit line, and it SHALL NOT start when that line has none.
 A longer line that only begins with that command SHALL NOT count as the echo.
 A resume line before that echo SHALL NOT count, including one an alternate screen hid from the before snapshot.
 An id that also appears before the echo SHALL still count on the resume line after it.
 When the history has no such echo, that exit has no resume line.
-When the line is missing or does not parse, the event log SHALL show the session as unknown, and the tool SHALL stop without starting and SHALL report that the agent is down, its pane, the pane's last lines, and both `agent relaunch NAME --session ID` and `agent relaunch NAME --fresh`.
+When the line is missing or does not parse, the seat's session record SHALL show the session as unknown, and the tool SHALL start clean with the note of R-STATE-074 and SHALL report that the agent was down, its pane, the pane's last lines, and both `agent relaunch NAME --session ID` and `agent relaunch NAME --clean`.
 A kind whose `quit_line` sets `herdr: false` SHALL NOT resume herdr's agent_session, including the session read after `--wait`.
 Claude SHALL take its session from `--session` or from that quit line.
-When the agent has already exited, a relaunch SHALL skip the exit and SHALL take the session from `--session`, or else from the event log.
-A recorded session of pending, unknown, or `from the exit line` SHALL count as no session, and the tool SHALL stop with the no-session error.
+When the agent has already exited, a relaunch SHALL skip the exit and SHALL take the session from `--session`, or else from the seat's session record.
+A recorded session of `pending` SHALL be refused, and one of `unknown` or `from the exit line` SHALL count as no session and SHALL start clean with the note, as R-STATE-074 says.
 The session field SHALL change only on a start or a resume.
-`agent stop` SHALL log herdr's session when the kind trusts herdr and herdr has one.
-Otherwise it SHALL log the quit line this exit printed, when the kind has one.
+`agent stop` SHALL store herdr's session when the kind trusts herdr and herdr has one.
+Otherwise it SHALL store the quit line this exit printed, when the kind has one.
 Otherwise it SHALL carry the last session field forward, unchanged.
-`unknown` SHALL be that field only when the log holds no id, which is already the record after `--fresh` or a fresh launch.
-A stop of a kind whose `quit_line` sets `herdr: false` SHALL NOT log herdr's agent_session.
-`--fresh`, and a launch whose id is not known yet, SHALL log `unknown` before the start, and that SHALL replace the older id.
-A `--fresh` relaunch that stops before the start finishes, including `needs_trust`, SHALL leave `unknown`, and the next down relaunch SHALL have no session.
-When that launch reaches ready and herdr has a session the kind trusts, the tool SHALL append that id.
+`unknown` SHALL be that field only when the seat's session record holds no id, which is already the record after `--clean` or a fresh launch.
+A stop of a kind whose `quit_line` sets `herdr: false` SHALL NOT store herdr's agent_session.
+`--clean`, and a launch whose id is not known yet, SHALL store `unknown` before the start, and that SHALL replace the older id.
+A `--clean` relaunch that stops before the start finishes, including `needs_trust`, SHALL leave `unknown`, and the next down relaunch SHALL have no session.
+When that launch reaches ready and herdr has a session the kind trusts, the tool SHALL store that id.
 A launch that stops at needs_trust, a ready timeout, a failed naming send, or agent_not_ready SHALL leave `unknown` as the last session.
-A relaunch record that names a session SHALL be appended only after that start succeeds.
+A relaunch record that names a session SHALL be stored only after that start succeeds.
 A failed start SHALL append a record that says it failed, and that record SHALL NOT replace the last good session.
 A start the agent rejects at once, by returning to the shell or by printing `No conversation found`, SHALL fail with that pane text and SHALL NOT wait out the bound.
 A naming send that does not take SHALL be a failed step, and the error SHALL include that command.
@@ -1170,7 +1172,7 @@ The naming check SHALL use the kind's `title` rule.
 A rule of `{name}` matches that name alone, and `{name} | *` matches a title that continues after the name.
 The naming send SHALL pass `--again`, so a prompt repeated within 60 seconds is typed.
 A refused or queued naming send SHALL fail at once with herdr_send's result.
-Every exit send, including stop, an up relaunch, and `--fresh`, SHALL wait for a verified empty input box before the exit send.
+Every exit send, including stop, an up relaunch, and `--clean`, SHALL wait for a verified empty input box before the exit send.
 After that send, the exit SHALL require the exit text on a new line or the process to leave.
 When neither happens within a short bound and the agent is still the foreground, the exit SHALL be sent once more with `--again`, then fail with the pane's last lines and the remaining command.
 That resend, and every other fleet resend, SHALL pass `--again` and SHALL NOT depend on the exit text being shorter than 20 characters.
@@ -1179,6 +1181,8 @@ A line already on the pane before that send SHALL NOT count as the rename.
 A kind whose `ready` is `unverified` SHALL fail the ready wait at once with that reason.
 `--session ID` and a parsed quit line SHALL log that id.
 A down relaunch SHALL still read only the last record.
+
+Amended by: R-STATE-073, R-STATE-074, R-STATE-026.
 
 ### R-FLEET-224: Start Echo and Quit Line Behind Any Shell Prompt
 

@@ -38,6 +38,7 @@ An entry keeps its carried fields in their order, with these changes.
 
 - Every timestamp, `created`, `recorded_at`, and each append's `at`, carries the offset of the root's zone at that moment, such as `2026-12-27T09:30:00-05:00`.
   `recorded_at` is no longer written in the `Z` form.
-- `agent` and each append's `by` are `name@fleet` addresses.
+- `agent` and each append's `by` are `name@fleet` addresses, as plain attribution (OQ-12).
+- An entry's `kind` and an append's `kind` are renamed `type`, because `kind` names only a file format (OQ-11); the values are unchanged.
 - `refs` is a list of typed references (see [Typed References](file-formats.md#typed-references)) in place of free strings.
 - A citation `<date>:<number>` and the full form `<date>@<code>:<number>` are unchanged, and an entry id is its number in its file.

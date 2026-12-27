@@ -52,7 +52,7 @@ The announcing record is defined in [Lists, Summaries, and Saved Output](output-
 Traces To: R-KEEP-005
 
 Lane limits inform captains and are not enforced against them.
-A fleet's allocation on a backend is enforced only when a seat starts, and the start is refused with the exit code `allocation_refused` when the allocation has no room.
+A fleet's allocation on a backend is enforced only when a seat starts, and the start is refused with the error code `allocation_refused` and the reason `target_not_ready` (exit 14) when the allocation has no room.
 Backend status adds one rule to this: a backend that is not `available` for the fleet gives the fleet no room (see [Backend Status](state-machines-agent-fleet.md#backend-status)).
 
 ## Relaunch
@@ -70,7 +70,7 @@ The life-cycle states of the command are in [Agent Life Cycle](state-machines-ag
 Traces To: R-KEEP-007
 
 Launch, relaunch, and stop of an agent are allowed to the operator, the quartermaster, the admiral, and the captain that dispatches it, and an agent never acts on itself.
-The trust switch stays as it is: a launch that stops at a trust dialog reports `needs_trust` with exit code `30` and names the trust switch when it applies, and it never answers the dialog itself.
+The trust switch stays as it is: a launch that stops at a trust dialog reports `needs_trust` with the reason `target_not_ready` (exit 14) and names the trust switch when it applies, and it never answers the dialog itself.
 The permit is computed from the caller on every call, and it is not a state.
 
 ## Kickoff

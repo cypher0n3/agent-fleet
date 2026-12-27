@@ -13,7 +13,7 @@ Requirements: [Fleet Setup Check Requirements](../requirements/fleet-setup-check
 
 Traces To: R-SETUP-001, R-SETUP-004
 
-The script is `skills/agent-fleet/scripts/fleet_setup_check.py`, a thin entry point over a library package in `agent_fleet_lib/`, and it needs only the Python standard library and `skills/_lib`.
+The script is `skills/agent-fleet/scripts/fleet_setup_check.py`, a thin entry point over a library package in `agent_fleet_lib/`, and it needs only the Python standard library and the shared skill `agent-fleet-lib`.
 
 ```text
 fleet_setup_check.py [--config PATH] [--fleet NAME] [--dry-run]
@@ -24,7 +24,7 @@ fleet_setup_check.py [--config PATH] [--fleet NAME] [--dry-run]
 - The fleet configuration is the file `--config` or `AGENT_FLEET_CONFIG` names, else the per-user file under `${XDG_CONFIG_HOME:-~/.config}/agent-fleet/`, else the tracked file under the work root's `agents/`, as [Discovery and Precedence](fleet-config.md#discovery-and-precedence) defines; the per-user file wins whole.
   A `fleets.yaml` holds one configuration per fleet under its `fleets` map, and `--fleet`, else `FLEET_MONITOR_FLEET`, picks the entry; a file with one entry needs no name.
 - The shared reader `fleet_config` resolves layout and configuration discovery; the check adds the setup-specific checks defined here.
-- `--dry-run` creates nothing and reports each safe fix as a would-create Note.
+- `--dry-run` creates nothing and reports each safe fix as a `would_create` note record.
 - `--all`, or `--full`, lists every item, not only the problems.
 - It runs every check and keeps going after a failure, collecting findings with the `check_report` library.
 
@@ -60,9 +60,9 @@ fine:
   present: 24
   info: 2
 notes:
-  - "Note: created agents/+builders/builder2/_inbox/"
-  - "Note: created agents/+builders/builder2/_inbox/read/"
-  - "Note: created agents/+builders/builder2/_inbox/.gitignore"
+  - {code: created, file: agents/+builders/builder2/_inbox/}
+  - {code: created, file: agents/+builders/builder2/_inbox/read/}
+  - {code: created, file: agents/+builders/builder2/_inbox/.gitignore}
 ```
 
 - `items` lists every `missing` or `wrong` check first, then, only with `--all` (or `--full`), every other check, each group in a fixed order by area, each item with `area`, `id`, `status` (`present`, `missing`, `wrong`, or `info`), and `detail`.
@@ -152,11 +152,11 @@ For a captain whose `work_area` is this work root, the setup check uses the map 
 The setup check's item is `policy-captains.<N>.name`, or `policy-admiral.name` for an acting captain.
 
 - A name with an entry passes, the default name `captain` included.
-- A name with no entry in a map that has entries is an error: exit 1 in `check`, and `wrong` in the setup check.
+- A name with no entry in a map that has entries is an error record in `check`, with exit `1`, and `wrong` in the setup check.
   It names the work area and the fix, `fleet_monitor_policy.py --fleet <fleet> set captains.<N>.name <seat>`, or `set admiral.name <seat>` for an acting captain.
   `<seat>` is the map's own captain when it has one, and the error says when the name is a seeded placeholder (`captain`, `captain2`, and so on).
-- With no agents map, a placeholder name is a `Warning:` line in `check` and `info` in the setup check, and any other name passes.
-- A configuration that cannot be read is also a `Warning:` line in `check` and `info` in the setup check.
+- With no agents map, a placeholder name is a `warnings` record in `check` and `info` in the setup check, and any other name passes.
+- A configuration that cannot be read is also a `warnings` record in `check` and `info` in the setup check.
 
 The comparison is never part of the validation that `set`, the daemon, and other readers share, so a policy can be written before the map exists.
 
@@ -164,7 +164,7 @@ The acting-captain settings are `work_area`, `workspace_id`, and `worker_workspa
 With no captains, the policy is validated by how many of them the admiral has:
 
 - All three: the admiral acts as captain.
-- None: the policy is valid and has no captain to wake, and `check` prints a `Note:` line that says so.
+- None: the policy is valid and has no captain to wake, and `check` reports a note record of code `no_captains` that says so.
   Sending an [agent note](fleet-notifications.md#agent-notes) is refused, since each note is recorded in a captain's fleet log.
 - Some: validation refuses the policy and names the missing ones.
 
@@ -176,7 +176,7 @@ Traces To: R-SETUP-002, R-SETUP-003
 
 The check validates the root file's IANA time zone and reports a repair question rather than guessing a zone or rewriting history.
 When applying the user's repair answer, preserve a copy first under [Tool-Maintained File Repair](file-repair.md).
-Recover a missing or unparsable root from the newest day file by name that supplies a valid `meta.timezone`, write the root with that zone and the current time as `created`, and print `Note: recreated <root>/work-log.yaml with timezone <zone> from <day file>`.
+Recover a missing or unparsable root from the newest day file by name that supplies a valid `meta.timezone`, write the root with that zone and the current time as `created`, and report a note record of code `created` with the root file in `file`, the zone in `to`, and the day file in `from`.
 When no day file supplies a valid zone, ask for the time zone; an installed work-log tool reports its `timezone` command and changes nothing.
 An existing root with an unknown IANA zone is an error and is never repaired by guessing.
 

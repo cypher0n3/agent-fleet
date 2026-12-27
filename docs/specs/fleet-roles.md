@@ -157,6 +157,7 @@ Traces To: R-ROLE-014
 
 - The brief names a result file and the seat writes its result there.
 - The seat's last line of output is fixed: `RESULT WRITTEN <path> <verdict>`.
+  It is instruction text that the brief gives the seat and that the captain reads as a person would, so it is free text in the sense of R-OUT-017, and no tool reads a value from it or from the pane.
 - The captain reads the result file and never the pane.
   An idle or "done" pane is not finished: a seat stalled on capacity looks idle, so the captain checks that the result file exists and the last line was written.
 
@@ -304,7 +305,7 @@ Choose the route in this order for every fleet message, including dispatch, repo
 
 1. Use native agent-to-agent messaging when the sender and recipient support the same reachable native channel, such as Claude Code's SendMessage between Claude sessions.
    A daemon with no native agent endpoint cannot use that route merely because the recipient supports it.
-   The sender logs target, time, topic, and delivered, refused, or unknown outcome through its event log.
+   The sender records a `delivery` event with the target address, the topic, and the delivered, refused, or unknown outcome through its event log.
    A definite channel-unavailable result permits trying the wrapper; a refusal or ambiguous delivery does not permit duplicate delivery through another transport.
 2. Otherwise invoke `python3 <skills root>/herdr/scripts/herdr_send.py` for every send, with the kind's delivery settings and the checks below.
 3. A sending agent may use direct herdr only when the wrapper is missing or demonstrably broken and the [last-resort audit contract](agent-fleet.md#documented-direct-herdr-last-resort) is satisfied.
@@ -350,9 +351,7 @@ The cutover is atomic in one release, in the specs, the herdr skill, the wrapper
 - `--from-role` is removed and is not an alias of `--from`, because its value was a role and a name is not one, so accepting it as a synonym would let a role pass as a name.
   A call that uses it is a usage error that names `--from`.
 - The cli_tolerance synonym `--role` for `--from-role` is removed, and `--sender` and `--name` resolve to `--from`.
-- The first non-dry-run command archives queued messages with `from_role` in `dead/`, prevents their delivery, and prints one Note with the count, as Decision 3 requires.
-  It then leaves `.sender-name-cutover-done` in the state root, so later commands skip the sweep.
-Dry runs leave saved state unchanged.
+- A saved message that holds a role is in an old format and is refused as such (R-COMPAT-005), and the `agent-fleet-migrate` skill moves queued messages that hold a role to the state `dead`, so this repository holds no code that converts or sweeps them (R-MIG-001).
 
 ## Integration Points
 
@@ -382,8 +381,8 @@ Traces To: R-ROLE-001, R-ROLE-007, R-ROLE-010, R-ROLE-011, R-ROLE-020
 2. Whether `--from` has a derived default.
    Answered by the owner: yes, from the herdr name of the caller's pane, matched without regard to case to an `agents` map key, and the key's spelling is used, plus the fleet from the pane's workspace (see [Sender Names](#sender-names)).
 3. What happens to messages saved before the cutover, which hold a role.
-   Answered by the owner: the first command after the cutover drops them and prints one Note with the count.
-   Dropped queued messages retain their content in `dead/`; dry runs do not migrate state.
+   Answered by the owner: the first command after the cutover drops them and keeps their content.
+   The sweep belongs to the `agent-fleet-migrate` skill, and queued messages keep their content in the state `dead`.
 4. Which subagent definition a seat uses.
    Answered by the owner: `roles.yaml` names one subagent definition per role, such as `reviewer` for the `reviewer` role, with no specialization mapping and no `reviewer-go` listed under the role.
    A specialization such as Go is not a separate role; agents pick it up from the skill and agent files they read, and an `agents` map entry may carry an optional freeform `specializations` field (a string or a list of strings), informational only and reserved for later use.

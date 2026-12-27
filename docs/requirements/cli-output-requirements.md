@@ -26,7 +26,7 @@ By default it SHALL replace the items that are fine with a count per status, and
 
 Rationale: An agent acts on the problems; the fine items matter only as a number until it asks for them.
 
-### R-FLEET-181: Summary Line Last
+### R-FLEET-181: The Summary is a Field
 
 A tool SHALL state the result in a `summary` field of its output document, with its counts as separate values (R-OUT-005).
 
@@ -37,15 +37,15 @@ Amended by: R-OUT-001, R-OUT-005.
 ### R-FLEET-182: Large Output is Saved to a File
 
 When a tool's output is longer than 200 lines, the tool SHALL save the whole output to a new file in a private per-user folder under the system temp directory, and SHALL print only a YAML record (R-OUT-006) that holds the file's path, the number of lines saved, and the summary.
-The per-user folder SHALL have mode `0700`, and a tool SHALL NOT use a folder that is a symlink, that is not a folder, or that another user owns, and SHALL print the whole output with a note record (R-OUT-011) on standard error instead.
-Each save SHALL delete the files the tool saved there more than 30 days ago, or `AGENT_TOOL_OUTPUT_DAYS` days ago, and a failure to delete SHALL be a note record on standard error and SHALL NOT fail the tool or lose its output.
+The per-user folder SHALL have mode `0700`, and a tool SHALL NOT use a folder that is a symlink, that is not a folder, or that another user owns, and SHALL print the whole output with a note record (R-OUT-011) in the document instead.
+Each save SHALL delete the files the tool saved there more than 30 days ago, or `AGENT_TOOL_OUTPUT_DAYS` days ago, and a failure to delete SHALL be a note record in the document and SHALL NOT fail the tool or lose its output.
 
 Rationale: A shared temp directory is writable by every user, and saved files would otherwise pile up.
 
 Amended by: R-OUT-006.
 
-### R-FLEET-183: Notes on Standard Error and No Terminal Decoration
+### R-FLEET-183: Notes in the Document and No Terminal Decoration
 
-A tool SHALL write each note on standard error as a note record (R-OUT-011), and SHALL NOT write a banner, colour codes, or progress output to a stream that is not a terminal.
+A tool SHALL report each note as a note record in its output document (R-OUT-011), and SHALL NOT print notes on standard error, and SHALL NOT write a banner, colour codes, or progress output to a stream that is not a terminal.
 
 Amended by: R-OUT-011.

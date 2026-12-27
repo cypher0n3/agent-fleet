@@ -37,15 +37,24 @@ todos:
       fleet: demo
       type: coder
     claim:
-      by: builder1@demo
+      by:
+        name: builder1
+        fleet: demo
+        type: coder
       at: 2026-12-27T15:00:00-05:00
     status_history:
       - status: pending
         at: 2026-12-27T09:00:00-05:00
-        by: captain@demo
+        actor:
+          name: captain
+          fleet: demo
+          type: captain
       - status: in_progress
         at: 2026-12-27T15:00:00-05:00
-        by: builder1@demo
+        actor:
+          name: builder1
+          fleet: demo
+          type: coder
     created: 2026-12-27T09:00:00-05:00
 ```
 
@@ -55,8 +64,8 @@ Traces To: R-STATE-009, R-STATE-010, R-STATE-042, R-STATE-053, R-STATE-056, R-FM
 
 A task keeps the carried fields `id`, `title`, `description`, `priority`, `depends_on`, `files`, `acceptance_criteria`, `tags`, `repos`, `lands_together`, `refs`, `due`, `created`, `historical`, `recorded_at`, and `subtasks`, and changes these.
 
-- `status`: required, one of the eight task states, and never defaulted.
-- `status_history`: required, a list, oldest first, of `status`, `at`, `by` (an address), and optionally `reopen: true`, `historical: true`, and `recorded_at`.
+- `status`: required, one of the eight task states; a task that lacks it is repaired to `pending` with a note, as [Deterministic Repair Policy](cli-tolerance.md#deterministic-repair-policy) states, and the stored file never lacks it.
+- `status_history`: required, a list, oldest first, of `status`, `at`, `actor` (an identity record), and optionally `reopen: true`, `historical: true`, and `recorded_at`.
   Every status change adds one entry, and no command edits or removes one.
 - `completed`: removed, since the history records when the task was done.
 - `blocked_reason`: required when `status` is `blocked`, and refused otherwise.
@@ -76,7 +85,7 @@ Traces To: R-FMT-028, R-FMT-033, R-FMT-034, R-FMT-018, R-FMT-029
 The assignee is one identity record (P-06) in place of a scalar name or a kind-specific mapping.
 
 - `name`: the agent's name, the lane's name, or the person's name.
-- `fleet`: the fleet name, required for an agent and a lane and absent for a person.
+- `fleet`: the fleet name, required for every identity, a person included, because R-FMT-032 writes the operator and every person as `name@<fleet>`, such as `operator@demo`.
 - `type`: an agent type from the closed list of [Addresses and Identities](file-formats.md#addresses-and-identities), `lane`, or `human`.
   It never holds an agent's name or its TUI kind.
 - `kind`: the TUI kind, when known.
@@ -89,6 +98,6 @@ A lane and an agent cannot share a name, as the fleet configuration already chec
 
 Traces To: R-STATE-041, R-FMT-029
 
-A claim is a record of `by`, the claimant's `name@fleet` address, and `at`, the time it was taken (P-16).
+A claim is a record of `by`, the claimant's identity record, and `at`, the time it was taken (P-16).
 It replaces `claimed_by`.
 It is present only while the status is `in_progress`.

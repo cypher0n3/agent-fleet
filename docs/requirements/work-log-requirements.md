@@ -22,6 +22,7 @@ Each record SHALL have an identifier, unique with its day, that stays with it fo
 
 Deleting a record, or the whole log, SHALL fail unless the `--force` switch is given.
 The skill instructions SHALL require the user's explicit approval before any delete.
+The refusal for a missing `--force` SHALL be the approval-required refusal of R-OUT-024.
 
 ## Storage Requirements
 
@@ -47,6 +48,7 @@ Each work log root SHALL have one time zone, which sets every day boundary under
 Each month folder name SHALL end with a code for that zone that does not change with daylight saving.
 Stored times follow R-FMT-014, and a stored zone name follows R-FMT-015.
 The zone SHALL change only by an explicit, forced command, and a change SHALL NOT rename or move any existing file.
+The refusal for a missing `--force` SHALL be the approval-required refusal of R-OUT-024.
 
 ## History Requirements
 

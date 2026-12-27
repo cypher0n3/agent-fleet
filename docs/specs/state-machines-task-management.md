@@ -65,7 +65,7 @@ A status change clears each field that its new status does not allow, and sets t
 
 Traces To: R-STATE-010, R-FMT-007
 
-Every status change, `add` included, appends one entry to the task's `status_history`: `status`, `at`, `by` (an address), and an optional `reopen: true`, `historical`, and `recorded_at`.
+Every status change, `add` included, appends one entry to the task's `status_history`: `status`, `at`, `actor` (an identity record), and an optional `reopen: true`, `historical`, and `recorded_at`.
 No command edits or removes an entry, and a backdated completion stays in the history when a reopen follows.
 The current status equals the last entry's status, and the validator checks it.
 
@@ -83,7 +83,7 @@ Traces To: R-STATE-041, R-STATE-001, R-STATE-002, R-STATE-003, R-STATE-004, R-PE
 
 Machine: `claims.CLAIM`.
 Inventory machine 19.
-A claim is a record, `claim`, of `by` (the claimant's address) and `at` (the time it was taken, proposed change P-16).
+A claim is a record, `claim`, of `by` (the claimant's identity record) and `at` (the time it was taken, proposed change P-16).
 It exists only while the status is `in_progress`.
 
 The states are:

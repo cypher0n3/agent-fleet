@@ -111,9 +111,11 @@ Carries: new (finding F15).
 
 ### R-OUT-015: Exit Codes Are Published as Data
 
-Each tool's exit codes SHALL be listed once, with a name and meaning for each, in a file that both the code and the documents read.
+The shared exit codes SHALL be listed once, with a reason name, a meaning, and a remedy for each, in a file that both the code and the documents read.
 
 Carries: new (finding F08).
+
+Amended by: R-STATE-036.
 
 ### R-OUT-016: Check Reports Are Documents
 
@@ -141,6 +143,41 @@ Carries: new (owner decision).
 
 ### R-OUT-020: A Terminal Gets a One-Line Error
 
-When standard error is a terminal, a failed command SHALL also print one line, `Error: <message>`, on standard error, beside the error record on standard output.
+When standard error is a terminal, a failed command SHALL also print one line, `Error: <message>`, on standard error, beside the error record on standard output, and the line SHALL end with `exit <code> (<reason>)`.
 
 Carries: new (owner decision).
+
+### R-OUT-021: Exit Codes Have a Shared Lookup
+
+Every tool SHALL offer the command `help exit-codes [code|name]`, which prints the shared exit-code table or the one row that matches a code or a reason name.
+
+Carries: new (owner decision, OQ-06).
+
+### R-OUT-022: Refusals Caused by Bad Input Are Retryable
+
+A refusal caused by bad input SHALL be reported as retryable, with the input and the remedy named, so that a corrected call succeeds.
+A refusal SHALL be permanent only for an integrity failure or a condition that only the operator can clear.
+Every error code in the closed list SHALL be classified retryable or permanent by this rule.
+
+Amended by: R-OUT-024.
+
+Carries: new (owner decision, OQ-05).
+
+### R-OUT-023: Unknown States and Missing Fields Are Repaired First
+
+An unknown state SHALL be mapped to the closed state when a deterministic step of R-FLEET-250 resolves it to exactly one state, such as a case or separator difference or a known alias, and the repair SHALL be reported as a note.
+A missing field SHALL be filled when it can be derived, and the fill SHALL be reported as a note and not applied silently.
+When neither repair applies, the refusal SHALL be retryable.
+
+Amends: R-TODOS-057.
+
+Carries: new (owner decision, OQ-05).
+
+### R-OUT-024: A Refusal That Needs the User's Approval is Not Retryable
+
+A refusal that needs the user's explicit approval, such as a missing `--force` on a destructive change, SHALL be reported as a permanent refusal with the exit reason `approval_required` and the error code `force_required`.
+The tool SHALL NOT add the switch itself, and the error SHALL name the command that adds it, to run only once the user has approved.
+
+Amends: R-OUT-022.
+
+Carries: new (maintainer direction, OQ-05).

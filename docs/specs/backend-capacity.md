@@ -13,15 +13,15 @@ Traces To: R-FLEET-052, R-FLEET-053, R-FLEET-140, R-FLEET-141, R-FLEET-176
 
 The backend registry is a plain YAML file shared by all fleets on one host, located at `$XDG_CONFIG_HOME/agent-fleet/backends.yaml` (or `~/.config/agent-fleet/backends.yaml` when `XDG_CONFIG_HOME` is unset), in the folder of [Fleet Configuration Folder](config-paths.md), by default, unless overridden by `backends.registry` in a fleet's policy.
 When a mutating `fleet_backends.py` command (`add`, `set`, `unset`, `limit`, `remove`) runs without `--fleet` and without `--registry`, it resolves every configured fleet on the host through `backends.registry_path`, with an omitted `backends.registry` resolving to the host default.
-If any configured fleet's policy fails validation, the mutating command refuses with exit code 1 and names that fleet.
-If the resolved paths differ across fleets, the mutating command refuses with exit code 1, lists each fleet with its resolved path, and tells the caller to pass `--fleet NAME` or `--registry PATH`.
+If any configured fleet's policy fails validation, the mutating command refuses with `integrity_failure` (16) and names that fleet.
+If the resolved paths differ across fleets, the mutating command refuses with `refused_retryable` (10), lists each fleet with its resolved path, and tells the caller to pass `--fleet NAME` or `--registry PATH`.
 When every configured fleet resolves to one path, the command uses it; when no fleet is configured, it uses the host default.
 Read commands (`list`, `show`, `usage`, `validate`) without `--fleet` and without `--registry` do not refuse when fleets resolve to differing paths or when a fleet's policy fails validation, because read commands are how an operator or quartermaster diagnoses the mismatch:
 
 - When fleets resolve to differing registry files, `list`, `show`, and `usage` read each fleet's own file and tag each entry with its `registry` path, and `usage` still covers every fleet.
-- When a configured fleet's policy fails validation, `list`, `show`, and `usage` exit 0, report that fleet's values as `unknown`, and print a warning naming the fleet and its error.
-- `validate` reports both differing paths and invalid fleet policies as problems and exits nonzero.
-- With `--registry PATH`, `list`, `show`, and `usage` keep their plain shape, with no `registry` tag and no warning about another fleet; when [Seats With No Entry](#seats-with-no-entry) cannot be read, `usage` places no seat and prints `Warning: seats with no entry were not placed: <reason>` on standard error instead.
+- When a configured fleet's policy fails validation, `list`, `show`, and `usage` exit 0, report that fleet's values as `unknown`, and add a `warnings` record naming the fleet and its error.
+- `validate` reports both differing paths and invalid fleet policies as problems and exits `1` (`general_error`).
+- With `--registry PATH`, `list`, `show`, and `usage` keep their plain shape, with no `registry` tag and no warning about another fleet; when [Seats With No Entry](#seats-with-no-entry) cannot be read, `usage` places no seat and adds a `warnings` record with the code `seats_not_placed` and the reason instead.
 
 It is configuration like the policy and holds no fleet state.
 The real file belongs to private configuration because it names private hosts and endpoints.
@@ -118,11 +118,11 @@ The enforcement points are `fleet_agents.py agent launch` and `agent relaunch` o
 - Before it starts the agent, the tool reads the registry and the live herdr listing and computes, for each listed backend whose `status` is `available`, the fleet's room: its `agents` allocation minus the fleet's live agents recorded on that backend.
   A backend with no `lane_limits` entry for the fleet gives it no allocation there, and a start on it is not checked, as before.
 - It starts the agent on the backend with the most room, breaking ties by the most room across all fleets, then by list order, and passes the chosen backend through the kind's `backend` template as today.
-- When no backend has room, it refuses with exit code 3 and an `Error:` naming each backend's allocation and live agents and the quartermaster to ask, and starts nothing.
+- When no backend has room, it refuses with the reason `target_not_ready` (exit 14) and an error record naming each backend's allocation and live agents and the quartermaster to ask, and starts nothing.
   A relaunch onto the backend the agent was already on counts the agent as already there.
-- A caller outside herdr, the operator, may pass `--over-allocation` to start anyway; the tool logs `OVER-ALLOCATION <fleet> <agent> <backend>` to the quartermaster's event log.
-- When the registry or the live herdr listing cannot be read, the tool refuses a start that would be checked, with an `Error:` naming what could not be read and the `--over-allocation` remedy, and leaves `backend-seats.yaml` unchanged.
-- An agent started by other means is still counted, from its entry's single backend, its kind's one cloud entry, or as `unassigned`, so the wake's `OVER LIMIT` mark shows it.
+- A caller outside herdr, the operator, may pass `--over-allocation` to start anyway; the tool records an `over_allocation` event with `data.fleet`, `data.agent`, and `data.backend` in the quartermaster's event log.
+- When the registry or the live herdr listing cannot be read, the tool refuses a start that would be checked, with an error record naming what could not be read and the `--over-allocation` remedy, and leaves `backend-seats.yaml` unchanged.
+- An agent started by other means is still counted, from its entry's single backend, its kind's one cloud entry, or as `unassigned`, so the wake's `OVER LIMIT` mark shows it; that mark is wake text for the captain, which R-OUT-017 leaves free, and the stored value is the backend's `over_allocation` event.
 
 ### Seats With No Entry
 
@@ -164,7 +164,7 @@ Use is counted from live sources:
 ## Wake Section
 
 Every wake that encourages dispatching carries the `Backends:` section, so a captain sees its thread limits and current use before it starts work.
-Those are the wakes whose reasons include `work-pending`, `backlog-review`, or `hourly-duties`, as [Wake Triggers](#wake-triggers) defines them.
+Those are the wakes whose reasons include `work_pending` or `routine_duties`, as [Wake Triggers](#wake-triggers) defines them.
 
 The section has a line for each backend the fleet's agents use or the fleet has a limit on, so spare capacity on an unused backend shows too, and one for unassigned agents:
 
@@ -188,24 +188,25 @@ Backends: do not dispatch past a limit. Count your subagents. With no spare thre
 
 ### Wake Triggers
 
+Traces To: R-FLEET-147, R-FLEET-008, R-STATE-060, R-STATE-062, R-STATE-069, R-STATE-070
+
 Three things wake a captain, and nothing else does.
 Only the first needs the captain to be idle, meaning herdr reports it `idle` or `done`.
 Ready work means actionable board tasks with status `pending`; `in_progress` tasks alone do not count as ready work.
 
 1. The fleet is below its minimum, its captain is idle, and the fleet is not full.
-   - With ready work on the board, the reason is `work-pending`, and it repeats under the existing cooldown and hourly cap.
-   - With no ready work, the reason is `backlog-review`, sent once each time the fleet enters that state, and then left to the hourly wake.
-     It stays pending until delivered, so a busy captain gets it when it next goes idle, if the state still holds.
-2. The hourly duties are due, every `prompting.duty_seconds`, whatever the captain's state.
-   `hourly-duties` now fires on its own.
-3. An agent may be hung: `stall-likely` or `blocked: <agent>`, whatever the captain's state, spaced by `hang_watch.min_minutes_between_wakes` as today.
+   - With ready work on the board, the reason is `work_pending`, and it repeats under the existing cooldown and hourly cap.
+   - With no ready work, there is no low-work reason, and the backlog review rides the routine-duties wake (R-STATE-060).
+2. The routine-duties wake is due, every `prompting.duty_seconds`.
+   It carries the check-in and the routine duties together, waits for an idle captain up to `prompting.check_in_delay_bound_seconds`, and is then sent whatever the captain's state (R-STATE-062, R-STATE-069).
+3. An agent may be hung: `stall_likely` or `blocked`, with the agent as the subject, whatever the captain's state, spaced by `hang_watch.min_minutes_between_wakes` as today.
 
 What used to fire on its own becomes content:
 
-- Blocked tasks, the running review, and the backlog review are listed in the hourly wake when they apply, and blocked tasks also in a `work-pending` or `backlog-review` wake.
+- Blocked tasks, the running review, and the backlog review are listed in the routine-duties wake when they apply, and blocked tasks also in a `work_pending` wake.
   `board-blocked` and `running-review` are no longer reasons.
-- The no-idle reminder goes in the captain's next wake of any reason, and `no-idle-violation` is no longer a reason.
-- `prompting.backlog_review_seconds`, `prompting.review_seconds`, and `gates.running_review_max_agents` have no use left and are removed.
+- The no-idle reminder goes in the captain's next wake of any reason, and `no_idle_violation` is no longer a reason.
+- `prompting.backlog_review_seconds`, `prompting.review_seconds`, and `gates.running_review_max_agents` have no use left and are removed, and a policy that holds one is an old format (R-COMPAT-005).
   A policy that still holds one loads, and `check` and the daemon's log name it as ignored.
 
 The outcome check changes with the triggers:
@@ -216,6 +217,8 @@ The outcome check changes with the triggers:
 
 ### No Idleness Within Limits
 
+Traces To: R-FLEET-148
+
 Today's wake text pushes a captain to keep agents busy and never says when to stop, so captains dispatch past their limits.
 The "No idleness" rule in the `agent-fleet` skill gains one sentence: limits come first, and ready work waiting for a thread is queued work, not idleness.
 The short form in wakes, the kickoff seed, and the example captain `AGENTS.md` say "within backend limits" where they tell a captain to refill, queue, or dispatch.
@@ -223,6 +226,8 @@ The example's line about keeping agents busy says the same.
 A captain that is at its limits with ready work waiting asks the quartermaster for more threads, or escalates when there is none, and does not exceed the limit meanwhile.
 
 ### Minimum Working Agents
+
+Traces To: R-FLEET-149
 
 `gates.min_other_agents_working` is how many worker agents a captain keeps working while ready work remains, and its default becomes 1 in place of 3.
 
@@ -240,13 +245,13 @@ A captain that is at its limits with ready work waiting asks the quartermaster f
 
 ### Full Fleets
 
-The daemon leaves `work-pending` and `backlog-review` out of a tick's reasons when the fleet is full, because both low-work reasons require spare capacity.
+The daemon leaves `work_pending` out of a tick's reasons when the fleet is full, because the low-work reason requires spare capacity.
 
 - A fleet is full when it has at least one limit or assigned worker, and every backend that it has a limit on or that a worker's entry names has no spare thread or a `status` other than `available`.
 - The low-work wake still goes out when that cannot be shown: a worker entry with no `backend`, an available backend with no limit for the fleet, or a limit, working count, or registry that cannot be read.
-- Only `work-pending` and `backlog-review` are held; hourly duties and hang reasons keep their own cadence.
+- Only `work_pending` is held; routine duties and hang reasons keep their own cadence.
   The hourly wake still goes out on a full fleet and lists the empty board when applicable.
-- The tick's log entry names the held reason as `work-pending: fleet full` or `backlog-review: fleet full`.
+- The tick's log entry names the held reason as `work-pending: fleet full`.
   A held reason consumes no cooldown, and fires on the first tick after a thread frees if the captain is idle and the low-work state still holds.
   A held backlog review fires once after release when the fleet remains below its minimum with no ready work.
   A wake delivered for another reason while full does not delay that release.
@@ -362,8 +367,8 @@ Unit and functional tests cover this contract:
 - Registry schema tests cover required and refused keys for `local` and `cloud`, `lane_limits` uniqueness, and the 500-character limit on `notes`.
 - Agent classification and notional gate tests cover an agent on a `local` entry, a `cloud` entry, a missing entry, an unreadable registry, and no `backend`, with the gate allowing only the readable `local` entry and launch command generation accepting a cloud `backend` without a template.
 - `fleet_backends.py` tests cover every create, read, update, and delete command, limit moves that preserve totals, refused invalid changes leaving the file untouched, comment preservation, event logging without endpoints, `remove` refusal when referenced by an agent entry, and caller and `--ruling` checks.
-- Wake-trigger tests cover idle and working captains, low-work state entry and delivery, independent hourly duties, hang reasons, content-only reviews and blocked tasks, obsolete settings, and reminder delivery before the second outcome window.
-  `TriggerTests.test_in_progress_is_not_ready_work` in the wake-trigger tests proves that an `in_progress`-only board selects `backlog-review`.
+- Wake-trigger tests cover idle and working captains, low-work state entry and delivery, independent routine duties, hang reasons, content-only reviews and blocked tasks, obsolete settings, and reminder delivery before the second outcome window.
+  `TriggerTests.test_in_progress_is_not_ready_work` in the wake-trigger tests proves that an `in_progress`-only board selects no `work_pending`.
 - Full-fleet tests cover both held low-work reasons, their named log entries, hourly and hang wakes while full, the empty-board content, no outcome miss or alarm while full, unknown capacity permitting wakes, and first-tick release without cooldown, with backlog review sent once.
 - Dispatch-wake tests cover the exact reminder, spare and unknown values, unavailable and over-limit backends, unused limited backends, the working-agent minimum line with and without backend lines, the default of 1, preserved configured values, and no-idle wording in wakes, kickoff, and the example.
 - Review-wake tests cover local and cloud backend lines, `agents` wording, `OVER LIMIT`, `unassigned` agents, omitted `notes`, and Ollama's `load unknown (<n> models loaded)` wording.

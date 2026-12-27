@@ -94,13 +94,13 @@ The plan has these steps, in order; a step already in its end state is left out:
 3. Move a configured inbox outside the home to the peer's resolved inbox, then complete each peer's home, inbox, `read/`, and `.gitignore`.
 4. With a rename, rewrite the assignee and `claimed_by` of each open task and subtask on the board, under the board lock and through the checked writer of [Board and State Writes](#board-and-state-writes).
 5. With a rename, move the agent's hang watch entry under each captain to the peer name through the policy tool's watch edit, which backs the list up first.
-6. Append one event-log line per step.
+6. Append one event-log entry per step.
 
 New peers under `--add N` are named from the peer name without its trailing digits, followed by the lowest unused number from 1, so `builder` adds `builder1` and `builder2`.
 The lane counts every entry whose `lane` names it, so a repeat with the same `--add` adds no one.
 
 Output is a YAML mapping of `agent`, `lane`, `peer`, `dry_run`, and `steps`, the plan as one line per step; an empty `steps` list means there was nothing to do.
-When `agents/+<lane>/AGENTS.md` is missing, a `Note:` on stderr names it as the place for shared lane instructions.
+When `agents/+<lane>/AGENTS.md` is missing, a note record with code `would_create`, naming `agents/+<lane>/AGENTS.md` in `file`, names it as the place for shared lane instructions.
 A failure after the map write leaves the steps before it done and names the failed step; running the command again finishes the rest.
 Turning a lane back into one agent is not supported.
 
@@ -127,7 +127,7 @@ The skill covers:
 The skill's SKILL.md follows repository skill authoring standards: imperatives, one H1, no bold lead-ins, no fragments, no embedded examples.
 Supporting material (policy schema, agent-kinds data, example AGENTS.md, decision-log card reference, kickoff usage, fleet and fleet-monitor setup, quartermaster interfaces, and systemd unit templates) lives in `skills/agent-fleet/references/`.
 
-The kickoff entry point is `skills/agent-fleet/scripts/kickoff.py`, a thin script with its logic in the `agent_fleet_lib/` package, matching the herdr skill's `herdr_send.py` and `herdr_lib/` layout.
+The kickoff entry point is `skills/agent-fleet/scripts/kickoff.py`, a thin script with its logic in a package beside it, matching the herdr skill's `herdr_send.py` and its package.
 Agents run it from their home directory as `python3 <skills root>/agent-fleet/scripts/kickoff.py`, so one installed copy serves every project, no stale per-project copy exists, and no `PYTHONPATH` setup is needed.
 
 The fleet tools are Python with the standard library only, as defined in Shared Libraries.
@@ -139,14 +139,14 @@ Traces To: R-FLEET-020, R-FLEET-023
 The fleet tools are Python with the standard library only, with no `requirements.txt` and no `pip install`.
 Two shared in-repository resources replace the third-party packages the task-management tool uses:
 
-- A round-trip YAML subset library at `skills/_lib/yaml_lite/`, inside the existing `python_roots`.
+- A round-trip YAML subset library at `skills/agent-fleet-lib/scripts/yaml_lite/`, in the shared skill `agent-fleet-lib`.
   It handles only the YAML our tools write: block mappings and sequences, plain and quoted scalars, `|` block scalars, comments, and the empty flow forms `[]` and `{}`.
   It preserves comments and key order on rewrite and rejects anything outside that subset with a clear error rather than misreading it.
   It grew from the parser in `.ci_scripts/agent_front_matter.py`, and [YAML Lite and Schema Lite](yaml-lite.md) defines the subset.
   It is not `ruamel.yaml`, which is not vendored.
 - A small hand-written validator for the JSON Schema subset the fleet schemas use, kept beside the YAML library, since `jsonschema` cannot be vendored (its `rpds-py` dependency is Rust).
 
-The skill validators must skip `_`-prefixed skill folders, because `skills/_lib/` is a shared library and not a skill.
+The shared library is the skill `agent-fleet-lib`, which every tool reaches through `require_skill` as [Locating Sibling Skills](packaging.md#locating-sibling-skills) defines.
 The task-management `todos.py` tool uses the same library and has no `requirements.txt`.
 The in-repository library counts as part of the repository, not as a dependency, so R-FLEET-023 keeps its stdlib-only rule.
 
@@ -167,7 +167,7 @@ Choose content placement independently of the route:
 - On paths verified for multi-line messages, preserve line breaks as the wrapper permits.
   On one-line-only paths, normalize CRLF and CR to LF and replace each run of line breaks with ` / `, reporting the fix; retain all substantive text and check the length after folding.
   Never truncate content to fit the bound, insert extra Enter presses, or select a raw transport just to preserve line breaks.
-- Long content is written atomically to the target's inbox through the [Agent Mail](agent-mail.md#message-files) send path, as `<timestamp>-<sender>.md` with a unique suffix on collision, before sending `REPORT: <path>` or the wake pointer defined below; `herdr_send.py` does this itself, as [Long Messages From `herdr_send.py`](agent-mail.md#long-messages-from-herdr_sendpy) says.
+- Long content is written atomically to the target's inbox through the [Agent Mail](agent-mail.md#message-files) send path, as `<id>.md` with a numeric suffix on collision, before sending `REPORT: <path>` or the wake pointer defined below; `herdr_send.py` does this itself, as [Long Messages From `herdr_send.py`](agent-mail.md#long-messages-from-herdr_sendpy) says.
   Use an absolute path when the target cannot resolve it relative to its work root; a pointer itself exceeding the channel limit fails visibly without a send.
   A file write is not delivery: record the pointer's outcome, retain a failed or ambiguous notification as visibly pending, and retry or escalate it through the same route's failure rules.
   If there is no addressable recipient, report that failure to the operator instead of silently depositing content.
@@ -181,16 +181,16 @@ The herdr skill implements:
 - Fail-closed policy: unverifiable input frame, unsubmitted text, or blocked dialog all refuse the send.
 - Working target handling: working targets are allowed by default, and senders rely on each agent's own queuing and steering of a message it receives while working and never rebuild queuing on top.
 - Steering: a message to a working target should steer the running turn, through the steer method its TUI profile names (R-FLEET-042); see Steering.
-  Only `--disable-working` refuses a working target, with exit 12.
+  Only `--disable-working` refuses a working target, with the reason `working`.
   It is a rare opt-in, not for routine use.
   The agent tool's exit send is the one caller that passes it, because that send must not reach an agent that became busy after the idle check.
   Inside a pane, that exit send and the naming send omit `--external-caller`.
   Outside a pane, they pass `--external-caller` and `--from fleet-agents`, because a message saved as `fleet-monitor` would be dropped by the daemon's sweep.
 - Multi-line text follows the delivery path, because the two paths treat a line break differently.
   `herdr agent prompt`, which tier 1 uses, delivers the text as one bracketed paste followed by Enter for claude, pi, and codex, the only kinds verified, so a multi-line message stays one message and tier 1 accepts it for those kinds; every other kind, cursor and agy included, folds line breaks as the raw paths do until it is verified.
-  `herdr pane run` and `pane send-text` type raw characters, so a line break submits the message early; tier 2, tier 3, `--tui`, `--raw-fallback`, xorc, and the `run` command use `pane run`, and for them `herdr_send.py` folds each run of line breaks into ` / ` with a `Note:` line, as [Single-Line Text](cli-tolerance.md#single-line-text) defines.
+  `herdr pane run` and `pane send-text` type raw characters, so a line break submits the message early; tier 2, tier 3, `--tui`, `--raw-fallback`, xorc, and the `run` command use `pane run`, and for them `herdr_send.py` folds each run of line breaks into ` / ` with a note record of code `folded_breaks`, as [Single-Line Text](cli-tolerance.md#single-line-text) defines.
   The path is known before the message is saved, so the saved text is the text that path will send.
-  A carriage return or `\r\n` in the text becomes a line feed with a `Note:` line first, on every path.
+  A carriage return or `\r\n` in the text becomes a line feed with a note record of code `normalized` first, on every path.
   On tier 1, a line after the first that starts with `agent` or `[operator`, ignoring leading spaces and case, is refused with a usage error that names its line number, because the first line of a delivered message holds the sender's header and a later line must not imitate one.
   The empty-input-box check is unchanged: a multi-line draft, or the placeholder a TUI shows for a pasted block, is a line the profile does not know as chrome, so it is refused as `typed_text`.
   Content placement follows the size rule above, including for wakes.
@@ -220,12 +220,12 @@ The wrapper's commands are `check`, `prompt`, `run`, `pending list`, and `pendin
 The herdr skill provides two things the daemon needs:
 
 - `--external-caller` skips only the `HERDR_ENV` check, requires `--from` so every external send is labeled, and skips the own-pane check because an external caller has no pane; every other check (target state, input box, TUI profiles, and saved-message handling) still applies.
-- Saved messages store the sender's full name@fleet as `from_name`, and `pending list` and `pending drop` accept `--target` and `--from` filters.
+- Saved messages store the sender's address as `from` (see [Saved Messages](file-formats-herdr.md#saved-message-file)), and `pending list` and `pending drop` accept `--target` and `--from` filters.
 
-The `HERDR_ENV` guard confirms that the caller runs inside a herdr pane, where the environment is controlled; it does not check that the herdr server is reachable, which a `herdr` CLI failure (exit 20) reports.
+The `HERDR_ENV` guard confirms that the caller runs inside a herdr pane, where the environment is controlled; it does not check that the herdr server is reachable, which a failed `herdr` command reports as `general_error`.
 The daemon is a legitimate external caller that invokes the `herdr` CLI, which finds its server on its own, so the explicit flag documents the exception and keeps the guard for normal agent-to-agent sends.
 The daemon does not run inside a dedicated herdr pane, because a pane is fragile for a background service that should restart automatically, and the service unit does not set `HERDR_ENV=1`, because that would sidestep the guard's intent.
-Since the first guard below would refuse every send, the daemon checks the same condition at start (R-FLEET-024): with `HERDR_ENV=1` or a pane ID set, it prints `Error:` with the remedy, to run it as a service or outside herdr, and exits config-fatal before taking its lock or calling herdr; `status` stays allowed.
+Since the first guard below would refuse every send, the daemon checks the same condition at start (R-FLEET-024): with `HERDR_ENV=1` or a pane ID set, it reports an error record with the remedy, to run it as a service or outside herdr, and exits config-fatal before taking its lock or calling herdr; `status` stays allowed.
 
 Three guards tighten the external-caller mode:
 
@@ -237,27 +237,19 @@ Three guards tighten the external-caller mode:
 
 The `check` and `prompt` commands accept `--wait SECONDS` (default: 0 for `check`, 10 for `prompt`).
 On a refusal, the command backs off and retries with exponential delays: starting from `--interval` (default 2s), doubling up to 30s, with +/-20% jitter.
-Exits 10 (except `no_profile` reason), 11, and 12 trigger retries; exits 13, 14, 20, 21, and the `no_profile` reason stop immediately.
+A `refused_retryable` refusal, except one with the `no_profile` reason, and a `target_not_ready` refusal that a later state can clear trigger retries; the other reasons, and `no_profile`, stop immediately (see [Exit Reasons](safe-send.md#exit-reasons)).
 Once environment, validation, and target resolution succeed, `prompt` saves the message first, then waits for delivery.
 On timeout or refusal, the message stays saved; `prompt` then starts the pane's background deliverer unless one runs and returns `result: queued` with exit 0, or, with `--no-handoff` or when the deliverer cannot start (`handoff_error`), returns the last refusal code (not 0).
-The background deliverer, `herdr_send.py deliver <pane>`, is started detached in a new session, holds an exclusive lock on the pane's `deliverer.lock` while it runs so a second one exits at once, delivers the pane's saved messages oldest first with every check on every attempt, kills a message as `expired` when its time runs out, and logs each event to `deliverer.log` under the state root (Safe Sends is authoritative).
+The background deliverer, `herdr_send.py deliver <pane>`, is started detached in a new session, holds an exclusive lock on the pane's `deliverer.lock` while it runs so a second one exits at once, delivers the pane's saved messages oldest first with every check on every attempt, kills a message as `expired` when its time runs out, and logs each event to `deliverer.yaml` under the state root (Safe Sends is authoritative).
 A later `prompt` to the same target delivers saved messages oldest first.
 A repeated identical `prompt` of 20 characters or more within 60 seconds does not save or send a second copy, as [Retried Commands](cli-tolerance.md#retried-commands) defines, unless the caller passes `--again`.
 The fleet naming send passes `--again`, so a new session's rename and the resend are typed.
-Every fleet exit, including stop, an up relaunch, and `--fresh`, sends the exit once more with `--again` when the first send was not typed and the agent is still the foreground.
+Every fleet exit, including stop, an up relaunch, and `--clean`, sends the exit once more with `--again` when the first send was not typed and the agent is still the foreground.
 That resend does not rely on `/quit` or `/exit` being shorter than 20 characters.
 
-Exit codes are:
-
-- 0: delivered, or `result: queued` when a refused message was handed to the background deliverer (only `result: sent` means delivered)
-- 2: usage error (fix the command)
-- 10: unsubmitted input, unsafe submit action, missing TUI profile, input frame or prompt row, state change during checks, or another caller is sending this message now (missing TUI profile fails at target resolution before the save; other cases save before waiting; on timeout the exit is the last refusal's code; check with `pending list`)
-- 11: blocked dialog (ask the user)
-- 12: working target with `--disable-working`, `unknown` state, missing state field, or `interactive_ready` false (message saved if applicable)
-- 13: missing, ambiguous, own-pane, wrong-kind, or agent-owned `run` target, or another caller dropped or expired the message (result `dead`, nothing to drop) (fix the target or resend)
-- 14: not inside herdr (stop; external callers such as the fleet-monitor daemon use `--external-caller`)
-- 20: herdr command failure (inspect the error)
-- 21: invalid message text, missing header part, unreadable `--file`, or `pending drop` usage error (fix the input)
+The exit status is a reason of the shared exit-code table, and [Exit Reasons](safe-send.md#exit-reasons) maps each send outcome to its reason.
+Only `result: sent` means delivered, and `result: queued` exits 0 when a refused message was handed to the background deliverer.
+The report's `reason` names the finer cause, and `pending list` shows what stayed saved.
 
 ### Documented Direct-Herdr Last Resort
 
@@ -265,7 +257,7 @@ Traces To: R-FLEET-024, R-FLEET-027, R-FLEET-119
 
 Missing means the resolved wrapper file cannot be found; broken means a reproducible wrapper startup or internal defect prevents it from operating before any send side effect.
 Keep the wrapper error for the event-log entry below.
-A valid wrapper refusal, including exits 10 through 14, a profile mismatch, invalid input, or a herdr/server failure, is not evidence of a broken wrapper.
+A valid wrapper refusal, including a `refused_retryable` or `target_not_ready` refusal, a profile mismatch, invalid input, or a herdr/server failure, is not evidence of a broken wrapper.
 A timeout or crash after a possible send is ambiguous delivery: inspect and reconcile it, never try direct herdr to resolve the uncertainty.
 
 Before the exceptional call, read the exact target's live identity, state, and screen and establish an empty input box with no dialog or unverifiable state.
@@ -274,13 +266,12 @@ Use an argv invocation with no shell interpolation, the same header and content 
 Do not use a non-submitting `send-text` alone.
 
 Save the raw call in a file with `fleet-send-exception: <id>` on its line, using a unique id for this attempt.
-After the attempt, append one event through `event_log.py append --fleet <fleet> TEXT`, containing only the exception's `id`, `target`, `wrapper_error`, and `result` in addition to the event writer's timestamp.
-Encode those four fields in `TEXT` as `fleet-send-exception: <id>; target: <target>; wrapper_error: <error>; result: <result>`, quoting field values with YAML double-quote escaping so delimiters inside values are unambiguous.
+After the attempt, record it with `event_log.py exception --fleet <fleet> --id ID --target TARGET --wrapper-error ERROR --result RESULT`, which stores the record in the `send_exceptions` map of the monitor state file and writes a `send_exception` event as the audit copy, each with those four fields and the writer's timestamp, as typed fields and not as encoded text.
 Results are `delivered`, `not-delivered`, or `unknown`; only the first two are final.
 An unknown result requires reconciliation before another send; a later final observation may be appended under the same id without rewriting history.
 A retry needs a new id and fresh input checks.
 Kickoff's audit returns YAML lists `unexplained` and `documented_exceptions`, with `path:line`, id when present, and the classification reason for each hit.
-Look up the marker's id in the fleet event log and retained rotations: a matching complete entry with a final result makes the hit documented; otherwise it is unexplained.
+Look up the marker's id in the `send_exceptions` map of the monitor state file: a matching complete record with a final result makes the hit documented; otherwise it is unexplained.
 A failed log append or a crash before logging leaves the hit unexplained; merely mentioning `herdr_send.py` does not suppress it.
 Documented launch commands remain a distinct exclusion, and ordinary wrapper internals stay out of scope.
 The audit classifies the record; reviewers still check that the wrapper failure and input checks justified the exception.
@@ -306,7 +297,7 @@ Each agent kind defines:
 - Relaunch command: resume by default; omit the session arguments only when explicitly told to start fresh (R-FLEET-124).
   The `{pane}` value comes from the live agent matched by [Name Matching](fleet-config.md#name-matching).
   The `{session_uuid}` value comes from the kind's `session_source`, which names a `herdr agent get` field or a regex matched against the pane's resume line.
-  A resume without a session value stops with an `Error:` line and asks the operator instead of starting fresh.
+  A resume without a session value stops with an error record and asks the operator instead of starting fresh.
   Either mode reuses the same tab, pane, name, and home and sets the thread name again.
 - Delivery: how the kind's messages are sent through the wrapper, either tier 1 (`prompt`) or tier 2 (`prompt` plus a `tui` profile; see Safe-Send Integration).
   Both the captain and the daemon apply it on every send to that kind (see R-FLEET-016); it replaces any per-kind send flags.
@@ -358,7 +349,7 @@ The kickoff script prints YAML, which people read as easily as plain text and te
 The script uses `AGENT_WORK_ROOT` when it is set; otherwise it discovers the work root by walking up from cwd as the fleet configuration rules define; if both fail it exits with an error naming both.
 A legacy kinds file is refused with the migration diagnostic of R-FLEET-071; it never supplies identities.
 Work-root discovery works inside repository checkouts, but kickoff identity requires running from the agent's own folder.
-When a fleet is named, as [Fleet Name](fleet-config.md#fleet-name) defines, and one of its captains has the work root as its `work_area`, the script takes the captain name and the board path, the policy's `work.todos`, from that fleet's policy; a work root no captain of the fleet uses keeps the defaults, and a missing or invalid policy is an `Error:` line, with the defaults applied.
+When a fleet is named, as [Fleet Name](fleet-config.md#fleet-name) defines, and one of its captains has the work root as its `work_area`, the script takes the captain name and the board path, the policy's `work.todos`, from that fleet's policy; a work root no captain of the fleet uses keeps the defaults, and a missing or invalid policy is an error record, with the defaults applied.
 The top-level keys are `kickoff`, `liveness`, `todos`, `inbox`, `rules` (which also holds `gates` and `task_start_ritual`), `repos`, `evergreen` for the captain, `decision_log` only when `agents/_data/decisions.yaml` is missing, `done`, and the summary line of [Agent-Friendly Output](cli-tolerance.md#agent-friendly-output), which parses as the key `Summary`.
 Liveness is skipped with a note outside herdr (`HERDR_ENV` not `1`), and the script exits 1 when any section failed, still printing the YAML.
 Kickoff reads live state, with truncation and explicit "read the file" pointers; its only layout repair is the shared [known-agent inbox creation](fleet-config.md#missing-inboxes).
@@ -381,8 +372,8 @@ Two executables, `fleet_monitor.py` (the daemon, called `fleet-monitor` below) a
   An odd number of KEY VALUE arguments is a usage error.
   Keys required together, such as `quartermaster` and `quartermaster_inbox`, are set in that one call, as Optional Hierarchy and Role Resolution states.
   `unset` takes one or more dotted keys, each a single setting, a whole section, or a list item addressed by index, such as `captains.1`, removes them in the order given from one copy, then validates once and writes once the way `set` does, all or nothing.
-  It refuses with an `Error:` line, writing nothing, a key the schema marks required, a key under `budget.grants`, an operator-only budget key from inside a herdr pane, and any removal whose result fails validation, such as one half of a quartermaster pair; a pair is removed by naming both keys in one call.
-  A key the schema knows but the policy does not hold prints `<key> is not set in <path>` and is skipped; when no named key is held nothing is written, and the call exits 0.
+  It refuses with an error record, writing nothing, a key the schema marks required, a key under `budget.grants`, an operator-only budget key from inside a herdr pane, and any removal whose result fails validation, such as one half of a quartermaster pair; a pair is removed by naming both keys in one call.
+  A key the schema knows but the policy does not hold is reported as an `ignored` note record that names the key and the path, and is skipped; when no named key is held nothing is written, and the call exits 0.
   An unknown key is an error.
   A removed setting that has a schema default reads as that default again.
 
@@ -404,7 +395,7 @@ XDG layout:
 
 - Config: `~/.config/agent-fleet/fleets/<fleet>/policy.yaml` (plus seeded `policy.schema.json`), in the folder of [Fleet Configuration Folder](config-paths.md)
 - State: `state.yaml` (per-agent output hashes keyed by agent name with a pane-ID fallback, cadence timestamps, cooldown and rate-limit clocks) and the decision log `wake_log.yaml` under `~/.local/state/fleet-monitor/<fleet>/`
-- Systemd user template unit `fleet-monitor@<fleet>.service` (`After=herdr.service`, `Restart=on-failure`, `RestartPreventExitStatus=78`), started by hand and not enabled at login by default.
+- Systemd user template unit `fleet-monitor@<fleet>.service` (`After=herdr.service`, `Restart=on-failure`, `RestartPreventExitStatus=11 16`), started by hand and not enabled at login by default.
   Fleet setup does not install or enable the unit, because a user service persists across sessions and starting a daemon should be an explicit operator choice, not a side effect of setup.
 
 The policy has a `captains` list, one entry per captain with its `name`, `work_area`, `inbox`, `workspace_id`, and `worker_workspace_id`; the todos path is relative to each captain's `work_area`, so the installed daemon needs nothing from any checkout.
@@ -433,14 +424,14 @@ The hang watch reuses the stall hash with each kind's `stall_ignore`, the name m
 - A hang watch list, keyed by captain and holding the herdr names that captain dispatches, at `~/.config/agent-fleet/fleets/<fleet>/hang_watch.yaml` (format in the quartermaster interfaces reference); an entry is a herdr name, or `pane:<pane id>` for a seat herdr cannot name.
   Beside the listed names, the daemon also watches every non-captain seat in the captain's `worker_workspace_id`.
   This is the one bounded exception to the no-roster rule (R-FLEET-019): the list holds only the name-to-captain mapping, never status, panes, or other state.
-  Every tick the daemon checks each listed name against the live herdr listing, flags a missing name with a `watch-miss: <name>` warning in that tick's `wake_log.yaml` entry, and drops it, with a `watch-drop: <name>` warning, through the writer after `hang_watch.miss_ticks` consecutive misses (default 3).
+  Every tick the daemon checks each listed name against the live herdr listing, flags a missing name with a `watch_miss` warning whose subject is the name in that tick's `wake_log.yaml` entry, and drops it, with a `watch_drop` warning, through the writer after `hang_watch.miss_ticks` consecutive misses (default 3).
   The mapping rule: a captain's dispatch registers the agent's name with `fleet-monitor-policy watch add <captain> <name>`, and `seat-watch` maps a new seat to a captain by the seat's workspace, matching `captains[].worker_workspace_id`.
   A captain renames an entry when it relaunches an agent.
   `fleet-monitor-policy watch add <captain> <name>`, `watch remove <captain> <name>`, and `watch show` are the one writer command for the list: each edit takes the shared lock, writes a temporary file and renames it into place, copies the old file to `hang_watch.yaml.bak-<timestamp>-<tag>`, validates the result, and keeps only the last `backups.keep` backups (default 10).
 - An instance serves every captain in its `captains` list, which is how the quartermaster watches every captain on a host; each captain's long wakes go to that captain's `inbox`.
 - Wakes are batched per captain: every stall and blocked reason for that captain's watched agents in a tick goes into one logical wake, and the daemon sends at most one wake per captain per `hang_watch.min_minutes_between_wakes` (default 30).
   A pane that looks idle is read before it is called idle, since a stalled agent can look finished.
-- The pane-ID fallback keeps a saved agent whose name vanished only while its pane's foreground process group is not its shell, by `herdr pane process-info`; a pane back at its shell prompt means the agent exited, as after `fleet_agents.py agent stop`, so its tracked state is dropped and it never yields `stall-likely`.
+- The pane-ID fallback keeps a saved agent whose name vanished only while its pane's foreground process group is not its shell, by `herdr pane process-info`; a pane back at its shell prompt means the agent exited, as after `fleet_agents.py agent stop`, so its tracked state is dropped and it never yields `stall_likely`.
   When `process-info` cannot be read, the fallback is kept, as before.
 
 A duty wake instance has a `schedule` of duties and a `quartermaster` or `admiral` identity.
@@ -462,18 +453,18 @@ Wake preconditions (all must hold):
   A working captain is woken like an idle one, since its agent queues or steers the wake line itself.
 - Captain's input box is empty.
 - Captain is not compacting: the captain kind's `compacting` pattern from agent-kinds data does not match the pane tail, or herdr reports no compacting state.
-  For a kind with neither, the precondition cannot be checked and is treated as satisfied; the log entry records `compacting-unverified`.
+  For a kind with neither, the precondition cannot be checked and is treated as satisfied; the log entry records `compacting_unverified`.
 - At least one wake reason fires.
 - Subject to `prompting.cooldown_seconds` and `prompting.max_prompts_per_hour`.
-  A wake carrying a hang reason (`stall-likely` or `blocked`) is exempt from `max_prompts_per_hour`, since `hang_watch.min_minutes_between_wakes` already limits those wakes.
+  A wake carrying a hang reason (`stall_likely` or `blocked`) is exempt from `max_prompts_per_hour`, since `hang_watch.min_minutes_between_wakes` already limits those wakes.
 
 Wake delivery uses the routing and content rules in [Safe-Send Integration](#safe-send-integration), with no forced file drop for a short wake.
 Render one logical wake body before choosing inline delivery or a file:
 
-1. `WAKE: <reasons>` and `Wake id: <wake id>`.
-2. A pointer to the standing verification instructions and any `ALARM:` line.
+1. The first line, `WAKE: <reasons>`, and `Wake id: <wake id>`; the wake text is instruction text for an agent, which R-OUT-017 leaves free, and the reasons in it are the codes of the wake log's `reasons`.
+2. A pointer to the standing verification instructions and the name of any alarm.
 3. Evidence, duty results, and board-blocked items.
-4. The backend section when required, review and hourly-duty markers, and warnings.
+4. The backend section when required, review and routine-duties markers, and warnings.
 
 The fixed instructions live in the captain's `AGENTS.md` under "Handling a WAKE", including the decision-log check of R-FLEET-120.
 Every wake body retains at least one pointer there, even when prompt overrides replace its section pointers.
@@ -481,7 +472,7 @@ The policy's optional `prompt` overrides still replace their pointer lines and a
 Render board and pane evidence as inert text, normalize control characters through `one_line`, and never interpolate it into a shell command.
 Prefix evidence, board blockers, and warnings with ` | ` before delivery normalization so a line beginning with `[agent` or `[operator` cannot imitate a header or trigger the wrapper's header-lookalike refusal, on multi-line and folded paths alike.
 For an inline wake, send the complete body, folded only when the delivery path requires one line.
-For a long wake, write `<wake id>-wake.md` in the captain's inbox and send `WAKE <path>: <reasons>; wake=<wake id>`.
+For a long wake, write `<wake id>.md` in the captain's inbox and send `WAKE <path>: <reasons>; wake=<wake id>`.
 Reason tokens use the enumerated reasons, `duty:<name>`, or `<reason>:<agent>`; names outside `[a-z][a-z0-9_-]{0,31}` use the pane ID instead.
 
 Both forms use the standard sender header; the reserved `fleet-monitor` external sender identifies the daemon and neither `WAKE` nor `REPORT` is a headerless exception.
@@ -497,20 +488,20 @@ The wake file's lifecycle applies only to long wakes:
   A failed drop or ambiguous delivery retains the file and its id, reports the unresolved result, and never creates a dangling pointer.
 - Startup and pre-wake cleanup move confirmed superseded or expired unread wakes into `read/`, using `prompting.wake_file_ttl_seconds`, and prune read files by `prompting.wake_file_retention_days`.
   Pending or ambiguous references override that cleanup until reconciled.
-  Historical `-wake.md` filenames are retained as historical data, not recreated for short wakes.
+  Old `-wake.md` filenames are old-format files that the migration skill rewrites, and the daemon does not recreate them for short wakes.
 
 On any non-zero exit whose report has `kept: true`, the daemon runs `python3 <skills root>/herdr/scripts/herdr_send.py pending drop <message_id>` so a stale wake is never delivered later.
-`kept` is true only while the message is still saved; it is false or absent when the failure came before the save (exit 10 no_profile, most exit 13 cases, exit 14, exit 21), when the send itself failed (the message goes to `dead/` as `send_failed` and is never resent, since herdr may have typed it), and when another caller dropped or expired it (`result: dead`).
+`kept` is true only while the message is still saved; it is false or absent when the failure came before the save (the `no_profile` reason, most target errors, `not_in_herdr`, and `invalid_input`), when the send itself failed (the saved message takes the state `dead` with the reason `send_failed` and is never resent, since herdr may have typed it), and when another caller dropped or expired it (`result: dead`).
 The `pending drop <message_id>` command drops exactly that one message and does not call the `HERDR_ENV` check.
 
 Any saved `fleet-monitor` message for the captain is stale by definition, because the daemon re-decides every tick.
 The daemon therefore sweeps with `python3 <skills root>/herdr/scripts/herdr_send.py pending drop --target <captain-name> --from fleet-monitor@<fleet>` at startup and before each wake, which closes the crash gap where a daemon that dies between `prompt` and `pending drop` loses the message id, without any daemon-side state.
 This sweep relies on the herdr skill storing `--from` on saved messages; a sender-pane match would not work, because a systemd daemon has no `HERDR_PANE_ID`.
-A pending drop that exits 13 because the captain is missing, classified by the same rule as a prompt (`target_missing`, or no agents found), does not stop the daemon and does not skip the other captains' sweeps or inbox tidies.
+A pending drop that refuses with `general_error` because the captain is missing, classified by the same rule as a prompt (`target_missing`, or no agents found), does not stop the daemon and does not skip the other captains' sweeps or inbox tidies.
 That captain's sweep stays pending and is retried when herdr lists the captain again, before any wake is sent to that captain, so a saved message cannot be delivered late.
 The retry counts the captain as listed only when its herdr agent name is in the workspace resolved by [Captain Lookup Order](#captain-lookup-order), so a label follows the workspace's new id after a herdr restart and `captains[].workspace_id` is used only when no label is set.
 A workspace list that cannot be read, or a label herdr does not list, leaves that captain's sweep pending until a later tick can resolve the workspace.
-The skip is the existing `captain-missing` entry and its backoff, not a new log line on every tick.
+The skip is the existing `captain_missing` entry and its backoff, not a new log line on every tick.
 Any other pending-drop failure is unchanged.
 
 The daemon sorts every failure into one of three classes:
@@ -523,97 +514,87 @@ The daemon sorts every failure into one of three classes:
   A captain that is still missing keeps that captain's sweep pending.
   systemd does not restart the daemon for this, because it keeps running.
   A `herdr` CLI call that runs longer than 30 seconds is killed together with every process it started and counts as herdr unreachable, for the daemon and the seat watcher alike.
-  A `herdr_send.py` or decision-log call that runs longer than 120 seconds is killed the same way and reported as exit 124, which the daemon logs as a skip.
+  A `herdr_send.py` or decision-log call that runs longer than 120 seconds is killed the same way and reported as a timeout record, which the daemon logs as a skip.
   These limits are fixed rather than policy keys, because the seat watcher and the herdr reader are built before any policy is read.
-- Config-fatal: the daemon logs the error and stops, meaning it exits with status 78.
-  The unit lists `RestartPreventExitStatus=78`, so systemd does not restart it and the error stays visible in the journal until the operator fixes the configuration.
+- Config-fatal: the daemon logs the error and stops, meaning it exits with the reason `integrity_failure`, status 16.
+  The unit lists `RestartPreventExitStatus=11 16`, so systemd does not restart it and the error stays visible in the journal until the operator fixes the configuration.
   Other unexpected exits are restarted by `Restart=on-failure`.
 
 A stop signal, SIGTERM or SIGINT, only requests a stop.
-The daemon lets the send under way finish, wakes no further captain, cuts its sleep short, logs `stopping: <signal>`, saves its state, and exits 0; a second signal changes nothing.
+The daemon lets the send under way finish, wakes no further captain, cuts its sleep short, writes a `stopping` skip record whose `detail.why` is the signal, saves its state, and exits 0; a second signal changes nothing.
 
 Degraded states (R-FLEET-041) are the daemon in herdr-down backoff, the daemon failing to create a captain's fleet decision log, and the seat watcher with the herdr listing unavailable or with no event subscription, polling the listing instead.
-Each tool writes one line to the fleet's event log through the event log writer when a state starts, `DEGRADED <component>: <what>; <detail>`, and one when it ends, `RECOVERED <component>: <what>`, with `fleet-monitor` or `seat-watch` as the component.
+Each tool writes one line to the fleet's event log through the event log writer when a state starts, a `degraded` event, and one when it ends, a `recovered` event, each with `data.component` (`fleet-monitor` or `seat-watch`) and `data.condition` from the closed list of degraded conditions, and the first with its free-text `detail`.
 The per-tick `wake_log.yaml` entries and the `seat-watch:` standard output lines stay as they are.
-The event log is the only record of which states are active, so the daemon sees the seat watcher's states without a status file; a tool that finds a state already active writes nothing, and a state whose DEGRADED line has rotated out of the log is written again when next seen.
-Every state still active is listed in the next wake under `Warnings:` as `degraded: <component>: <what>`.
+The `degraded` map of the monitor state file is the record of which states are active (R-STATE-040), so the daemon sees the seat watcher's states from it and the event log is only history; a tool that finds a state already active writes nothing.
+Every state still active is listed in the next wake as a `degraded` warning with the component as its subject and the condition as its detail.
 When the daemon cannot write the event log, it records an `error` entry in `wake_log.yaml` and keeps running.
 
-The daemon handles `herdr_send.py` exit codes as follows (derived from `skills/herdr/scripts/herdr_lib/checks.py` and `commands.py`; Safe Sends is the authoritative list):
+The daemon decides from the send report's `outcome`, `reason`, `retryable`, `stop`, and `kept` fields, which [Herdr State Machines](state-machines-herdr.md#send-outcomes) defines, and from the exit reason only for a crash.
+It never reads the wording of a message, and the exit numbers of the old tool are retired.
 
-- Exit 0 (`EXIT_SUCCESS`): Prompt delivered successfully.
+- `sent` (exit reason `success`): the prompt was delivered.
   The daemon starts the cooldown timer and continues ticking.
-- Exit 2 (`EXIT_USAGE_ERROR`): The command is misconfigured.
+- `usage_error` (exit reason `usage_error`): the command is misconfigured.
   The daemon logs a config-fatal error and stops.
   Operator action: fix the command in the daemon or policy configuration.
-- Exit 10 (`EXIT_BUSY`): One of: unsubmitted input text in the target pane, unsafe submit action, missing input frame, missing input prompt row, state sequence changed during checks, another caller is sending this message now, or missing TUI profile.
-  Missing TUI profile fails at target resolution before the save and carries no `message_id`.
-  The daemon logs a config-fatal error and stops without dropping anything.
-  Other exit 10 cases save the message before waiting.
-  On timeout the exit is the last refusal's code (10, 11, or 12).
+- `refused_retryable` (exit reason `refused_retryable`, exit 10, or `target_not_ready`, exit 14): the reason is one of: unsubmitted input text in the target pane, unsafe submit action, missing input frame, missing input prompt row, state sequence changed during checks, another caller is sending this message now, an approval dialog, an `unknown` agent status, `interactive_ready` false, or a missing state field.
+  The message is saved before waiting, except for a missing TUI profile, which fails at target resolution before the save and carries no `message_id`; a missing TUI profile makes the daemon log a config-fatal error and stop without dropping anything.
   The daemon drops the saved wake as above, logs the skip, does NOT consume the cooldown, and retries at the next tick.
-  Operator action: check the captain pane for stuck input or scrolled screen, or add missing TUI profile.
-- Exit 11 (`EXIT_BLOCKED`): Target is showing an approval dialog.
-  The message is saved before waiting.
-  The daemon drops the saved wake as above, logs it, does NOT consume the cooldown, and retries at the next tick.
-  Operator action: answer the dialog in the captain pane.
-- Exit 12 (`EXIT_WORKING_REFUSED`): One of: `unknown` agent status, `interactive_ready` is `False`, missing `state_change_seq` field, or missing `agent_status` field.
-  The daemon never passes `--disable-working`, so a working captain is not an exit 12 for it.
-  The message is saved before waiting (the state check runs after save).
-  The daemon drops the saved wake as above, logs the skip, does NOT consume the cooldown, and retries at the next tick.
-  Operator action: investigate if `unknown` or missing fields persist.
-- Exit 13 (`EXIT_TARGET_ERROR`): One of: no agents found, target not found, target ambiguous, cannot send to own pane, wrong agent kind, agent-owned `run` target, or another caller dropped or expired the message.
+  The daemon never passes `--disable-working`, so a working captain is not a refusal for it.
+  Operator action: check the captain pane for stuck input or a scrolled screen, answer the dialog in the captain pane, or investigate when an `unknown` status or a missing field persists.
+- `target_missing` and `target_invalid` (exit reason `general_error`): the reasons are no agents found, target not found, target ambiguous, cannot send to own pane, wrong agent kind, agent-owned `run` target, or another caller dropped or expired the message.
   Most failures happen before save and carry no `message_id`.
-  When another caller dropped or expired the message, the report has `result: dead` and `kept: false`; the message is already in `dead/` and there is nothing to drop.
-  For the dropped/expired case the daemon logs the skip and retries at the next tick.
+  When another caller dropped or expired the message, the outcome is `message_dead` with `kept: false`; the saved message already has the state `dead` and there is nothing to drop, and the daemon logs the skip and retries at the next tick.
   When the captain is missing or not found (no agents found, target not found), the daemon treats it as a skip: it logs it and retries with backoff until the captain returns.
   The same classification applies to a startup or recovery sweep, which stays pending for that captain only.
-  Each such skip writes a `captain-missing` entry in `wake_log.yaml` that names the cause and remedy: `herdr agent name <name> not found in workspace <id>` (for example, herdr relaunched and dropped agent names); run `herdr agent rename <pane> <name>` on the captain's pane, or update `captains[].name`.
+  Each such skip writes a `captain_missing` entry in `wake_log.yaml` that names the cause and remedy: `herdr agent name <name> not found in workspace <id>` (for example, herdr relaunched and dropped agent names); run `herdr agent rename <pane> <name>` on the captain's pane, or update `captains[].name`.
   A captain that stays missing for one full outcome window raises an operator alert as the Escalation Ladder section defines, whether or not an outcome check is open.
   Before a captain counts as missing, the captain lookup falls back as the Captain Lookup Fallback subsection of the Escalation Ladder section defines.
-  For the remaining exit 13 cases (ambiguous target, wrong agent kind, agent-owned `run` target, own pane) the daemon logs a config-fatal error and stops.
-  Operator action: for dropped/expired, nothing to do (resend if still needed); for a missing captain, start or rename the captain agent; for other cases, fix the target name in policy configuration.
-- Exit 14 (`EXIT_NOT_IN_HERDR`): `HERDR_ENV != 1`.
+  For the remaining reasons (ambiguous target, wrong agent kind, agent-owned `run` target, own pane) the daemon logs a config-fatal error and stops.
+  Operator action: for dropped or expired, nothing to do (resend if still needed); for a missing captain, start or rename the captain agent; for other cases, fix the target name in policy configuration.
+- `not_in_herdr` (exit reason `general_error`): the caller is not inside herdr.
   Failure before save; no `message_id` and nothing to drop.
-  Because the daemon always passes `--external-caller`, which skips this check, it never sees exit 14 from a current herdr skill; seeing it means the installed herdr skill predates the flag.
+  Because the daemon always passes `--external-caller`, which skips this check, it never sees this outcome from a current herdr skill; seeing it means the installed herdr skill predates the flag.
   The daemon logs a config-fatal error and stops.
   Operator action: update the herdr skill to a version that has `--external-caller`; do not set `HERDR_ENV` in the service unit.
-- Exit 20 (`EXIT_HERDR_ERROR`): The `herdr` CLI call failed: agent list, agent get, pane read, or other herdr command.
-  May be before or after save depending on which call failed; a failed send moves the message to `dead/` as `send_failed`.
+- `herdr_error` (exit reason `general_error`): the `herdr` CLI call failed: agent list, agent get, pane read, or other herdr command.
+  May be before or after save depending on which call failed; a failed send sets the saved message's state to `dead` with the reason `send_failed`.
   The daemon drops the saved wake only if the report has `kept: true`.
   The daemon logs the error, does NOT consume the cooldown, and retries at the next tick; a persistent failure of the fleet read is the Backoff class above.
   Operator action: check herdr server status and daemon logs for the herdr error message.
-- Exit 21 (`EXIT_INVALID_INPUT`): The typed line is invalid, the message file is unreadable, or `pending drop` usage error.
+- `invalid_input` (exit reason `general_error`): the typed line is invalid, the message file is unreadable, or `pending drop` is misused.
   Failure before save; no `message_id` and nothing to drop.
   The daemon logs a config-fatal error and stops.
-  Because the typed line is a fixed template, this exit indicates a daemon defect or a changed herdr skill, not a policy problem.
+  Because the typed line is a fixed template, this outcome indicates a daemon defect or a changed herdr skill, not a policy problem.
   Operator action: check the daemon and herdr skill versions.
-- Any other exit, such as 1 from a crashed `herdr_send.py` or a negative code from a signal, is not a configuration problem.
+- `uncertain` (exit reason `general_error`): delivery may have happened, and the wake record stays `ambiguous` as [Uncertain Wake](state-machines-agent-fleet.md#uncertain-wake) defines.
+Any other exit, such as 1 from a crashed `herdr_send.py` or a negative code from a signal, is not a configuration problem.
   The daemon drops the saved wake only if the report has `kept: true`, logs the skip with the exit code, does NOT consume the cooldown, and retries at the next tick.
   Operator action: read the logged detail; a persistent code points at a herdr skill defect.
 
 A failed prompt delivery (any exit other than 0) does NOT consume the cooldown.
-Unsubmitted input in the target pane is busy (exit 10), not working.
+Unsubmitted input in the target pane is busy (a `refused_retryable` refusal), not working.
 This is the same rule the safe-send gate enforces, so the daemon and the send-gate never fight the operator.
 
-Wake reasons follow [Wake Triggers](backend-capacity.md#wake-triggers): low work below the minimum with an idle captain and spare capacity, independent hourly duties, or an agent that may be hung.
-With ready (`pending`, actionable) work the low-work reason is `work-pending`, repeated under the cooldown and hourly cap.
-Otherwise `backlog-review` fires once per entry into the low-work state and stays pending until delivered, including while the captain is busy.
+Wake reasons follow [Wake Triggers](backend-capacity.md#wake-triggers): low work below the minimum with an idle captain and spare capacity, independent routine duties, or an agent that may be hung.
+With ready (`pending`, actionable) work the low-work reason is `work_pending`, repeated under the cooldown and hourly cap.
+With none, the backlog review rides the routine-duties wake (R-STATE-060), and no separate backlog-review reason exists.
 The captain is not counted as a worker.
-Both low-work reasons are held while full, as [Full Fleets](backend-capacity.md#full-fleets) specifies; hourly duties and hang wakes continue, and the tick log names whichever low-work reason was held.
-`hourly-duties` fires every `prompting.duty_seconds`, even when the captain is working.
+The low-work reason is held while full, as [Full Fleets](backend-capacity.md#full-fleets) specifies; routine duties and hang wakes continue, and the tick log names whichever low-work reason was held.
+`routine_duties` fires every `prompting.duty_seconds` as the one combined wake with the check-in; it waits while the captain is working, up to `prompting.check_in_delay_bound_seconds`, and is never skipped (R-STATE-060, R-STATE-062).
 
-- `stall-likely: <agent>`: a working pane's output tail is unchanged for `stall.seconds` (default 1800), after removing its kind's `stall_ignore` patterns; evidence ships in the wake.
+- `stall_likely`, with the agent as its subject: a working pane's output tail is unchanged for `stall.seconds` (default 1800), after removing its kind's `stall_ignore` patterns; evidence ships in the wake.
   Only verified kinds are evaluated, and hang wakes follow `hang_watch.min_minutes_between_wakes`.
-- `blocked: <agent>`: herdr reports `blocked`, or an idle or done pane matches its kind's `blocked_pattern`; this shares the hang cadence and reaches a working captain.
+- `blocked`, with the agent as its subject: herdr reports `blocked`, or an idle or done pane matches its kind's `blocked_pattern`; this shares the hang cadence and reaches a working captain.
 - `stuck-input` is an operator-facing signal, never a delivered wake reason: an unchanged draft held for `prompting.stuck_input_ticks` opens one decision-log card, which closes when the input box is empty.
-  The CLI uses `--fleet`, the captain's `AGENT_WORK_ROOT`, and no `DECISION_LOG_FILE` override.
+  The CLI uses `--strict`, the captain's `AGENT_WORK_ROOT`, and no `DECISION_LOG_FILE` override.
   Unverified Cursor reflow is neither an empty input box nor a draft and opens no card.
 
 Blocked tasks and review text are wake content, never independent reasons.
-The hourly wake lists applicable blocked tasks, the running review, and the backlog review; low-work wakes also list blocked tasks.
+The routine-duties wake lists applicable blocked tasks, the running review, and the backlog review; low-work wakes also list blocked tasks.
 The no-idle reminder appears in the next wake of any reason.
-The removed `prompting.backlog_review_seconds`, `prompting.review_seconds`, and `gates.running_review_max_agents` still load in old policies, and policy `check` and the daemon log name them as ignored.
+The removed `prompting.backlog_review_seconds`, `prompting.review_seconds`, and `gates.running_review_max_agents` make a policy an old format (R-COMPAT-005), and policy `check` names them as removed.
 
 Actionable work is a task with a status in `work.statuses` (default `pending` and `in_progress`) and an assignee kind in `work.assignee_kinds` (default `agent`).
 Blocked tasks are never actionable.
@@ -625,10 +606,10 @@ The policy schema reference is at `skills/agent-fleet/references/policy-schema.y
 
 The daemon logs every tick (wake or skip, with reasons) to `wake_log.yaml` so "why didn't the captain move for two hours" is answerable.
 
-The decision log is a YAML list of entries, newest last, one per captain per tick, each with these keys, empty ones left out: `time`, `captain`, `decision` (`wake`, `skip`, or `error`), `reasons`, `skip_reason`, `send` (exit code, `kept`, and `tier`), `wake_id`, `delivery_form` (`inline` or `file`), `wake_file` (file delivery only), `warnings`, `alarm`, and `focused` (see [Deferral and Inert Wakes](#deferral-and-inert-wakes)).
+The wake log is a YAML file with an `entries` list, newest last, one entry per captain per tick, in the form that [Wake Log](file-formats-agent-fleet.md#wake-log) defines, with the skip and warning codes of [Skip Codes](state-machines-agent-fleet.md#skip-codes); an entry also holds `wake_id`, `delivery_form` (`inline` or `file`), `wake_file` (file delivery only), and `focused` (see [Deferral and Inert Wakes](#deferral-and-inert-wakes)).
 When the log exceeds `log.max_entries`, the daemon renames it to `wake_log.1.yaml`, replacing any earlier rotation, and starts a new file.
-When the log does not parse, the daemon renames it to `wake_log.bad-<UTC timestamp>.yaml` and starts a new file whose first entry is an `error` naming that file, then keeps running.
-When a wake fires `work-pending` and the previous wake also did, with no increase in running workers between them, the entry carries `alarm: under-dispatch`; the captain's own ledger for that wake carries the line `ALARM: under-dispatch` (R-FLEET-009).
+When the log does not parse, the daemon renames it to `wake_log.bad-<local compact time>.yaml` and starts a new file whose first entry is an `error` naming that file, then keeps running.
+When a wake fires `work_pending` and the previous wake also did, with no increase in running workers between them, the entry's `alarm` record has the code `under_dispatch`, and the captain's own ledger for that wake names the same alarm (R-FLEET-009).
 
 Restart and growth:
 
@@ -645,13 +626,13 @@ A wake may end "no action" only after this order:
 1. Mine the task board plus markers plus the evergreen pool tasks FIRST.
 2. Decompose gated parents; dispatch the ungated parts (mechanical subsets under established rules, pre-staged manifests or decision packets).
 3. Ledger, as proof of empty: each remaining item must name a specific existing blocker (an operator letter that exists in the decision log, checked with `decision-log check <letter>`, or a named artifact).
-   Only `check` exit 3 (the card is resolved) or exit 4 (no such card) marks the blocker stale; exit 0 keeps it, and exit 1 is an error to report, never evidence that no blocker exists.
+   Only a `check` result of `answered` or `closed_without_answer`, or the error code `card_missing`, marks the blocker stale; the results `open`, `deferred_due`, and `interim_stale` keep it, and any other error is one to report, never evidence that no blocker exists.
    An unnamable blocker is not a blocker: dispatch now.
 4. Alarm threshold: fewer than N eligible agents running plus zero dispatch this wake.
-   The alarm is the named line `ALARM: under-dispatch` in the captain's ledger for the wake, matching the daemon's `alarm: under-dispatch` log entry.
+   The alarm is named `under_dispatch` in the captain's ledger for the wake, matching the `alarm` record of the daemon's wake log entry.
 5. Resource caps get explicit GO-pings, never silent holds.
 6. Every operator answer landing re-opens a scan: blockers go stale.
-7. A wake that finds no actionable work does not end idle: it refills the board, queues notional work, or records a `blocked: need direction` card, as the No-Idle Protocol section specifies.
+7. A wake that finds no actionable work does not end idle: it refills the board, queues notional work, or records a blocking card (`blocking: true`) that asks for direction, as the No-Idle Protocol section specifies.
 
 Evergreen pool (board tasks tagged `pool`; there is no pool file):
 
@@ -806,12 +787,12 @@ These rules apply to every agent, and the quartermaster enforces them on itself:
 
 Live-only state is read from its source on every use and never cached (R-FLEET-037): seats, names, panes, and status from herdr, branch and worktree counts from git, and pool usage from each provider's usage command.
 Durable state lives in the quartermaster's own state directory, never in shared temporary storage, and uses the in-repository YAML library.
-Every durable file has one writer command, which takes the shared lock, writes a temporary file, renames it into place, and validates the result, using the locked-file helper in the shared library folder `skills/_lib/`.
+Every durable file has one writer command, which takes the shared lock, writes a temporary file, renames it into place, and validates the result, using the locked-file helper in the shared skill `agent-fleet-lib`.
 
-- Event log: an append-only YAML list with one quoted line per event, carrying a timestamp and the decision and why, kept at `~/.local/state/fleet-monitor/<fleet>/event_log.yaml` and written only by the `event_log.py append` command (`event-log append`) of the agent-fleet skill, which validates the file after every append and restores the previous content if validation fails.
-  The command folds each run of line breaks in an event into ` / ` with a `Note:` line, as [Single-Line Text](cli-tolerance.md#single-line-text) defines, and refuses an event that is empty or holds any other non-printable character, such as a terminal escape.
+- Event log: an append-only YAML list of records, each with a local-offset time, an event name from the closed list, the subject, the event's `data`, and an optional free-text `detail` (R-FMT-002), kept at `~/.local/state/fleet-monitor/<fleet>/event_log.yaml` and written only by the `event_log.py append` command (`event-log append`) of the agent-fleet skill, which validates the file after every append and restores the previous content if validation fails.
+  The command folds each run of line breaks in an event into ` / ` with a note record of code `folded_breaks`, as [Single-Line Text](cli-tolerance.md#single-line-text) defines, and refuses an event whose detail is empty where one is required or holds any other non-printable character, such as a terminal escape.
   When the log exceeds `quartermaster.event_log.max_entries` (default 2000), the command renames it to a timestamped file and starts a new one, and rotations beyond `backups.keep` are deleted.
-  Before it deletes anything, the new log starts with each ladder's newest `MISS` or `CHECKED` line carried forward with a `carried-from <backup name>` suffix, as the No-Idle Protocol's escalation ladder defines.
+  The rotation carries no entry forward, because no ladder state lives in the log (R-STATE-027).
   Native messages sent are logged here.
 - Hang watch list: keyed by captain, written only through `fleet-monitor-policy watch`, with a `.bak-<timestamp>-<tag>` backup before every edit and the last `backups.keep` backups kept (default 10).
 - Budget targets per window, with reset times, re-checked each window.
@@ -833,12 +814,13 @@ Built in the agent-fleet skill, each a script in `skills/agent-fleet/scripts/` (
   It runs for a bounded lease (default 30 minutes) from a systemd user timer that re-arms it, reconciles against the live herdr listing at start, maps a new seat to a captain by workspace, updates the hang watch list through `fleet-monitor-policy watch`, and logs each change to the event log.
   While herdr is unreachable it keeps the last known seats and resumes when the listing returns.
   It holds the fleet's instance lock, `~/.local/state/fleet-monitor/<fleet>/seat-watch.lock`, for the whole lease, taken without waiting through the same lock helper as the daemon's `daemon.lock`.
-  A watcher that finds the lock held writes nothing, prints `Error: another seat-watch already watches fleet <fleet>; this one exits without watching (<reason>)` to standard error, and exits 3; it exits 0 after a lease and 1 on a bad fleet name or policy.
-- Hygiene counter, `repo-hygiene`: for each declared repository, counts branches with `git for-each-ref refs/heads` and worktrees with `git worktree list`, compares them with a cap (from `quartermaster.hygiene` in `--fleet` mode, default 20 each), and prints YAML with an over-cap flag, run from an hourly timer; it exits 0, 3 when a repository is over cap, or 1 when a count fails, and skips linked-worktree checkouts under `repos/`.
+  A watcher that finds the lock held writes nothing and exits `lock_held` (12) with an error record whose message says that another seat-watch already watches the fleet and that this one exits without watching; it exits `0` after a lease, `usage_error` (2) on a bad fleet name, and `integrity_failure` (16) on a bad policy.
+- Hygiene counter, `repo-hygiene`: for each declared repository, counts branches with `git for-each-ref refs/heads` and worktrees with `git worktree list`, compares them with a cap (from `quartermaster.hygiene` in `--fleet` mode, default 20 each), and prints one YAML document with an over-cap flag for each repository, run from an hourly timer.
+  It exits `0`, or `1` (`general_error`) when a repository is over cap, with the findings in the document, or when a count fails, with an error record, and it skips linked-worktree checkouts under `repos/`.
   In a work root whose fleet configuration has a `meta` block, the repositories it counts are the children of [Inventory](meta-repos.md#inventory) instead of `repos/<name>/`, so a child's worktrees in any layout count against its cap; a child that is not initialized is a count that fails, with a pointer to the `sync` recipe.
-  The counter loads each work root's configuration with the `--fleet` name, and a configuration it cannot load is an error, exit 1.
+  The counter loads each work root's configuration with the `--fleet` name, and a configuration it cannot load is an error record, exit `integrity_failure` (16).
   It is read-only, and kickoff's per-repo hygiene counts use the same library.
-- Event log writer, `event-log append`.
+- Event log writer, `event-log append`, which also has the `exception`, `ack`, and `outcome` commands that store the state they record.
 - Hang watch: folded into the fleet-monitor daemon as described there, with the captain-keyed watch list and its writer, multi-captain instances through the `captains` list, miss handling, and batched wakes limited to one per captain per interval.
 - Quartermaster wake instance: a daemon instance with a `quartermaster` object and a duty `schedule` in policy.
 
@@ -873,10 +855,10 @@ The daemon's default prompts carry a short form that points to the skill's rule:
 A `prompt.*` policy key that is already set keeps its old text, and an upgrade note in the skill says that the old text stays until the key is cleared with `fleet-monitor-policy set prompt.<key> ''`.
 The policy schema has one prompt key for it, `prompt.no_idle_violation` (string, default empty), which overrides the violation prompt's body the same way the other `prompt.*` keys do.
 
-A captain's valid outcomes on a `backlog-review` wake are the three in R-FLEET-044.
+A captain's valid outcomes on a wake that carries a backlog review are the three in R-FLEET-044.
 Directed sources for a refill are operator decisions in the decision log, open issues, approved plans and specifications, and review findings on the captain's own work; a captain never invents directed work (R-FLEET-045).
 Notional work is a board task tagged `notional` (`tags: [notional]`), with a `budget:<pool>` tag as well on every cloud notional task, whose title and output say so, whose output lands as a separate branch, draft, or report, and which the captain closes or hands over at once when a directed task arrives (R-FLEET-046).
-A `blocked: need direction` card is a decision-log card whose question starts with that phrase, opened by the captain as requester and escalated to the admiral and the operator.
+A blocking card is a decision-log card with `blocking: true` that asks for direction, opened by the captain as requester and escalated to the admiral and the operator; no tool reads its question.
 
 ### Outcome Checks
 
@@ -887,7 +869,7 @@ A fleet that reaches its minimum or becomes full clears its captain check withou
 Captain checks live in `state.yaml` under `outcome_checks`; duty checks live separately under `quartermaster.outcome_checks` and `admiral.outcome_checks`, keyed by actor name.
 Each check retains its wake reason, wake time, due time, and applicable board digest across restarts, and an admiral holding several duties keeps their checks separate.
 The window is the policy key `no_idle.outcome_window_minutes` (integer, minimum 1, default 10, optional, and the whole `no_idle` mapping is optional), and the due time is the wake time plus the window.
-All qualifying captain wakes share one ladder; quartermaster and admiral duties have independent ladders, recorded with reasons `duty` and `admiral-duty`.
+All qualifying captain wakes share one ladder; quartermaster and admiral duties have independent ladders, recorded with reasons `duty` and `admiral_duty`.
 An acting captain whose name is the admiral skips self-escalation and reaches the operator directly on the second miss.
 
 At the first tick at or after the due time, the daemon decides the check in this order:
@@ -902,19 +884,19 @@ The visible outcomes for a captain are read live, never from the captain's own c
 - Board change: the digest of the board's task ids, statuses, and assignees differs from the digest taken at the wake.
   A dispatch changes an assignee or status, so it is a board change.
 - Notional-work entry: a board task tagged `notional` was created after the wake.
-- Blocked card: a decision-log card in the captain's fleet log, whose question starts `blocked: need direction` and whose requester is the captain, was created after the wake.
+- Blocked card: a decision-log card in the captain's fleet log, with `blocking: true` and the captain as requester, was created after the wake.
 - Reaching `gates.min_other_agents_working` or becoming full clears the captain check without collecting a miss.
 
-The visible outcome for either duty recipient is one line that recipient writes itself with the event log writer, `event-log append`, in this exact form:
+The visible outcome for either duty recipient is one `outcome` event that recipient writes itself with the `outcome` command of the event log tool, with this data:
 
-```text
-OUTCOME <recipient name> duty=<wake id> kind=<kind>
-```
+- `data.recipient`: the recipient's address.
+- `data.duty`: the wake id.
+- `data.kind`: the kind of outcome.
 
 - `<wake id>` is the identity in the delivered wake, independent of content placement.
-- `<kind>` is one of `acted`, `escalated`, or `none-needed`, a closed set.
+- `<kind>` is one of `acted`, `escalated`, or `none_needed`, a closed set.
 - A line counts only when it has this form, names the wake id of the wake being checked, and was written after that wake.
-- `none-needed` counts only for a duty wake that carried no flag needing action; a duty wake that carried a flag needs `acted` or `escalated`, and a `none-needed` line for it is not an outcome.
+- `none_needed` counts only for a duty wake that carried no flag needing action; a duty wake that carried a flag needs `acted` or `escalated`, and a `none_needed` line for it is not an outcome.
 
 A quartermaster duty wake is flagged when any duty result it carries reports a flag needing action, or a due result is missing or stale.
 The daemon reads the flags from the result files' own fields, and never from the quartermaster's claim:
@@ -922,12 +904,12 @@ The daemon reads the flags from the result files' own fields, and never from the
 - Budget pace check: the [Check-In](fleet-budget.md#check-in) result has one entry per pool under `pools`, with a `flags` list.
   For the existing duty-result reader, a flagged pool also carries `flag`, the first item in `flags`; a pool with no flags omits `flag`.
 - Hygiene count: a repository entry with `over_cap: true`.
-- Hang watch: a stalled or missing captain, shown by the captain entries the daemon writes to `wake_log.yaml` in the same tick as the duty wake, which carry a `stall-likely` or `blocked` reason for the captain's watched agents, or a `watch-miss: <name>` warning, or a `hang-batched` warning, which marks `stall-likely` or `blocked` reasons batched while the hang window is closed, so a stalled captain batched on that tick still flags the duty wake.
+- Hang watch: a stalled or missing captain, shown by the captain entries the daemon writes to `wake_log.yaml` in the same tick as the duty wake, which carry a `stall_likely` or `blocked` reason for the captain's watched agents, or a `watch_miss` warning, or a `hang_batched` warning, which marks `stall_likely` or `blocked` reasons batched while the hang window is closed, so a stalled captain batched on that tick still flags the duty wake.
 - Missing or stale result: a `<duty>: missed` warning in the tick's `wake_log.yaml` entry.
 
 The check fails open toward flagged: an unknown `flag` value, an `over_cap` that is not a boolean, and a result file that is unreadable or malformed each count as a flag.
 
-The daemon never writes this form, so its own lines (`REVIEW-WAKE`, `CHECKED`, `MISS`, `METER`, `DEGRADED`, and the others) never count as a quartermaster's outcome.
+The daemon never writes an `outcome` event, so its own events (`review_wake`, `checked`, `miss`, `meter`, `degraded`, and the others) never count as a quartermaster's outcome.
 
 Because the check runs in the daemon and reads the board, herdr, the decision log, and the inbox, an admiral holding the quartermaster duties never judges its own misses.
 
@@ -935,28 +917,25 @@ Because the check runs in the daemon and reads the board, herdr, the decision lo
 
 Traces To: R-FLEET-065
 
-Allocate a unique wake id before rendering or choosing delivery form, using a UTC timestamp and a collision-resistant suffix.
+Allocate a unique wake id before rendering or choosing delivery form, using a compact local time with offset (R-FMT-035) and a collision-resistant suffix.
 An inline wake carries `Wake id: <wake id>` in its body; a long wake also uses that id as its filename stem and in its pointer.
-The same id is the `duty=<wake id>` of the quartermaster's `OUTCOME` line.
+The same id is the `data.duty` of the quartermaster's `outcome` event.
 
-The captain echoes the id with one mechanism: it appends `ACK <captain> wake=<wake id>` to the fleet event log with `event-log append`.
-An `ACK` is an acknowledgement for the audit trail and is never an outcome, because outcome checks are evidence-based, read live from the board, herdr, the decision log, and the inbox (Outcome Checks), and a captain's own claim never counts.
+The captain echoes the id with one mechanism: it records an `ack` event with `data.wake_id` and `data.outcome` in the fleet event log with the `ack` command of the event log tool, which also sets the wake's state (R-STATE-026).
+An `ack` event is an acknowledgement for the audit trail and is never an outcome, because outcome checks are evidence-based, read live from the board, herdr, the decision log, and the inbox (Outcome Checks), and a captain's own claim never counts.
 
 A retry reuses the id.
-A retry is triggered only by an ambiguous send, which is a `herdr_send.py` timeout (exit 124) or any result the sender cannot classify as delivered or not delivered.
-An ambiguous captain send keeps `pending_wake.<actor>` in `state.yaml`; resource and strategic sends use `quartermaster.pending_wake.<actor>` and `admiral.pending_wake.<actor>` respectively.
-Each entry retains the same wake id, reason set, `ambiguous` flag, first-attempt time, delivery form, and file path when present; migrated three-field records infer their historical file form.
-A retry matches the reason set saved with that actor's entry, so another role or a temporary replacement actor cannot reuse or erase its pending wake.
-Startup reconstructs unresolved IDs from all three active pending maps.
-A legacy entry without a saved reason set migrates with the existing `pending_reasons` only when one operational role unambiguously owns it.
-An uncertain legacy entry stays in `legacy_pending_wake.<wake id>` with its original metadata and actor, and its ID remains unresolved and protected until an ACK; the daemon never guesses a retry role.
-Retained legacy metadata does not reconstruct unresolved IDs on later restarts, so an acknowledged legacy delivery stays resolved after its ACK leaves the retained event history.
-The next attempt resends that id, retaining the same logical wake identity and, for file delivery, the same filename, and writes `REVIEW-RETRY <captain> <wake id>` in place of `REVIEW-WAKE`.
-A clean not-delivered result stays a first delivery: the daemon applies the file lifecycle when a file exists, the next attempt may write a new id, and `REVIEW-WAKE` is written only when the wake lands.
+A retry is triggered only by an ambiguous send, which is a `herdr_send.py` timeout (a timeout record) or any result the sender cannot classify as delivered or not delivered.
+An ambiguous send is recorded once, under its wake id, in the `wakes` map of the monitor state file, as [Uncertain Wake](state-machines-agent-fleet.md#uncertain-wake) defines (R-STATE-030).
+The record retains the same wake id, reason set, actor, role, delivery form, first-attempt time, and file path when present.
+A retry matches the reason set saved in that record, so another role or a temporary replacement actor cannot reuse or erase its pending wake.
+Startup reads the unresolved ids from the `wakes` map and from no other place.
+The next attempt resends that id, retaining the same logical wake identity and, for file delivery, the same filename, and records a `review_retry` event with `data.captain` and `data.wake_id` in place of `review_wake`.
+A clean not-delivered result stays a first delivery: the daemon applies the file lifecycle when a file exists, the next attempt may write a new id, and the `review_wake` event is written only when the wake lands.
 A pending wake is dropped when it lands or when a different reason set supersedes it; an ambiguously delivered file remains retained until its pointer is reconciled or acknowledged.
-A captain name or work-area change also discards that captain's pending retry while keeping its old ID unresolved; resource and strategic pending maps remain independent.
+A captain name or work-area change also discards that captain's pending retry while keeping its old ID unresolved; the records of resource and strategic wakes remain independent.
 Outcome checks and ladder windows count one wake per id, so a retried id never opens a second window or a second miss.
-A stalled prompt is not a trigger, since it cannot be detected, and a `WAKE` left in the input box is the existing `input-not-empty` deferral.
+A stalled prompt is not a trigger, since it cannot be detected, and a wake left in the input box is the existing `input_not_empty` deferral.
 A captain that sees the same wake id twice treats it as one wake.
 
 ### Deferral and Inert Wakes
@@ -965,39 +944,38 @@ Traces To: R-FLEET-048, R-FLEET-049
 
 Deferral, covered by the wake preconditions in the Fleet Monitor Daemon section and added to here:
 
-- The daemon does not prompt a pane whose input box is not empty or cannot be verified: the tick is a skip logged in `wake_log.yaml` as `input-not-empty` or `input-unverified:<why>`, and the daemon retries on the next tick without consuming the cooldown.
+- The daemon does not prompt a pane whose input box is not empty or cannot be verified: the tick is a skip logged in `wake_log.yaml` as `input_not_empty` or `input-unverified:<why>`, and the daemon retries on the next tick without consuming the cooldown.
 - Herdr exposes `focused` on each pane and no input-recency field, so the daemon defers on the input box check and not on focus alone, and it records `focused` in the log entry for information only.
 - A deferral is never a captain miss: an outcome check opens only when a wake is delivered, so a deferred wake has no window, and a draft that stays for `prompting.stuck_input_ticks` ticks goes to the operator through the existing `stuck-input` card.
 
 Delivered-but-inert wakes are judged by evidence, never by pane status:
 
-- Outcome checks use only the work evidence defined in Outcome Checks: a board change or dispatch, a notional-work entry, a blocked card, reaching the minimum, or the quartermaster's own `OUTCOME` line.
+- Outcome checks use only the work evidence defined in Outcome Checks: a board change or dispatch, a notional-work entry, a blocked card, reaching the minimum, or the quartermaster's own `outcome` event.
   Pane status, including a pane that reads `working`, is not an outcome.
 - A pane that shows a rate-limit or capacity screen, or `working` with no evidence across windows, therefore takes misses on the ladder like any other wake with no outcome.
-- An approval dialog is a `blocked` state: the captain's wake is skipped as `captain-blocked`, a pane `blocked` for one outcome window continuously is hung under the Escalation Ladder and goes to the operator by card, and the daemon never answers the dialog (R-FLEET-035, R-FLEET-036).
+- An approval dialog is a `blocked` state: the captain's wake is skipped as `captain_blocked`, a pane `blocked` for one outcome window continuously is hung under the Escalation Ladder and goes to the operator by card, and the daemon never answers the dialog (R-FLEET-035, R-FLEET-036).
 
 ### Escalation Ladder
 
 Traces To: R-FLEET-049, R-FLEET-050, R-FLEET-051, R-FLEET-064
 
-The daemon writes these event-log lines through the event log writer, each a single printable line, which together are the ladder's only state:
+The daemon writes these events through the event log writer, as history; the ladder's state is the check's record in the monitor state file (R-STATE-027):
 
-- `REVIEW-WAKE <captain> <reason> <wake id>` when it delivers a review wake or a duty wake;
-- `CHECKED <captain> <reason>: <outcome>` when a check finds a visible outcome, with `<outcome>` one of `board`, `notional`, `blocked-card`, `motion`, or `quartermaster-line` (the quartermaster's own `OUTCOME` line, which keeps its own name so the two writers never share a form);
-- `MISS <n> <captain> <reason>: <rung>` when a check misses, with `<n>` the miss count and `<rung>` one of `reprompt`, `admiral`, or `operator`.
+- a `review_wake` event, with `data.captain`, `data.reason`, and `data.wake_id`, when it delivers a review wake or a duty wake;
+- a `checked` event, with `data.captain`, `data.reason`, and `data.outcome`, when a check finds a visible outcome, where `data.outcome` is one of `board`, `notional`, `blocked_card`, `motion`, or `quartermaster_line` (the quartermaster's own `outcome` event, which keeps its own name so the two writers never share a form);
+- a `miss` event, with `data.count`, `data.captain`, `data.reason`, and `data.rung`, when a check misses, where `data.rung` is one of `reprompt`, `admiral`, or `operator`.
+  The miss count and rung are also stored in the check's record of the monitor state file, and no tool reads them back from the log (R-STATE-027).
 
-The miss count is the number of `MISS` lines for that captain since its most recent `CHECKED` line, read back from the event log, and there is one count per captain across all review reasons, including the reminder carried as content.
-At each event-log rotation, the writer carries each ladder's newest `MISS` or `CHECKED` line, one per captain ladder and one for the quartermaster ladder, forward into the new live log, so pruning rotated files by `backups.keep` can never restart a ladder lower.
-A carried line keeps its original timestamp and original text, followed by the suffix `carried-from <backup name>`, where `<backup name>` is the file name of the rotated log it came from; a line carried again has its suffix replaced by the newest backup name.
-The carried lines are written first in the new log, under the same lock as the rotation, and a reader treats a carried line exactly like the original after removing the suffix.
-The daemon ignores `REVIEW-WAKE` lines when resuming and reads the newest `MISS` or `CHECKED` line for that ladder, carried or not: a `MISS` resumes the count from its recorded `<n>`, and a `CHECKED` means the ladder was reset; the count never restarts lower than the last recorded rung.
+The miss count is stored in the check's record, reset by a visible outcome, and there is one count per captain across all review reasons, including the reminder carried as content.
+A rotation of the event log carries no entry forward, because no ladder state lives in the log, and pruning rotated files by `backups.keep` can never restart a ladder.
+The daemon reads the ladder from the check's record on restart: a stored `miss_count` resumes the count, and a removed record means the ladder was reset; the count never restarts lower than the last stored rung.
 
 The captain ladder, by miss count `n`:
 
 1. `n = 1`: attach the firmer no-idle reminder and the missed outcome to the next captain wake of any reason.
    It is content, not a reason, and follows that wake's cadence and delivery preconditions.
    No second window runs before this reminder is delivered.
-   Delivery writes its `REVIEW-WAKE` line and starts the second window from the delivery time, on the same ladder.
+   Delivery writes its `review_wake` event and starts the second window from the delivery time, on the same ladder.
 
 2. `n = 2`: if the captain's `admiral` and `admiral_inbox` are set, send the captain, wake reason, and missed windows to that admiral under [Safe-Send Integration](#safe-send-integration).
    A failed notification stays visibly pending and is retried; the next missed window still reaches the operator rung.
@@ -1008,40 +986,40 @@ A captain or quartermaster pane is hung or unreadable when herdr reports it `blo
 The daemon tracks this in its own memory only and writes no state file for it (R-FLEET-019), and it does not use the stall hash for captains.
 
 A captain pane hung or unreadable for one outcome window with no outcome check open, because no wake has been delivered yet (for example a captain stuck at a first folder-trust dialog), takes the operator rung too, unless the captain is missing, which has its own card below.
-Before it acts, the daemon writes the rung's line `MISS <n> <captain> hung-unwoken: operator`, counted like any `MISS`, once per episode.
-It then opens the `no-idle:<captain>` card with a question saying the pane was blocked or unknown before any delivered wake, and opens an outcome check with the reason `hung-unwoken` that holds the episode, so the ladder above decides later windows, the card stays one per episode, and a visible outcome closes it.
-The check is stored as soon as the `MISS` line is written, whatever the card's result, so a failed card add is logged as an error and retried on each later tick until it opens, and the episode stays open meanwhile.
-A retry writes no further `MISS` line and does not climb the ladder, so the episode's one `MISS` is the line written before the first attempt; later windows still take their misses as the ladder above decides them.
+Before it acts, the daemon writes the rung's `miss` event with `data.reason` set to `hung_unwoken` and `data.rung` set to `operator`, counted like any miss, once per episode.
+It then opens the `no-idle:<captain>` card with a question saying the pane was blocked or unknown before any delivered wake, and opens an outcome check with the reason `hung_unwoken` that holds the episode, so the ladder above decides later windows, the card stays one per episode, and a visible outcome closes it.
+The check is stored as soon as the `miss` event is written, whatever the card's result, so a failed card add is logged as an error and retried on each later tick until it opens, and the episode stays open meanwhile.
+A retry writes no further `miss` event and does not climb the ladder, so the episode's one `miss` is the event written before the first attempt; later windows still take their misses as the ladder above decides them.
 The retried card keeps the before-any-delivered-wake question, even when the pane has since unblocked.
 
 A captain that stays missing, meaning not found by name in its workspace, for one full outcome window raises one operator alert per episode, whether or not an outcome check is open, because no wake is delivered to a missing captain and so no check opens.
 The alert takes the same routing as a hung pane: the operator card below, keyed `captain-missing:<captain>`, with no admiral step first.
 The card fires at the first full window regardless of backoff, because the daemon caps its retry interval for a missing captain at the outcome window, and it re-fires every `no_idle.missing_captain_refire_hours` (integer, minimum 1, default 4) while the episode stays open, as a new card keyed `captain-missing:<captain>:<k>` with `<k>` counting the re-fires, each with its own notification.
-Its question and the `captain-missing` `wake_log.yaml` entry both name the cause and remedy: `herdr agent name <name> not found in workspace <id>` (for example, herdr relaunched and dropped agent names); run `herdr agent rename <pane> <name>` on the captain's pane, or update `captains[].name`.
+Its question and the `captain_missing` `wake_log.yaml` entry both name the cause and remedy: `herdr agent name <name> not found in workspace <id>` (for example, herdr relaunched and dropped agent names); run `herdr agent rename <pane> <name>` on the captain's pane, or update `captains[].name`.
 The daemon checks once at start, and caches in memory, that `herdr agent rename --help` exits 0; when it does not, the card and the wake say to restart the agent under that name instead of the `herdr agent rename` remedy.
 Backoff ticks count toward the window, finding the captain ends the episode and closes the card the way a visible outcome does, and the episode window is kept in the daemon's memory only (R-FLEET-019), so a daemon restart restarts it.
 
 The operator alert opens one decision-log card in the captain's fleet log, keyed `no-idle:<captain>`, with the captain's name, the wake reason, and the miss count in the question, a recommendation to inspect the captain, and the silent default that the daemon keeps checking and closes the card itself when a visible outcome appears.
-The daemon runs the decision-log CLI the way it does for `stuck-input`, with `--fleet` and `AGENT_WORK_ROOT` set to the captain's work area and `DECISION_LOG_FILE` removed from its environment.
+The daemon runs the decision-log CLI the way it does for `stuck-input`, with `--strict` and `AGENT_WORK_ROOT` set to the captain's work area and `DECISION_LOG_FILE` removed from its environment.
 
 The quartermaster ladder, by miss count `n`:
 
-1. `n = 1`: deliver a duty wake with the reason `no-idle-violation` through [Safe-Send Integration](#safe-send-integration).
+1. `n = 1`: deliver a duty wake with the reason `no_idle_violation` through [Safe-Send Integration](#safe-send-integration).
 2. `n = 2`, or at any miss when the quartermaster's pane is hung or unreadable: alert the operator by writing an alert file to the quartermaster policy's `operator_inbox`, the existing operator path, and by running `urgent_push` only where the policy already uses it for a real emergency.
    The alert names the quartermaster, the duty wake id, and the miss count, and no decision-log card is opened for it.
-   Every operator alert file carries a key, as `Key: <key>` on its first line and in its file name, which is the key with each `:` replaced by `_`, then `_<episode start stamp>.md` (a colon-free UTC stamp such as `20261212T100000Z`); the quartermaster's key is `quartermaster-alert:<quartermaster name>:<episode start stamp>`, and its `NOTIFY` lines use that key.
+   Every operator alert file carries its key in the `key` field of its front matter (see [Alert File](file-formats-agent-fleet.md#alert-file)) and never in its name, which is the alert's opaque id; the quartermaster's key is `quartermaster-alert:<quartermaster name>:<episode start stamp>`, with the stamp a compact local time such as `20261212T100000-0500`, and its `notify` events use that key as their `data.key`.
    Strategic duty alerts use `admiral-alert:<admiral name>:<episode start stamp>` instead, so simultaneous resource and strategic alerts from an admiral holding both duties keep separate files.
-   The daemon writes one alert file per escalation episode, from the miss that reaches the operator until the next counted `OUTCOME` line, and not one per window.
+   The daemon writes one alert file per escalation episode, from the miss that reaches the operator until the next counted `outcome` event, and not one per window.
 
 A quartermaster pane hung or unreadable for one outcome window with no outcome check open, because no duty wake has been delivered yet, takes the operator rung too.
-The daemon writes `MISS <n> <quartermaster> duty: operator` once per resource episode (`admiral-duty` for a strategic episode), writes the operator alert file, which says the pane hung before any delivered duty wake in place of a wake id, and opens a duty check that holds the episode.
-A later duty wake joins that check, and the quartermaster's `OUTCOME` line for it ends the episode, as for any duty check.
-An alert file that cannot be written is logged as an error and leaves the check marked not alerted, and the daemon retries it on each later tick until it is written, writing no further `MISS` line for the retry; the retried alert keeps the hung-before-any-wake wording while the check has no duty wake.
-Each such alert names the miss count of the `MISS` line it follows, so the alert and the event log agree.
+The daemon writes a `miss` event with `data.rung` set to `operator` and `data.reason` set to `duty` once per resource episode (`admiral_duty` for a strategic episode), writes the operator alert file, which says the pane hung before any delivered duty wake in place of a wake id, and opens a duty check that holds the episode.
+A later duty wake joins that check, and the quartermaster's `outcome` event for it ends the episode, as for any duty check.
+An alert file that cannot be written is logged as an error and leaves the check marked not alerted, and the daemon retries it on each later tick until it is written, writing no further `miss` event for the retry; the retried alert keeps the hung-before-any-wake wording while the check has no duty wake.
+Each such alert names the miss count of the `miss` event it follows, so the alert and the event log agree.
 
 A quartermaster's misses end with the operator, and no rung follows.
 
-Every rung writes its `MISS` line before it acts, and a visible outcome resets the ladder by writing `CHECKED`.
+Every rung writes its `miss` event before it acts, and a visible outcome resets the ladder and writes a `checked` event.
 
 #### Captain Lookup Order
 
@@ -1079,14 +1057,14 @@ The outcome is decided on the matches within the one source that matched:
 - Exactly one matching seat: it is the captain.
   A fallback match delivers the wake normally and adds one warning line to the wake naming how it matched and the remedy, for example `captain matched by tab label, not agent name; run herdr agent rename <pane> <name>`.
 - No matching seat: the captain is missing.
-- More than one matching seat: the captain is treated as missing, the `wake_log.yaml` entry and the operator card carry the warning `ambiguous-captain: <n> matches`, and the daemon never guesses.
+- More than one matching seat: the captain is treated as missing, the `wake_log.yaml` entry and the operator card carry the warning `ambiguous_captain` with `count` set to the number of matches, and the daemon never guesses.
 
 The fallback applies only to captain lookup and not to watch lists, which stay keyed by herdr name or pane ID.
 
 The wake asks the captain to repair names with herdr commands, under these rules:
 
 - A captain found only by fallback: the wake carries an instruction for the captain to run `herdr agent rename <its pane id> <captains[].name>` in this wake, with the exact pane id filled in.
-- A watched worker seat missing by name (a `watch-miss`), or a seat matched only by fallback where one is reported: the wake lists each with its fix.
+- A watched worker seat missing by name (a `watch_miss`), or a seat matched only by fallback where one is reported: the wake lists each with its fix.
   When the daemon can identify the pane by the same case-insensitive tab label, terminal title, and pi session name rules, with exactly one match, the fix is `herdr agent rename <pane> <name>`.
   Otherwise the fix asks the captain to find the pane and either rename it or update the watch list with `fleet-monitor-policy watch`.
   This pane identification only suggests the rename, and it never adds the pane to a watch list, so the fallback stays limited to captain lookup.
@@ -1100,7 +1078,6 @@ Traces To: R-FLEET-213
 
 The daemon keeps the anchor of step 2 under `seat_anchor.<name>` for every seat of a captain, not only the captain: the captain, its watched names, and the agents in the fleet configuration of its work area.
 A seat other than the captain is anchored whenever exactly one seat in the listing has its herdr agent name, in any workspace, and its anchor is refreshed and its server instance read under the same rules as the captain's.
-A state file that still holds the former `captain_anchor` map is read as `seat_anchor` and saved under the new key.
 
 Before each captain's lookup, the daemon checks every one of those names that has an anchor and that no seat in the listing carries, ignoring case.
 It considers only unnamed seats, and never a pane that another missing name also matches:
@@ -1108,8 +1085,8 @@ It considers only unnamed seats, and never a pane that another missing name also
 1. When the anchor's `server_instance` equals the current instance, the seat that matches all of `pane_id`, `terminal_id`, `kind`, and `cwd`.
 2. Otherwise, as after a herdr restart, which voids the anchor for lookup, the seats whose `kind` and `cwd` equal the anchor's; when more than one does, the one whose pane id equals the anchor's `pane_id` breaks the tie, and with none of them carrying that id the tie stays unbroken.
 
-Exactly one seat is renamed with `herdr agent rename <pane> <name>`, the daemon treats it as named for the rest of the tick, and the captain's wake warns `seat-name-restored: <name> on <pane> by <anchor | kind and cwd | kind, cwd, and pane id>`.
-No seat, more than one with no tie broken by pane id, a pane two names claim, a failed rename, or a herdr without `agent rename` is reported once per episode as `seat-name-unrestored: <name>: <why>`, in the captain's next wake and as one fleet event-log line; the daemon never guesses, and the episode ends when the name is listed again.
+Exactly one seat is renamed with `herdr agent rename <pane> <name>`, the daemon treats it as named for the rest of the tick, and the captain's wake carries a `seat_name_restored` notice whose subject is the name and whose detail holds the pane and the matching step, one of `anchor`, `kind_cwd`, or `kind_cwd_pane`.
+No seat, more than one with no tie broken by pane id, a pane two names claim, a failed rename, or a herdr without `agent rename` is reported once per episode as a `seat_name_unrestored` warning whose subject is the name and whose detail is the cause, in the captain's next wake and as one `note` event of the fleet event log; the daemon never guesses, and the episode ends when the name is listed again.
 The daemon tries on every tick, so its first tick after start restores names lost while it was down.
 Every tick, before that check, the daemon drops the `seat_anchor` entry of any name no seat in the listing carries when the anchor's `server_instance` equals the current instance and its `pane_id` is at its shell prompt under the fallback rule of the hang watch; the agent has exited, so no seat remains to restore, and a stopped seat leaves no anchor behind.
 
@@ -1129,7 +1106,7 @@ When `captains` is empty, the first three optional location fields become requir
 The admiral block also accepts `hygiene` and `event_log`, so one agent can be the admiral with no quartermaster block; these settings are read from the quartermaster block when one is configured, and key paths written `quartermaster.<key>` in this specification mean that block.
 When a quartermaster is configured, it is a different agent from the admiral; a policy naming one agent for both is refused with `$.admiral.name: omit quartermaster; the admiral covers its duties`.
 Resource authority resolves to `quartermaster.name` when set, then the one quartermaster name shared by the captain entries, else the configured admiral, which is the default.
-An explicit legacy `quartermaster_captain` designation remains accepted, but a lone captain has no implicit resource authority.
+A lone captain has no implicit resource authority, and a policy that holds the removed `quartermaster_captain` key is refused as an old format (R-COMPAT-005).
 An admiral holding timed quartermaster duties uses its own identity, with resource-duty state kept separately under `quartermaster` in daemon state.
 Unless a quartermaster is configured, the admiral holds backend registry changes, non-money grants, and timed infrastructure checks, keeping priorities and resource moves in separate records.
 With no captain, the admiral acts as captain for that fleet.
@@ -1177,25 +1154,18 @@ Its keys are:
 The effective allowance is each key's more restrictive value, and a fleet override on a pool with no allowance is invalid.
 Only the operator changes `allowance` keys; the admiral (or a configured quartermaster) and the captain's small calls never do (R-FLEET-051).
 
-A grant is an entry of `budget.grants`, a list in the policy, and never a decision-log card.
-Each entry is a mapping with:
+A grant is never a decision-log card, and the policy holds no grant.
+A grant is a `grant` record of the budget record store, written by `fleet_budget.py add grant POOL AMOUNT --until TIME`, with the fields of [Budget Records](fleet-budget.md#budget-records): the pool, the amount in percentage points of the pool above its baseline, the required expiry, the scope that may name the models that replace the pool's `cheap_models`, and who set it.
+Its status, `granted`, `started`, `expired`, or `revoked`, and its baseline, the pool's `used` value at the grant's first use, live in the `grants` map of the monitor state file, keyed by the record id, as [Grants](state-machines.md#grants) says.
+What the policy holds about grants is only who may grant what: the guard below, and the pool's `money` flag that makes a money pool the operator's.
 
-- `id`: string; `<pool>-<granted_at as YYYYMMDDTHHMMSSZ>`, assigned by the grant command, which the event log's `GRANT-START` line cites.
-- `pool`: string; the name of a pool in `budget.pools`.
-- `amount`: integer, 1 to 100; the percentage points of the pool the grant opens above its baseline.
-- `until`: UTC timestamp, `YYYY-MM-DDTHH:MM:SSZ`; the expiry, after which the grant is ignored.
-- `models`: list of strings, optional; models that replace the pool's `cheap_models` for this grant.
-- `granted_by`: mapping with `role`, `quartermaster`, `admiral`, or `operator`, `name`, the resource agent's name or `operator`, and `pane`, the caller's `HERDR_PANE_ID` or `outside herdr`.
-- `granted_at`: UTC timestamp.
+`fleet_budget.py add grant` refuses an unknown pool, an `AMOUNT` outside 1 to 100 on a percent pool, and an `--until` that is not in the future.
+`fleet_budget.py end ID` ends a grant, which sets its status to `revoked`, and `fleet_budget.py list` prints the grant records with their status.
+`list` is open to every caller, and `add grant` and `end` follow the guard below.
+`fleet-monitor-policy set` refuses a key under `budget.grants`, which the policy schema no longer has, so the record store is the only place a grant is written.
+Each write appends one `budget_add` or `budget_end` event to the fleet event log through the event log writer, as [Writing Records](fleet-budget.md#writing-records) says.
 
-`fleet-monitor-policy grant add POOL AMOUNT --until TIME [--models LIST]` appends one entry, `grant list` prints the entries with their `id` and whether each is expired, and `grant remove ID` deletes one.
-`TIME` is a timestamp of the forms of [Timestamps](cli-tolerance.md#timestamps) or a duration from now, a whole number followed by `m`, `h`, or `d`, and is stored as a UTC timestamp; `LIST` is comma-separated.
-`grant add` refuses an unknown pool, an `AMOUNT` outside 1 to 100, and an `--until` that is not in the future.
-`grant list` is open to every caller, and `grant add` and `grant remove` follow the guard below.
-`fleet-monitor-policy set` refuses a key under `budget.grants`, so the grant command is the only writer of a grant.
-Each `grant add` and `grant remove` appends one line to the fleet event log through the event log writer: `GRANT-ADD <id> <pool> <amount> <until> by <name>` or `GRANT-REMOVE <id> by <name>`.
-
-The guard decides who may run `grant add` and `grant remove`, in this order, and money stays the operator's, so a pool with `money: true` skips step 3 and refuses every pane caller:
+The guard decides who may write a grant record, by `add grant` or by `end` of a grant, in this order, and money stays the operator's, so a pool with `money: true` skips step 3 and refuses every pane caller:
 
 1. A caller whose `HERDR_PANE_ID` is unset or empty is outside herdr, which is the operator, and is allowed.
 2. Resolve the quartermaster role holder by [Optional Hierarchy and Role Resolution](#optional-hierarchy-and-role-resolution), which defaults to the admiral; with no holder or several conflicting names, no pane caller is allowed.
@@ -1207,7 +1177,7 @@ The guard decides who may run `grant add` and `grant remove`, in this order, and
 The guard is a protection against mistakes and overreach and not a security boundary: every caller runs as the same Unix user, and a caller can set `HERDR_PANE_ID` to anything.
 It is the same kind of check as the `HERDR_ENV` guard of the safe-send gate.
 
-When the gate denies a seat for lack of a grant, its output also carries `grant_command`, the exact command with the pool filled in and `<AMOUNT>` and `<TIME>` for the captain to fill with what it asks for.
+When the gate denies a seat for lack of a grant, its output also carries `grant_command`, the exact command, `fleet-budget add grant <pool> <AMOUNT> --until <TIME> --quartermaster-call`, with the pool filled in and `<AMOUNT>` and `<TIME>` for the captain to fill with what it asks for.
 The captain sends the admiral (or a configured quartermaster) the seat, pool, reason, and command under [Safe-Send Integration](#safe-send-integration), and opens no decision card.
 The role holder decides, and when the existing rules send the decision to the operator, such as money, it routes the decision to the operator through the admiral, and the operator runs the command outside herdr.
 With neither an admiral nor a quartermaster configured, it takes the operator rung.
@@ -1223,17 +1193,17 @@ It is Python with the standard library only, like the other fleet tools, and its
 The command prints YAML with these keys:
 
 - `used_percent`: number, 0 to 1000; usage in the window, or an amount as [Windows and Readings](fleet-budget.md#windows-and-readings) states.
-- `window_start`: UTC timestamp.
-- `resets_at`: UTC timestamp, later than `window_start`.
+- `window_start`: local-offset timestamp.
+- `resets_at`: local-offset timestamp, later than `window_start`.
 
-The reader records each reading as one line in the fleet event log, through the event log writer and without a new state file (R-FLEET-037): `METER <pool> <read_at> ok used=<used_percent> start=<window_start> resets=<resets_at>`, or `METER <pool> <read_at> unreadable: <error>` with a single-line error text.
-`read_at` is the reader's own UTC timestamp, read from the clock before the line is written.
-The reader writes a `METER` line only when the gate makes a decision for that pool or when the reading differs from the pool's last `METER` line, and not on every tick, so the log is not flooded.
-It exits 0 for `ok`, 3 for `unreadable`, and 1 for a bad fleet, pool, or policy.
+The reader stores each reading in the pool's record of the `readings` map of the monitor state file, as [Monitor State File](file-formats-agent-fleet.md#monitor-state-file) defines, and writes it as one `meter` event in the fleet event log as an audit copy (R-FLEET-037), with `data.pool`, `data.read_at`, `data.result` (`ok` or `unreadable`), and, for `ok`, `data.used`, `data.start`, and `data.resets`, or, for `unreadable`, an error code in `data.error` and the text in `detail`.
+`read_at` is the reader's own local-offset timestamp, read from the clock before the line is written.
+The reader stores a reading, and writes its `meter` event, only when the gate makes a decision for that pool or when the reading differs from the pool's stored `latest`, and not on every tick, so the log is not flooded.
+It exits `0` for `ok`, `target_not_ready` (14) for `unreadable`, `usage_error` (2) for a bad fleet or pool name, and `integrity_failure` (16) for a bad policy.
 
 A reading is unreadable when the command exits non-zero, times out, prints invalid YAML, omits a key, or reports a value out of range.
-The most recent `METER` line for the pool older than the pool's `meter.max_age_seconds` is stale and is treated as unreadable, and so is a pool with no `METER` line, such as after a rotation.
-The gate and the admiral (or a configured quartermaster) run `meter-read` at decision time, so they do not act on an old line; the `METER` lines are an audit trail and not a cache, and the budget pace check and an external budget ledger can read the same lines later.
+The stored `latest_ok` reading of the pool older than the pool's `meter.max_age_seconds` is stale and is treated as unreadable, and so is a pool with no stored reading.
+The gate and the admiral (or a configured quartermaster) run `meter-read` at decision time, so they do not act on an old reading; the `meter` events are an audit trail and not a cache, and an external budget ledger can read the same events later.
 
 The mark is the straight line from `window_start` to `resets_at`: `mark = 100 * (now - window_start) / (resets_at - window_start)`, limited to 0 through 100.
 The budget pace check and the gate both take the mark from one shared function, and neither projects from a rate over a short interval, since meters move in whole-percent steps.
@@ -1251,7 +1221,7 @@ The captain SHALL open the seat with exactly the facts it declared.
 1. A seat whose backend is a readable `local` registry entry (as decided by `backends.local_backend`) is local and is allowed.
    It is allowed only when the backend has room in the fleet's allocation, by the check of [Allocation at Seat Start](backend-capacity.md#allocation-at-seat-start); without room it is denied, naming the allocation.
 2. Every other seat (a `cloud` entry, a missing entry, an unreadable registry, no `backend`, or no entry) is cloud and must name `--pool`, a pool that exists in `budget.pools`; a seat with no pool, or with an unknown pool, is denied.
-3. Look for an unexpired grant on the pool in `budget.grants`, the first in list order.
+3. Look for an active grant on the pool: a grant record of the pool whose scope matches the seat and whose status in the monitor state `grants` map is `granted` or `started`, the oldest `set_at` first.
    A grant replaces the reserve, pace gate, and reset-eve limits and nothing else, so the cheap-model list, the grant's own line, and the burn check in rules 5 through 8 still apply to a grant's pool.
 4. Without a grant, a pool with `money: true` is denied, a pool with no effective allowance is denied, and a time inside `budget.quiet_hours` is denied.
    This is how a money pool or a quiet-hours burst runs only under a grant (R-FLEET-058).
@@ -1260,8 +1230,8 @@ The captain SHALL open the seat with exactly the facts it declared.
    With a grant, an unreadable reading means no baseline can be recorded, so the grant cannot start and no notional work runs on the pool until a reading succeeds.
 6. A seat whose declared model and effort are not in the pool's `cheap_models` is denied; when a grant names models, the grant's models replace that list.
 7. Compute the mark and the line:
-   - With a grant, the line is the grant's baseline plus its amount, where the baseline is the `used` value in the pool's `GRANT-START` entry, and the gate denies at or past the line.
-     The first time a grant is used, the gate writes `GRANT-START <pool> <grant id> <read_at> used=<used_percent>` to the event log.
+   - With a grant, the line is the grant's baseline plus its amount, where the baseline is the `baseline` of the grant's entry in the monitor state `grants` map, and the gate denies at or past the line.
+     The first time a grant is used, the gate sets that entry's `status` to `started`, its `started_at` to the read time, and its `baseline` to the reading's `used`, in one write under the state file's lock, and then writes a `grant_start` event with `data.pool`, `data.grant`, `data.read_at`, and `data.used` to the event log as the audit copy; the gate never reads that event back.
    - Without a grant, the reserve points are `reserve_percent / 100 * (100 - used_percent)`.
      If `used_percent` exceeds the mark by more than `budget.over_pace_percent`, the pool is flagged over pace and the gate denies.
      Inside the reset-eve window, meaning `resets_at - now` is no more than `reset_eve_hours`, the line is `100 - reserve_percent`, the reserve being `reserve_percent` points of the pool's whole capacity because a reserve of what remains would never bind.
@@ -1273,12 +1243,12 @@ The captain SHALL open the seat with exactly the facts it declared.
    A task whose tags are malformed (Board Tag Handling) counts the same way.
    When none runs, one is allowed.
    A board task maps to a seat by its assignee name, and a notional task with no assignee, or with an assignee that matches no local entry, counts as non-local.
-   When the gate allows a cloud seat, it writes `NOTIONAL-START <pool> <seat-name> <kind> <model> <effort> <read_at> used=<used_percent>` to the event log, recording the declared facts, and the log supplies only start times, usage, and those facts.
-   The check starts at the earliest `NOTIONAL-START` among the seats of the running tasks, and it resets when no task runs or when the pool's `resets_at` changes from the one in that entry's reading.
+   When the gate allows a cloud seat, it stores the seat in the pool's `seats` map of the `notional` key of the monitor state file, with the declared facts and the reading's `used`, `resets`, and read time, and writes a `notional_start` event with `data.pool`, `data.seat`, `data.kind`, `data.model`, `data.effort`, `data.read_at`, and `data.used` as the audit copy; the stored record supplies the start times, usage, and those facts, and no tool reads the event back.
+   The check starts at the earliest `started_at` among the stored seat records of the running tasks, it is stored as the pool's `burn_check`, and it resets when no task runs or when the pool's `resets` changes from the one in that record.
    After `burn_check_minutes`, the burn is the rise in `used_percent` since the check's start divided by the seats that ran, with a rise of zero taken as one whole-percent step.
    Another seat is allowed only when `used_percent + burn * (seats running + 1)` stays below the line from rule 7, which projects one more check period of burn; otherwise the gate denies.
-   A running task with no `NOTIONAL-START` line, such as after a rotation, means the burn check has not passed for that pool, so the gate allows no further seat there until that task ends.
-   A grant whose `GRANT-START` line has rotated out of the log is treated as fully spent: no notional work runs under it, and it is never given a new baseline.
+   A running task with no stored seat record means the burn check has not passed for that pool, so the gate allows no further seat there until that task ends.
+   A grant whose entry is `started` with no baseline is treated as fully spent: no notional work runs under it, and it is never given a new baseline.
 
 A denial by rule 4 carries the `grant_command` of [Budget Allowance Policy](#budget-allowance-policy).
 
@@ -1298,7 +1268,7 @@ Traces To: R-FLEET-019, R-FLEET-030, R-FLEET-044, R-FLEET-045, R-FLEET-046, R-FL
 
 Each decision below records the operator's answer from the review that settled it, and names where the sections above carry it.
 
-- An empty board obliges action: idleness is not allowed, so a wake ends with a refill, labeled notional work, or a `blocked: need direction` card (Rule and Single Home).
+- An empty board obliges action: idleness is not allowed, so a wake ends with a refill, labeled notional work, or a blocking card that asks for direction (Rule and Single Home).
   Notional work is allowed only when it is cheap to review and discard and does not tax budget, so cloud-backed seats run directed work only unless an allowance or grant opens them (Notional Work Gate).
 - Outcome checks and an escalation ladder: the daemon checks every review wake for a visible outcome within a window of 10 minutes by default, and a miss climbs captain, admiral, then operator (Outcome Checks and Escalation Ladder).
 - Seat inference comes from policy, over several backends: local inference comes from several backends, not one, such as two separate servers that each serve local models, and a backend may serve other models too.
@@ -1317,14 +1287,14 @@ Each decision below records the operator's answer from the review that settled i
 
 The operator settled these conflicts with the earlier requirements and specification before the promotion:
 
-- Fleet state needs no widening of R-FLEET-019: the backend registry is configuration like the policy, a seat's backend is derived live by matching its kind and model against the policy, and the ladder's miss count is read back from the fleet event log, where the daemon records each review wake and its outcome.
+- Fleet state needs no widening of R-FLEET-019: the backend registry is configuration like the policy, a seat's backend is derived live by matching its kind and model against the policy, and the ladder's miss count is stored in the check's record of the monitor state file, while the fleet event log holds the history of each review wake and its outcome.
 - Reaching the minimum or becoming full prevents a captain outcome miss.
 - A captain never invents work, which R-FLEET-045 states beside the no-idle requirement.
 - The pace gate and the pace check use one straight-line mark.
   The hourly check keeps flagging pools, and the gate, read at each wake, stops notional work at the day mark minus the reserve and as soon as the pool is flagged over pace.
 - The 2 percent small-adjustment rule covers a pool's own target, not inter-fleet shares (R-FLEET-125).
   Allowances, reserves, and reset-eve windows are operator settings that neither the admiral nor a configured quartermaster changes, and a fleet override may only lower them; a grant is made only by the admiral (or a configured quartermaster) or the operator.
-- A grant lives in the policy and not in the decision log, because the operator ruled the decision log is not the place for budget tracking; it records who made it instead of citing a ruling.
+- A grant lives in the budget record store, with its status in the monitor state file, and not in the decision log or the policy, because the operator ruled the decision log is not the place for budget tracking; it records who made it instead of citing a ruling (OQ-17c).
 - The earlier single-fleet captain-as-quartermaster fallback is superseded by the admiral's resource duties in R-FLEET-146 and [Armada](armada.md).
 - `fleet-monitor-policy` is the short name for `fleet_monitor_policy.py`, so the tool name is not a conflict.
 - One small meter reader lives inside the skill: each budget pool in the policy names the command that prints its usage, the reader runs it within a timeout and records the reading with a timestamp, and the gate, the pace check, and the admiral (or a configured quartermaster) share it.
@@ -1337,8 +1307,6 @@ Traces To: R-FLEET-020, R-FLEET-066
 The board and the daemon's `state.yaml` are written only through the repository's YAML writer, the in-repository `yaml_lite` dump: the writer dumps to a temporary file beside the target, parses the temporary file back and checks it equals what it dumped, writes the same parsed-back text as the last good copy, and only then renames the temporary file into place, so the last good copy always holds the newest board known to parse and a crash at any step leaves the target or the last good copy parsable.
 The last good copy is never written beside the file, because these files often live in a git repository.
 It is `$XDG_STATE_HOME/agent-tool-good/<path hash>-<name>`, `~/.local/state` when the variable is unset or empty, where `<path hash>` is the first 12 hex digits of the SHA-256 of the file's resolved path and `<name>` is the file name, so the todos tool, the fleet code, and the daemon find the same copy from the path alone.
-Upgrade: older tools kept the last good copy beside the file as `<name>.good`.
-A read that finds no copy in the state directory falls back to that legacy `<name>.good`, and the next good write writes the copy in the state directory and deletes the legacy one, so an upgrade loses no good copy and leaves no stray file behind.
 The todos tool is the board's writer and is bound by the same rule, so every board write, from the todos tool or from fleet code, goes through the one shared writer with these steps: temporary file, parse back, rename, and keep the last good copy.
 The daemon's state writes go through the daemon's writer with the same steps.
 No fleet code writes either file any other way.
@@ -1353,17 +1321,17 @@ Traces To: R-FLEET-060, R-FLEET-061
 
 ### Heartbeat
 
-The daemon records `heartbeat` (UTC timestamp) in its existing `state.yaml` at the end of every completed tick, with the other cadence timestamps and no new file (R-FLEET-019).
-Beside it the daemon records `next_tick_due` (UTC timestamp), the heartbeat plus the sleep it is about to take, which is `tick_seconds` or the current herdr backoff.
+The daemon records `heartbeat` (local-offset timestamp) in its existing `state.yaml` at the end of every completed tick, with the other cadence timestamps and no new file (R-FLEET-019).
+Beside it the daemon records `next_tick_due` (local-offset timestamp), the heartbeat plus the sleep it is about to take, which is `tick_seconds` or the current herdr backoff.
 The heartbeat's stale threshold is that planned sleep plus one `tick_seconds` of margin, with the sleep counted as at least `tick_seconds` and at most 3600 seconds, the backoff's own cap, so a hung daemon cannot hide behind a far `next_tick_due`.
 Without `next_tick_due` the threshold is two tick intervals.
-Every check below that calls a heartbeat stale uses this threshold, so a daemon sleeping through a herdr backoff raises `herdr-unreachable` and never `daemon-stale` beside it.
+Every check below that calls a heartbeat stale uses this threshold, so a daemon sleeping through a herdr backoff raises `herdr_unreachable` and never `daemon_stale` beside it.
 The heartbeat means the daemon is alive and ticking, so a tick that completes with a skip, such as herdr unreachable or a deferral, still writes it, and only a tick that stops mid-run or crashes does not.
-Otherwise an unreachable herdr would open a `daemon-stale` alert beside the `herdr-unreachable` one.
+Otherwise an unreachable herdr would open a `daemon_stale` alert beside the `herdr_unreachable` one.
 
 `fleet-monitor status --fleet <name>` reads `state.yaml` and the policy's `tick_seconds` and prints YAML with `heartbeat`, `age_seconds`, `tick_seconds`, and `stale` (boolean).
-It exits 0 when the heartbeat is no older than the stale threshold, 3 when it is older, absent, or unreadable, which count as stale, and 1 on a malformed fleet name or a bad policy.
-At the start of each tick, before it writes the new heartbeat, the daemon compares the previous heartbeat with the clock, and an age over the stale threshold puts the warning `heartbeat-stale: <age_seconds>` in that tick's `wake_log.yaml` entry and in any wake the tick writes.
+It exits `0` when the heartbeat is no older than the stale threshold, `1` (`general_error`) with a `stale` result when it is older, absent, or unreadable, which count as stale, `usage_error` (2) on a malformed fleet name, and `integrity_failure` (16) on a bad policy.
+At the start of each tick, before it writes the new heartbeat, the daemon compares the previous heartbeat with the clock, and an age over the stale threshold puts the warning `heartbeat_stale`, with `age_seconds` set, in that tick's `wake_log.yaml` entry and in any wake the tick writes.
 The wake lists it under `Warnings:`, so a daemon that resumes after a silent gap says so in its first wake.
 
 ### Outside Watchdog
@@ -1382,7 +1350,7 @@ On a system with no supported query, the watchdog checks the heartbeat only and 
 On macOS, `launchctl print gui/<uid>/fleet-monitor.<fleet>` is a bounded read-only query (R-FLEET-123).
 A successful print with a valid outer service state means loaded: only `running` means running, and every other state, including `SIGTERMed` or an unfamiliar state value, means not running.
 A missing job is heartbeat-only with an explicit note; a failed query or malformed answer is unknown and never down.
-The launchd daemon template uses `--launchd`, `KeepAlive.SuccessfulExit=false`, and `ThrottleInterval=30`: only errors that normally exit 78 become exit 0 in this mode, after logging the cause; status codes, other failures, instance locking, and signal handling stay unchanged.
+The launchd daemon template uses `--launchd`, `KeepAlive.SuccessfulExit=false`, and `ThrottleInterval=30`: only errors that normally exit 11 or 16 become exit 0 in this mode, after logging the cause; status codes, other failures, instance locking, and signal handling stay unchanged.
 Templates invoke Python directly through `/usr/bin/env`, declare PATH including both Homebrew locations, and put stdout/stderr under the fleet state directory; distinct placeholders are rendered from shell HOME, fleet, and XDG values and checked with `plutil -lint` before loading, never expanded by launchd.
 All jobs run at load; the watchdog also runs every 300 seconds, hygiene at minute 0, and seat watch at minutes 0 and 30 with its existing 30-minute lease; missed calendar firings coalesce on wake, and scheduled jobs never use KeepAlive.
 Daemon setup owns manual bootstrap, optional login loading, environment matching, status, logs, and stop instructions.
@@ -1402,14 +1370,14 @@ When the policy has neither, the fallback is the first captain's decision log in
 
 On the first stale run of an episode, the watchdog writes one alert file keyed `daemon-stale:<fleet>`, whose body names the fleet, the heartbeat age, and the platform state, with a recommendation to inspect and restart the daemon.
 The open alert file is the episode record, so there is no extra state file: the watchdog opens an alert only when no open file for that key exists, and an open file is one whose name starts with the key and does not end in `.closed`.
-When a later run finds the heartbeat fresh and the daemon running, the episode ends: the watchdog appends the line `RECOVERED <stamp>` to the alert file, renames it to end in `.closed`, writes `RECOVERED fleet-monitor: heartbeat` to the event log, and sends one recovered notification.
+When a later run finds the heartbeat fresh and the daemon running, the episode ends: the watchdog appends a line `recovered <stamp>` to the alert file, renames it to end in `.closed`, writes a `recovered` event with `data.component` set to `fleet-monitor` and `data.condition` set to `heartbeat` to the event log, and sends one recovered notification.
 In the fallback case the same happens to the card, closed with the card's `close` command.
-The watchdog also raises an alert when the fleet's daemon is running or enabled and the herdr server is unreachable for one outcome window, shown by the daemon's own herdr calls failing, with the `herdr-unreachable` skip in its `wake_log.yaml` entries.
+The watchdog also raises an alert when the fleet's daemon is running or enabled and the herdr server is unreachable for one outcome window, shown by the daemon's own herdr calls failing, with the `herdr_unreachable` skip in its `wake_log.yaml` entries.
 A fresh heartbeat also counts as a running daemon here, so a daemon run outside systemd, or a scheduler query that cannot answer, such as one with no user bus, never suppresses this alert.
 The alert is keyed `herdr-unreachable:<fleet>`, one per episode, in the same form and place as the stale-heartbeat alert, and the watchdog appends the recovery line and closes it the same way when the daemon's herdr calls succeed again.
 Herdr running outside its service unit, or with a unit that is stopped, failed, or not enabled, is a valid setup and is never carded; the unit's state is shown as information in `fleet-monitor status` only.
 The watchdog never restarts, stops, starts, or signals the daemon or herdr.
-It exits 0 when healthy, 3 when any alert is open, including `herdr-unreachable`, and 1 on a bad fleet name or policy.
+It exits `0` when healthy, `1` (`general_error`) with the open alerts in the document when any alert is open, including `herdr_unreachable`, `usage_error` (2) on a bad fleet name, and `integrity_failure` (16) on a bad policy.
 
 ## Board Tag Handling
 
@@ -1422,11 +1390,11 @@ A `tags` value of null means the task has no tags, in the fleet library and in t
 
 For a malformed task:
 
-- the captain's wake carries the warning `malformed-tags: <task id>` when the task is open, and a done or cancelled task is ignored, since it cannot feed the pool or the gate;
+- the captain's wake carries the warning `malformed_tags`, with the task id as its subject, when the task is open, and a done or cancelled task is ignored, since it cannot feed the pool or the gate;
 - the task does not count as tagged `pool`, so it is not counted against `evergreen.min_units`;
 - in the notional gate's running-seat count, an in-progress task with malformed tags on a non-local seat, or with no seat, counts as notional on every pool, so malformed tags can only block.
 
-The task-management tool refuses to write a `tags` value that is not a list of strings and exits with an `Error:` line, so a malformed value reaches the board only through a hand edit.
+The task-management tool refuses to write a `tags` value that is not a list of strings and exits with an error record, so a malformed value reaches the board only through a hand edit.
 
 ## Desktop Notifications
 

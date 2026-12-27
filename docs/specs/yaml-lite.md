@@ -2,7 +2,7 @@
 
 ## Overview
 
-This specification defines the two shared, standard-library-only Python packages under `skills/_lib/`: `yaml_lite`, a round-trip YAML subset library, and `schema_lite`, a validator for a JSON Schema subset.
+This specification defines the two shared, standard-library-only Python packages in the shared skill `agent-fleet-lib`, under `skills/agent-fleet-lib/scripts/`: `yaml_lite`, a round-trip YAML subset library, and `schema_lite`, a validator for a JSON Schema subset.
 They replace `ruamel.yaml` and `jsonschema` for the repository's own tools, which stay standard-library only, as the [agent fleet specification](agent-fleet.md#shared-libraries) requires; `ruamel.yaml` is not vendored, and `jsonschema` cannot be, because its `rpds-py` dependency is Rust.
 
 Each rule below is a contract that the tests in `.ci_scripts/` check.
@@ -10,14 +10,11 @@ The subset covers what the tools write; anything else is rejected with an error 
 
 ## Library Location
 
-The packages live in `skills/_lib/`, which is inside the `python_roots` that `just lint-python` checks.
+The packages live in `skills/agent-fleet-lib/scripts/`, which the gate's linters and tests cover.
 
-- A folder under `skills/` whose name starts with `_` is not a skill.
-  The skill validators skip it, and the installers neither link nor report it.
-- A skill reaches the library at runtime through its own resolved file path, `Path(__file__).resolve()`, walking up to `skills/` and adding `skills/_lib` to `sys.path`.
-  It then imports the packages with `importlib.import_module`, because the lint configuration's import path does not include `skills/_lib`; `skills/task-management/scripts/todos_lib/__init__.py` shows the pattern.
-  The installers link each skill directory into a tool's skill folder, so resolving the link lands in this repository, where `_lib` sits beside the skill.
-- A skill copied out of the repository without `_lib` beside it cannot run; the skills that use the library say so in their `SKILL.md`.
+- A tool reaches the packages through its entry bootstrap and `require_skill`, as [Locating Sibling Skills](packaging.md#locating-sibling-skills) defines, and never through a path computed in the tool.
+- The installer links every folder that holds a `SKILL.md`, including `agent-fleet-lib`, so the shared skill is present wherever any skill is installed with the suite.
+- A skill copied out of the suite without `agent-fleet-lib` cannot run, and the bootstrap's missing-skill error says so.
 
 ## YAML Subset
 
@@ -153,7 +150,7 @@ Each repair is a note, and the repaired file is written back at the next save.
 
 ## Locked File Writes
 
-`locked_file`, the third package in `skills/_lib/`, is the read-modify-write discipline every tool that edits a shared YAML file uses, so concurrent agents never lose each other's updates.
+`locked_file`, the third package in `skills/agent-fleet-lib/scripts/`, is the read-modify-write discipline every tool that edits a shared YAML file uses, so concurrent agents never lose each other's updates.
 
 - `locked(path)` holds an exclusive lock from before the caller reads the file until after it writes it, and yields the resolved path.
 - The lock is a sidecar, the resolved path with `.lock` appended, so two names for one file through a symbolic link share one lock.

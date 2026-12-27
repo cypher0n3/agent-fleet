@@ -18,7 +18,7 @@ The decision log is one YAML file, kind `agent-fleet-decision-log`, with these k
 - `cards`: the one list of every card, oldest first.
 
 The file has no `open` list and no `answered` list, so no card is filed in a section that disagrees with its status.
-A card's letters and ruling numbers keep their rules: a letter is never reused, a ruling number is assigned only to an operator ruling, and a ruling number is unique across the file's answers and revisions.
+A card's letters and ruling numbers keep their rules: a letter is never reused, a ruling number is assigned only to an operator ruling, and a ruling number is unique across the file's answers.
 
 ## Card Fields
 
@@ -27,14 +27,15 @@ Traces To: R-STATE-011, R-STATE-023, R-STATE-048, R-STATE-049, R-STATE-050, R-ST
 A card is a mapping with the fields of the carried card schema, in their order, with these changes.
 
 - `status`: one of the seven card states, and required.
-- `history`: a list, oldest first, of `status`, `at`, `by`, and optionally `note`, one entry for each status change.
-- `interim`: present while the status is `interim` and after, a mapping of `option`, `reason`, `by`, and `at`.
+- `history`: a list, oldest first, of `status`, `at`, `actor` (an identity record), and optionally `note`, one entry for each status change.
+- `interim`: present while the status is `interim` and after, a mapping of `option`, `reason`, `applied_by` (an identity record), and `at`.
 - `revisit_at`: present exactly when the status is `deferred`.
-- `archived_at`: set by archiving, null otherwise.
-- `followed_up_at`: set when the follow-up on a resolved card is done, null otherwise.
+- `archived_at`: set by archiving; null means the card is not archived, which is a value and not a gap, so the key is always present.
+- `followed_up_at`: set when the follow-up on a resolved card is done; null means no follow-up was done, which is a value and not a gap, so the key is always present and a migrated card with no follow-up holds null.
 - `answer.interim_result`: `confirms` or `overrides`, present exactly when the answered card holds an `interim` mapping.
-- `closed`: `note`, `at`, and `superseded_by` or `duplicate_of`, present when the status is `withdrawn`, `superseded`, or `duplicate`.
-- `recorded_by.pane` and `answer.by`, `requester`, and `owner`: addresses, in the `name@fleet` form, and the pane in its own `pane` field.
+- `closed`: `note`, `at`, and `superseded_by` or `duplicate_of`, present when the status is `withdrawn`, `superseded`, or `duplicate`; an answered card that is superseded keeps its `answer` beside `closed`.
+- `supersedes`: a non-empty list of the letters of the answered cards this card replaces, present only on a replacement card, because one card can replace several.
+- `recorded_by.pane` and `answer.by`, `requester`, and `owner`: plain attribution, in the `name@fleet` form, and the pane in its own `pane` field.
 
 The fields `silent_default` and its `deadline` are removed (R-STATE-050).
 A change in applied-default time that proposed change P-15 names is not made, because the owner's answer removed defaults; [Open Questions](open-questions.md) records the difference.
@@ -47,15 +48,14 @@ Traces To: R-FMT-029, R-FMT-018
 An answer's `evidence.where` is a record of `kind` and `ref`, in place of text (P-07).
 The `kind` is one of `session`, `pane`, `channel`, `file`, and `url`, and the `ref` is the identifier within that kind, such as a pane id.
 The tool's `--evidence-where` switch takes the pair `KIND:REF`, and a bare text is a usage error that lists the kinds.
-`recorded_by` holds `agent` as a `name@fleet` address and `pane` as a pane id, or null when the recorder is outside herdr.
+`recorded_by` always holds `pane`, the value of `HERDR_PANE_ID` or null when the recorder is outside herdr, and holds `agent`, a `name@fleet` address, only when the recorder's folder identifies an agent; otherwise `agent` is left out.
 
-## Kinds and Notes
+## Types and Blocking
 
 Traces To: R-FMT-029, R-OUT-013, R-OUT-014
 
-A card carries `kind` and, for a note, `note` fields in place of label lines and a question prefix (P-08).
-The `kind` is one of `plain`, `blocked`, and `note`, and it is the card's role.
-A `blocked` card is the card an agent opens to ask for direction, and its role is stored, so no tool tests the start of its question.
+A card's `type` is one of `decision`, `question`, and `note` (P-08, OQ-14), and the card has no `kind` field, because `kind` names only a file format.
+A card also carries the boolean `blocking`, false by default, which is true for a card that blocks work, such as the card an agent opens to ask for direction, so no tool tests the start of its question.
 A `note` card is an agent's note to the operator, with `note` holding `level`, `link`, and `captain` as separate fields, so the context carries no `Level:`, `Link:`, or `Captain:` lines.
-The `type` field stays `decision` or `question`.
-A card's `blocks` is a list of typed references (see [Typed References](file-formats.md#typed-references)).
+A card's `blocks` is a list of typed references (see [Typed References](file-formats.md#typed-references)) to the work that it blocks.
+The migration maps the old `kind: blocked` to `blocking: true` and the old `kind: note` to `type: note`.

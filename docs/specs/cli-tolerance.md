@@ -10,8 +10,8 @@ Traces To: R-FLEET-077 through R-FLEET-093, R-FLEET-097, R-FLEET-151 through R-F
 
 ## Golden Rule
 
-When an agent's input has a clear intent, the tool fixes it automatically and reports each fix on standard error in the style of `note_default`, a line that starts `Note:`.
-Only genuine ambiguity, two plausible meanings, stays an error; the error names the candidates and shows a corrected example.
+When an agent's input has a clear intent, the tool fixes it automatically and reports each fix as a note record in the output document (R-OUT-011), in the style of `note_default`.
+Only genuine ambiguity, two plausible meanings, stays an error; the error is an error record that names the candidates and shows a corrected example (R-OUT-008).
 Where the tool keeps history, it keeps the exact input there.
 Every fix reports, including each rewrite of [Argument Rewrite](#argument-rewrite) and each fold of [Case Folding](#case-folding).
 Every rule below applies this one, and each forgives a slip only when exactly one meaning is plausible.
@@ -32,7 +32,7 @@ Every tool has a section under [Tool Sections](#tool-sections), and a tool whose
 
 ## Shared Helper
 
-The helper is the package `skills/_lib/cli_tolerance/`, standard library only, imported by each tool the way it already imports its other `skills/_lib` packages.
+The helper is the package `skills/agent-fleet-lib/scripts/cli_tolerance/`, standard library only, imported by each tool after its entry bootstrap, like the other shared packages.
 It provides these parts, and a tool uses nothing else for tolerance.
 
 - `TolerantParser`, a subclass of `argparse.ArgumentParser` used for the root parser and, through `parser_class`, for every subparser.
@@ -41,16 +41,16 @@ It provides these parts, and a tool uses nothing else for tolerance.
 - `parse(parser, argv)`, which rewrites `argv` as [Argument Rewrite](#argument-rewrite) orders, keeps the rewritten vector on the root parser, points every parser in the tree at that root, and calls the parser's own `parse_args` on the vector.
 - `fold_choice(choices)` and `fold_letter`, the `type` callables of [Case Folding](#case-folding).
 - `parse_timestamp(text)`, of [Timestamps](#timestamps).
-- `normalise_timestamp(parser, args, switch)`, which replaces a timestamp switch's value with its `YYYY-MM-DDTHH:MM:SSZ` form and reports it with `note_default`, or reports `argument SWITCH: invalid timestamp ...` as a usage error with exit code 1.
+- `normalise_timestamp(parser, args, switch)`, which replaces a timestamp switch's value with its local-offset form, `YYYY-MM-DDTHH:MM:SS+HH:MM`, and reports it with `note_default`, or reports `argument SWITCH: invalid timestamp ...` as a usage error with exit code 2 (R-STATE-036).
 - `normalise_past_timestamp(parser, args, switch, now)`, of [Past Times](#past-times).
-- `note_default(stream, switch, value)`, which writes the line of [Derived Defaults](#derived-defaults).
-- `read_escaped_breaks(switch, value, stream)` and `fold_breaks(value)`, of [Escaped Line Breaks](#escaped-line-breaks) and [Single-Line Text](#single-line-text).
-- `note_fix(stream, text)`, which writes `Note: <text>` for any other fix, as [Golden Rule](#golden-rule) requires.
-- `correct_choice(value, choices, stream, what)` and `takes_mapping(parse)`, of [Choice Slips](#choice-slips) and [Document Shape](#document-shape).
+- `note_default(notes, switch, value)`, which adds the note record of [Derived Defaults](#derived-defaults) to `notes`.
+- `read_escaped_breaks(switch, value, notes)` and `fold_breaks(value)`, of [Escaped Line Breaks](#escaped-line-breaks) and [Single-Line Text](#single-line-text).
+- `note_fix(notes, code, switch, from_value, to_value)`, which adds a note record for any other fix, as [Golden Rule](#golden-rule) requires.
+- `correct_choice(value, choices, notes, what)` and `takes_mapping(parse)`, of [Choice Slips](#choice-slips) and [Document Shape](#document-shape).
 - `run_with_input(run, argv)`, which reads a document of operations and runs them, as [Command Input](#command-input) describes.
 - `ToolError`, the base class of every tool's own errors, so a batch records a tool's failure as a failed operation; its `label`, `Error` unless a tool's spec pins another lead-in, starts the line the error prints.
 - `UsageError`, the `ToolError` for an argument the command line reports as a usage error, with an optional switch and value that the corrected example puts in place of the one given.
-- `report_tool_error(parser, error)`, which each tool's `main` calls once for any `ToolError`: a `UsageError` goes to the parser's `error` with exit code 1, and any other prints `<label>: <message>` on standard error and returns 1.
+- `report_tool_error(parser, error)`, which each tool's `main` calls once for any `ToolError`: a `UsageError` goes to the parser's `error` with exit code 2, and any other becomes an error record and returns 1.
 
 A tool's table is data passed to these parts, and its code adds no tolerance logic of its own.
 The same package holds the output parts of [Agent-Friendly Output](#agent-friendly-output).
@@ -79,13 +79,13 @@ The same package holds the output parts of [Agent-Friendly Output](#agent-friend
    Equal values collapse to one.
    A switch repeated only at its own level is left to `argparse`, so an `append` switch still collects every value.
 
-Each replacement made by steps 1 to 3 is reported with `note_fix`, one line per token changed, and a switch that did not change is not reported:
+Each replacement made by steps 1 to 3 is reported with `note_fix`, one note record per token changed, and a switch that did not change is not reported:
 
-- a command name: `Note: read <given> as command <canonical>`.
-- a synonym: `Note: read <given> as <canonical>`.
-- a relocated switch: `Note: moved <switch> to <position>`, with `<position>` `the start` or `after <command>`.
+- a command name: a `normalized` note with `from` the given name and `to` the canonical command.
+- a synonym: a `normalized` note with `from` the given spelling and `to` the canonical one.
+- a relocated switch: a `normalized` note with `switch` set and `to` the position, `the start` or `after <command>`.
 
-Each switch whose equal values step 4 collapses is reported once, before the relocation lines, as `Note: collapsed repeated <switch> into one`.
+Each switch whose equal values step 4 collapses is reported once, before the relocation notes, as a `dropped` note with `switch` set.
 
 Prefix abbreviation is off.
 `TolerantParser` passes `allow_abbrev=False` to `argparse` for the root parser and every subparser, and the helper never matches an abbreviation itself, so `--evid` is an unrecognised switch and not `--evidence`.
@@ -97,7 +97,7 @@ An unrecognised switch is a usage error whose example drops it, as [Usage Errors
 `fold_choice` returns the value unchanged when it is a choice.
 Otherwise it returns the single choice equal to it ignoring case, raises an error that names every candidate when two or more are equal ignoring case, and returns the value unchanged when none is, so `argparse` reports the invalid choice and lists the valid ones.
 Command names are folded by [Argument Rewrite](#argument-rewrite).
-Each fold, of a choice or of a letter, is reported with `note_fix` as `Note: read <given> as <folded>` when the folded value differs from the given one.
+Each fold, of a choice or of a letter, is reported with `note_fix` as a `normalized` note with `from` and `to` when the folded value differs from the given one.
 
 A letter argument is one a tool lists in its section as holding a card letter or an option ID.
 Each listed argument takes `fold_letter` as its `type`.
@@ -110,32 +110,32 @@ A value from an open-ended list that a tool checks itself, such as a configurabl
 
 1. A value in `choices` is returned as it is.
 2. A value equal to one choice ignoring case is that choice.
-3. Otherwise the choice whose `difflib.SequenceMatcher` ratio with the folded value is highest, and at least 0.75, is the choice; two choices tied at that ratio raise `ValueError` with `ambiguous WHAT 'VALUE': could be A or B`.
-4. Otherwise it returns `None`, and the tool reports the unknown value.
+3. Otherwise the choice that the value equals once underscore and hyphen are treated alike, then the choice that the [alias dictionary](#deterministic-repair-policy) gives for the value, when exactly one choice results; two choices from one step raise `ValueError` with `ambiguous WHAT 'VALUE': could be A or B`.
+4. Otherwise it returns `None`, and the tool refuses with the unknown value and at most five known choices as `candidates`; no similarity score is computed, and a candidate is never applied.
 
-A fix in step 2 or 3 is reported with `note_fix` as `read VALUE as CHOICE`.
+A fix in step 2 or 3 is reported with `note_fix` as a `normalized` note with `from` the given value and `to` the choice.
 A fixed `choices` list uses `fold_choice` and the parser instead, as [Case Folding](#case-folding) describes.
 
 ## Escaped Line Breaks
 
 A free-text switch is a switch or positional that a tool section lists as holding free text.
 The helper reads the value of each one as the caller typed it, before any other rule of the tool applies, and turns each two-character sequence of a backslash and `n` into one line feed when that backslash is not itself preceded by a backslash, so `\\n` stays as written.
-Each switch whose value changed is reported once with `note_fix` as `Note: read \n in <switch> as a line break`.
+Each switch whose value changed is reported once with `note_fix` as a `normalized` note for the switch.
 A value read from a file or standard input is never converted, and history keeps the converted value, since that is the input the tool used.
 
 ## Single-Line Text
 
-Free text that must stay on one line, the event log's `TEXT` and the `--text` that `herdr_send.py` sends by a raw path, is folded and not refused, so a line break is one clear intent.
+Free text that must stay on one line, the event log's `detail` and the `--text` that `herdr_send.py` sends by a raw path, is folded and not refused, so a line break is one clear intent.
 `fold_breaks(value)` replaces each maximal run of line feeds and carriage returns, with the spaces and tabs beside it, by ` / `, and drops a run at the start or end of the value.
 A value that is empty after folding, or that holds a non-printable character other than the line breaks it folded, is refused as before.
-Each fold is reported with `note_fix` as `Note: folded line breaks in <switch> into " / "`.
-The text is one line afterwards, so the event log's own timestamp prefix and the herdr header, which sit on the first line, cannot be imitated by a later line.
+Each fold is reported with `note_fix` as a `folded_breaks` note for the switch.
+The text is one line afterwards, so the herdr header, which sits on the first line, cannot be imitated by a later line; the event log keeps its time as a field of the record.
 
 ## Retried Commands
 
 An agent that cannot tell whether a command landed repeats it, so a repeat that is exactly the first command changes nothing.
 Each rule applies only when the caller gave no key or id, since a key or id is already the caller's own way to say it, and each is decided under the lock the write takes.
-A repeat is reported with `note_fix` as `Note: returned the existing <item>, which already holds this request`.
+A repeat is reported with `note_fix` as a `dropped` note that names the existing item, which already holds this request.
 
 - `decision_log.py add` without `--key`, after the option cleaning of [Option References](decision-log.md#option-references), returns an open card of the same `type`, `question`, and option texts in the same order.
   It writes nothing, exits `0`, and prints `created: false` with that card's letter, as for a repeated key.
@@ -154,38 +154,67 @@ A repeat is reported with `note_fix` as `Note: returned the existing <item>, whi
 ## Timestamps
 
 `parse_timestamp(text)` accepts, after stripping surrounding whitespace, a date `YYYY-MM-DD`, then `T`, `t`, or one space, then `HH:MM` with optional `:SS` and optional `.` and one to nine fraction digits, then an optional zone: `Z`, `z`, `+HH:MM`, `-HH:MM`, `+HHMM`, `-HHMM`, or `+HH`.
-A missing `SS` is `00`, a fraction is dropped, and a missing zone is UTC.
+A missing `SS` is `00`, a fraction is dropped, and a missing zone is read as UTC.
 It also accepts any text that Python's `datetime.fromisoformat` accepts and that has a time part after `T`, `t`, or a space, such as `2026-10-01T09+02:00` or `20261001T090000Z`, so no timestamp a tool accepted before is refused.
-It returns the moment converted to UTC, which the caller writes as `YYYY-MM-DDTHH:MM:SSZ`.
+It returns the moment converted to the host's local offset, which the caller writes as `YYYY-MM-DDTHH:MM:SS+HH:MM`, to the second (R-FMT-014).
 A date alone, a text outside these forms, an impossible date, and a moment outside the years 1 to 9999 once converted to UTC are not accepted, and the caller reports them as a usage error that names the accepted form.
-When the text was not already in the canonical form, the caller also calls `note_default` with the switch and the normalised value, so the value used is echoed on standard error.
+When the text was not already in the canonical form, the caller also calls `note_default` with the switch and the normalised value, so the value used is reported in the notes.
 Any later rule the tool applies to the value, such as the decision log's refusal of evidence more than 5 minutes in the future, applies to the normalised moment.
 
 ## Past Times
 
 The `--at` switch of `decision_log.py add` and of `todos.py` `add`, `update`, `done`, and `start` backdates what the command records, and declares the metavar `TIMESTAMP`.
 Its value goes through `normalise_timestamp`, after a plain date `YYYY-MM-DD` is read as the start of that UTC day.
-A moment after the tool's current time is a usage error with exit code 1; unlike evidence, a backfill gets no allowance for clock skew.
+A moment after the tool's current time is a usage error with exit code 2; unlike evidence, a backfill gets no allowance for clock skew.
 
 ## Derived Defaults
 
 A tool declares a switch it can derive as not required to the parser.
-After parsing, when the switch is absent the tool fills it from the source its section names and calls `note_default(stream, switch, value)`, which writes one line to standard error: `Note: defaulted <switch> to <value>`.
+After parsing, when the switch is absent the tool fills it from the source its section names and calls `note_default(notes, switch, value)`, which adds one note record with code `defaulted`, the `switch`, and `to` set to the value.
 When the source yields nothing, the tool calls the parser's `error` with the standard required-argument message for that switch, so the usage error of [Usage Errors](#usage-errors) follows.
 A derived default never replaces a value the caller gave.
+
+## Deterministic Repair Policy
+
+Traces To: R-FLEET-250, R-FLEET-251, R-FLEET-252, R-FLEET-253, R-OUT-023, R-OUT-022
+
+Every repair of command or file input is one of these steps, and each step must resolve to exactly one target.
+
+- `case_fold`: a value that matches one choice when case is ignored.
+- `separator_fold`: a value that matches one choice when underscore and hyphen are treated alike.
+- `alias`: a value found in the versioned alias dictionary, a YAML data file in `agent-fleet-lib` that holds a `version` and a map from each alias to its canonical value, per command or tool-wide.
+- `strip_wrapper`: stray punctuation, quotes, or a wrapper around a value, removed.
+- `key_synonym`: a per-command argument-key synonym, where the canonical key wins when both are given.
+- `default`: a default that the specification of the command declares.
+- `strip_null` and `strip_unknown`: a null value or an unknown key removed.
+
+A step that finds two targets does nothing, and the call is refused.
+The tool never uses fuzzy or edit-distance matching, never invents a value, never defaults a required field that the specification does not default, never coerces a value to another meaning, and never splits an ambiguous call into several calls.
+Each repair adds a note record (R-OUT-011) whose `step` is the step name above, with the switch or file and the `from` and `to` values.
+A missing field that can be derived is filled by the `default` step and reported, and a task with no status becomes `pending` this way (R-OUT-023).
+
+A refusal is a retryable error record (R-OUT-022) that holds the `reason`, `steps_tried` as a list of the steps that ran, and `candidates`, at most five valid choices for the position, chosen without edit-distance matching.
+The way the candidates are chosen is listed in [Open Questions](open-questions.md).
+The shared file-repair helper uses the same steps for file input, and its drift list in [Tool-Maintained File Repair](file-repair.md) is the file form of them.
 
 ## Usage Errors
 
 A usage error is any error reported through the parser's `error`, including the missing-value error of [Derived Defaults](#derived-defaults) and the conflict of [Argument Rewrite](#argument-rewrite).
-An argument error that a tool detects itself after parsing, such as a question card missing `--owner` or `--context`, is also a usage error and is reported through the parser's `error` with the exit code the tool already uses for it, so that code is unchanged: `2` only where it already was `2`.
-The helper's `error` therefore takes an optional exit code, defaulting to the `2` that `argparse` uses.
+An argument error that a tool detects itself after parsing, such as a question card missing `--owner` or `--context`, is also a usage error and is reported through the parser's `error` with the exit reason `usage_error` (2), the one exit code of every usage error in the suite (R-STATE-036).
+The earlier per-tool exit code `1` for such an error is retired.
 A refused state change or other failure that is not about the arguments is not a usage error and is unchanged.
-A tool reports such an error through the root parser's `error`, with `argparse`'s own wording where one fits: `argument <switch>: invalid ...` for a rejected value, and `the following arguments are required: <switch>` for a missing one, so the example below can correct it.
-The overridden `error` writes to standard error, in order:
 
-1. the usage line of the located command, found by locating the command path of the rewritten vector again.
-2. the `argparse` message, as `<prog>: error: <message>`.
-3. one line, `Example: <command>`, built as below.
+A command that changes anything, such as a file, a record, a pane, or a setting, refuses a switch it does not declare, however close the name is to a declared one, and it does nothing else first (BR-02, R-FLEET-251).
+The refusal is a usage error with the error code `unknown_switch`, the exit reason `usage_error` (2), and `retryable: true` in its error record, as every usage error from bad input has, with the unknown token as its `subject`, the command's declared switches whose names are close as its `candidates`, and the corrected command as its remedy when exactly one synonym or alias of [Argument Rewrite](#argument-rewrite) resolves it.
+A close name is a candidate only and is never applied, and a mutating command never abbreviates a switch or passes unknown switches on to the code that changes something.
+The rule follows OQ-05 and OQ-05a, since stripping a mistyped `--dry-run` would run the change for real.
+A command that changes nothing keeps the other half of BR-02: it strips an unknown switch, with its value when it has one, and reports one `unknown_key_stripped` note that names the switch, so the read still runs (OQ-05a).
+A tool reports such an error through the root parser's `error`, with `argparse`'s own wording where one fits: `argument <switch>: invalid ...` for a rejected value, and `the following arguments are required: <switch>` for a missing one, so the example below can correct it.
+The overridden `error` reports an error record with exit code 2 (R-OUT-008) that holds, in order:
+
+1. `usage`, the usage line of the located command, found by locating the command path of the rewritten vector again.
+2. `message`, the `argparse` message without its prefix.
+3. `remedies`, one record whose `command` is the corrected example as a list of arguments (R-OUT-010), built as below.
 
 The example is built from the rewritten vector, so a synonym, a relocated switch, and a folded command name already appear in their canonical form.
 It follows these steps, in order:
@@ -197,7 +226,7 @@ It follows these steps, in order:
    A switch the tool can derive counts as present, unless its derivation yielded nothing.
 4. Quote each token that needs it for a POSIX shell.
 
-The command is `<prog>` followed by the command path and the remaining tokens.
+The command is `<prog>` followed by the command path and the remaining tokens, as a list of arguments, and the shell quoting of step 4 applies to its display only.
 When no command path was located, the command is `<prog> <a|b|c>` listing the commands.
 The example may hold a placeholder, and then it is a template and not a runnable command.
 
@@ -292,10 +321,10 @@ When any operation is invalid, nothing runs, and the tool reports every problem 
 Problems include an unknown subcommand or key, a value of the wrong type, a missing required option, a document that does not parse, and a top-level value that is neither a mapping nor a list of mappings.
 
 The helper validates an operation by running the tool's own parser on its vector, so every rule `argparse` and this specification check at parse time is checked before any operation runs.
-A problem is written to standard error as one line, `Error: operation <n> <subcommand>: <what is wrong>`, or `Error: <what is wrong>` for the document as a whole, and the exit code is `2`.
+A problem is reported as an error record with the operation's position and command in `subject` and what is wrong in `message`, or without a `subject` for the document as a whole, and the exit code is `2`.
 A tool that checks its own arguments after parsing, such as a question card without `--owner` or a derived default with no source, declares `checks_after_parse=True` on its root `TolerantParser` and calls `arguments_checked()` once those checks are done and before it acts.
 In the check pass `parse` then lets the tool's checks run, and `arguments_checked()` stops the tool there, so their usage errors are problems found before any operation runs.
-No `Note:` line is written in the check pass: `note_fix` and `note_default` write nothing there, so each note is written once, by the real run.
+No note is recorded in the check pass: `note_fix` and `note_default` record nothing there, so each note is recorded once, by the real run.
 The tools that declare it are `decision_log.py`, `todos.py`, `herdr_send.py`, `fleet_monitor_policy.py`, `meter_reader.py`, `event_log.py`, `fleet_monitor.py`, `fleet_monitor_watchdog.py`, `seat_watch.py`, `fleet_agents.py`, `fleet_backends.py`, and `fleet_notify.py`.
 `kickoff.py` does not, because its later folder-identity check depends on the fleet configuration and working directory.
 A check that needs the tool's own files, such as the decision log's option rules against an existing card or a grant's pool, can only run with its operation and fails that operation.
@@ -322,8 +351,8 @@ Each operation's own output is kept under its entry as `output`.
 The exit code is `0` when every operation is done, and otherwise the code of the failed operation.
 
 The helper runs each operation with standard output and standard error captured.
-The captured standard error is written on to standard error as the operation ends, so its `Note:` lines still reach the caller.
-`reason` is the last line of that error that starts `Error:`, without the prefix, or else the message of the last `<prog>: error: <message>` line, or else the last `usage: <message>` line, which `fleet_agents.py` writes for its own usage errors, and otherwise `unknown`; a failed entry also carries `exit_code`.
+The operation's notes and its error record are read from its output document and carried into the batch result as the operation ends, so its notes still reach the caller.
+`reason` is the `code` of the operation's error record and its `message` is the record's message, and a reason the tool cannot determine is `unknown`; a failed entry also carries `exit_code`.
 `op` is the operation's position followed by its command path, and the position alone for a tool with no subcommands.
 `output` is left out when the operation wrote nothing to standard output.
 An error the tool does not handle, such as an `OSError` from a file it opens, fails its operation with `reason` `<type>: <text>` and exit code `1`, so the result of the operations before it is still printed.
@@ -338,14 +367,14 @@ When an operation is named, standard input is read only for `--input -`.
 Standard input is read without `--input` only when it is a pipe or a redirected file, never a terminal.
 When no data arrives within the wait, the tool goes on with its command-line options alone and writes nothing about it, since no input is not a problem.
 A pipe that ends with nothing written is no input at once, without the wait.
-A `Note:` line is written only when something was read but cannot be used as it was.
+A note record is reported only when something was read but cannot be used as it was.
 The wait defaults to 2 seconds.
 It is set by `stdin_wait_seconds` in the optional file `${XDG_CONFIG_HOME:-~/.config}/agent-fleet/cli.yaml`, laid out by [Fleet Configuration Folder](config-paths.md), which the environment variable `AGENT_FLEET_CLI_STDIN_WAIT_SECONDS` overrides.
 `--input -` waits for the whole stream with no limit.
 Every tool reports piped input that is not a valid document as a usage error.
 
 `XDG_CONFIG_HOME` counts when it is set and not empty, as for the user-wide `fleet-config.yaml`.
-A wait that is not a number of zero or more seconds, or a `cli.yaml` that does not parse, is reported with a `Note:` line naming its source, and the next source is used.
+A wait that is not a number of zero or more seconds, or a `cli.yaml` that does not parse, is reported with an `ignored` note naming its source, and the next source is used.
 A stream that ends before the wait with nothing but whitespace is no input too.
 Once data arrives within the wait, the tool reads the stream to its end.
 The wait watches standard input with `select`, so data already waiting is read even with a wait of `0`, and no reader is left blocked on standard input; on Windows, where `select` cannot watch a pipe, a reader thread waits instead.
@@ -363,7 +392,7 @@ For a command that declares the standard-input switch:
 - With no message switch, standard input is read when it is a pipe or a redirected file, under the wait of [Reading Standard Input](#reading-standard-input), although the command line names an operation.
 - What it holds is read as a document only when it is a mapping whose keys are all known for the command and one of them names the message switch, by any spelling the parser accepts, so `msg`, `message`, and `text` all qualify.
   The document holds that command's options, and it runs as a batch of one.
-- Anything else, such as plain text, a list, text that does not parse, or a mapping without the message, is the message, and the tool writes `Note: read stdin as the message`.
+- Anything else, such as plain text, a list, text that does not parse, or a mapping without the message, is the message, and the tool reports a `normalized` note that names standard input as the message.
 - One line naming an existing file is read as that file for the document test, and is the message itself when the file is not such a document.
 - No input within the wait leaves the command to the tool, which reports its missing message as before.
 - Standard input that is a terminal is never read for the message, so a command with no message switch run at a terminal reports its missing message, the usage error it gave before command input.
@@ -384,32 +413,32 @@ A tool that adopts it uses these parts and keeps no output-shaping logic of its 
 
 - `add_output_switches(parser)` adds `--all`, with `--full` as an alias, a flag stored as `all`.
 - `cap(items, show_all, pointer="")` returns the list unchanged when `show_all` is set or it holds at most `MAX_ITEMS`, 20, items.
-  Otherwise it returns the first 20 items and one more item, `... N more; rerun with --all`, where `N` is the number cut.
-  A `pointer`, such as the file the list came from, adds `or read POINTER` to that item.
+  Otherwise it returns the first 20 items and the count `N` cut, which the caller reports in the field `left_out` beside the list (R-OUT-004).
+  A `pointer`, such as the file the list came from, is reported in the field `source`, and the remedy of rerunning with `--all` is a record of `label` and `command` in `remedies` (R-OUT-009).
 - `triage(items, is_problem, status, show_all)` returns the items to show and a mapping of status to count for the fine items, an item being fine when `is_problem` is false for it.
   The items to show are every problem, in the order given, then, only when `show_all` is set, every fine item in the order given.
   The counts keep the order in which each status first appears, and are returned whether or not `show_all` is set.
   Problems are never passed to `cap`.
-- `summary(text, hidden=0)` returns the summary line, `Summary: TEXT`, with `; N fine items not listed; rerun with --all` added when `hidden` is above zero.
-- `emit(text, out, err, tool, env)` writes `text`, whose last line is the summary line, to `out`.
-  When `text` has more than `MAX_LINES`, 200, lines, it instead saves `text` to a new file `<tool>-<random>.txt` in the folder `agent-tool-output-<uid>` under `$TMPDIR` from the environment, else `tempfile.gettempdir()`, and writes `Output: N lines saved to PATH` and then the summary line.
+- `summary(text, counts, hidden=0)` returns the `summary` record, with `text` and `counts` as separate values (R-OUT-005), and `hidden`, the number of fine items not listed, when it is above zero.
+- `emit(document, out, tool, env)` writes the document, with its `summary` field, to `out` as one YAML document.
+  When the document has more than `MAX_LINES`, 200, lines, it instead saves it to a new file `<tool>-<random>.txt` in the folder `agent-tool-output-<uid>` under `$TMPDIR` from the environment, else `tempfile.gettempdir()`, and writes the saved-output record of R-OUT-006 with `path`, `lines`, and the summary.
   The folder is created with mode `0700`; a folder the user owns with looser permissions is set back to `0700`.
   If the folder is a symlink or not a folder, or another user owns it, `emit` refuses it, never follows it, and prints as it does when the file cannot be written.
-  If the file cannot be written, it writes `text` to `out` unchanged and reports the failure with `note_fix` on `err`, so no output is lost.
-  Each save then deletes the regular files in that folder, named `<tool>-<random>.txt`, whose modification time is more than 30 days old; `AGENT_TOOL_OUTPUT_DAYS`, a whole number of days of at least 1, replaces the 30, and any other value is reported with `note_fix` on `err` and the 30 is used.
-  A failure to list or delete is reported with `note_fix` on `err` and never fails the command or loses the output just printed.
+  If the file cannot be written, it writes the document to `out` unchanged with a note record of the failure, so no output is lost.
+  Each save then deletes the regular files in that folder, named `<tool>-<random>.txt`, whose modification time is more than 30 days old; `AGENT_TOOL_OUTPUT_DAYS`, a whole number of days of at least 1, replaces the 30, and any other value is reported with a note record and the 30 is used.
+  A failure to list or delete is reported with a note record and never fails the command or loses the output just printed.
 - `on_terminal(stream)` is true only when `stream` is a terminal.
   A tool writes a banner, colour codes, or progress output only to a stream for which it is true; the adopting tools below write none.
 
-Notes, such as `note_default` and `note_fix` lines, go to standard error, as [Golden Rule](#golden-rule) already orders.
+Notes, such as those of `note_default` and `note_fix`, are records in the output document, and a tool prints nothing for them on standard error (R-OUT-011).
 
-The adopting tools are `kickoff.py`, `fleet_setup_check.py`, the `agent check` command of `fleet_agents.py`, the `refs` and `list` commands of `todos.py`, the `list` command of `decision_log.py`, the `list` command of `work_log.py`, the `list` command of `fleet_backends.py`, the `list` command of `agent_mail.py`, the `list` command of `fleet_budget.py`, `fleet_search.py`, and the `pending list` command of `herdr_send.py` with `--yaml`; adopting the other tools in [Scope](#scope) is later work.
+The adopting tools are `kickoff.py`, `fleet_setup_check.py`, the `agent check` command of `fleet_agents.py`, the `refs` and `list` commands of `todos.py`, the `list` command of `decision_log.py`, the `list` command of `work_log.py`, the `list` command of `fleet_backends.py`, the `list` command of `agent_mail.py`, the `list` command of `fleet_budget.py`, `fleet_search.py`, and the `pending list` command of `herdr_send.py`; adopting the other tools in [Scope](#scope) is later work.
 `event_log.py` prints one line per call and never a list, so it has nothing to adopt.
 
 - `kickoff.py` passes the `items` of `todos` and the `unread` of `inbox` through `cap`, with the board or inbox path as the pointer.
-  Its summary gives the open task count, the unread count, and the number of `Error:` lines; its YAML parses the summary line as one more top-level key, `Summary`.
+  Its `summary` field gives the open task count, the unread count, and the number of error records.
 - `fleet_setup_check.py` passes its items through `triage`, a `missing` or `wrong` item being a problem, and prints the counts as `fine`, a mapping of status to count, after `items`.
-  Its summary is the `check_report` summary line, which already ends its output, with the `hidden` addition of `summary` when fine items were not listed.
+  Its summary is the `check_report` summary line, which already ends its output, with the `hidden` count when fine items were not listed.
 - `fleet_agents.py agent check` passes its `differences` through `triage`, an `unlisted`, `wrong_kind`, or `wrong_home` row being a problem, and prints the counts as `fine` after `differences`.
   Its summary gives the number of rows that need a fix, with the `hidden` addition of `summary` when fine rows were not listed.
 - `todos.py list` passes its task blocks, each the task line, its title, and any `BLOCKED:` line, through `cap`, with the board path as the pointer.
@@ -422,13 +451,13 @@ The adopting tools are `kickoff.py`, `fleet_setup_check.py`, the `agent check` c
   Its summary is `N backends listed`, or `no backends match`.
 - `agent_mail.py list` prints a mapping whose `items` key holds its items, passed through `cap` with the inbox path as the pointer.
   `--all` lists the items in `read/` as well, so it shows every item.
-  Its summary is `N items listed`, or `no items match`, and parses as one more top-level key, `Summary`.
+  Its summary is `N items listed`, or `no items match`, as its `summary` field.
 - `fleet_budget.py list` prints a mapping whose `records` key holds its records, passed through `cap` with the records file as the pointer.
   `--all` lists the ended, expired, and superseded records as well, so it shows every record.
-  Its summary is `N records listed`, or `no records match`, and parses as one more top-level key, `Summary`.
-- `herdr_send.py pending list --yaml` passes each pane's `waiting`, `dead`, and `sent` lists through `cap`, with no pointer, and adds `--all`, which lists every message.
-  Its summary is `W waiting, D dead, S sent`, the counts before the cap, and parses as one more top-level key, `Summary`.
-  Without `--yaml` it prints its one JSON line unchanged, with no cap and no summary line.
+  Its summary is `N records listed`, or `no records match`, as its `summary` field.
+- `herdr_send.py pending list` passes each pane's `waiting`, `dead`, and `sent` lists through `cap`, with no pointer, and adds `--all`, which lists every message.
+  Its summary is `W waiting, D dead, S sent`, the counts before the cap, as its `summary` field.
+  It prints YAML by default and has no JSON form (R-OUT-002, R-OUT-019).
 
 ## Tool Sections
 
@@ -445,10 +474,12 @@ Tool-wide synonyms:
 
 Command synonyms:
 
-- `add` and `promote`: `--choice` resolves to `--option`, `--why` to `--reason`, `--recommendation` to `--recommend`, `--silent-default` to `--default`, and `--due` to `--deadline`.
+- `add` and `promote`: `--choice` resolves to `--option`, `--why` to `--reason`, and `--recommendation` to `--recommend`.
 - `add` only: `--asker` resolves to `--requester`.
 - `answer`: `--choice` and `--chosen` resolve to `--option`; `--quote` and `--words` to `--evidence`; `--where` to `--evidence-where`; `--when` to `--evidence-when`; `--comment` to `--note`; `--answered-by` to `--by`; `--ref` to `--record`.
-- `close`: `--why` resolves to `--reason`, and `--replaced-by` to `--superseded-by`.
+- `close`: `--why` resolves to `--reason`, `--replaced-by` to `--superseded-by`, and `--same-as` to `--duplicate-of`.
+- `add`: `--replaces` resolves to `--supersedes`.
+- `set-status`: `--when` resolves to `--revisit-at`.
 - `list`: `--query` resolves to `--search`, and `--state` to `--status`; `--search`, with `-e` and `--regexp`, is the pattern switch of [The Matcher](fleet-search.md#the-matcher), whose other switches `list` takes too.
 
 Letter arguments:
@@ -456,41 +487,44 @@ Letter arguments:
 - `add`: `--parent` and `--follows`.
 - `promote`: `LETTER`.
 - `answer`: `LETTER`.
-- `close`: `LETTER` and `--superseded-by`.
+- `close`: `LETTER`, `--superseded-by`, and `--duplicate-of`.
+- `add`: also `--supersedes`.
+- `set-status`: `LETTER`.
+- `followed-up`: each `LETTER`.
 - `check`: `LETTER`.
 - `archive`: each `LETTER`.
 - `show`: `CITATION`.
 
 The `--option` of `add` and `promote` is option text and is never folded.
-The `--recommend` of `add` and `promote` and the `--option` of `answer` hold an option reference, which may be a letter or text, so none of them is folded; the [option rules](decision-log.md#option-references) resolve them and report each fix as a `Note:` line.
-`answer` also takes `--option-text`, the text of an option the answer adds; without `--option` it adds an option with the next letter and a `Note:` line.
+The `--recommend` of `add` and `promote` and the `--option` of `answer` hold an option reference, which may be a letter or text, so none of them is folded; the [option rules](decision-log.md#option-references) resolve them and report each fix as a note record.
+`answer` also takes `--option-text`, the text of an option the answer adds; without `--option` it adds an option with the next letter and a `created` note.
 
 Free-text switches: the `QUESTION` of `add`, `--context`, `--reason`, `--note`, `--evidence`, and `--option-text`.
 
 Derived defaults, for `answer`, which declares both switches not required:
 
-- `--evidence-when` is the tool's current time, in UTC.
-- `--evidence-where` is `herdr pane <id>`, where `<id>` is the value of the environment variable `HERDR_PANE_ID` when it is set and non-empty.
+- `--evidence-when` is the tool's current time, in the host's local offset.
+- `--evidence-where` is the pair `pane:<id>`, where `<id>` is the value of the environment variable `HERDR_PANE_ID` when it is set and non-empty.
   The source is that one variable, the one the answer's `recorded_by.pane` already uses, so the two agree.
   When it is unset or empty nothing is derived, and the missing switch is a usage error.
 - `--evidence` is never derived, since it is the operator's own words.
 
-`--evidence-where` is derived before `--evidence-when`, so a missing pane is reported before any `Note:` line is written.
+`--evidence-where` is derived before `--evidence-when`, so a missing pane is reported before any note is recorded.
 
-Timestamps: `--evidence-when` and the timestamp form of `--deadline` go through `parse_timestamp`, and both declare the metavar `TIMESTAMP`; a `--deadline` that is a duration such as `24h` is read as a duration first, as before.
+Timestamps: `--evidence-when` and `--revisit-at` go through `parse_timestamp`, and both declare the metavar `TIMESTAMP`.
 The `list --since` and `--until` bounds use that same timestamp parser under the [Decision Log listing contract](decision-log.md#list), with metavar `WHEN` for its timestamp, date, and duration forms.
 The `--at` of `add` follows [Past Times](#past-times).
 The [Evidence](decision-log.md#evidence) rule on timestamps still applies to the normalised value.
 
-Argument errors are usage errors that keep exit code `1`:
+Argument errors are usage errors with exit code `2`:
 
 - a question card missing `--owner` or `--context`, and `--superseded-by` with `--key`.
 - a timestamp outside the accepted forms or more than 5 minutes in the future.
-- the option rules of a card: at least two `--option` for a decision, between 2 and 26 options, `--recommend` with `--reason`, a recommendation naming one of the options, `--deadline` with `--default`, and no silent default on a question.
+- the option rules of a card: at least two `--option` for a decision, between 2 and 26 options, `--recommend` with `--reason`, and a recommendation naming one of the options.
 - an answer without `--option` or `--note`, an answer that would add an option to a card holding 26, and an `--option` or `--recommend` that is a letter, or a letter prefix with no text, that the card lacks, which lists the card's options.
 - an invalid citation, a citation of another log, a ruling where a letter is needed, a letter where a ruling is needed, and an invalid `--log-id`.
 
-An error about the log's state, such as an unknown letter or a card that is not open, is not a usage error.
+An error about the log's state, such as an unknown letter or a card whose status does not allow the change, is not a usage error.
 
 ### `work_log.py`
 
@@ -502,7 +536,8 @@ Tool-wide synonyms:
 
 Command synonyms:
 
-- `add`, `add-history`, and `append`: `--type` resolves to `--kind`.
+- `add`, `add-history`, and `append`: `--kind` resolves to `--type`.
+- `list`: `--kind` resolves to `--type`, and `--append-kind` to `--append-type`.
 - `append`: `--message` and `--note` resolve to `--text`.
 - `list` and `export`: `--query` resolves to `--search`, `--since` to `--from`, `--until` to `--to`, and `--day` to `--date`; `--search` takes the switches of [The Matcher](fleet-search.md#the-matcher).
 - `show` and `delete`: `--day` resolves to `--date`.
@@ -512,6 +547,7 @@ Free-text switches: the `TITLE` of `add` and `add-history`, `--body`, and `--tex
 Derived defaults: `--to` of `list` and `export` is today in the root's zone when `--from` is given without it, and the `agent` of `add` and `add-history` and the `by` of `append` are the agent whose home holds the working directory.
 
 `--force` of `delete` and `timezone` is never derived; [Work Log](work-log.md#commands) says why.
+A missing `--force` is the permanent refusal `force_required` with the exit reason `approval_required` (R-OUT-024).
 
 `refresh_timezone_codes.py` uses the shared rules alone.
 
@@ -532,7 +568,7 @@ A line break in the text follows the delivery path, as [Safe-Send Integration](a
 Derived default: `--from` uses the caller pane's unique configured agent name and workspace fleet identity; an external caller still supplies it.
 The removed `--from-role` and `--role` flags are usage errors.
 The `-` token that reads standard input is a positional and is never treated as a switch.
-Usage errors keep the exit code `2`.
+Usage errors exit `2`.
 
 ### `todos.py`
 
@@ -546,12 +582,12 @@ Command synonyms:
 
 Letter arguments: none.
 Free-text switches: the `TITLE` of `add`, `--title` of `update` and `meta`, `--description`, and `--blocked-reason`.
-Output and errors: each error is written to standard error as one line starting `Error:`, with the exit code it had, and `add` prints a YAML mapping on standard output, as the decision log's output does, holding `id`, the identifier of the task added or returned, and `created`, `true` or `false` as [Retried Commands](#retried-commands) defines.
+Output and errors: each error is an error record (R-OUT-008), with the exit code it had, and `add` prints a YAML mapping on standard output, as the decision log's output does, holding `id`, the identifier of the task added or returned, and `created`, `true` or `false`, in its result record, as [Retried Commands](#retried-commands) defines.
 Derived defaults: none beyond the existing `$TODOS_FILE` default.
-Timestamps: the `--created` of `update` and `meta` goes through `parse_timestamp` and is stored in the canonical UTC form; an empty value still clears the field.
+Timestamps: the `--created` of `update` and `meta` goes through `parse_timestamp` and is stored in the local-offset form; an empty value still clears the field.
 The `--at` of `add`, `update`, `done`, and `start` follows [Past Times](#past-times).
 `--due` stays a calendar date, `YYYY-MM-DD`, since a due date has no time of day.
-Argument errors, each a usage error that keeps exit code `1`: `move` without exactly one of `--parent` and `--root`, a `--created` outside the accepted forms, a `--due` that is not a calendar date, `--blocked-reason` with a `--status` other than `blocked`, and on `update`, `--at` with no status change or with `--created`.
+Argument errors, each a usage error with exit code `2`: `move` without exactly one of `--parent` and `--root`, a `--created` outside the accepted forms, a `--due` that is not a calendar date, `--blocked-reason` with a `--status` other than `blocked`, and on `update`, `--at` with no status change or with `--created`.
 The existing singular list-field aliases, such as `--add-tag` for `--add-tags`, stay as `argparse` aliases and are not repeated in a table.
 The ref switches of `add` and `update` take a mapping through `takes_mapping`, and ref kinds and tracker names go through `correct_choice`, as [Task Management](task-management.md#refs) describes.
 `refs` adopts [Agent-Friendly Output](#agent-friendly-output) as that specification's [Refs Command](task-management.md#refs-command) describes.
@@ -580,19 +616,18 @@ Command synonyms:
 
 - `set`: `--from-file` resolves to `--file`.
 - `notional-gate`: `--reasoning-effort` resolves to `--effort`, and `--budget-pool` to `--pool`.
-- `grant add`: `--expires` and `--expiry` resolve to `--until`.
 
 Letter arguments: none.
 Derived defaults: `--fleet` from `FLEET_MONITOR_FLEET`, else the work root's `fleet` key ([Fleet Name](fleet-config.md#fleet-name)), reported with `note_default` when used.
-Argument errors, each a usage error that keeps exit code `1`: a `notional-gate` seat name, `--kind`, `--model`, or `--effort` that is not one word of printable characters.
-A `set` with an odd number of KEY VALUE arguments, or with `--file` and anything but one key, is a usage error that keeps exit code `1`.
+Argument errors, each a usage error with exit code `2`: a `notional-gate` seat name, `--kind`, `--model`, or `--effort` that is not one word of printable characters.
+A `set` with an odd number of KEY VALUE arguments, or with `--file` and anything but one key, is a usage error with exit code `2`.
 The tool declares `--fleet` on the root parser only, so `show --fleet NAME` is made valid by relocation.
-Argument errors, each a usage error that keeps exit code `1`: a `grant add` amount outside 1 to 100, an unknown pool, and an `--until` that is not in the future; the guard's refusal is a refused state change and not a usage error.
+Argument errors, each a usage error with exit code `2`: a grant record's amount outside 1 to 100, an unknown pool, and an `--until` that is not in the future; the guard's refusal is a refused state change and not a usage error.
 
 ### Fleet Tools With Only Tool-Wide Synonyms
 
 `meter_reader.py`, `event_log.py`, `fleet_monitor_watchdog.py`, and `seat_watch.py` add `--fleet-name`, resolving to `--fleet`, and nothing else; `--fleet` from `FLEET_MONITOR_FLEET` or the work root's `fleet` key ([Fleet Name](fleet-config.md#fleet-name)) is reported with `note_default` when used.
-`event_log.py` declares `--fleet` on its `append` command only, so `--fleet NAME append TEXT` is made valid by relocation.
+`event_log.py` declares `--fleet` on its `append` and `exception` commands only, so `--fleet NAME append TEXT` is made valid by relocation.
 Its free-text argument is the `TEXT` of `append`, which is read as [Escaped Line Breaks](#escaped-line-breaks) orders and then folded as [Single-Line Text](#single-line-text) orders.
 
 `fleet_monitor.py` adds `--fleet-name`, resolving to `--fleet`, and `--agents-dir`, resolving to `--agents-root`; its `status` command name is folded.
@@ -611,8 +646,8 @@ Its `--arg` takes the next word as its value even when that word starts with a d
 Its `note` command declares its message switches as `--body`, which takes the text, and `-`, which reads standard input, so piped plain text is the body, and a piped mapping whose keys are all `note` options, one of them `body`, is a document, as [Message on Standard Input](#message-on-standard-input) orders.
 Letter arguments: none.
 Free-text switches: `--body`.
-Argument errors, each a usage error with exit code `1`: an empty or over-long title or body, and a link that is neither an existing local path nor an `https://` URL.
-An error the parser itself reports, and any problem in a document, keeps exit code `2`.
+Argument errors, each a usage error with exit code `2`: an empty or over-long title or body, and a link that is neither an existing local path nor an `https://` URL.
+An error the parser itself reports, and any problem in a document, also exits `2`.
 
 ### `agent_mail.py`
 
@@ -625,8 +660,8 @@ Command synonyms:
 
 Letter arguments: none.
 Free-text switches: `--text`, read as [Escaped Line Breaks](#escaped-line-breaks) orders.
-Agent names are folded to their `agents` map key, with a `Note:` line, as [Naming Agents](agent-mail.md#naming-agents) says.
-Usage errors keep exit code `2`; a refused name or a missing id exits `1`.
+Agent names are folded to their `agents` map key, with a `normalized` note, as [Naming Agents](agent-mail.md#naming-agents) says.
+Usage errors exit `2`; a refused name or a missing id exits `1`.
 
 ### `fleet_search.py`
 
@@ -638,7 +673,7 @@ Free-text switches: none.
 Derived defaults: none; the current fleet is found as [Fleet Search](fleet-search.md) says, and `--fleet` is never read from `$FLEET_MONITOR_FLEET`.
 Usage errors, each with exit code `2` and a corrected example: no pattern, an invalid pattern, an unknown source, a `--limit` below `1`, a negative `-C`, and `-l` with `-c`.
 A fleet that is unknown, or whose files cannot be read, is a runtime error or problem with exit code `1`.
-It adopts [Agent-Friendly Output](#agent-friendly-output): its summary is `N hits`, with `; K left out by --limit; rerun without it` when `--limit` cut hits and `; P problems` when files could not be read, or `no hits`, and it parses as one more top-level key, `Summary`.
+It adopts [Agent-Friendly Output](#agent-friendly-output): its `summary` field gives the hit count, `left_out` the hits cut by `--limit` with the remedy of rerunning without it, and `problems` the files that could not be read.
 
 ## Traceability
 
@@ -669,6 +704,6 @@ It adopts [Agent-Friendly Output](#agent-friendly-output): its summary is `N hit
 - [R-FLEET-178: Lists Are Short by Default](../requirements/cli-output-requirements.md#r-fleet-178-lists-are-short-by-default)
 - [R-FLEET-179: Everything on Request](../requirements/cli-output-requirements.md#r-fleet-179-everything-on-request)
 - [R-FLEET-180: Problems First and Fine Items Counted](../requirements/cli-output-requirements.md#r-fleet-180-problems-first-and-fine-items-counted)
-- [R-FLEET-181: Summary Line Last](../requirements/cli-output-requirements.md#r-fleet-181-summary-line-last)
+- [R-FLEET-181: The Summary Is a Field](../requirements/cli-output-requirements.md#r-fleet-181-the-summary-is-a-field)
 - [R-FLEET-182: Large Output Is Saved to a File](../requirements/cli-output-requirements.md#r-fleet-182-large-output-is-saved-to-a-file)
-- [R-FLEET-183: Notes on Standard Error and No Terminal Decoration](../requirements/cli-output-requirements.md#r-fleet-183-notes-on-standard-error-and-no-terminal-decoration)
+- [R-FLEET-183: Notes in the Document and No Terminal Decoration](../requirements/cli-output-requirements.md#r-fleet-183-notes-in-the-document-and-no-terminal-decoration)

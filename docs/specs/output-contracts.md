@@ -21,6 +21,7 @@ The document is a mapping with these top-level keys, each present only when it a
 - `truncated`: the record of what a capped list left out.
 - `summary`: the summary of the result, as the next section says.
 - `notes`: the list of [Note Records](#note-records).
+- `warnings`: a list of records of `code`, `subject`, and `message`, for a condition the caller should see that does not fail the command, such as a configuration that could not be read; it is never an `Error:` line on standard error.
 - `error`: the [Error Record](#error-records), present on a failed command.
 - Other keys that the command's own contract names, such as `file` and `log` for the decision log.
 
@@ -80,7 +81,7 @@ When standard error is not a terminal, nothing is printed there.
 Traces To: R-OUT-011
 
 A value the tool defaulted, normalized, folded, repaired, or created is a record in `notes`, with `code`, the `switch` or `file` it concerns, and `from` and `to` when a value changed.
-The codes are a closed list: `defaulted`, `normalized`, `folded_breaks`, `repaired`, `created`, `would_create`, `dropped`, `claim_skipped_no_fleet`, `source_ignored` (a setting that was invalid and was ignored), and `output_not_saved` (a long output that could not be saved was printed whole; the note holds the `reason`).
+The codes are a closed list: `defaulted`, `normalized`, `folded_breaks`, `repaired`, `would_repair`, `saved_original`, `created`, `would_create`, `dropped`, `ignored`, `skipped_locked`, `no_captains`, `claim_skipped_no_fleet`, `clean_fallback`, `unknown_key_stripped`, and `source_ignored`.
 Notes are part of the one document, and a tool prints nothing for them on standard error.
 A batch's check pass collects its notes and prints none, as it does today.
 
@@ -110,32 +111,39 @@ The gate's test suite includes a guard that fails when a reader module applies a
 
 ## Exit Codes
 
-Traces To: R-STATE-036, R-OUT-015, R-STATE-017, R-STATE-020, R-STATE-007
+Traces To: R-STATE-036, R-OUT-015, R-OUT-021, R-OUT-022, R-OUT-020, R-STATE-017, R-STATE-020, R-STATE-007
 
-One small table lists every exit code of the suite, coded by reason and not by tool (owner ruling OQ-06).
-It is in the data file `skills/agent-fleet-lib/assets/exit-codes.yaml`, with a `code`, a `reason`, a `meaning`, and a `remedy` for each row, and the code reads that file.
+One small table serves all six tools, and it is coded by reason, not by tool (R-STATE-036).
+The table is the data file `skills/agent-fleet-lib/assets/exit-codes.yaml`, with a `code`, a `name`, a `meaning`, and a `remedy` for each row, and the code reads that file.
 This section publishes the same table, and the gate's table test fails when the two differ.
-The codes `0`, `1`, `2`, `130`, and `143` are fixed, and every other code has one meaning across the suite.
 
-- `0`: `success`, the command succeeded, or there was nothing to do; remedy: none needed.
-- `1`: `general_error`, the command failed for a reason with no code of its own; remedy: read the error record's code and message.
-- `2`: `usage_error`, the command line was wrong; remedy: fix the arguments, and run the command with --help.
-- `10`: `refused_retryable`, the command refused its input or the item's state, and a corrected call can succeed; remedy: read the error record's remedies and candidates, correct the input, and run the command again.
-- `11`: `old_format`, a file is in an old format, and the file was not changed; remedy: convert the file with the agent-fleet-migrate skill.
-- `12`: `lock_held`, another process holds the file's lock; remedy: wait, and run the command again.
-- `13`: `missing_skill`, a skill of the suite is not installed; remedy: install the whole suite through the host skills collection.
-- `14`: `target_not_ready`, the target agent cannot take input now; remedy: wait until the target is ready, or read its pane, and try again.
-- `15`: `budget_refused`, a budget rule refused the action; remedy: wait for the budget window, or ask the quartermaster or admiral for a grant.
-- `16`: `integrity_failure`, a file or a stored state failed an integrity check; remedy: do not retry; an operator must inspect the file the error record names.
-- `17`: `approval_required`, the change needs the user's explicit approval; remedy: get the user's approval, then rerun with --force.
-- `130`: `interrupted`, the command was interrupted; remedy: run the command again.
-- `143`: `terminated`, the command was terminated; remedy: run the command again once the cause is cleared.
+The rows are:
 
-The fine-grained code of a failure stays in the `code` field of the error record, and each error code names the exit reason it maps to and says whether a corrected call can succeed.
-The shared function `exit_help.help_document(query)` answers `help exit-codes [code|name]` for every tool that exposes it.
-When standard error is a terminal, the one line there ends with `exit <code> (<reason>)`.
-The old per-tool blocks, and the old codes `3`, `4`, `78`, and `124`, are retired and are not reused.
-The service unit of the fleet monitor changes its restart-prevention code from `78` to `16`, `integrity_failure`, and uses `11`, `old_format`, when its own policy or state file is in an old format, in the same change.
+- `0`, `success`: the command did what was asked, or found nothing to do.
+- `1`, `general_error`: an error that has no row of its own; the error record's `code` says which.
+- `2`, `usage_error`: the command line is wrong; the error record shows a corrected example.
+- `10`, `refused_retryable`: a check refused for a reason that a corrected or a later call can clear, such as a busy input box.
+- `11`, `old_format`: a file is in an old format; the remedy names the `agent-fleet-migrate` skill (see [Old-Format Refusal](old-format-refusal.md)).
+- `12`, `lock_held`: another process holds the lock, or a second instance of a single-instance tool was refused.
+- `13`, `missing_skill`: a required sibling skill is absent; the remedy names the install source.
+- `14`, `target_not_ready`: the target agent or backend is not ready, such as a blocked dialog, a trust dialog, or no room.
+- `15`, `budget_refused`: the budget gate refused the start.
+- `16`, `integrity_failure`: a file, a state, or a policy is unusable in a way that only the operator can clear, which a service manager must not restart.
+- `130`, `interrupted`: the caller interrupted the command.
+- `143`, `terminated`: the command was terminated.
+
+The finer codes stay in the error record's `code`, and the exit status says only the reason.
+The old herdr, agent fleet, decision log, and shared numbers, `3`, `4`, `20`, `21`, `30` to `35`, `50` to `52`, `78`, `80`, `81`, and `124`, are retired, and a tool never exits with them; the numbers `10` to `16` now have the meanings above.
+The sections below name the reason a refusal maps to; a code the sections do not name exits with `1`.
+
+The shared command `help exit-codes` prints the table, and `help exit-codes <code>` or `help exit-codes <name>` prints the one row that matches (R-OUT-021).
+When standard error is a terminal, the one-line error ends with `exit <code> (<reason>)`, such as `Error: the input box holds typed text; exit 10 (refused_retryable)`.
+
+The classification of every error code follows R-OUT-022.
+An error code caused by bad input is retryable and carries its remedy, as `unknown_switch` does for a switch that a command which changes something does not declare (BR-02).
+The permanent codes are those of an integrity failure, `old_format`, `unsupported_file`, `registry_unreadable`, and `config_fatal`, and those of a condition only the operator can clear, such as `lock_held` by a dead process and `force_required`, which waits for the operator's explicit approval and so exits with `approval_required` (BR-01).
+
+The fleet monitor's service unit prevents a restart on the exit statuses `11` and `16`, in place of the old `78`, `80`, and `35`.
 
 ## Kickoff Document
 

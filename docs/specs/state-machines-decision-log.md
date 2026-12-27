@@ -37,17 +37,20 @@ The transitions are:
 - `open` to `interim` or `deferred` or `answered` or `withdrawn` or `superseded` or `duplicate` on `status_set`.
 - `interim` to `answered` or `withdrawn` or `superseded` or `duplicate` on `status_set`.
 - `deferred` to `open` or `answered` or `withdrawn` or `superseded` on `status_set`.
-- `answered` to `superseded` on `superseded`.
+- `answered` to `superseded` on `replaced`, when a replacement card is named.
 
 The table has no other transition, so `withdrawn`, `superseded`, and `duplicate` have no way out.
-`answered` is final because it resolves the card (owner ruling OQ-13), so an answer is never reopened; its one exit is a guarded transition to `superseded`.
+`answered` is final: no command reopens it, revises its answer, or clears it, and the owner changes an answer only by opening a new card.
+The one move out of `answered` is to `superseded`, on `replaced`, when the new card is added with `--supersedes LETTER ...`.
+The new card records `supersedes` as the list of the old cards' letters, each old card records `closed.superseded_by` with the new letter, all in the same locked write, and each old card keeps its answer.
+A card that is not `answered` is superseded the same way by `close --superseded-by`.
 A refused change gives the `transition_refused` error of [Refused Transitions](state-machines.md#refused-transitions).
 
 ### History
 
 Traces To: R-STATE-023, R-STATE-011
 
-Every status change appends one entry to the card's `history`: `status`, `at`, `by` (the recorder's address), and an optional `note`.
+Every status change appends one entry to the card's `history`: `status`, `at`, `actor` (the recorder's identity record), and an optional `note`.
 No command edits or removes a history entry.
 The card's current `status` always equals the last history entry's status.
 The file validation checks that equality.
@@ -56,7 +59,7 @@ The file validation checks that equality.
 
 Traces To: R-STATE-048, R-STATE-049, R-STATE-050
 
-An agent that acts on its own ruling for an open card moves the card to `interim` and records an `interim` mapping of `option` (an option id), `reason`, `by`, and `at`.
+An agent that acts on its own ruling for an open card moves the card to `interim` and records an `interim` mapping of `option` (an option id), `reason`, `applied_by` (an identity record), and `at`.
 Only the owner's answer, or the status `withdrawn`, `superseded`, or `duplicate`, closes an `interim` card.
 An answer to a card that holds an interim record carries `interim_result`, `confirms` or `overrides`, and a missing value is a usage error.
 A card has no silent default, no default deadline, and no defaulted status, so the `silent_default` key and the switches that set it are removed from the schema and the commands.
@@ -67,7 +70,8 @@ Interim rulings take the place of silent defaults, and the fleet monitor does no
 Traces To: R-STATE-052
 
 A `deferred` card carries `revisit_at`.
-The commands that list cards add `due: true` to a deferred card whose `revisit_at` has passed, and `due` is computed on read and never stored.
+The commands that list cards leave out a deferred card until its `revisit_at` has passed (R-STATE-071), then list it as open with `due: true`, and `due` is computed on read and never stored.
+An `interim` card is listed as open.
 A deferred card is not moved by time.
 It stays `deferred` until a command changes its status.
 
@@ -91,16 +95,19 @@ No tool reads a list or a default for a missing status, and a missing status fai
 
 ### Check Result
 
-Traces To: R-STATE-025, R-OUT-012
+Traces To: R-STATE-025, R-STATE-071, R-STATE-072, R-OUT-012
 
-`check LETTER` prints the card's `status` and its result code, and exits with the decision log's block in the [exit-code table](output-contracts.md#exit-codes).
+`check LETTER` prints the card's `status` and its result code, and exits `0` for a result that needs no attention, since the result is data in the record; a missing card is the error record `card_missing` with exit `1`, and the two overdue results below exit `1`.
 The result is one of these.
 
-- `open`: the card's status is `open`, `interim`, or `deferred`; exit `0`.
-- `answered`: exit `decision_log_answered`.
-- `closed_without_answer`: the status is `withdrawn`, `superseded`, or `duplicate`; exit `decision_log_closed`.
-- `missing`: no card holds the letter; exit `decision_log_missing`.
+- `open`: the card's status is `open`, or it is `interim` and not older than the age limit, or it is `deferred` and its `revisit_at` has not passed; exit `0`.
+- `deferred_due`: the card is `deferred` and its `revisit_at` has passed; exit `1`.
+- `interim_stale`: the card is `interim` and older than the age limit; exit `1`.
+- `answered`: the card is answered; exit `0`.
+- `closed_without_answer`: the status is `withdrawn`, `superseded`, or `duplicate`; exit `0`.
+- `missing`: no card holds the letter; the error record `card_missing`, exit `1`.
 
-Only the `answered`, `closed_without_answer`, and `missing` results mark a blocker stale.
-Exit `1` still means the check itself failed.
-How `interim` and `deferred` should read for a blocker ledger is an open question in [Open Questions](open-questions.md).
+Only the `answered`, `closed_without_answer`, and `missing` results mark a blocker stale; `open`, `deferred_due`, and `interim_stale` keep it, and an interim or deferred card reads as open for a blocker ledger.
+An exit `1` with a `card_missing` or other error record means the check itself failed or found no card.
+The age limit is the switch `--interim-max-age-seconds`, with the environment variable `DECISION_LOG_INTERIM_MAX_AGE_SECONDS` below it and the default 604800 seconds, by the configuration precedence of [Tolerant CLI](cli-tolerance.md).
+An `interim` card's age is the time since its last status change, read from the card's history.

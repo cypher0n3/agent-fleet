@@ -32,7 +32,7 @@ A value of another type SHALL be read as its text, and piped plain text SHALL be
 Only the fleet's captain, quartermaster, and admiral SHALL send a note.
 A coder seat SHALL send one only while the daemon reports its captain missing or hung, and the note SHALL then name the captain's state.
 Any other caller SHALL be refused with a usage error, and no card SHALL be written.
-The sender SHALL be the live herdr seat whose pane is the caller's `HERDR_PANE_ID`, and an open `captain-missing` or `no-idle` card for the coder's captain SHALL count as the daemon reporting that captain missing or hung.
+The sender SHALL be the live herdr seat whose pane is the caller's `HERDR_PANE_ID`, and an open `captain_missing` or `no-idle` card for the coder's captain SHALL count as the daemon reporting that captain missing or hung.
 
 Rationale: The operator's attention is scarce, so only the agents that answer for a fleet speak for it, and a coder speaks only when they cannot.
 
@@ -84,5 +84,7 @@ Rationale: A notification that only points to a card makes the operator open the
 
 ### R-FLEET-171: Note Recording
 
-Each note SHALL write its `NOTIFY` event-log line as card notifications do, and `fleet-monitor status` SHALL count the notes sent and held in the last 24 hours.
-A count or rate limit whose window reaches past the start of the current event log SHALL read the newest rotated backup too, and a damaged note card SHALL be skipped and SHALL NOT stop a send or a daemon tick.
+Each note SHALL write its `NOTIFY` event-log line as card notifications do, as an audit copy, and SHALL store its result, level, and time in the monitor state, and `fleet-monitor status` SHALL count the notes sent and held in the last 24 hours from that stored state.
+A count or rate limit SHALL read the stored state and never the event log, and a damaged note card SHALL be skipped and SHALL NOT stop a send or a daemon tick.
+
+Amended by: R-STATE-026.

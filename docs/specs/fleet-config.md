@@ -6,7 +6,7 @@ This specification defines the fleet configuration file `fleet-config.yaml` and 
 It moved out of [Agent Fleet Coordination](agent-fleet.md#fleet-configuration-and-agent-file-layout) to keep that document within the line limit.
 The fleet requirements stay in [Agent Fleet Coordination Requirements](../requirements/agent-fleet-requirements.md); lane outcomes are in [Peer Agents in Lanes Requirements](../requirements/peer-agents-requirements.md).
 
-Traces To: R-FLEET-003, R-FLEET-004, R-FLEET-006, R-FLEET-013, R-FLEET-019, R-FLEET-020, R-FLEET-052, R-FLEET-067 through R-FLEET-076, R-FLEET-124, R-FLEET-126 through R-FLEET-139, R-FLEET-184 through R-FLEET-187, R-FLEET-221, R-FLEET-224, R-FLEET-226 through R-FLEET-229, R-FLEET-241 through R-FLEET-243, R-META-006, R-META-010, R-META-015
+Traces To: R-FLEET-003, R-FLEET-004, R-FLEET-006, R-FLEET-013, R-FLEET-019, R-FLEET-020, R-FLEET-052, R-FLEET-067 through R-FLEET-076, R-FLEET-124, R-STATE-073, R-STATE-074, R-FLEET-126 through R-FLEET-139, R-FLEET-184 through R-FLEET-187, R-FLEET-221, R-FLEET-224, R-FLEET-226 through R-FLEET-229, R-FLEET-241 through R-FLEET-243, R-META-006, R-META-010, R-META-015
 
 ## Purpose
 
@@ -150,8 +150,8 @@ It holds `fleet-config.yaml` for one fleet or `fleets.yaml` for several; the tra
 The per-user file is preferred, and setup suggests it for several fleets.
 A selected file wins whole, including `agents`; do not merge it with the lower-priority file.
 An omitted key uses its built-in default; `kinds` still merges over built-in kinds, not over another configuration file.
-A named file that does not exist, or a selected configuration that fails validation, prints an `Error:` line and exits nonzero.
-A removed `agent-kinds.yaml` at the work root, under the configured agent root, or selected explicitly is refused with an `Error:` directing the user to move its kinds into `fleet-config.yaml`; no legacy kinds or identities are inferred.
+A named file that does not exist, or a selected configuration that fails validation, reports an error record and exits `1`.
+A removed `agent-kinds.yaml` at the work root, under the configured agent root, or selected explicitly is refused with an error record directing the user to move its kinds into `fleet-config.yaml`; no legacy kinds or identities are inferred.
 
 A repository must not track both filenames, and setup never creates either when the other exists.
 The same exclusivity holds in the per-user directory; report both paths when both exist.
@@ -179,14 +179,14 @@ The lookup is the shared reader's, and `agent_mail.py` keeps its own order, whic
 
 ## Shared Reader
 
-The reader lives in a shared library under `skills/_lib/`, as `fleet_config`, so the `agent-fleet` and `decision-log` skills resolve the layout the same way and neither imports the other.
+The reader lives in the shared skill, as the package `fleet_config` in `skills/agent-fleet-lib/scripts/`, so the `agent-fleet` and `decision-log` skills resolve the layout the same way and neither imports the other.
 It takes the flag value, the environment, cwd, and the work root, and returns the work root, the effective `root`, `layout.agents_file`, `layout.inbox`, `kinds`, and the selected file's `agents` map.
 Every tool that needs an agent's home, lane, identity, or inbox gets it from this reader; there is no second path resolver.
 `decision-log` reads shared paths and agent identity, including the map and lane folders, and ignores kinds and launch settings.
 
 ### Tool Context
 
-`ToolContext` is the part of the reader that a tool keeping its own file, such as `decision-log` and `work-log`, builds from the environment, cwd, the strict-fleet flag, and the `--config` value.
+`ToolContext` is the part of the reader that a tool keeping its own file, such as `decision-log` and `work-log`, builds from the environment, cwd, the strict-fleet flag (`--strict`), and the `--config` value.
 It loads the configuration once, on first use, and reports a configuration error as the tool's own error class.
 `locate` resolves the tool's file or folder from, highest first, the tool's flag, its environment variable, its path inside the fleet, and its path under `${XDG_DATA_HOME:-~/.local/share}`; strict fleet mode refuses the last.
 `FleetConfig.entry_key(name)` returns the configured agent key that matches a name in any case, and `FleetConfig.agent_at(cwd)` the configured agent whose home holds a folder.
@@ -307,8 +307,8 @@ A detected name that clashes with a lane is refused without changing the map or 
 When planning additions before homes exist, use absent peers' declared lanes for grouping and clashes; compare a declared lane to a folder only when that home exists.
 A missing configured root is allowed while planning new known-agent paths; an existing non-directory or unreadable root remains an error.
 For `fleets.yaml`, change only the selected fleet mapping and keep the other fleets intact.
-Print `Note: added detected agent <name>` for each new entry, then complete its paths through [Missing Inboxes](#missing-inboxes).
-Setup dry runs write nothing and print `Note: would add detected agent <name>`.
+Report a note record of code `created`, naming the agent, for each new entry, then complete its paths through [Missing Inboxes](#missing-inboxes).
+Setup dry runs write nothing and report a note record of code `would_create`, naming the agent.
 
 ## Schema File
 
@@ -400,7 +400,7 @@ Any other placeholder in a template is a configuration error that names the temp
 `agent` commands:
 
 - `agent launch NAME [PANE]` starts a listed agent that is not running; it and `agent relaunch` take `--over-allocation` and `--budget-override`, the operator's overrides, and `--trust`, which [The Trust Switch](#the-trust-switch) describes.
-- `agent relaunch NAME [--fresh] [--session ID]` exits the agent and starts it again in the same pane, resuming its session by default.
+- `agent relaunch NAME [--clean] [--session ID]` exits the agent and starts it again in the same pane, resuming its session by default.
 - `agent stop NAME` exits the agent and leaves its tab open.
 - `agent temp NAME` records a live seat with no entry as the fleet's temporary agent, under [Seats With No Entry](backend-capacity.md#seats-with-no-entry) (R-FLEET-221); the callers `agent launch` allows may run it, a seat recorded for another fleet is moved only by the quartermaster or the operator, and it prints the row it wrote.
 - `agent check [--all]` reports differences between the map and what is running, faults first and the rest counted unless `--all` is given, as [Agent-Friendly Output](cli-tolerance.md#agent-friendly-output) describes.
@@ -433,14 +433,14 @@ A kind with `verified: false` gets that dry-run output only.
 2. Use PANE when it is given, and that pane must be at a shell prompt.
    Otherwise use the agent's existing tab, or else a new tab named after the agent.
 3. Read the kind's trust step before starting.
-   A `trusted_workspaces` kind is refused when its home is not listed in the kind's record, and the `Error:` names the home, the record, and the step.
+   A `trusted_workspaces` kind is refused when its home is not listed in the kind's record, and the error record names the home, the record, and the step.
    The tool reads that record, and writes it only under `--trust`.
    A `none` kind starts without a trust check; when its `start_args` carry the kind's own trust flag, the kind writes its record, and the tool writes none except under `--trust`.
    A `prompt_per_folder` kind whose record already lists the home starts as usual, and it does not wait on dialog chrome.
    For codex, a trusted project entry counts when its path is the agent home or any ancestor up to and including the git root.
    When the home has no git root, only the home itself is checked.
    For cursor, the slug is the resolved path with each run of characters other than ASCII letters and digits replaced by one hyphen, and with leading and trailing hyphens dropped.
-   When that record is absent, the tool starts the agent, and when the trust dialog shows it stops at once with status `needs_trust` and exit 3, leaves the agent up, and does not send the naming line.
+   When that record is absent, the tool starts the agent, and when the trust dialog shows it stops at once with status `needs_trust` and the reason `target_not_ready` (exit 14), leaves the agent up, and does not send the naming line.
    While that record is absent, idle or done alone is not ready.
    The tool keeps waiting until the dialog shows, or until the kind's ready screen shows with no dialog, within the same bound.
    A ready wait that runs out names the pane and includes its last lines.
@@ -465,27 +465,27 @@ Single-agent idle, readiness, input-box, and naming waits filter the agent list 
 
 1. Read the pane and session from herdr.
 2. Run the checks below.
-3. Append the pane and the session id to the fleet event log.
-   A quit-line relaunch whose id is not known yet records pending, with no session id.
+3. Record the pane and the session in the seat's `session` record of the monitor state file (R-STATE-057), and append an `agent_relaunch` event to the fleet event log.
+   A quit-line relaunch whose id is not known yet sets `session.state` to `pending`, with no session id.
 4. Send the kind's exit command through `herdr_send.py`, and wait, within one bound, until the pane is at a shell prompt and `herdr agent get` answers `agent_not_found`.
-5. Start the agent in the same pane with the session arguments, or without them when `--fresh` is set, then finish as `agent launch` does from the ready wait onward.
-   A quit-line relaunch appends the id from the quit line to the event log after this start succeeds.
+5. Start the agent in the same pane with the session arguments, or without them when `--clean` is set, then finish as `agent launch` does from the ready wait onward.
+   A quit-line relaunch sets `session.id` from the quit line and `session.state` to `known` after this start succeeds.
 
 A bound that runs out before the name is gone is the same report as a start that does not finish in time.
 While the agent is running, `--session ID` is the session that is resumed, in place of the live session.
-After `--fresh`, the reported session is the one herdr gives the new agent, or null when herdr has none yet.
-When the agent has already exited, relaunch skips the exit and takes the session from `--session ID` or else the event log.
-A recorded session of pending, unknown, or `from the exit line` counts as no session, and the tool stops with the no-session error.
+After `--clean`, which is the clean relaunch that starts and records a fresh session (R-STATE-058, R-STATE-073), the reported session is the one herdr gives the new agent, or null when herdr has none yet.
+When the agent has already exited, relaunch skips the exit and takes the session from `--session ID` or else the seat's `session` record.
+A recorded session of `pending` is refused as above, and one of `unknown` or `from the exit line` counts as no session and starts clean with the `clean_fallback` note.
 When that recorded pane is not at a shell prompt and the agent has no tab at a prompt, the error names the pane and says it is not at a prompt.
 `agent stop` runs through the exit and does not start.
 The session field changes only on a start or a resume.
 `agent stop` logs herdr's session when the kind trusts herdr and herdr has one.
 Otherwise it logs the quit line this exit printed, when the kind has one.
 Otherwise it carries the last session field forward, unchanged.
-`unknown` is that field only when the log holds no id, which is already the record after `--fresh` or a fresh launch.
+`unknown` is that field only when the log holds no id, which is already the record after `--clean` or a fresh launch.
 A stop of a kind whose `quit_line` sets `herdr: false` does not log herdr's agent_session.
-`--fresh`, and a launch whose id is not known yet, log `unknown` before the start, and that replaces the older id.
-A `--fresh` relaunch that stops before the start finishes, including `needs_trust`, leaves `unknown`, and the next down relaunch has no session.
+`--clean`, and a launch whose id is not known yet, log `unknown` before the start, and that replaces the older id.
+A `--clean` relaunch that stops before the start finishes, including `needs_trust`, leaves `unknown`, and the next down relaunch has no session.
 When that launch reaches ready and herdr has a session the kind trusts, the tool appends that id.
 A launch that stops at `needs_trust`, a ready timeout, a failed naming send, or `agent_not_ready` leaves `unknown` as the last session.
 A relaunch record that names a session is appended only after that start succeeds.
@@ -499,7 +499,7 @@ The naming check uses the kind's `title` rule.
 A rule of `{name}` matches that name alone, and `{name} | *` matches a title that continues after the name.
 The naming send passes `--again`, so a prompt repeated within 60 seconds is typed.
 A refused or queued naming send fails at once with herdr_send's result.
-Every exit send, including stop, an up relaunch, and `--fresh`, waits for a verified empty input box before the exit send.
+Every exit send, including stop, an up relaunch, and `--clean`, waits for a verified empty input box before the exit send.
 After that send, the exit requires the exit text on a new line or the process to leave.
 When neither happens within a short bound and the agent is still the foreground, the exit is sent once more with `--again`, then fails with the pane's last lines and the remaining command.
 That resend, and every other fleet resend, passes `--again` and does not depend on the exit text being shorter than 20 characters.
@@ -521,30 +521,29 @@ The checks before an exit:
 - No dialog is open.
 - For a relaunch, the kind's trust record covers the home, as [Prompts and Trust Around the Exit](#prompts-and-trust-around-the-exit) describes.
 - A resume has a session value.
-  Without one, and when the kind's session comes only from herdr, the tool stops with an `Error:` line that says `--fresh` needs direction to start without context, and it asks the operator.
-  That error names the agent, says nothing was closed, and names both `--session ID` and `--fresh`.
-  The tool does not send the exit.
+  A stored session of `pending`, a start still in flight, is refused with the error code `session_pending`, retryable and exit 10, naming the agent and saying nothing was closed; the tool does not send the exit.
+  A stored session of `unknown`, when the kind's session comes only from herdr, is not refused: the relaunch starts clean and prints the note `clean_fallback` that names the agent and says no session was resumed.
   agy does not take a session from the quit line.
   A kind whose `quit_line` names the resume line may have no herdr session.
   The session is `--session`, then herdr's `agent_session`, and only then that quit line, unless `quit_line` sets `herdr: false`.
   Before the exit, `--dry-run` and the pre-exit report show the session as `from the exit line`.
   That text is not stored as a session.
-  The event log records the relaunch as pending, and appends the id from the quit line after the start succeeds.
+  The seat's `session` record shows `pending`, and takes the id from the quit line after the start succeeds.
   The tool sends the exit and reads the session from the resume line after the last shell echo of the start command this tool ran in that pane.
   That echo is the command this tool ran, quoted the same way as the start, matched at the end of a line as [Start Echo Behind a Prompt](#start-echo-behind-a-prompt) defines.
   The fresh echo omits the session arguments, and the resume echo includes them.
 The last line that is either echo is the anchor, including when that line is also a quit line.
 A quit id is a match after that anchor.
-When the event log's last launch or relaunch for that pane records a resume of an id, that id is the session unless a quit line after that resume's echo names a different id.
+When the seat's `session` record for that pane holds a resume of an id, that id is the session unless a quit line after that resume's echo names a different id.
 When that record is a fresh start, a quit line after the fresh echo is required, and none means no session.
-Those two readings apply before the text-only anchor, and the text-only anchor applies only when the log has no start for that pane.
+Those two readings apply before the text-only anchor, and the text-only anchor applies only when the record holds no start for that pane.
 An up relaunch takes herdr's agent_session when the kind trusts herdr and herdr has one, otherwise the quit line, and it does not start when that line has none.
   A longer line that only begins with that command does not count as the echo.
   A resume line before that echo does not count, including one an alternate screen hid from the before snapshot.
   An id that also appears before the echo still counts on the resume line after it.
   When the history has no such echo, that exit has no resume line.
-  When the line is missing or does not parse, the event log shows the session as unknown, and the tool stops without starting.
-  The report says the agent is down, names its pane, includes the pane's last lines, and names both `agent relaunch NAME --session ID` and `agent relaunch NAME --fresh`.
+  When the line is missing or does not parse, the seat's `session.state` is `unknown`, and the tool starts clean with the `clean_fallback` note.
+  The note says the agent was down, names its pane, includes the pane's last lines, and names both `agent relaunch NAME --session ID` and `agent relaunch NAME --clean`.
   A kind whose `quit_line` sets `herdr: false` does not resume herdr's agent_session, including the session read after `--wait`.
   Claude takes its session from `--session` or from that quit line.
 
@@ -560,7 +559,7 @@ A refused exit drops that message by id and reports that nothing was closed.
 The tool never answers a trust or permission dialog, never kills a process, and never closes a tab.
 When the agent does not exit or start in time, or a later command fails, the tool stops, reports the last step that worked, and prints the remaining commands with the session value.
 A herdr_send that runs past its bound is that same report.
-When the exit send is the one that did not finish, the last step that worked is the event-log record.
+When the exit send is the one that did not finish, the last step that worked is the `step` of the relaunch event.
 
 The caller's herdr pane decides who may run the command (R-FLEET-135).
 An agent's configured captain, the quartermaster, the admiral, or the operator may launch, relaunch, and stop it.
@@ -581,7 +580,7 @@ The same way the budget grant check does, this guards against mistakes and is no
   The check reports it instead of stopping, so the rest of the map is still checked.
 
 Herdr does not report a model or an effort, so the check lists both as `unverified` and never claims they match.
-It exits 3 when it finds `unlisted`, `wrong_kind`, `wrong_home`, or `unmapped`, and 0 otherwise.
+It exits `1` (`general_error`) when it finds `unlisted`, `wrong_kind`, `wrong_home`, or `unmapped`, with the findings in the document, and `0` otherwise.
 
 ### Start Echo Behind a Prompt
 
@@ -609,13 +608,13 @@ Only claude sets it, for the prompt that says background work is running; its `n
 The tool reads the visible screen before the exit, then looks for the prompt on every poll while the exit lands, once more before the `--again` resend, and on every poll while it waits for the process to leave.
 The prompt shows when a line added to the screen since that first read matches `exit_prompt`, or when herdr reports a seat of a kind with `exit_prompt` as blocked, which covers a prompt whose text the pattern misses.
 A line that was on the screen before the exit does not count, so transcript text that quotes the prompt is not one.
-The tool then stops with the last step `exit sent`, the remaining commands, and an `Error:` line that quotes the matched line, names the pane, and says to keep the session open in that pane, let the background work finish or stop it, and run the command again.
+The tool then stops with the last step `exit sent`, the remaining commands, and an error record that quotes the matched line, names the pane, and says to keep the session open in that pane, let the background work finish or stop it, and run the command again.
 It types nothing more.
 The resend also passes `herdr_send.py`'s own proof of an empty input box.
 
 ### The Old Process is Gone
 
-After every exit, for a stop and for a relaunch with or without a session move or `--fresh`, the tool waits within the exit-clear bound until the pane's shell is the foreground and herdr no longer lists the name.
+After every exit, for a stop and for a relaunch with or without a session move or `--clean`, the tool waits within the exit-clear bound until the pane's shell is the foreground and herdr no longer lists the name.
 A bound that runs out is the timed-out report, with the last step `exit sent`.
 Before an up relaunch moves or starts anything, it reads both conditions once more; when either fails, it stops with `NAME is not offline in PANE`, naming `agent stop NAME` and then `agent relaunch NAME`.
 A down relaunch has the same wait before its start.
@@ -630,7 +629,7 @@ For a `prompt_per_folder` kind, an up relaunch reads the kind's trust record for
 - `not checked`: the kind's `record` names no file this tool can read, and the relaunch goes on.
 
 Otherwise the relaunch refuses, in a dry run too, and nothing is closed.
-The `Error:` line gives the operator's way forward: in another pane, create the home and start the kind there, accept the dialog, exit it, and run the relaunch again.
+The error record gives the operator's way forward: in another pane, create the home and start the kind there, accept the dialog, exit it, and run the relaunch again.
 When that start shows no dialog, the kind trusts the home in a way its record does not show, and the line names `agent stop NAME` and then `agent relaunch NAME`, which starts without this check and stops at `needs_trust` if a dialog does show.
 A down relaunch has nothing to exit, so it does not refuse; it stops at the dialog as `agent launch` does.
 
@@ -654,7 +653,7 @@ A bare repository, a home outside any repository, a failed git command, or a mis
 **The proof.**
 The kind's record must list that main checkout itself, by the same path rules as the home check below: an ancestor of the main checkout does not count.
 A missing, unreadable, or unparsable record is not a proof.
-The `Error:` line names the main checkout as the folder to trust, the kind, and the record, and says to start the kind there, accept its dialog, exit it, and run the command again.
+The error record names the main checkout as the folder to trust, the kind, and the record, and says to start the kind there, accept its dialog, exit it, and run the command again.
 
 The proof reads, and the home check reads, per record:
 
@@ -671,7 +670,7 @@ The proof reads, and the home check reads, per record:
 
 **The grant.**
 When the home is already trusted, the result says `already trusted` and nothing is added.
-An exact entry for the home that is present with a value other than trusted refuses, for codex, and the `Error:` says to change it by hand.
+An exact entry for the home that is present with a value other than trusted refuses, for codex, and the error record says to change it by hand.
 A claude entry whose `hasTrustDialogAccepted` is `false` is the default claude writes for a folder it has seen, not a refusal, and it counts as no entry.
 A home that is not trusted yet is handled per kind:
 
@@ -680,11 +679,11 @@ A home that is not trusted yet is handled per kind:
 - claude sets `projects."<home>".hasTrustDialogAccepted` to `true`.
 - codex appends a `[projects."<home>"]` table with `trust_level = "trusted"`, and only when `projects` has no such entry; the new text must parse, and must equal the old content plus that one entry.
 - `trusted_workspaces` appends the home to `trustedWorkspaces`.
-- cursor is refused with an `Error:`: the tool does not know what `.workspace-trusted` must contain beyond its existence, so it writes no guess; the operator accepts the dialog once in the folder.
+- cursor is refused with an error record: the tool does not know what `.workspace-trusted` must contain beyond its existence, so it writes no guess; the operator accepts the dialog once in the folder.
 - A kind with a trust record of another form is refused the same way.
 
 The home is the resolved agent home, never its parent and never the repository, and the key written is that resolved path.
-The write happens after every check passes and before the event log's start record or any exit, so a refused turn writes nothing.
+The write happens after every check passes and before the start event or any exit, so a refused turn writes nothing.
 `--dry-run` stops before the write and shows the result.
 An up relaunch with a granted write skips the trust refusal of [Trust Before the Exit](#trust-before-the-exit), and the result shows `trust_grant` instead of `trust`.
 
@@ -697,7 +696,7 @@ JSON is parsed strictly and refused when a key is repeated or the shape is not t
 The only window left is the time between that last read and the replace.
 
 **The record.**
-The event log gets `agents trust NAME home=HOME record=FILE` before the start record, and the result carries `trust_grant` with the `action`, the `home`, the `main_checkout`, and the `record`.
+The event log gets an `agent_trust` event with `data.agent`, `data.home`, and `data.record` before the start record, and the result carries `trust_grant` with the `action`, the `home`, the `main_checkout`, and the `record`.
 `action` is `none needed`, `already trusted`, `flag`, or `write`.
 
 **Where the switch is named.**
@@ -730,7 +729,7 @@ The plan has these steps, in order; a step already in its end state is left out:
    An inbox field beside a renamed name that held the old inbox path is set to the new one.
 5. Rewrite the assignee and `claimed_by` of each open task and subtask on the board, as the lane conversion does.
 6. Move the agent's hang watch entry under each captain to the new name, and move a captain's own watch list to the new captain name, through the policy tool's watch edit.
-7. Append one event-log line per step.
+7. Append one event-log entry per step.
 
 Output is a YAML mapping of `agent`, `new_name`, `dry_run`, `steps`, `relaunch`, and, for a kind whose `session_scope` is `start_folder`, `sessions`.
 `relaunch` is the command `fleet_agents.py agent launch NEW` that starts the agent in its new home.
@@ -760,23 +759,23 @@ Grok is such a kind: checked live on 2026-12-22 on grok 2.0.25, a resume from an
 
 ### Order
 
-This applies to an up relaunch that resumes, so not to `--fresh` or to a down relaunch.
+This applies to an up relaunch that resumes, so not to `--clean` or to a down relaunch.
 
 1. Before the exit, read the seat's `cwd` from `herdr agent list`.
    A move is planned when the kind's `session_scope` is `start_folder`, the `cwd` is set, and it resolves to a folder other than the resolved home.
-2. A planned move for a kind with no `session_files` stops before the exit, with an `Error:` line that says nothing was closed and names `agent relaunch NAME --fresh`.
+2. A planned move for a kind with no `session_files` stops before the exit, with an error record that says nothing was closed and names `agent relaunch NAME --clean`.
 3. `--dry-run` and the pre-exit checks show `session_move` with the `from` folder and the `to` home.
    When the session id is known before the exit, they also show `source`, the transcripts folder the move takes the session from (step 7).
 4. When the session id is known before the exit, the tool runs the checks of steps 6 and 7 before it sends anything to the pane (R-FLEET-214).
    For a `start_folder` kind with `session_files`, it runs them even when no move is planned, with the home as the old folder, so a missing transcript is caught for an agent already in its home.
    When the one transcript found is already in the home's `transcripts`, no move is needed: the relaunch resumes as one without a move, and the pre-exit checks show `session_move` with that `source` only when a move was planned.
-   A failed check stops with an `Error:` line, sends nothing, records nothing, and leaves the agent running.
+   A failed check stops with an error record, sends nothing, records nothing, and leaves the agent running.
    When the id comes from the exit line, it is not known until after the exit, so these checks run only after it.
 5. After the exit, and once the session id is known, the tool confirms that [the old process is gone](#the-old-process-is-gone).
 6. The id must have the UUID form 8-4-4-4-12 of hex digits, so it cannot name another path.
 7. The source is `<id>.jsonl` in the old folder's `transcripts`, with the `<id>/` folder beside it when one exists.
    When that file does not exist, the tool looks for `<id>.jsonl` in every folder the `transcripts` template names, with `{folder}` matching any one folder name, such as `~/.claude/projects/*/<id>.jsonl` (R-FLEET-215).
-   Exactly one match is the source; no match, or more than one, stops the relaunch, and the `Error:` line names each match.
+   Exactly one match is the source; no match, or more than one, stops the relaunch, and the error record names each match.
    The target is the same names in the home's `transcripts`.
    A source that is the target needs no move; otherwise a target file or folder that already exists stops the relaunch.
    The move checks these again after the exit.
@@ -787,16 +786,16 @@ This applies to an up relaunch that resumes, so not to `--fresh` or to a down re
    The record is written by the process and removed when it exits, so a match is the started agent.
 
 A stop at steps 5 through 8 comes after the exit, so the tool appends `agents stop NAME pane=PANE session=ID` first; a later `agent relaunch NAME` then resumes that id as a down relaunch, which does not move files or copy memory.
-The `Error:` line names the path at fault and the remedy, and no session file is overwritten or deleted.
+The error record names the path at fault and the remedy, and no session file is overwritten or deleted.
 
 A confirmed resume reports the session, as before, and adds `moved` with the `from` and `to` transcript folders.
-An unconfirmed start logs `session=unknown`, reports `session: null` and `resumed: false`, and exits 1 with an `Error:` line that names `agent relaunch NAME --session ID`.
+An unconfirmed start logs `session=unknown`, reports `session: null` and `resumed: false`, and exits `target_not_ready` (14) with an error record whose remedy is the command `agent relaunch NAME --session ID`.
 
 ### Memory Copy
 
 Traces To: R-FLEET-229
 
-An up relaunch, with or without `--fresh`, copies memory when the kind sets `session_files.memory` and the live seat is of that kind.
+An up relaunch, with or without `--clean`, copies memory when the kind sets `session_files.memory` and the live seat is of that kind.
 It runs after [the old process is gone](#the-old-process-is-gone) and any session move is done, and before the start, because Claude loads memory when a session starts.
 
 The kind files memory by project, not by start folder: `{folder}` in `transcripts` is here the main checkout of the git repository that holds the folder, so a repository's subfolders and linked worktrees share one memory folder, and outside a repository it is the folder itself.
@@ -812,7 +811,7 @@ The sources are never changed or removed.
 
 `--dry-run` and the pre-exit checks show `memory_copy` with the `from` folders and the `to` folder.
 The result adds `memory` with the same folders, the number of files `copied`, and the `kept` and `failed` paths when there are any.
-Kept and failed files also print a `Note:` line at the time of the copy, and the relaunch goes on.
+Kept and failed files also report a note record at the time of the copy, and the relaunch goes on.
 
 ## Backend Source
 
@@ -941,7 +940,7 @@ Traces To: R-PEER-010
 
 A known agent is a key of the `agents` map.
 When a tool uses a known agent's inbox, the shared reader creates, in this order, whatever is missing: the agent folder, `_inbox/`, `read/`, and `.gitignore`, which holds the single line `*` so mail is never committed.
-It prints `Note: created <path>` for each, or `Note: would create <path>` on a dry run, which creates nothing.
+It reports a `created` note for each path, or a `would_create` note on a dry run, which creates nothing.
 The agent folder is created too, because an agent may be started by hand before its folder exists; a missing peer's folder goes in its configured lane folder.
 Resolve and validate the home, inbox, `read/`, and `.gitignore` paths before creating anything; refuse an escape from the configured agent root, including through a symlink.
 Existing files, an existing `.gitignore` included, are unchanged, and an existing inbox gains only the `read/` or `.gitignore` it lacks.
@@ -950,7 +949,7 @@ A path another sender creates first, between the check and the creation, is alre
 With a custom `layout.inbox`, a missing peer's inbox is worked out from the same lane folder as its new home.
 An unknown agent is refused without creating a folder; a lane is not an agent and has no inbox.
 Kickoff, `herdr_send.py`, [Agent Mail](agent-mail.md), daemon wake and alert writes, setup, and the meta-repository check use this one helper; peer inboxes are created in the lane subfolder.
-`fleet_agents.py entry validate`, `fleet_agents.py agent check`, and kickoff's raw-herdr audit only report: they run the helper as a dry run for every known agent, so they create nothing and print `Note: would create <path>` for each missing path.
+`fleet_agents.py entry validate`, `fleet_agents.py agent check`, and kickoff's raw-herdr audit only report: they run the helper as a dry run for every known agent, so they create nothing and report a `would_create` note for each missing path.
 The agent check's registration of a detected agent still completes that agent's paths, as [Detected Agents](#detected-agents) says.
 
 ## Promotion Scope

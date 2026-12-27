@@ -66,3 +66,31 @@ The wait SHALL default to 2 seconds, SHALL be set by `stdin_wait_seconds` in the
 A tool SHALL report piped input that is not a valid document as a usage error.
 
 Rationale: A tool that waited on a terminal, or forever on a pipe that never writes, would hang an agent, and a tool that read standard input inside a shell loop would eat the loop's input.
+
+### R-FLEET-250: Only Deterministic Repairs
+
+A tool SHALL repair command and file input only by these means, and only when each resolves to exactly one target: case folding, treating underscore and hyphen alike, an explicit versioned alias dictionary kept as data in `agent-fleet-lib`, stripping stray punctuation and wrappers, per-command argument-key synonyms where the canonical key wins, defaults that the specification declares, and stripping null and unknown keys.
+
+Amends: R-FLEET-077, R-FLEET-094, R-TODOS-090.
+
+Carries: new (owner decision, OQ-05a).
+
+### R-FLEET-251: Guessing is Forbidden
+
+A tool SHALL NOT use fuzzy or edit-distance matching, SHALL NOT invent a value, SHALL NOT guess a default for a required field, SHALL NOT make a meaning-changing coercion, and SHALL NOT split an ambiguous call into several.
+
+Amends: R-FLEET-096.
+
+Carries: new (owner decision, OQ-05a).
+
+### R-FLEET-252: A Repair Names its Step
+
+Each repair SHALL be reported as a note that holds a step token naming the means of R-FLEET-250 that was used.
+
+Carries: new (owner decision, OQ-05a).
+
+### R-FLEET-253: A Refusal Shows What Was Tried
+
+A refusal of command or file input SHALL be retryable and SHALL carry the reason, the steps tried, and a bounded list of did-you-mean candidates.
+
+Carries: new (owner decision, OQ-05a).

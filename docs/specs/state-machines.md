@@ -24,7 +24,7 @@ Each machine is defined once, in one module of its owning skill, as a table with
 
 - `states`: the closed tuple of state names.
 - `final`: the subset of states that resolve the item.
-  A final state has no transition out, except one whose event is a named reopen guard, as the decision card's `owner_reopens` (R-STATE-024) and the task's `reopen` (R-STATE-054) are.
+  A final state has no transition out, except one whose event is a named guard: the task's `reopen` (R-STATE-054), and the decision card's `replaced`, which moves an answered card to `superseded` (R-STATE-024).
 - `transitions`: a mapping from each state to the closed tuple of states that may follow it, with the event name that causes each.
 - `waiting`: for each state that is neither final nor ended by an ordinary event, the time limit or the operator action that ends it.
   A state with no way out and not in `final` is a defect, and the table test below fails on it.
@@ -44,7 +44,7 @@ Traces To: R-STATE-005, R-OUT-008
 
 `transition(item, requested)` fails with the error record `transition_refused` when the requested state is not in the current state's allowed tuple.
 The record holds `subject` (the item's kind and id), `current`, `requested`, and `allowed`, the sorted allowed states.
-The command that asked exits with the owning tool's exit code for refused changes, and nothing is written, so a refused request changes no field and adds no history entry.
+The command that asked exits with the reason `refused_retryable` (exit 10) for a refused change that a corrected or later call can clear, and otherwise with `general_error` (exit 1), and nothing is written, so a refused request changes no field and adds no history entry.
 
 ## Unknown Stored States
 
@@ -171,9 +171,10 @@ Traces To: R-STATE-001, R-STATE-002, R-STATE-003, R-STATE-004, R-STATE-026
 
 Machine: `grants.GRANT`.
 Inventory machine 24, the grant half.
-Each grant keeps its own stored status in the `grants` map of the [monitor state file](file-formats-agent-fleet.md#monitor-state-file), keyed by the grant id, and the event log holds an audit copy of each change (proposed change P-14).
+Each grant keeps its own stored status in the `grants` map of the [monitor state file](file-formats-agent-fleet.md#monitor-state-file), keyed by the grant id, and the event log holds an audit copy of each change (P-14, OQ-17c).
 The log's `grant_start` line is no longer the state.
-The grant's definition stays where the budget policy keeps it, and the operator-only rules for changing it do not change.
+The grant's definition, its amount, expiry, and scope, is the grant record of [Writing Records](fleet-budget.md#writing-records) in the budget record store, and the policy holds no grant status and no grant definition.
+The policy holds only who may grant what: the guard of [Budget Allowance Policy](agent-fleet.md#budget-allowance-policy), and the operator-only rules for changing it do not change.
 
 The states are:
 

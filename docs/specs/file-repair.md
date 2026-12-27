@@ -19,21 +19,21 @@ Each entry names the owning tool, the commands whose run repairs the file, and t
   Its kind is `skills/decision-log/assets/decision-log-schema.json`, and its key order is that of the [Card Schema](decision-log.md#card-schema).
 - The todos file, owned by `todos.py`: mutating commands except `init`.
   Its kind is `skills/task-management/assets/todos-schema.json`.
-- The fleet-monitor policy, `policy.yaml`, owned by `fleet_monitor_policy.py`: `set` and mutating `grant` commands.
+- The fleet-monitor policy, `policy.yaml`, owned by `fleet_monitor_policy.py`: `set`.
   Its kind is the policy schema, `skills/agent-fleet/references/policy-schema.yaml`.
 - The hang watch list, owned by `fleet_monitor_policy.py watch`: `watch add` and `watch remove`.
   Its kind is a mapping of captain name to a list of unique agent names, and it has no schema.
-- The event log, owned by `event_log.py`: `append`.
-  Its kind is a list of strings, each written as a double-quoted scalar, and it has no schema.
+- The event log, owned by `event_log.py`: `append`, `exception`, `ack`, and `outcome`.
+  Its kind is `agent-fleet-event-log`, with the schema of [Agent Fleet Files](file-formats-agent-fleet.md#event-log).
 
-The herdr pending queue is not in scope: each saved message is a JSON file that only `herdr_send.py` writes and that an agent has no reason to open, and the tool already skips a record it cannot read.
+The herdr pending queue is not in scope: each saved message is one NDJSON record, with its header, that only `herdr_send.py` writes and that an agent has no reason to open, and the tool already skips a record it cannot read.
 The daemon's `state.yaml` and the operator's own configuration files, the fleet configuration and the backend registry, are not in scope either, because no tool run repairs a file its tool does not own.
 Read commands never rewrite their input files, acquire writer locks, or create repair copies.
 The fleet-monitor daemon and every other non-owning reader keep refusing a file that is invalid as it stands, as [R-FLEET-020](../requirements/agent-fleet-requirements.md#r-fleet-020-one-validating-writer-per-structured-file) already requires.
 
 ## Shared Helper
 
-The helper is the package `skills/_lib/file_repair/`, standard library only, imported by each tool the way it imports its other `skills/_lib` packages.
+The helper is the package `skills/agent-fleet-lib/scripts/file_repair/`, standard library only, imported by each tool after its entry bootstrap, like the other shared packages.
 It provides `load_repaired(path, kind, tool, stream, dry_run)`, which a tool calls in place of its own load, and which returns the repaired data and leaves the file as the tool's own writer then writes it.
 `load_held` runs it for a caller that already holds the kind's lock, so that the lock is not taken twice, and `editing(path, kind, tool, stream, dry_run)` holds the lock while a command edits the file and yields the repaired data, so a mutating command locks and reads the file once.
 `save_copy(path, tool, original)` makes the [repair copy](#repair-copy) for a tool that repairs a file outside `load_repaired`, such as the work log's root file.
@@ -55,9 +55,9 @@ The helper repairs in this order.
 3. Otherwise take the lock the owning tool already uses for writing the file, read and normalise again, and continue only with what that second read finds, so two runs never repair the same file twice.
 4. Validate the normalised data with the kind's schema and the tool's own checks.
    A failure is an [ambiguity](#ambiguous-content), and nothing is written, even when other drift was repairable.
-5. An explicit mutating command with `--dry-run` reports each repair as `Note: would repair <file>: <what>` and writes nothing.
+5. An explicit mutating command with `--dry-run` reports each repair as a note record of code `would_repair`, with `file` and `what`, and writes nothing.
    Dry-run loading instead validates and returns the first in-memory result before step 3, so it takes no writer lock and creates no file or repair copy.
-6. Otherwise make the [repair copy](#repair-copy), then write the normalised data through the tool's existing writer, then report each repair as `Note: repaired <file>: <what>`.
+6. Otherwise make the [repair copy](#repair-copy), then write the normalised data through the tool's existing writer, then report each repair as a note record of code `repaired`, with `file` and `what`.
    A copy that cannot be made is an error, and the file is left unchanged.
 
 The command then runs on the repaired data.
@@ -71,7 +71,7 @@ An explicit fleet-folder move preserves each policy file's bytes, comments, key 
 Drift is repairable only when exactly one meaning is plausible, and the helper repairs these and nothing else.
 
 - Formatting: what the `yaml_lite` loader already repairs, which is a flow collection written inline and an empty collection written with spaces inside, and a leading byte order mark or CRLF line ends.
-  Indentation and quoting that `yaml_lite` reads and writes back unchanged are not drift, except where a kind names a quoting: the event log's items are double-quoted, so a plain or single-quoted item is re-quoted.
+  Indentation and quoting that `yaml_lite` reads and writes back unchanged are not drift, except where a kind names a quoting: the event log's `detail` text is double-quoted, so a plain or single-quoted `detail` is re-quoted.
 - Key order: the keys of a mapping that the kind's schema lists with `properties` move to the schema's order, and a key it does not list keeps its relative order after them.
   The hang watch list and the event log have no key order.
   Each tool that writes a kind with a schema writes its keys in this same order, so a file the current tools wrote is never reported as drift.
@@ -90,7 +90,7 @@ Drift is repairable only when exactly one meaning is plausible, and the helper r
 
 The helper never guesses and never drops content.
 It fails with exit code `1` and writes nothing, in the same all-or-nothing way as a refused state change.
-The error is one line on standard error: `Error: <file>:<line>: <what is wrong>; <remedy>`.
+The error is an error record with the `file` and `line` as its `subject`, what is wrong as its `message`, and the remedy as its `remedies`.
 The line is that of the offending key or item, found with `yaml_lite`'s own line numbers, or, when the kind's check fails without naming a key, the line its `locate` function finds in the text, else line 1, and the remedy names the one edit that makes the file valid, such as `keep one of the two values of status and delete the other`.
 These are ambiguities:
 
@@ -103,24 +103,24 @@ These are ambiguities:
 
 ## Repair Copy
 
-The helper copies the original bytes, unchanged, to `${TMPDIR:-/tmp}/agent-tool-repair/<tool>/<UTC timestamp>-<file name>` before it writes anything.
-`<tool>` is the tool's script name without `.py`, `<UTC timestamp>` is `YYYYMMDDTHHMMSSZ`, and a name that already exists gets `-1`, `-2`, and so on after the file name.
+The helper copies the original bytes, unchanged, to `${TMPDIR:-/tmp}/agent-tool-repair/<tool>/<compact local time>-<file name>` before it writes anything.
+`<tool>` is the tool's script name without `.py`, `<compact local time>` is `YYYYMMDDTHHMMSS` with the offset, such as `20261227T150405-0500`, and a name that already exists gets `-1`, `-2`, and so on after the file name.
 The directories are created readable by the user only, and so is the copy.
 The helper never writes a copy, a backup, or any other file beside the repaired file, because these files often live in a git repository.
 The report names the copy:
 
-`Note: saved the original as <copy path>; the temporary directory may be cleared, so move the copy to a permanent location if you want to keep it`
+a note record of code `saved_original`, with the copy path in `file` and the remedy, to move the copy to a permanent location because the temporary directory may be cleared, in `remedies`
 
 ## Reports
 
-Each repair is one line on standard error, in the style of [the golden rule](cli-tolerance.md#golden-rule), and the line names what changed and where, as `Note: repaired <file>: <what>`, with `<what>` such as `moved key letter first in card B`, `read status Open as open in card C`, or `read created 2026-12-11 10:00 as 2026-12-11T10:00:00Z in card D`.
+Each repair is one note record, in the style of [the golden rule](cli-tolerance.md#golden-rule), and the record names what changed and where: `code: repaired`, the `file`, and `what`, with `<what>` such as `moved key letter first in card B`, `read status Open as open in card C`, or `read created 2026-12-11 10:00 as 2026-12-11T10:00:00-05:00 in card D`.
 The repairs of one run are reported before the copy line, and a run that repairs nothing prints nothing.
 
 ## Other Mechanisms
 
 - The last good copy of [Board and State Writes](agent-fleet.md#board-and-state-writes) is a different concern and stays: it is the newest copy known to parse, kept so the daemon can fall back to it, and it is not an original that a repair replaced.
   It no longer sits beside the file as `<name>.good`; it lives in the user's state directory, so no tool writes a copy beside a file it maintains.
-- The `yaml_repairs` report of [Flow Collection Repair](yaml-lite.md#flow-collection-repair) is subsumed: the helper reads it and reports each such repair as a `Note:` line, so the tool's own `repaired N inline list(s)` line is removed.
+- The `yaml_repairs` report of [Flow Collection Repair](yaml-lite.md#flow-collection-repair) is subsumed: the helper reads it and reports each such repair as a note record, so the tool's own `repaired N inline list(s)` line is removed.
 - The `.bak` copies of the hang watch list and the event log's rotation files are edit and rotation history of a deliberate command and are unchanged.
 
 ## Traceability
