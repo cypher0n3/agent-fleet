@@ -135,6 +135,22 @@ A subschema that uses a keyword outside this list raises `SchemaError` when vali
 - `minimum` and `maximum`.
 - `oneOf`.
 
+Two conventions hold for every schema file, so all skills match.
+
+- A schema describes the whole file.
+  Its `schema` property is a `const` integer and its `kind` property a `const` string, and both are required, so a file is checked with its header.
+- A closed list has one source, `assets/closed-lists.yaml` of `agent-fleet-lib`.
+  `$ref: "closed-lists#/<list_name>"` stands for an `enum` of that list, which the loader resolves, so a schema never copies the values of a closed list.
+
+The library adds three extension keywords with an `x-` prefix, and any other keyword outside this list still raises `SchemaError`.
+
+- `x-format`: `instant` or `address`, an assertion on a string, because `format` itself is only an annotation.
+- `x-id-counter`: an annotation that marks a field holding the highest id assigned so far.
+- `x-aliases`: an annotation that names the alias dictionary domain of an `enum`, which stored-file repair reads.
+
+Stored-file repair uses two annotations before a file is refused: a string outside its `enum` goes through the value steps of input repair (punctuation, case, separator, and the alias dictionary of its `x-aliases` domain), and a property missing from an object takes its `default`.
+Each repair is a note, and the repaired file is written back at the next save.
+
 ## Locked File Writes
 
 `locked_file`, the third package in `skills/_lib/`, is the read-modify-write discipline every tool that edits a shared YAML file uses, so concurrent agents never lose each other's updates.

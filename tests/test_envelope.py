@@ -18,10 +18,16 @@ from agent_fleet_lib import envelope, file_check, fileio, locked_file, ndjson, s
 from agent_fleet_lib.errors import FleetError
 
 KIND = "agent-fleet-todo"
-SCHEMA = schema_lite.schema_for(KIND, {"type": "map", "required": ["n"], "fields": {
-    "n": {"type": "int"}, "items": {"type": "list", "items": {"type": "str"}}}})
-RECORDS = schema_lite.schema_for("agent-fleet-saved-message", {"type": "map", "required": ["n"], "fields": {
-    "n": {"type": "int"}}})
+SCHEMA = schema_lite.schema_for(KIND, {"required": ["n"], "additionalProperties": False, "properties": {
+    "n": {"type": "integer"}, "items": {"type": "array", "items": {"type": "string"}}}})
+REPAIRING = schema_lite.schema_for(KIND, {"required": ["n", "status"], "additionalProperties": False, "properties": {
+    "n": {"type": "integer"},
+    "status": {"enum": ["pending", "in_progress", "done"], "x-aliases": "task_status", "default": "pending"},
+    "tasks": {"type": "array", "items": {"type": "object", "properties": {
+        "status": {"$ref": "#/$defs/status"}}}}},
+    "$defs": {"status": {"enum": ["pending", "in_progress", "done"], "x-aliases": "task_status"}}})
+RECORDS = schema_lite.schema_for("agent-fleet-saved-message", {
+    "required": ["n"], "additionalProperties": False, "properties": {"n": {"type": "integer"}}})
 
 
 class TempCase(unittest.TestCase):
@@ -164,6 +170,45 @@ class YamlFileTests(TempCase):
         for thread in threads:
             thread.join()
         self.assertEqual(envelope.load(path, SCHEMA)["n"], 40)
+
+
+class RepairTests(TempCase):
+    """A stored file is repaired before it is refused (OQ-05)."""
+
+    def test_aliases_and_defaults_are_repaired_with_notes_and_written_back_on_save(self):
+        text = ("schema: 1\nkind: agent-fleet-todo\nn: 1\nstatus: WIP\n"
+                "tasks:\n  - status: Complete\n  - status: todo\n  - {}\n")
+        path = self.write("t.yaml", text)
+        notes = []
+        body = envelope.load(path, REPAIRING, notes)
+        self.assertEqual(body["status"], "in_progress")
+        self.assertEqual([t.get("status") for t in body["tasks"]], ["done", "pending", None])
+        self.assertEqual([(n["code"], n["step"]) for n in notes],
+                         [("repaired", "alias_dictionary")] * 3)
+        self.assertEqual(path.read_text(), text)
+        envelope.update(path, REPAIRING, lambda body: body.update(n=2))
+        self.assertIn("status: in_progress", path.read_text())
+        self.assertNotIn("WIP", path.read_text())
+
+    def test_a_missing_field_takes_its_declared_default(self):
+        path = self.write("d.yaml", "schema: 1\nkind: agent-fleet-todo\nn: 1\n")
+        notes = []
+        self.assertEqual(envelope.load(path, REPAIRING, notes), {"n": 1, "status": "pending"})
+        self.assertEqual([(n["code"], n["step"]) for n in notes], [("defaulted", "default_filled")])
+
+    def test_an_unrepairable_value_is_still_refused(self):
+        path = self.write("u.yaml", "schema: 1\nkind: agent-fleet-todo\nn: 1\nstatus: sideways\n")
+        with self.assertRaises(FleetError) as caught:
+            envelope.load(path, REPAIRING)
+        self.assertEqual(caught.exception.code, "file_invalid")
+
+    def test_records_are_repaired_too(self):
+        schema = schema_lite.schema_for("agent-fleet-saved-message", {"required": ["status"], "properties": {
+            "status": {"enum": ["pending", "done"], "x-aliases": "task_status"}}})
+        path = self.write("r.ndjson", '{"schema":1,"kind":"agent-fleet-saved-message","status":"complete"}\n')
+        notes = []
+        self.assertEqual(envelope.load_records(path, schema, notes), [{"status": "done"}])
+        self.assertEqual(len(notes), 1)
 
 
 class NdjsonTests(TempCase):

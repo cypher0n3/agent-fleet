@@ -34,25 +34,28 @@ DEFAULT_INBOX = "{root}/{name}/_inbox/"
 PLACEHOLDERS = frozenset({"Name", "name", "root"})
 _TOKEN = re.compile(r"\{([^{}]*)\}")
 _NAME_TOKEN = re.compile(r"\{[Nn]ame\}")
-_STR = {"type": "str"}
-_ANY = {"type": "any"}
-_AGENT = {"type": "map", "required": ["purpose", "kind"], "fields": {
+_STR = {"type": "string"}
+_ANY: dict = {}
+
+
+def _object(properties: dict, required: tuple[str, ...] = ()) -> dict:
+    return {"type": "object", "properties": properties, "required": list(required), "additionalProperties": False}
+
+
+_AGENT = _object({
     "purpose": _STR, "kind": _STR, "model": _STR, "effort": _STR, "backend": _ANY, "captain": _STR,
-    "args": {"type": "list", "items": _STR}, "lane": _STR,
-    "lifetime": {"type": "enum", "values": ["persistent", "on-call"]}, "role": _STR, "specializations": _ANY,
-    "seat_dir": _STR}}
-CONFIG_NODE = {"type": "map", "fields": {
-    "root": _STR, "layout": {"type": "map", "fields": {"agents_file": _STR, "inbox": _STR}},
-    "kinds": {"type": "dict", "values": _ANY}, "roles": _ANY, "fleet": _STR, "setup": _ANY,
-    "agents": {"type": "dict", "values": _AGENT}, "relays": _ANY, "routine_work": _ANY,
-    "meta": {"type": "map", "required": ["path"], "fields": {
-        "path": _STR, "worktree_layout": {"type": "enum", "values": ["child-worktrees-in-meta", "siblings"]},
-        "pin_owner": _ANY, "owner_questions": _ANY, "gates": _ANY}},
-    "mail": {"type": "map", "fields": {"drain_limit": {"type": "int"}}},
-    "work_log": {"type": "map", "fields": {"root": _STR}}}}
+    "args": {"type": "array", "items": _STR}, "lane": _STR, "lifetime": {"enum": ["persistent", "on-call"]},
+    "role": _STR, "specializations": _ANY, "seat_dir": _STR}, ("purpose", "kind"))
+CONFIG_NODE = _object({
+    "root": _STR, "layout": _object({"agents_file": _STR, "inbox": _STR}),
+    "kinds": {"type": "object", "additionalProperties": _ANY}, "roles": _ANY, "fleet": _STR, "setup": _ANY,
+    "agents": {"type": "object", "additionalProperties": _AGENT}, "relays": _ANY, "routine_work": _ANY,
+    "meta": _object({"path": _STR, "worktree_layout": {"enum": ["child-worktrees-in-meta", "siblings"]},
+                     "pin_owner": _ANY, "owner_questions": _ANY, "gates": _ANY}, ("path",)),
+    "mail": _object({"drain_limit": {"type": "integer"}}), "work_log": _object({"root": _STR})})
 FLEET_SCHEMA = schema_for("agent-fleet-config", CONFIG_NODE)
-FLEETS_SCHEMA = schema_for("agent-fleet-config", {
-    "type": "map", "required": ["fleets"], "fields": {"fleets": {"type": "dict", "values": CONFIG_NODE}}})
+FLEETS_SCHEMA = schema_for("agent-fleet-config", _object(
+    {"fleets": {"type": "object", "additionalProperties": CONFIG_NODE}}, ("fleets",)))
 
 
 def _invalid(message: str, subject: object, **details: object) -> FleetError:

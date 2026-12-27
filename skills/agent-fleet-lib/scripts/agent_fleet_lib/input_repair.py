@@ -125,7 +125,7 @@ def resolve_field(spec: CommandSpec, key: str) -> str | None:
     return _resolve_key(spec, {item.name for item in spec.fields}, key, [])
 
 
-def _repair_value(item: Field, value: object, dictionary: dict, notes: list[dict]) -> object:
+def repair_value(item: Field, value: object, dictionary: dict, notes: list[dict]) -> object:
     """Return `value` as a member of the field's closed list, or raise `input_unrecognized`."""
     allowed = item.allowed or ()
     if value in allowed:
@@ -178,7 +178,7 @@ def repair(spec: CommandSpec, arguments: dict, dictionary: dict | None = None, p
             given[target] = key
     for item in spec.fields:
         if item.allowed is not None and item.name in result:
-            result[item.name] = _repair_value(item, result[item.name], dictionary, notes)
+            result[item.name] = repair_value(item, result[item.name], dictionary, notes)
         if item.name in result or partial:
             continue
         if item.default is not MISSING:

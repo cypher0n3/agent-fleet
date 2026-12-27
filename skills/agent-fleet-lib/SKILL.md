@@ -23,7 +23,7 @@ The requirements and specifications are in the repository's `docs/` folder.
 All modules are in the package `agent_fleet_lib` under `scripts/`.
 
 - `skill_loader`: finds this skill and the sibling skills (R-PKG-003, R-PKG-005, R-PKG-007).
-- `file_kinds`, `file_check`, `schema_lite`, `envelope`: the `schema` and `kind` header, old-format refusal, schema checks, and load and save of YAML and NDJSON files.
+- `file_kinds`, `file_check`, `schema_lite`, `file_repair`, `envelope`: the `schema` and `kind` header, old-format refusal, the JSON Schema subset, repair of a stored file before it is refused, and load and save of YAML and NDJSON files.
 - `yaml_subset`, `ndjson`, `fileio`, `locked_file`: reading, writing, atomic replacement, and per-file locks.
 - `time_forms`: stored instants and the compact time in ids and file names.
 - `identity`: `name@fleet` strings and identity records.
