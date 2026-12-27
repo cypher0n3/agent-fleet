@@ -238,7 +238,10 @@ class CommandLineTests(BoardCase):
     def test_no_command_prints_the_commands(self):
         result = self.run_todos()
         self.assertEqual(result.code, 0)
-        self.assertIn("add", [item["name"] for item in result.doc["commands"]])
+        self.assertIn("add", [item["command"] for item in result.doc["commands"]])
+        detail = self.run_todos("add", "--help")
+        self.assertEqual(detail.doc["command"], "add")
+        self.assertIn("title", detail.doc["positionals"])
 
     def test_the_values_of_a_repeatable_switch_may_follow_it(self):
         self.init()

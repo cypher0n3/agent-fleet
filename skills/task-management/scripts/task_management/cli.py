@@ -46,8 +46,22 @@ COMMON = ("file", "as")
 MUTATING = ("init", "add", "update", "done", "start", "remove", "move", "clean", "meta", "config")
 
 
+SUMMARIES = {
+    "init": "create an empty task file", "list": "list the open tasks, or those a filter selects",
+    "show": "show one task with its subtasks, links, and derived fields", "add": "add a task or a subtask",
+    "update": "change a task: fields, lists, assignee, refs, status", "done": "mark a task done",
+    "start": "start a task, and claim it in a fleet", "remove": "remove a task",
+    "move": "move a task under another task, or to the top", "clean": "remove the finished tasks",
+    "meta": "show or change the file's title and creation time", "refs": "list the refs in use, or one ref's rollup",
+    "config": "show or change the ref kinds and trackers",
+}
+MATCHER_SHORT = {"e": "search", "F": "fixed_strings", "i": "ignore_case", "s": "case_sensitive",
+                 "S": "smart_case", "w": "word_regexp", "x": "line_regexp", "v": "invert_match", "U": "multiline"}
+
+
 def _command(name: str, keys: Sequence[str], flags: Sequence[str] = (), lists: Sequence[str] = (),
-             positionals: Sequence[str] = (), synonyms: Mapping[str, str] | None = None) -> tolerant_cli.Command:
+             positionals: Sequence[str] = (), synonyms: Mapping[str, str] | None = None,
+             short: Mapping[str, str] | None = None) -> tolerant_cli.Command:
     every = (*COMMON, *keys, *flags, *lists, *positionals, *(("dry_run",) if name in MUTATING else ()))
     needed = [key for key in positionals if key not in ("kind", "spec")]
     fields = tuple(Field(key, *ENUMS.get(key, (None, None)), required=key in needed) for key in dict.fromkeys(every))
@@ -55,7 +69,8 @@ def _command(name: str, keys: Sequence[str], flags: Sequence[str] = (), lists: S
     wanted = {key: value for key, value in (synonyms or SYNONYMS).items() if value in names}
     return tolerant_cli.Command(
         CommandSpec(name, fields, wanted, changes=name in MUTATING),
-        frozenset((*flags, *(("dry_run",) if name in MUTATING else ()))), frozenset(lists), tuple(positionals))
+        frozenset((*flags, *(("dry_run",) if name in MUTATING else ()))), frozenset(lists), tuple(positionals),
+        dict(short or {}), SUMMARIES[name])
 
 
 def build_cli() -> tolerant_cli.Cli:
@@ -65,7 +80,7 @@ def build_cli() -> tolerant_cli.Cli:
         _command("init", ("title",)),
         _command("list", ("kind", "status", "priority"), ("any", "all", *MATCHER_FLAGS),
                  ("tag", "repo", "ref", "search"), ("kind",),
-                 {**LIST_SYNONYMS, "state": "status", "path": "file", "regexp": "search"}),
+                 {**LIST_SYNONYMS, "state": "status", "path": "file", "regexp": "search"}, MATCHER_SHORT),
         _command("show", (), (), (), by_id),
         _command("add", ("id", "parent", *FIELD_KEYS), FIELD_FLAGS, ADD_LISTS, ("title",)),
         _command("update", ("title", "created", "new_id", *FIELD_KEYS), UPDATE_FLAGS, UPDATE_LISTS, by_id),
@@ -97,14 +112,8 @@ def _repeatable_names(command: tolerant_cli.Command) -> set[str]:
     return {fold(name) for name in names}
 
 
-SHORT = {"-e": "--search", "-F": "--fixed-strings", "-i": "--ignore-case", "-s": "--case-sensitive",
-         "-S": "--smart-case", "-w": "--word-regexp", "-x": "--line-regexp", "-v": "--invert-match",
-         "-U": "--multiline"}
-
-
 def spread_values(line: list[str]) -> list[str]:
     """Turn `--tags a b` into `--tags a --tags b`: the words after a repeatable switch are its values."""
-    line = [SHORT.get(word, word) for word in line]
     named = next((CLI.find(word) for word in line if not word.startswith("--")), None)
     if named is None:
         return line
@@ -120,18 +129,6 @@ def spread_values(line: list[str]) -> list[str]:
         else:
             spread.append(word)
     return spread
-
-
-def help_document() -> dict:
-    """Return the commands, each as one usage line of its arguments and switches, as one document."""
-    usage = []
-    for item in CLI.commands:
-        words = [item.spec.name, *(name.upper() for name in item.positionals)]
-        names = [field.name for field in item.spec.fields if field.name not in item.positionals]
-        words += [f"--{name.replace('_', '-')}" for name in names]
-        usage.append({"name": item.spec.name, "usage": " ".join(words)})
-    return {"commands": usage, "repeat": "a switch that repeats takes several values: --tags a b",
-            "input": "any command takes --input FILE, a document of commands, or one piped on standard input"}
 
 
 def run_operation(operation: tolerant_cli.Parsed, extra_notes: list[dict], environment: Mapping[str, str],
@@ -157,10 +154,10 @@ def main(argv: Sequence[str] | None = None, stdout: TextIO | None = None, stderr
     status = [0]
 
     def command() -> dict:
-        if not line or line[0] in ("--help", "-h", "help"):
-            return help_document()
         folder = fleet_config.config_folder(environ)
-        resolved = tolerant_cli.resolve(CLI, spread_values(line), stdin or sys.stdin, environ, folder)
+        resolved = tolerant_cli.resolve(CLI, spread_values(line or ["--help"]), stdin or sys.stdin, environ, folder)
+        if resolved.help is not None:
+            return resolved.help
 
         def run(operation: tolerant_cli.Parsed) -> dict:
             return run_operation(operation, resolved.notes, environ, skills_root, dict(hooks))
