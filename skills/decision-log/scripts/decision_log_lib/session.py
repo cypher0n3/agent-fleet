@@ -22,6 +22,15 @@ from agent_fleet_lib.errors import FleetError
 NO_FLEET = "no fleet is known for this log; write the name as name@fleet"
 
 
+@dataclass(frozen=True)
+class Setting:
+    """Where the command ran: the selected fleet configuration, the working directory, and the `--fleet` name."""
+
+    config: fleet_config.FleetConfig | None = None
+    cwd: Path | None = None
+    fleet_name: str | None = None
+
+
 @dataclass
 class Session:
     """The path of the log, the environment, the clock, and the notes of one run."""
@@ -31,9 +40,7 @@ class Session:
     clock: Callable[[], datetime] = time_forms.now_datetime
     notes: list[dict] = field(default_factory=list)
     log_id: str | None = None
-    config: fleet_config.FleetConfig | None = None
-    cwd: Path | None = None
-    fleet_name: str | None = None
+    setting: Setting = field(default_factory=Setting)
 
     def now(self) -> datetime:
         """Return the current instant."""
@@ -50,7 +57,7 @@ class Session:
 
     def fleet(self) -> str | None:
         """Return the fleet that completes a bare name, or None when none is known."""
-        named = (self.fleet_name or (self.config.fleet if self.config else None)
+        named = (self.setting.fleet_name or (self.setting.config.fleet if self.setting.config else None)
                  or self.environ.get("FLEET_MONITOR_FLEET"))
         if named:
             return named
@@ -73,10 +80,11 @@ class Session:
 
     def _config(self) -> fleet_config.FleetConfig | None:
         """Return the fleet configuration, completed with the known fleet name, or None outside a fleet."""
-        if self.cwd is None:
+        if self.setting.cwd is None:
             return None
         try:
-            config = self.config or fleet_config.load(None, self.environ, self.cwd, self.fleet_name)
+            setting = self.setting
+            config = setting.config or fleet_config.load(None, self.environ, setting.cwd, setting.fleet_name)
         except FleetError as error:
             if error.code == "work_root_not_found":
                 return None
@@ -89,7 +97,7 @@ class Session:
         """Return the agent whose home holds the working directory, or None."""
         config = self._config()
         try:
-            return caller.identify(config, self.cwd, notes=self.notes) if config else None
+            return caller.identify(config, self.setting.cwd, notes=self.notes) if config else None
         except FleetError as error:
             if error.code == "caller_unknown":
                 return None

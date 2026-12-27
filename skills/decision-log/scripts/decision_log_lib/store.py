@@ -48,7 +48,8 @@ class Location:
     config: fleet_config.FleetConfig | None = None
 
 
-def _fleet_config(config_flag: str | None, environ: Mapping[str, str], cwd: Path, fleet: str | None) -> fleet_config.FleetConfig | None:
+def _fleet_config(config_flag: str | None, environ: Mapping[str, str], cwd: Path,
+                  fleet: str | None) -> fleet_config.FleetConfig | None:
     """Return the selected fleet configuration, or None when no work root is found; other failures are raised."""
     try:
         found = fleet_config.load(config_flag, environ, cwd, fleet)

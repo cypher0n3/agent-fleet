@@ -57,7 +57,7 @@ class LogCase(unittest.TestCase):
         self.env = {**ENV, "HOME": str(self.dir), "XDG_CONFIG_HOME": str(self.dir / "xdg-config")}
 
     def install_agents(self, fleet_line="fleet: alpha\n"):
-        """Make a work root in the scratch folder with agents `coder` and `ada`, both of type coder; return `ada`'s home."""
+        """Make a work root here with agents `coder` and `ada`, both of type coder; return the home of `ada`."""
         (self.dir / "defs").mkdir(exist_ok=True)
         (self.dir / "defs" / "coder.md").write_text("x", encoding="utf-8")
         home = self.dir / "agents" / "ada"
