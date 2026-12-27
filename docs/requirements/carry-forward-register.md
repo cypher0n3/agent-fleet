@@ -7,6 +7,14 @@ Every existing requirement keeps its id.
 "Amend" means the text must change to agree with the requirement named.
 "Review" means an owner question decides it.
 
+## Status
+
+All carried documents are now in this folder, with the Amend and Review rows applied.
+The ids that are not carried are R-SETUP-008, R-SETUP-009, R-ROLE-026, R-FLEET-158, R-FLEET-159, R-FLEET-161, and R-ARMADA-011, and their text is in the [moved requirements](moved-requirements.md).
+The external skills and private fork documents, with R-EXTSKILL and R-PFORK, are not copied.
+R-FLEET-071 stays, with a remedy that names the migration skill, and R-ROLE-010 stays.
+The backend capacity requirements moved from the agent fleet document into their own, to keep the document within its length limit, with their ids unchanged.
+
 ## Register
 
 Each item names an existing requirement document, its ids, and what happens to them.

@@ -13,7 +13,8 @@ The [Carry-Forward Register](carry-forward-register.md) lists every existing req
 
 Each requirement ends with a `Carries:` line.
 The line names the existing id it carries forward, or says `new`, or says `existing behavior, no earlier id`.
-An `Amends:` line names an existing requirement whose text must change to agree.
+An `Amends:` line names an existing requirement whose text must change to agree, and the carried requirement then ends with an `Amended by:` line that names the amending requirement.
+A carried requirement keeps its text apart from those changes and from the removal of private names.
 A finding cited as F01 to F21 comes from the audit of unstructured text, and the [State Inventory](state-machine-requirements.md#state-inventory) lists the 27 machines of the audit of state machines.
 
 ## Terms
@@ -35,6 +36,32 @@ A finding cited as F01 to F21 comes from the audit of unstructured text, and the
 - [Migration Boundary Requirements](migration-boundary-requirements.md): what stays out of the repository, ids `R-MIG-NNN`.
 - [Safe-Send Requirements](safe-send-requirements.md): the send behavior that must not change, ids `R-SEND-NNN`.
 - [Kept Behavior Requirements](kept-behavior-requirements.md): the behaviors named as fixed and working, ids `R-KEEP-NNN`.
+- The carried documents of the fleet, each linked here:
+  - [Agent Fleet Coordination Requirements](agent-fleet-requirements.md)
+  - [Backend Capacity Requirements](backend-capacity-requirements.md)
+  - [Command Input](cli-input-requirements.md)
+  - [Agent-Friendly Output](cli-output-requirements.md)
+  - [Configuration Folder](config-paths-requirements.md)
+  - [Agent Notes](agent-notes-requirements.md)
+  - [Agent Rename](agent-rename-requirements.md)
+  - [Fleet Rename](fleet-rename-requirements.md)
+  - [Fleet Policy](fleet-policy-requirements.md)
+  - [Fleet Search](fleet-search-requirements.md)
+  - [Fleet Budget](fleet-budget-requirements.md)
+  - [Relaunch Home](relaunch-home-requirements.md)
+  - The ids are `R-FLEET-NNN`.
+- The carried documents for other areas, each linked here:
+  - [Agent Mail](agent-mail-requirements.md)
+  - [Fleet Roles](fleet-roles-requirements.md)
+  - [Armada](armada-requirements.md)
+  - [Envoy Agents](envoy-agents-requirements.md)
+  - [Fleet Setup Check](fleet-setup-check-requirements.md)
+  - [Meta Repositories](meta-repos-requirements.md)
+  - [Peer Agents](peer-agents-requirements.md)
+  - [Task Management](task-management-requirements.md)
+  - [Work Log](work-log-requirements.md)
+  - The ids are `R-MAIL-NNN`, `R-ROLE-NNN`, `R-ARMADA-NNN`, `R-ENVOY-NNN`, `R-SETUP-NNN`, `R-META-NNN`, `R-PEER-NNN`, `R-TODOS-NNN`, and `R-WORKLOG-NNN`.
+- [Moved Requirements](moved-requirements.md): the requirements that are not carried, kept word for word for the host skills collection and the migration skill.
 - [Carry-Forward Register](carry-forward-register.md): what happens to each existing requirement document.
 - [Owner Answers](owner-answers.md): the owner's answers to the questions raised while drafting.
 
