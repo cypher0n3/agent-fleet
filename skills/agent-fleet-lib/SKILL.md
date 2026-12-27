@@ -30,6 +30,9 @@ All modules are in the package `agent_fleet_lib` under `scripts/`.
 - `machine`, `machine_tables`: the state-machine framework and the tables of the machines the specification publishes.
 - `records`, `errors`, `exit_codes`, `exit_help`: the output document, error and note records, the one exit-code table coded by reason, and the shared `help exit-codes` lookup.
 - `input_repair`: deterministic repair of bad input (case and separator folding, the alias dictionary, key synonyms, declared defaults), with a note for each repair and a retryable refusal when none applies.
+- `tolerant_cli`: the tolerant command line on top of `input_repair`: switches in any position, synonyms, folded choices, an `--input` document or piped batch with the stdin wait, and batch results.
+- `fleet_config`: finds the work root and the one selected fleet configuration (`--config`, `AGENT_FLEET_CONFIG`, per-user, tracked, defaults), reads it under the file envelope, and resolves paths from its layout.
+- `caller`: the calling agent from the working directory, matched to the agents map, as `name@fleet`.
 - `text_matcher`, `long_output`: the rg-style matcher and the saved-output folder.
 - `closed_lists`, `assets`: the closed lists in `assets/closed-lists.yaml`, and the shared data files.
 
