@@ -17,11 +17,11 @@ HEADER = "schema: 1\nkind: agent-fleet-config\n"
 AGENTS = """agents:
   Ada:
     purpose: Builds.
-    kind: claude
+    tui: claude
     type: coder
   peer1:
     purpose: Peer.
-    kind: claude
+    tui: claude
     lane: builders
     role: reviewer
 """
@@ -180,8 +180,8 @@ class LoadTests(Base):
             "layout:\n  agents_file: '{root}/a-{name}/AGENTS.md'\n": "layout.agents_file",
             "layout:\n  agents_file: '{root}/{name}/{name}.md'\n": "layout.agents_file",
             "meta:\n  path: /abs\n": "meta.path",
-            "agents:\n  operator1:\n    purpose: p\n    kind: k\n": None,
-            "agents:\n  Ada:\n    purpose: p\n    kind: k\n  ada:\n    purpose: p\n    kind: k\n": None,
+            "agents:\n  operator1:\n    purpose: p\n    tui: k\n": None,
+            "agents:\n  Ada:\n    purpose: p\n    tui: k\n  ada:\n    purpose: p\n    tui: k\n": None,
         }
         for text, subject in cases.items():
             self.tracked(text)
@@ -213,15 +213,15 @@ class LoadTests(Base):
         self.error("config_conflict", config.resolve_path, config.inbox, "ada")
 
     def test_a_lane_is_checked_and_a_path_may_not_leave_the_work_root(self):
-        self.tracked("agents:\n  ada:\n    purpose: x\n    kind: claude\n    lane: ../out\n"
-                     "  bob:\n    purpose: x\n    kind: claude\n    lane: Bad Lane\n")
+        self.tracked("agents:\n  ada:\n    purpose: x\n    tui: claude\n    lane: ../out\n"
+                     "  bob:\n    purpose: x\n    tui: claude\n    lane: Bad Lane\n")
         config = self.load()
         self.error("identity_invalid", config.resolve_path, config.inbox, "ada")
         self.error("identity_invalid", config.resolve_path, config.inbox, "bob")
         outside = self.top / "outside"
         outside.mkdir()
         (self.work / "agents" / "sneaky").symlink_to(outside)
-        self.tracked("agents:\n  sneaky:\n    purpose: x\n    kind: claude\n")
+        self.tracked("agents:\n  sneaky:\n    purpose: x\n    tui: claude\n")
         config = self.load()
         error = self.error("config_invalid", config.resolve_path, config.inbox, "sneaky")
         self.assertIn("outside the work root", error.message)
@@ -254,9 +254,9 @@ class CallerTests(Base):
         config = self.config()
         agents = self.work / "agents"
         self.assertEqual(caller.identify(config, agents / "ada", TYPES).record(),
-                         {"name": "ada", "fleet": "atlas", "type": "coder", "kind": "claude"})
+                         {"name": "ada", "fleet": "atlas", "type": "coder", "tui": "claude"})
         peer = caller.identify(config, agents / "peer1", TYPES)
-        self.assertEqual((peer.type, peer.kind), ("reviewer", "claude"))
+        self.assertEqual((peer.type, peer.tui), ("reviewer", "claude"))
 
     def test_a_mixed_case_name_is_folded_with_a_note(self):
         config = self.config()
@@ -269,11 +269,17 @@ class CallerTests(Base):
         caller.identify(config, self.work / "agents" / "peer1", TYPES, notes)
         self.assertEqual(notes, [])
 
-    def test_a_record_has_no_kind_when_the_entry_kind_is_not_a_kind_name(self):
-        self.tracked("fleet: atlas\nagents:\n  ada:\n    purpose: x\n    kind: Not A Kind\n    type: coder\n")
+    def test_a_record_has_no_tui_when_the_entry_tui_is_not_a_tui_name(self):
+        self.tracked("fleet: atlas\nagents:\n  ada:\n    purpose: x\n    tui: Not A Kind\n    type: coder\n")
         config = fc.load(None, self.env, self.work)
         found = caller.identify(config, self.work / "agents" / "ada", TYPES)
         self.assertEqual(found.record(), {"name": "ada", "fleet": "atlas", "type": "coder"})
+
+    def test_a_stored_kind_is_read_as_the_tui_with_a_note(self):
+        self.tracked("fleet: atlas\nagents:\n  ada:\n    purpose: x\n    kind: claude\n    type: coder\n")
+        config = fc.load(None, self.env, self.work)
+        found = caller.identify(config, self.work / "agents" / "ada", TYPES)
+        self.assertEqual(found.record(), {"name": "ada", "fleet": "atlas", "type": "coder", "tui": "claude"})
 
     def test_the_type_comes_from_the_installed_definitions_by_default(self):
         folder = self.top / "defs"

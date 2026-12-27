@@ -13,9 +13,10 @@ A schema describes the whole file: `schema` is a `const` integer and `kind` a `c
 `description`, `default`, `examples`, and `format`. A keyword outside the subset raises `SchemaError` when
 validation reaches it.
 
-Extensions, all with an `x-` prefix: `x-format` asserts `instant` or `address`; `x-id-counter` and `x-aliases`
-(the alias dictionary domain of a closed value) annotate. `$ref` also takes `closed-lists#/<name>`, which is an
-enum of that list in `assets/closed-lists.yaml`, so no schema copies a closed list.
+Extensions, all with an `x-` prefix: `x-format` asserts `instant` or `address`; `x-id-counter`, `x-aliases`
+(the alias dictionary domain of a closed value), and `x-key-aliases` (stored key synonyms of an object, synonym to
+key) annotate. `$ref` also takes `closed-lists#/<name>`, which is an enum of that list in
+`assets/closed-lists.yaml`, so no schema copies a closed list.
 """
 
 from __future__ import annotations
@@ -35,7 +36,7 @@ from .time_forms import parse
 MAX_PROBLEMS = 20
 CLOSED_REF = "closed-lists#/"
 ANNOTATIONS = frozenset({"$schema", "$id", "$comment", "title", "description", "default", "examples", "format",
-                         "$defs", "x-id-counter", "x-aliases"})
+                         "$defs", "x-id-counter", "x-aliases", "x-key-aliases"})
 KEYWORDS = ANNOTATIONS | {"type", "enum", "const", "properties", "required", "additionalProperties", "items",
                           "uniqueItems", "minLength", "maxLength", "pattern", "minimum", "maximum", "oneOf", "$ref",
                           "x-format"}

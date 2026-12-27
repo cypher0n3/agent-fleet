@@ -108,6 +108,54 @@ class ShortSwitchTests(unittest.TestCase):
                 tc.Command(ir.CommandSpec("c", (ir.Field("entry"),)), short=short)
 
 
+class CommandRulesTests(unittest.TestCase):
+    """A switch is read by the rules of the command it belongs to, and a dash-letter word is never a positional."""
+
+    SEE = tc.Command(ir.CommandSpec("see", (ir.Field("id"), ir.Field("number"))), short={"n": "number"},
+                     positionals=("id",))
+    NEW = tc.Command(ir.CommandSpec("new", (ir.Field("names"), ir.Field("fresh", default=False),
+                                            ir.Field("dry", default=False), ir.Field("note")), changes=True),
+                     flags=frozenset({"fresh", "dry"}), lists=frozenset({"names"}), positionals=("names",),
+                     short={"n": "fresh", "d": "dry", "m": "note"})
+    CLI = tc.Cli((SEE, NEW))
+
+    def test_a_letter_shared_by_two_commands_follows_the_named_command(self):
+        self.assertEqual(tc.parse(self.CLI, ["see", "-n", "5"]).arguments, {"number": "5"})
+        self.assertEqual(tc.parse(self.CLI, ["see", "-n", "5", "x"]).arguments, {"number": "5", "id": "x"})
+        self.assertEqual(tc.parse(self.CLI, ["-n", "new", "bob"]).arguments["fresh"], True)
+        self.assertEqual(tc.parse(self.CLI, ["new", "-n", "bob"]).arguments["names"], ["bob"])
+
+    def test_bundled_bare_letters_are_each_a_switch(self):
+        parsed = tc.parse(self.CLI, ["new", "-dn", "bob"])
+        self.assertEqual((parsed.arguments["dry"], parsed.arguments["fresh"], parsed.arguments["names"]),
+                         (True, True, ["bob"]))
+
+    def test_an_attached_value_or_a_bundle_with_a_valued_letter_is_refused_on_a_changing_command(self):
+        for argv in (["new", "-dVALUE", "bob"], ["new", "-dm", "bob"], ["new", "-zz", "bob"]):
+            with self.subTest(argv=argv), self.assertRaises(FleetError) as caught:
+                tc.parse(self.CLI, argv)
+            self.assertEqual(caught.exception.code, "unknown_switch")
+
+    def test_an_attached_value_of_a_declared_valued_switch_is_read_as_that_switch(self):
+        parsed = tc.parse(self.CLI, ["new", "-mhello", "bob"])
+        self.assertEqual((parsed.arguments["note"], parsed.arguments["names"]), ("hello", ["bob"]))
+        folds = [n for n in parsed.notes if n["step"] == "separator_fold"]
+        self.assertEqual((folds[0]["from"], folds[0]["to"]), ("-mhello", "-m hello"))
+        self.assertEqual(tc.parse(self.CLI, ["see", "-n5", "x"]).arguments, {"number": "5", "id": "x"})
+
+    def test_an_attached_value_is_stripped_with_a_note_on_a_read_only_command(self):
+        parsed = tc.parse(self.CLI, ["see", "-zzz", "x"])
+        self.assertEqual(parsed.arguments, {"id": "x"})
+        self.assertEqual([(n["step"], n["switch"]) for n in parsed.notes], [("unknown_key_stripped", "-zzz")])
+
+    def test_a_batch_checks_each_operation_by_its_own_command(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "ops.yaml"
+            path.write_text("- see:\n    id: a\n- new:\n    names: [b]\n")
+            resolved = tc.resolve(self.CLI, [str(path), "-n"], Stream(""), {tc.WAIT_VARIABLE: "1"}, Path(folder))
+            self.assertEqual([op.command for op in resolved.operations], ["see", "new"])
+
+
 class HelpTests(unittest.TestCase):
     """The shared `--help`."""
 
@@ -143,6 +191,12 @@ class HelpTests(unittest.TestCase):
     def test_resolve_returns_the_help_instead_of_operations(self):
         resolved = tc.resolve(SHORTS, ["show", "--help"], Stream(""), {}, None)
         self.assertEqual((resolved.operations, resolved.help["command"]), ([], "show"))
+
+    def test_help_after_the_double_dash_is_a_value(self):
+        self.assertIsNone(tc.help_document(SHORTS, ["log", "--", "--help"]))
+        self.assertIsNotNone(tc.help_document(SHORTS, ["log", "--help", "--", "x"]))
+        resolved = tc.resolve(SHORTS, ["log", "--", "--help"], Stream(""), {}, None)
+        self.assertIsNone(resolved.help)
 
 
 class ParseTests(unittest.TestCase):
