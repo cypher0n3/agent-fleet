@@ -42,6 +42,10 @@ codes:
     reason: integrity_failure
     meaning: A file or a stored state failed an integrity check
     remedy: Do not retry; an operator must inspect the file the error record names
+  - code: 17
+    reason: approval_required
+    meaning: The change needs the user's explicit approval
+    remedy: Get the user's approval, then rerun with --force
   - code: 130
     reason: interrupted
     meaning: The command was interrupted

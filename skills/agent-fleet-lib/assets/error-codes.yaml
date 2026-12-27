@@ -8,6 +8,18 @@ codes:
   - code: agent_types_unavailable
     retryable: false
     exit: general_error
+  - code: caller_unknown
+    retryable: true
+    exit: refused_retryable
+  - code: config_conflict
+    retryable: false
+    exit: general_error
+  - code: config_invalid
+    retryable: false
+    exit: integrity_failure
+  - code: config_missing
+    retryable: true
+    exit: refused_retryable
   - code: file_invalid
     retryable: false
     exit: integrity_failure
@@ -17,6 +29,9 @@ codes:
   - code: file_unreadable
     retryable: false
     exit: general_error
+  - code: force_required
+    retryable: false
+    exit: approval_required
   - code: identity_invalid
     retryable: true
     exit: refused_retryable
@@ -63,6 +78,9 @@ codes:
     retryable: true
     exit: usage_error
   - code: validation_failed
+    retryable: true
+    exit: refused_retryable
+  - code: work_root_not_found
     retryable: true
     exit: refused_retryable
   - code: yaml_invalid

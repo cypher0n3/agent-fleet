@@ -77,9 +77,9 @@ class ExitCodeTests(unittest.TestCase):
 
     def test_permanent_codes_are_integrity_or_operator_conditions(self):
         permanent = {c for c, e in closed_lists.ERROR_TABLE.items() if not e["retryable"]}
-        self.assertEqual(permanent, {"agent_types_unavailable", "file_invalid", "file_unreadable", "ndjson_invalid",
-                                     "old_format", "output_folder_unsafe", "skill_missing", "unsupported_file",
-                                     "yaml_invalid"})
+        self.assertEqual(permanent, {"agent_types_unavailable", "config_conflict", "config_invalid", "file_invalid",
+                                     "file_unreadable", "force_required", "ndjson_invalid", "old_format",
+                                     "output_folder_unsafe", "skill_missing", "unsupported_file", "yaml_invalid"})
         for code in ("input_unrecognized", "validation_failed", "transition_refused", "state_unknown_value",
                      "identity_invalid", "time_invalid", "pattern_invalid", "usage", "file_missing"):
             self.assertTrue(closed_lists.ERROR_TABLE[code]["retryable"], code)
@@ -90,6 +90,8 @@ class ExitHelpTests(unittest.TestCase):
 
     def test_all_rows_by_code_and_by_name(self):
         self.assertEqual(len(exit_help.lookup()), len(exit_codes.TABLE["codes"]))
+        self.assertEqual(exit_help.lookup("17")[0]["reason"], "approval_required")
+        self.assertEqual(closed_lists.ERROR_TABLE["force_required"]["exit"], "approval_required")
         self.assertEqual(exit_help.lookup("11")[0]["reason"], "old_format")
         self.assertEqual(exit_help.lookup("Old-Format")[0]["code"], 11)
         self.assertEqual(exit_help.help_document("0")["exit_codes"][0]["reason"], "success")

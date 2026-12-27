@@ -10,7 +10,7 @@ from .assets import load_asset
 
 FIXED = {0: "success", 1: "general_error", 2: "usage_error", 130: "interrupted", 143: "terminated"}
 REASONS = ("refused_retryable", "old_format", "lock_held", "missing_skill", "target_not_ready", "budget_refused",
-           "integrity_failure")
+           "integrity_failure", "approval_required")
 FIELDS = ("code", "reason", "meaning", "remedy")
 
 

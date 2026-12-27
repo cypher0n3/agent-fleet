@@ -127,6 +127,7 @@ The codes `0`, `1`, `2`, `130`, and `143` are fixed, and every other code has on
 - `14`: `target_not_ready`, the target agent cannot take input now; remedy: wait until the target is ready, or read its pane, and try again.
 - `15`: `budget_refused`, a budget rule refused the action; remedy: wait for the budget window, or ask the quartermaster or admiral for a grant.
 - `16`: `integrity_failure`, a file or a stored state failed an integrity check; remedy: do not retry; an operator must inspect the file the error record names.
+- `17`: `approval_required`, the change needs the user's explicit approval; remedy: get the user's approval, then rerun with --force.
 - `130`: `interrupted`, the command was interrupted; remedy: run the command again.
 - `143`: `terminated`, the command was terminated; remedy: run the command again once the cause is cleared.
 
