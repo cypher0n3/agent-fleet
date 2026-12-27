@@ -46,6 +46,10 @@ outcomes:
   - removed
   - unchanged
   - refused
+  - would_create
+  - would_update
+  - would_remove
+  - would_repair
 
 # Notes about a value the tool defaulted, corrected, repaired, or created (R-OUT-011).
 note_codes:
@@ -53,6 +57,7 @@ note_codes:
   - created
   - defaulted
   - dropped
+  - field_conflict
   - folded_breaks
   - ignored
   - normalized
@@ -65,6 +70,7 @@ note_codes:
 repair_steps:
   - alias_dictionary
   - case_fold
+  - close_match
   - default_filled
   - key_synonym
   - null_stripped
