@@ -21,7 +21,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-LIB-011: Formats SHALL change only as the specifications list, and only the new formats SHALL be read and written; an old format SHALL be refused with a named fix.
 - R-LIB-012: Every stored moment SHALL use one date-and-time form, SHALL be stored once, and SHALL be read from fields, never from ids or file names.
 - R-LIB-013: Addresses SHALL use one stored form (`name@fleet`), counters SHALL be declared, derived fields SHALL be absent, short agent-only data SHALL be NDJSON, and typed references SHALL be records.
-- R-LIB-020: Standard output SHALL be one YAML document by default in every tool, with results as records, lists holding only items, and no JSON mode.
+- R-LIB-020: Standard output SHALL be one YAML document by default in every tool, with results as records, lists holding only items, and JSON printed only when asked with `--json` (Q-SEED).
 - R-LIB-021: Every field SHALL have one type, and errors, remedies, notes, and outcomes SHALL be records with codes, with a command to run given as its argument list.
 - R-LIB-022: No program SHALL read meaning from prose, and service log lines and check reports SHALL be records or documents.
 - R-LIB-023: Lists SHALL be short by default with everything on request, problems SHALL come first with fine items counted, the summary SHALL be a field, and large output SHALL be saved to a file and announced as a record.
@@ -32,7 +32,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-LIB-033: A usage error SHALL show a corrected example, and an ambiguity SHALL stay an error.
 - R-LIB-034: A clear intent SHALL be fixed and reported, escaped line breaks SHALL be read as line breaks, and event text SHALL be folded to one line.
 - R-LIB-035: A tool SHALL accept a document as input, validate a whole batch first, run it in order, stop at the first failure, and give one result per batch, reading piped input only from a pipe or file.
-- R-LIB-036: The shared parser SHALL accept word-order swaps and singular or plural forms of every switch and a shared synonym list, SHALL name only the canonical switch in help, SHALL refuse an alias that matches two switches as ambiguous, and SHALL give did-you-mean candidates for anything else (Q-ALIAS).
+- R-LIB-036: The shared parser SHALL accept word-order swaps and singular or plural forms of every switch and a shared synonym list, SHALL name only the canonical switch in help, SHALL refuse an alias that matches two switches as ambiguous, and SHALL give did-you-mean candidates for anything else (Q-ALIAS), seeded with the owner's list (Q-SEED).
 - R-LIB-040: A hand-edited tool-maintained file SHALL be repaired only by deterministic rules, with a copy made first, each repair naming its step, and ambiguous content SHALL never be guessed.
 - R-LIB-041: Old formats SHALL be refused with the fix named, told apart from damage by schema and kind, without hiding the rest of the file set or stopping a long-running tool.
 - R-LIB-050: The YAML subset reader and writer SHALL preserve comments and key order and SHALL reject anything outside the subset.

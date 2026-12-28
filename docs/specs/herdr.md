@@ -157,6 +157,6 @@ The log `deliverer.yaml` (kind `agent-fleet-deliverer-log`, one file for every p
 
 Traces To: R-SEND-016
 
-Synonyms: for `check`, `prompt`, `run`, `--profile` is `--tui`; for `prompt` and `run`, `--message` and `--msg` are `--text`, `--text-file` is `--file`; for `check` and `prompt`, `--kind` and `--expect-kind` are `--expect-tui`, `--timeout` is `--wait`.
+Synonyms (beyond the shared list): for `check`, `prompt`, `run`, `--profile` is `--tui`; for `prompt` and `run`, `--text-file` is `--file`; for `check` and `prompt`, `--kind` and `--expect-kind` are `--expect-tui`, `--timeout` is `--wait`.
 The send tools have no `--from-role`, `--role`, `--external-caller`, or sender switch; the sender is derived.
 `-` reads standard input as a positional.

@@ -99,7 +99,7 @@ An id counter field, marked `x-id-counter` in the schema, holds the highest id a
 Every field derivable from others is not stored; `meta.updated` is rewritten on each write.
 
 Agent-only short records are NDJSON (the saved message only); a file a person may read is YAML or Markdown with YAML front matter.
-No command prints JSON.
+No command prints JSON unless asked with `--json`.
 
 Typed references `{type, id, tracker?, url?}` are used by the task file, the work log (`refs`), and the decision log (`blocks`, with its own list `card_ref_types`).
 Built-in types: `initiative`, `epic`, `feature`, `story`, `task`, `subtask`, `bug`, `spike`, `issue`, `pr`, `milestone`, `release`, `sprint`, `requirement`, `spec`, `project`, `component`, `module`, `area`, `system`, `document`, `section`, `book`, `part`, `chapter`, `scene`, `character`, `plot-thread`, `location`, `level`, `quest`, `mechanic`, `asset`, `encounter`, `build`, `other`.
@@ -109,7 +109,7 @@ The settings key `ref_types` adds types; an unknown type is `unknown_ref_type` (
 
 Traces To: R-LIB-020, R-LIB-021, R-LIB-022, R-LIB-023
 
-A command prints exactly one YAML document on standard output, with no text outside it and no JSON mode; `--text` is an optional human view generated from the same data.
+A command prints exactly one YAML document on standard output, with no text outside it; `--json` (synonyms `--format json`, `--output json`, on every tool) prints the same document as JSON, with the same keys and codes, and `--text` is an optional human view; both are generated from the same data.
 Keys, each present only when it applies:
 
 - `result`: for a command that changes something: `outcome` (`created`, `updated`, `removed`, `unchanged`, `refused`, `would_create`, `would_update`, `would_remove`, `would_repair`), `type`, `id`, `path`, `changes` (`field`, `old`, `new`).
@@ -237,6 +237,17 @@ The shared parser accepts, for every switch of every tool, a word-order swap (`-
 Help and usage name only the canonical switch.
 An alias that matches two switches is refused as ambiguous, with both as candidates, and anything else unmatched gets the did-you-mean candidates of the close-match rule.
 Each accepted alias is a `normalized` note.
+The shared list holds these tool-wide synonyms, each for its canonical switch:
+
+- `--desc` for `--description`, `--desc-append` for `--append-description`, `--desc-prepend` for `--prepend-description`.
+- `--add-dependency` and `--add-dep` for `--add-depends-on`, `--remove-dependency` and `--remove-dep` for `--remove-depends-on`.
+- `--grep` and `--query` for `--search`.
+- `--yes` for `--force`, the confirm switch of a destructive command.
+- `--timestamp` for `--at`, the backdating switch; `--date` together with `--time` on a command that takes `--at` is read as one `--at` timestamp.
+- `--wait-input-empty` and `--wait-until-input-empty` for `--wait`, the wait-for-empty-input switch of `herdr_send.py`.
+- `--path` for `--file`, `--state` for `--status`, `--message` and `--msg` for `--text`, `--day` for `--date`.
+- `--format json` and `--output json` for `--json`.
+A per-command table holds only a synonym that means something else elsewhere, such as `--reason` for `--blocked-reason` on `todos.py` (it is a real switch on the decision log); each tool's spec lists only its own.
 
 An unknown switch on a command that changes anything is refused before anything else, however close the name: error `unknown_switch`, exit 2, retryable, `subject` the unknown token, with close names as candidates only (BR-02) and a corrected remedy when exactly one synonym or alias resolves it; stripping a mistyped `--dry-run` would run the change.
 A command that changes nothing strips an unknown switch together with its value and emits exactly one `unknown_key_stripped` note before the read.

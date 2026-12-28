@@ -80,7 +80,7 @@ All commands take `--config`; there is no `init`.
 - `delete ID [ID ...] --force` removes entries; `delete --log [--date] --force` removes one day's file (today's, under its lock, without `--date`) but keeps its lock file and month folder; it leaves `last_entry` unchanged; an unknown ID deletes nothing.
   Without `--force` it refuses `force_required` (exit 17, `approval_required`) with the corrected command, to run only after the user approves; the tool never adds `--force` itself (the one exception to fixing clear intent).
 - `timezone [NAME --force]` as above.
-- Synonyms: for `add`, `add-history`, `append`, `--kind` is `--type` (and for `list` `--append-kind` is `--append-type`); for `append`, `--message` and `--note` are `--text`; for `list` and `export`, `--query` is `--search`, `--since` is `--from`, `--until` is `--to`, `--day` is `--date`; for `show` and `delete`, `--day` is `--date`.
+- Synonyms (beyond the shared list): for `add`, `add-history`, `append`, `--kind` is `--type` (and for `list` `--append-kind` is `--append-type`); for `append`, `--note` is `--text`; for `list` and `export`, `--since` is `--from` and `--until` is `--to`.
   Free-text switches: the title, `--body`, `--text`.
   `--to` defaults to today in the root zone when `--from` is given; `agent` and `by` are the derived caller.
 - Output is one YAML document: one day prints `file` and `log` (the date), several days print `files`; `export` prints Markdown.
