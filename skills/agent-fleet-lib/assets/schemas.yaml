@@ -30,3 +30,5 @@ schema_files:
   agent-fleet-decision-log: skills/decision-log/assets/decision-log-schema.yaml
   agent-fleet-todo-settings: skills/task-management/assets/todos-settings-schema.yaml
   agent-fleet-todo: skills/task-management/assets/todos-schema.yaml
+  agent-fleet-work-log-day: skills/work-log/assets/work-log-day-schema.yaml
+  agent-fleet-work-log-root: skills/work-log/assets/work-log-root-schema.yaml

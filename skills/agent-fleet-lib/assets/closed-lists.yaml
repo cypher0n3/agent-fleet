@@ -103,6 +103,8 @@ tracker_types:
   - other
 
 # The built-in kinds of a typed reference (docs/specs/task-management.md#ref-kinds); a board or a user may add more.
+
+# The built-in types of a typed reference (R-FMT-029); the `ref_types` setting adds a user's own.
 ref_types:
   - initiative
   - epic
@@ -156,3 +158,14 @@ card_ref_types:
   - pull_request
   - task
   - url
+# The type of a work log entry, and of what is appended to one.
+work_log_entry_types:
+  - done
+  - progress
+  - finding
+  - handoff
+  - note
+work_log_append_types:
+  - result
+  - landed
+  - note
