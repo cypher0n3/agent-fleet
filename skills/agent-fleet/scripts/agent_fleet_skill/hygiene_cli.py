@@ -76,18 +76,28 @@ def caps(arguments: dict, process: Process) -> tuple[int, int]:
     return wanted[0], wanted[1]
 
 
+def _areas(arguments: dict, process: Process) -> list[Path]:
+    """Return the folders to count in: each distinct `work_area` of the fleet's captains, else the working folder."""
+    if not arguments.get("fleet"):
+        return [process.cwd]
+    try:
+        areas = real_ports.work_areas(real_ports.policy_document(process.environ, str(arguments["fleet"])))
+    except FleetError:
+        areas = {}
+    return [Path(area) for area in dict.fromkeys(areas.values())] or [process.cwd]
+
+
 def _count(operation: tolerant_cli.Parsed, process: Process) -> dict:
     arguments = operation.arguments
     branch_cap, worktree_cap = caps(arguments, process)
-    start = real_ports.work_start(process.environ, str(arguments["fleet"]), process.cwd) if arguments.get(
-        "fleet") else process.cwd
-    config = fleet_config.load(arguments.get("config"), process.environ, start, arguments.get("fleet"))
     rows = []
-    for repository in hygiene_repos.repositories(config):
-        branches, worktrees = hygiene_repos.count(process.seams.run, process.environ, repository)
-        rows.append({"repository": repository.name, "branches": branches, "worktrees": worktrees,
-                     "branch_cap": branch_cap, "worktree_cap": worktree_cap,
-                     "over_cap": branches > branch_cap or worktrees > worktree_cap})
+    for area in _areas(arguments, process):
+        config = fleet_config.load(arguments.get("config"), process.environ, area, arguments.get("fleet"))
+        for repository in hygiene_repos.repositories(config):
+            branches, worktrees = hygiene_repos.count(process.seams.run, process.environ, repository)
+            rows.append({"work_area": str(config.work_root), "repository": repository.name, "branches": branches,
+                         "worktrees": worktrees, "branch_cap": branch_cap, "worktree_cap": worktree_cap,
+                         "over_cap": branches > branch_cap or worktrees > worktree_cap})
     over = [row["repository"] for row in rows if row["over_cap"]]
     document: dict = {"generated_at": time_forms.format_instant(process.clock()), "repositories": rows,
                       "summary": {"text": f"{len(over)} of {len(rows)} repositories over cap",

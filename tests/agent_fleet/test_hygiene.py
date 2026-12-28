@@ -105,6 +105,28 @@ class Counting(HygieneCase):
         self.assertEqual([row["repository"] for row in yaml_subset.loads(out.getvalue())["repositories"]],
                          ["alpha", "beta"])
 
+    def test_the_fleet_counter_loops_over_each_distinct_work_area_and_every_row_names_its_area(self):
+        other = self.root / "other"
+        for name in ("alpha", "gamma"):
+            (other / "repos" / name / ".git").mkdir(parents=True)
+        (other / "agents").mkdir()
+        self.git = Git({"alpha": (3, 1), "beta": (25, 2), "gamma": (1, 1)})
+        self.policy(f"captains:\n  - name: one\n    work_area: {self.root}\n  - name: two\n    work_area: {other}\n"
+                    f"  - name: three\n    work_area: {self.root}\n")
+        env = {key: value for key, value in self.env.items() if key != "AGENT_WORK_ROOT"}
+        process = hygiene_cli.Process(env, Path(tempfile.gettempdir()), lambda: START, io.StringIO(),
+                                      lambda pane: None, seams=hygiene_cli.Seams(self.git))
+        out = io.StringIO()
+        hygiene_cli.main(["--fleet", "qm"], out, io.StringIO(), process)
+        rows = yaml_subset.loads(out.getvalue())["repositories"]
+        self.assertEqual([(row["work_area"], row["repository"]) for row in rows],
+                         [(str(self.root), "alpha"), (str(self.root), "beta"), (str(other), "alpha"),
+                          (str(other), "gamma")])
+
+    def test_without_a_fleet_the_rows_name_the_work_root_as_their_area(self):
+        rows = self.run_tool().doc["repositories"]
+        self.assertEqual({row["work_area"] for row in rows}, {str(self.root)})
+
     def test_worktrees_over_their_cap_flag_too_and_the_cap_itself_is_not_over(self):
         self.git = Git({"alpha": (20, 21), "beta": (20, 20)})
         rows = self.run_tool("--branch-cap", "20", "--worktree-cap", "20").doc["repositories"]

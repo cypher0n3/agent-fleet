@@ -14,8 +14,9 @@ properties:
     items:
       type: object
       additionalProperties: false
-      required: [repository, branches, worktrees, branch_cap, worktree_cap, over_cap]
+      required: [work_area, repository, branches, worktrees, branch_cap, worktree_cap, over_cap]
       properties:
+        work_area: {type: string}
         repository: {type: string}
         branches: {type: integer, minimum: 0}
         worktrees: {type: integer, minimum: 0}
