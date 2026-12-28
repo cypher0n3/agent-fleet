@@ -34,11 +34,11 @@ These choices fill a gap that the requirements leave, and each can change withou
 2. The names of the switches that the requirements leave open, `--clean` for a clean relaunch and `--supersedes` for a replacement decision card, the closed list of session states `known`, `pending`, and `unknown`, and the decision-log switches `--fleet NAME` and `--strict` with `DECISION_LOG_STRICT`, the codes `session_pending` and `clean_fallback` (R-STATE-073, R-STATE-074).
 3. The monitor state file's shape: the keys, the seat record's fields, where each machine's state is stored, with the owning module of each key (R-STATE-040), where the owners listed in [Monitor State File](file-formats-agent-fleet.md#monitor-state-file) are specification choices.
 4. The one `ack WAKE_ID [--outcome CODE]` command that writes the stored state of a wake or a check, so that no tool reads an event back (R-STATE-026), where a later different outcome appends a new `ack` event and the latest one is stored, and the same outcome again is an `ignored` note.
-5. The decision that the work log day file stores no time zone name, since its folder suffix gives it (R-FMT-015).
-6. The loading mechanism: the two-root lookup, the generated entry bootstrap, and the `require_skill` function (R-PKG-005).
+5. Confirmed by the owner (Q-WLTZ): the decision that the work log day file stores no time zone name, since its folder suffix gives it (R-FMT-015).
+6. Confirmed by the owner (Q-LOAD): the loading mechanism: the two-root lookup, the generated entry bootstrap, and the `require_skill` function (R-PKG-005).
 7. The exit mapping of `fleet_notify.py note`: a note that was not shown exits `1`, with `card_written` and the `cause` in the result, where the old tool used its own number `4`.
 8. The work log's entry and append field `kind` is renamed `type`, with the switches `--type` and `--append-type`, because OQ-11 says `kind` names only a file format; the identity and seat records' TUI field is `tui`, matching herdr's `--tui` (Q-KIND).
-9. The zone table's `canonical` map, which lets the tool find a root's zone from a day folder's code when the root file is lost, since the day file no longer stores the zone.
+9. Confirmed by the owner (Q-WLTZ): the zone table's `canonical` map, which lets the tool find a root's zone from a day folder's code when the root file is lost, since the day file no longer stores the zone.
 10. The convention that a check tool whose result needs attention, such as a stale heartbeat, an open alert, an over-cap repository, or a missing need, exits `1` (`general_error`) with the findings in the document and no error record, as the decision log's `check` does, where each tool used its own number `3` before, and that a bad policy exits `integrity_failure` (16) and a bad fleet name or argument exits `usage_error` (2).
 11. The decision log's `set-status` command, which makes the `interim` and `deferred` transitions, and its switches `--supersedes`, `--duplicate-of`, `--revisit-at`, and `--interim-result`, since the requirements name the states and not the commands.
 12. The monitor state keys `readings`, `notional`, `notes`, and `send_exceptions`, their record shapes, their owning modules, and the `event_log.py exception` command, which store what the budget gate, the meter reader, the agent notes, and the send-exception audit read back from the event log today (R-STATE-026, R-STATE-040).
@@ -60,6 +60,10 @@ These choices fill a gap that the requirements leave, and each can change withou
 21. `absent` is an entry source and never a listed state, and the watch list's removal ends in the new final state `forgotten`.
 22. The one `delivery` event, with `data.recipient`, `data.outcome`, and optional `data.pool`, `data.alert`, and `data.topic`.
 23. The `ack` outcomes `read`, `acting`, `deferred`, and `declined` belong to a captain wake, and `acted`, `escalated`, and `none_needed` to a duty wake.
+24. The names of the TUI definition keys `ready`, `title`, `naming`, `quit`, and `trust`, with `trust.form` from `claude_json`, `codex_toml`, `grok_toml`, `cursor_marker`, and `trusted_list`, as [TUI Definitions](fleet-config.md#tui-definitions) defines them.
+25. The retryable error `template_unconfirmed`, exit `refused_retryable` (10), for a launch of a TUI that is not `verified`.
+26. Readiness counts `depends_on`: a task is ready when it is `pending` and each task it depends on is `done`, and `todos.py list --ready` is the one filter that decides it (R-TODOS-113, R-TODOS-114).
+27. A hang watch entry for a seat with no herdr name is the `pane` record, shown as `pane:<id>` on the command line, with its miss counter in the seat record keyed `pane:<id>@<fleet>`.
 
 ## Carried Material
 
@@ -68,3 +72,37 @@ These choices fill a gap that the requirements leave, and each can change withou
 2. The backend capacity requirements moved into their own document to keep the agent fleet requirements within the document length limit.
    No id changed.
 3. R-FLEET-118 is a removed requirement that keeps its number, so no specification traces to it, and the not-carried requirements of [Moved Requirements](../requirements/moved-requirements.md) are traced in [Moved Specifications](moved-specifications.md).
+
+## Agent Fleet Tool Inventory
+
+Traces To: R-FLEET-130
+
+This is a snapshot of the scripts that the agent-fleet specifications define, and which origin branches hold them, taken on 2026-12-27.
+The branch `feat/agent-fleet-daemon-extras` does not exist on origin, so nothing is marked for it.
+The abbreviations are `fleet` for `feat/agent-fleet`, `state` for `feat/agent-fleet-state`, and `budget` for `feat/agent-fleet-budget`.
+Every script is under `skills/agent-fleet/scripts/` unless it says otherwise.
+
+These scripts are present.
+
+- `agent_mail.py`, with its library `mail.py` and the `mail` shim: [Agent Mail](agent-mail.md); on fleet, state, and budget.
+- `event_log.py`: [File Formats](file-formats-agent-fleet.md#event-log) and [Agent Fleet](agent-fleet.md); on fleet, state, and budget.
+- `fleet_agents.py`: [Fleet Configuration](fleet-config.md); on fleet, state, and budget.
+- `fleet_monitor.py`, the daemon: [Agent Fleet](agent-fleet.md); on state and budget.
+- `meter_reader.py`: [Agent Fleet](agent-fleet.md#meter-reader); on state and budget.
+- `fleet_budget.py`: [Fleet Budget](fleet-budget.md); on state and budget.
+- `fleet_notify.py`: [Fleet Notifications](fleet-notifications.md); on budget only.
+
+These scripts are missing from every branch.
+
+- `fleet_monitor_policy.py`, the policy tool with its `set`, `check`, `watch`, and `notional-gate` commands: [Agent Fleet](agent-fleet.md).
+  The notional gate's command line lives here as `fleet-monitor-policy notional-gate`, and the module `notional_gate.py` of the package `agent_fleet_skill` has the gate's logic on state and budget, but no script calls it.
+- `seat_watch.py`, the seat watcher: [Agent Fleet](agent-fleet.md#fleet-monitor-daemon).
+- `fleet_monitor_watchdog.py`, the outside watchdog: [Agent Fleet](agent-fleet.md).
+- `fleet_setup_check.py`, including the finding for a pool with no running watch timer (R-FLEET-193): [Fleet Setup Check](fleet-setup-check.md).
+- `kickoff.py`: [Agent Fleet](agent-fleet.md).
+- `fleet_backends.py`: [Backend Capacity](backend-capacity.md).
+- `fleet_meta.py` and `repo_hygiene.py`: [Meta Repositories](meta-repos.md).
+- `fleet_search.py`: [Fleet Search](fleet-search.md).
+- `skills_sync.py` and `fleet_unit_move.py`: [Moved Specifications](moved-specifications.md).
+
+The scripts of the other skills, `herdr_send.py`, `todos.py`, `decision_log.py`, `work_log.py`, and `refresh_timezone_codes.py`, belong to their own skills and branches and are not in this list.

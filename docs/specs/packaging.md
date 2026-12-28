@@ -33,6 +33,7 @@ The external-skills installer of the host skills collection links each folder th
 One git source entry that names this repository's address therefore installs all six skills side by side, including `agent-fleet-lib`.
 The host skills collection owns the source entry, the installer, and the update of the clone.
 This repository holds no installer, no sync check, and no host-specific configuration.
+Installing all the skills together this way is the documented, supported setup, and a split install, with some skills in another skills root, still works through the two-root lookup of [Locating Sibling Skills](#locating-sibling-skills) (Q-LOAD).
 
 ## Locating Sibling Skills
 
