@@ -306,31 +306,41 @@ Traces To: R-LIB-040, R-LIB-041
 
 A tool that is the only writer of a YAML file repairs hand edits through `file_repair.load_repaired(path, kind, tool, stream, dry_run)`, `load_held`, `editing`, and `save_copy`.
 Files in scope: the decision log, the task file, the policy, the hang watch list (a map of captain to unique agent names, no schema), and the event log.
+Each in-scope file names the commands whose run repairs it: the mutating commands of the decision log and `todos.py` except `init`, policy `set`, hang watch `watch add` and `watch remove`, and event log `append`, `exception`, and `ack`.
+`editing(path, kind, tool, stream, dry_run)` holds the lock while a command edits the file and yields the repaired data, so a mutating command locks and reads the file once.
+`save_copy(path, tool, original)` makes the repair copy for a tool that repairs a file outside `load_repaired`, such as the work log's root file.
+A kind is data the tool passes to the helper: a schema or validation function, a canonical timestamp form, and the derivable fields.
 The monitor state, the fleet configuration, the backend registry, and the saved-message queue are not repaired; readers other than the owner refuse an invalid file.
 The procedure:
 
-1. Parse without the lock; a duplicate key whose two values are equal (compared as parsed, nearest earlier line at the same indent in the same parent) drops the later one; any other parse failure is ambiguous.
+1. Parse without the lock; a duplicate key whose two values are equal (a single-line value by its text, a block scalar or nested value by the value each occurrence parses to on its own, so two bodies are never merged; compared against the nearest earlier line at the same indent in the same parent, so an identical line in a sibling mapping never counts) drops the later occurrence with any lines indented under it and the file is parsed again; any other parse failure is ambiguous.
 2. Normalize in memory; when nothing changed, write and print nothing.
 3. Take the owner's lock, read and normalize again, and use only what the second read finds.
 4. Validate with the schema and the tool's checks; a failure is ambiguous and nothing is written.
 5. With `--dry-run`, report each repair as a `would_repair` note and write nothing, taking no lock.
-6. Otherwise save the repair copy, write through the tool's writer, and report each repair as a `repaired` note (`file`, `what`).
+6. Otherwise save the repair copy, write through the tool's writer, and report each repair as a `repaired` note (`file`, `what`), the repairs of one run before the copy line.
+   A repair copy that cannot be made is an error (exit 1) and the file is left unchanged.
 
-Read commands never write, lock, or copy; they may normalize their view in memory.
+Read commands never write, lock, or copy; they may normalize their view in memory, so an owning reader sees the same original drift on repeated reads until an explicit mutation writes it.
 Repairable drift, only where exactly one meaning is plausible:
 
 - What `yaml_lite` repairs (flow collections, a BOM, CRLF), and an event log `detail` re-quoted double.
-- Key order moved to the schema's order (`step: key_order`), enum case, and `close_match` of an enum (never for ids and names).
+- Key order moved to the schema's order (`step: key_order`, one `repaired` note per file with `what` `put the keys in the schema's order`; a key the schema does not list keeps its relative order after the listed keys; the hang watch list and the event log have no key order; each tool writes a schema'd kind's keys in the schema's order, so a file the current tools wrote is never drift), enum case, and `close_match` of an enum (never for ids and names).
 - A timestamp moved to the stored form (a `normalized` note), duplicate keys with equal values, and a duplicated hang-watch entry.
-- Old `kind` keys that did not name a file format, renamed to `tui`, `type`, or `state`; and the settings `ref_kinds`, `card_ref_kinds`, `evidence_kinds`, `assignee_kinds`, and `kinds` read as `ref_types`, `card_ref_types`, `evidence_types`, `assignee_types`, and `tuis` (`step: key_synonym`; the header `kind` is never renamed).
+- Old `kind` keys that did not name a file format are renamed, and in no other field:
+  - `tui`: in an agent entry, a seat record, an identity record, and a notional seat.
+  - `type`: in a work log entry or append, a budget record or alert, an evidence record, a backend load record, a mapping of an item, and a typed reference (a task `refs` entry, a work log `refs` entry, and a card's `blocks` entry).
+  - `state`: in an input box reading.
+  - The settings `ref_kinds`, `card_ref_kinds`, `evidence_kinds`, `assignee_kinds`, and `kinds` read as `ref_types`, `card_ref_types`, `evidence_types`, `assignee_types`, and `tuis` (`step: key_synonym`; the header `kind` is never renamed).
 - Derivable fields (`step: derived`): the decision log `meta.last_ruling` below the highest ruling, and a saved message `sent` with no `ended_at` taking its `sent_at`.
 
 Ambiguity never guesses and never drops content: it fails with exit 1 and an error whose `subject` is the file and line and whose remedy names the one edit that fixes it.
-Ambiguous: differing duplicate values, an unknown key, a reference to a missing item (a task dependency on a missing task is dropped by the task tool), a parse or schema failure, and a string equal to two enum values ignoring case.
-The one exception is a task whose `status_history` does not end on its `status`: the file is not failed; a `field_conflict` note names the task, changes to that task are refused retryable, and every other task stays editable.
+Ambiguous: differing duplicate values, an unknown key, a reference to a missing item (a task dependency on a missing task is dropped by the task tool), a parse or schema failure, a string equal to two enum values ignoring case, and a timestamp outside the accepted forms.
+The error's line is the offending key's line from `yaml_lite`, else the line the kind's `locate` function finds, else line 1; differing duplicate keys are reported at the later line with both line numbers.
+The one exception is a task whose `status_history` does not end on its `status`: the file is not failed; a `field_conflict` note names the task, changes to that task are refused retryable, and every other task stays editable; the remedy is to hand-edit `status` back to the last history status or add the missing entry.
 
-The repair copy is the original bytes at `${TMPDIR:-/tmp}/agent-tool-repair/<tool>/<compact local time>-<file name>` (`-1`, `-2` on a clash), private to the user, written before any change, and announced by a `saved_original` note whose remedy says to move it somewhere permanent.
-No copy, backup, or other file is ever written beside a maintained file.
+The repair copy is the original bytes at `${TMPDIR:-/tmp}/agent-tool-repair/<tool>/<compact local time>-<file name>` (`<tool>` is the script name without `.py`, `<compact local time>` is `YYYYMMDDTHHMMSS` with the offset, and a clash adds `-1`, `-2`), private to the user, written before any change, and announced by a `saved_original` note whose remedy says to move it somewhere permanent.
+No copy, backup, or other file is ever written beside a maintained file; the `.bak` copies of the hang watch list and the event log's rotation files are unchanged, as the history of a deliberate command.
 
 Old-format refusal.
 `file_check.read_header(path, expected_kind)` is the only code that decides a file is old.
@@ -351,13 +361,15 @@ Anything outside the subset is rejected with the line, never read differently fr
 
 YAML subset.
 
-- One block mapping or sequence at column zero; an empty document loads `None`; a root `{}` or `[]` loads empty.
-  UTF-8; a BOM is dropped; CRLF is read as LF, remembered in `yaml_newline`, and written back as CRLF; `dump` translates nothing.
-- Spaces only; keys plain or quoted, unique, never resolving to a non-string; a key with no value is `null`; a sequence under a key may sit at the key's column or deeper; a sequence item is a scalar or a mapping starting on the `-` line; a sequence directly in a sequence is rejected; an optional `---` opens.
+- One block mapping or sequence at column zero; an empty or comment-only document loads `None`; a root `{}` or `[]` loads empty.
+  UTF-8; a BOM is dropped; CRLF is read as LF, remembered in `yaml_newline`, and written back as CRLF (a file mixing CRLF and LF is written with CRLF throughout, any other with LF); `dump` translates nothing.
+- Spaces only; keys plain or quoted, unique, never resolving to a non-string (spaces between a plain key and its colon are not part of the key and are kept on write, and a quoted key is followed directly by its colon); a key with no value is `null`; a sequence under a key may sit at the key's column or deeper; a sequence item is a scalar or a mapping starting on the `-` line; a sequence directly in a sequence is rejected; an optional `---` opens.
 - Scalars follow the YAML 1.2 core schema (dates stay strings).
-  A plain scalar may hold `:` not followed by a space; quoted scalars use the standard escapes; block scalars `|` and `>` take `-` or `+` chomping and no indentation indicator; a whitespace-only line in a block scalar holds at most the block indent.
+  A plain scalar may hold `:` not followed by a space; quoted scalars use the standard escapes; block scalars `|` and `>` take `-` or `+` chomping and no indentation indicator; a whitespace-only line in a block scalar holds at most the block indent, and one holding a tab, or any one before the first content line (the indentation is not yet known), is rejected; a whitespace-only line holding a tab outside a block scalar and a quoted scalar with text after its closing quote are rejected.
 - Flow collections on one line are repaired to block style (`yaml_repairs` lists their lines); `{}` and `[]` are kept, `[ ]` and `{ }` repaired.
-  A plain scalar inside a flow collection holds no `:`, `,`, bracket, or brace.
+  A flow collection holds scalars and nested flow collections, after `key:` or as a `- {...}` item; quoted scalars inside may hold commas, colons, brackets, braces, and `#`, and a plain scalar holds none of `:`, `,`, bracket, or brace.
+  A flow mapping entry is `key: value` with a space after the colon, or `key:` for null, and a trailing comma is allowed; a sequence directly in a sequence, a `key: value` pair inside a flow sequence, an empty entry, and a duplicate or non-string key are rejected.
+  `yaml_repairs` lists only the outermost repaired collection's line, and a trailing comment on it stays on that line when dumped.
 - Comments and blank lines belong to the entry on the next content line; trailing comments to their entry; those before the first and after the last content line are the header and footer.
 - Rejected: anchors, aliases, tags, directives, explicit keys, `@` and backtick, a second document, `...`, tabs in indentation, inconsistent indentation, a plain scalar continued on the next line, and a plain scalar containing `:` followed by space or ending in `:`.
 
@@ -365,14 +377,16 @@ Round trip.
 `load` returns `CommentedMap` and `CommentedSeq` (dict and list subclasses).
 Loading then dumping an unchanged document is byte-identical apart from whitespace-only lines and a final newline.
 A scalar keeps its spelling while its value is unchanged; a changed value is canonical.
-Key order is insertion order; deleting a key drops its comments; a sequence remembers each item's style by position.
-Canonical output: two-space indent, first key of a sequence item on the `-` line, a new sequence matching the nearest loaded sequence's indent.
+Key order is insertion order and a new key goes last; `del`, `pop`, `popitem`, and `clear` on a `CommentedMap` drop the removed keys' comments and spelling, so a re-added key is written fresh; a mapping item keeps its comments when it moves within or between sequences, and a scalar keeps its spelling and comments only while its position still holds the same value; a sequence remembers each item's style by position.
+Canonical output: two-space indent, first key of a sequence item on the `-` line, a new sequence matching the nearest loaded sequence's indent (two spaces under its key when no loaded sequence is above it).
 `dump` writes a string plain only when unambiguous (not empty, no edge space or leading indicator, no `:` or `#`, not a YAML 1.1 boolean or number, date, or timestamp); otherwise single-quoted, or double-quoted with control characters; a multi-line string is a literal block (`|-` or `|`), or double-quoted when a block would lose edge whitespace or when it ends in two or more newlines.
 
 Schema subset.
 `validate` raises `SchemaValidationError` with the JSON path of the first failure, `iter_errors` returns all, `resolve` follows local `$ref`.
 Supported: annotations (`$schema`, `$id`, `$comment`, `title`, `description`, `default`, `examples`, `format`), `$defs` and `$ref` into the same schema, `type` (one or a list; a boolean is never a number), `enum`, `const`, `properties`, `required`, `additionalProperties`, `items`, `uniqueItems`, `minLength`, `maxLength`, `pattern` (`re.search`), `minimum`, `maximum`, `oneOf`.
-Other keywords raise `SchemaError` when reached.
+Other keywords raise `SchemaError` when reached; a subschema validation never reaches (under an unused `$defs` entry or a property the instance lacks) is not inspected.
+A float with no fraction counts as an integer for `type`, and `additionalProperties` is a boolean or a schema.
+A string outside its `enum` goes through the value steps of input repair (punctuation, case, separator, and the `x-aliases` domain dictionary) before the file is refused, and a repaired file is written back at the next save.
 Conventions: a schema describes the whole file with `schema` and `kind` as required constants; `$ref: "closed-lists#/<list>"` stands for an enum of that list.
 Extensions: `x-format` (`instant` or `address`, asserted), `x-id-counter`, and `x-aliases` (names the alias domain of an enum, used by stored-file repair together with `default` for a missing property).
 
@@ -384,7 +398,7 @@ Traces To: R-LIB-053
 POSIX `flock` is used where available, and the kernel drops it when the holder dies.
 Without `flock` the sidecar is created exclusively with a writer token, stale after 60 seconds, removed only by its own writer or by a waiter holding an exclusively created `.lock.break` file after re-checking staleness; the holder must finish within the stale limit.
 A waiter fails with `lock_timeout` (30 seconds by default), changing nothing; once held, a dead writer's temporary files beside the target are removed.
-`write_text_atomic(path, text, mode=None)` writes a temporary file beside the target, syncs it, renames it over the target, then syncs the directory.
+`write_text_atomic(path, text, mode=None)` writes a temporary file beside the target (with `mode`, else the target's permissions), syncs it, renames it over the target, then syncs the directory.
 Readers take no lock.
 Lock states: `free`, `held`, `stale` (sidecar mode only), `breaking`; transitions `acquire`, `release`, `age_exceeds_limit`, `waiter_claims_breaker`, `sidecar_removed`, `breaker_acquires`.
 
