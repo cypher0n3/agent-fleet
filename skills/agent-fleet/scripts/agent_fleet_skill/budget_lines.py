@@ -177,7 +177,8 @@ def projection(recent: list[Sample], used: float, now: datetime, step: float, en
     """Return the usage range at the day's end and at `resets_at`, from the rate over the last three hours.
 
     `ends` is E and `resets_at`, `lines` is D and T, and `limit` is where the pool is exhausted (100, or the cap).
-    A baseline under three hours long states `baseline_hours`, and one under one hour gives `projection: unknown`. The usage ranges and `exhausts_at` follow the specification.
+    A baseline under three hours long states `baseline_hours`, and one under one hour gives
+    `projection: unknown`.
     """
     base = _baseline(recent, now, day_begin)
     hours = 0.0 if base is None else (now - base.read_at).total_seconds() / 3600
