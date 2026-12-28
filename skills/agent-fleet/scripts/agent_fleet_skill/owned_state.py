@@ -92,7 +92,8 @@ def empty_pool_notional() -> dict:
 class StateAccess:
     """One monitor state file: where it is, the schema it is checked against, and how a missing one starts.
 
-    `create` returns the body of a new file; None starts it empty, which only `PARTIAL_SCHEMA` accepts.
+    `create` returns the body of a new file; None never creates one, so a missing file is `file_missing` (the daemon
+    owns the file's start).
     """
 
     path: Path
@@ -118,5 +119,5 @@ class StateAccess:
         def apply(body: dict) -> None:
             change({key: body.setdefault(key, copy.deepcopy(DEFAULTS[key])) for key in keys})
 
-        body = envelope.update(self.path, self.schema, apply, self.create or dict)
+        body = envelope.update(self.path, self.schema, apply, self.create)
         return {key: body[key] for key in keys}

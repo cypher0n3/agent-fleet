@@ -25,7 +25,7 @@ def start(grants: dict, record_id: str, read_at: str, baseline: float) -> bool:
     entry = ensure(grants, record_id)
     if entry["status"] != "granted":
         return False
-    GRANT.transition(entry, "started", subject=record_id)
+    GRANT.transition(entry, "started", field="status", subject=record_id)
     entry["started_at"], entry["baseline"] = read_at, baseline
     return True
 
@@ -39,6 +39,6 @@ def settle(grants: dict, records: list[dict], now: datetime) -> list[str]:
         entry = ensure(grants, record["id"])
         wanted = budget_records.status_of(record, entry, records, now)
         if entry["status"] != wanted and entry["status"] in ("granted", "started"):
-            GRANT.transition(entry, wanted, subject=record["id"])
+            GRANT.transition(entry, wanted, field="status", subject=record["id"])
             moved.append(record["id"])
     return moved

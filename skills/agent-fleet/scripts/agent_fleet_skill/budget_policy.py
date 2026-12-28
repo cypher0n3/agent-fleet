@@ -242,6 +242,4 @@ def load(path: Path, kind_timeouts: Mapping[str, int] | None = None) -> tuple[Bu
         body = yaml_subset.loads(text)
     except yaml_subset.YamlError as error:
         raise FleetError("yaml_invalid", f"{path}: {error}", subject=str(path), line=error.line) from error
-    if not isinstance(body, dict):
-        raise _invalid(f"{path} is not a mapping", path)
     return parse(body.get("budget", {}), kind_timeouts), body
