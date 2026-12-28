@@ -40,11 +40,11 @@ class SystemdTests(unittest.TestCase):
         self.assertTrue(service["Service"]["ExecStart"].endswith("fleet_budget.py check-in --fleet %i"))
         self.assertEqual((timer["Timer"]["OnCalendar"], timer["Timer"]["Persistent"]), ("hourly", "true"))
 
-    def test_the_hygiene_count_runs_hourly_and_writes_its_result_file_and_exit_1_is_not_a_failure(self):
+    def test_the_hygiene_count_runs_hourly_and_writes_its_result_file_and_exit_1_is_a_failed_run(self):
         service, timer = (read_unit(name) for name in unit_templates.systemd_files("hygiene"))
         self.assertTrue(service["Service"]["ExecStart"].endswith(
             "repo_hygiene.py --fleet %i --result %S/quartermaster/hygiene.yaml"))
-        self.assertEqual(service["Service"]["SuccessExitStatus"], "1")
+        self.assertNotIn("SuccessExitStatus", service["Service"])
         self.assertEqual((timer["Timer"]["OnCalendar"], timer["Timer"]["Persistent"]), ("hourly", "true"))
 
     def test_the_seat_watch_runs_at_minutes_zero_and_thirty_and_a_held_lease_is_not_a_failure(self):
