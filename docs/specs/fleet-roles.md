@@ -83,7 +83,7 @@ Growing a standalone captain into a full fleet is the same deployment step witho
 
 ## Trusted Relays and Routine Work
 
-Traces To: R-ROLE-008
+Traces To: R-ROLE-008, R-ROLE-012
 
 Two optional top-level configuration keys apply to every captain:
 

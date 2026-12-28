@@ -72,7 +72,7 @@ Each step returns its changes, which `update` reports (the ref step as `refs cle
 
 ## Status
 
-Traces To: R-TASK-009, R-TASK-010, R-TASK-011
+Traces To: R-TASK-009, R-TASK-010, R-TASK-011, R-TASK-018
 
 Machine: `models.TASK`; `status` is required and matched ignoring case.
 
@@ -154,7 +154,7 @@ Traces To: R-TASK-013, R-TASK-014
 
 ## Listing
 
-Traces To: R-TASK-015
+Traces To: R-TASK-015, R-TASK-019
 
 `list [KIND]` (kind `all` by default, `unassigned` for tasks with no assignee, or the assignee kind) walks the tree; in scope are tasks whose status equals `--status` or, with none, `pending`, `in_progress`, `blocked`, `in_review`; subtasks are visited when a status filter is given or the parent is in scope.
 Filters: `--priority`, `--tag`, `--repo`, `--ref`/`--any`, `--search` (shared matcher over title, description, and effective ref ids joined by line breaks), and `--ready`: status `pending` and every `depends_on` id names a `done` task (a `cancelled` or `superseded` dependency leaves it not ready); the fleet's dispatch and no-idle checks use `list --ready` and never read dependency lists.

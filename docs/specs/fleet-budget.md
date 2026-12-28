@@ -260,7 +260,7 @@ The gate shows the hint when it answers, and a captain may run `hints` before de
 
 ## Backend Registry
 
-Traces To: R-BND-001, R-BND-002
+Traces To: R-BND-001, R-BND-002, R-BND-012
 
 The registry `backends.yaml` (kind `agent-fleet-backend-registry`; one top-level `backends` key holding the entry list) is one host-wide file at `$XDG_CONFIG_HOME/agent-fleet/backends.yaml` (default `~/.config/agent-fleet/backends.yaml`), named by `backends.registry` in a fleet policy.
 It is private configuration; the public repository ships only `backend-registry-schema.yaml` and `backend-registry-example.yaml`.
@@ -274,6 +274,7 @@ Each entry is one local backend or one cloud account or plan.
   An agent with no `backend` counts against the one cloud entry listing its kind; several entries means the agent's entry must name its backend, and validation reports that.
 - Both: optional `notes` (at most 500 characters; read by captains and the quartermaster, acted on by no tool, printed by `usage` and `show`, omitted from wakes) and optional `lane_limits`: list of `holder` (string, unique), `lanes` (integer at least 0; shown in wakes), `agents` (integer at least 0; allocation; default `lanes`; enforced at seat start), and `ruling` (`<log-id>:<number>`, naming the quartermaster's, admiral's, or acting captain's decision log).
 The sum of limits need not equal `lanes`.
+Load and health checks read a host's status or metrics endpoint and never its system journal or service logs, which can hold secrets such as partial API keys.
 Policy keys: `backends.holders` (default the fleet name; the first with a limit wins), `backends.timeout_seconds` (integer at least 1, default 3, bounds each load read).
 The policy refuses `seats.local`.
 `backend_check.every_seconds` (default 900, at least 60) and `backend_check.limit_seconds` (default 60, at least 1) govern the suspect check below.

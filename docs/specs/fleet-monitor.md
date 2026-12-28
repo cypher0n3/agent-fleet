@@ -13,9 +13,11 @@ Each skill tool is called by its installed path `python3 <skills root>/<skill>/s
 Traces To: R-MON-001, R-MON-002
 
 `fleet_monitor.py` (`fleet-monitor`, the daemon) does one tick at a time: read the fleet, evaluate wake conditions, maybe deliver one prompt, always log the decision.
+The daemon holds `~/.local/state/fleet-monitor/<fleet>/daemon.lock` without waiting, so a second monitor for the same fleet writes nothing and exits `lock_held` 12 with an error saying another monitor already runs for the fleet; `status` takes no lock.
+`fleet_monitor.py` takes `--agents-dir` as a synonym for `--agents-root`.
 `fleet_monitor_policy.py` (`fleet-monitor-policy`) is the one validating writer of `policy.yaml`: `show`, `get`, `set`, `unset`, `prompt`, `check`, `watch`, and `notional-gate`; a direct edit never takes effect because start and reload validate.
 
-- `set` takes one or more KEY VALUE pairs, applies them to one copy, validates once, and writes once (an odd count is a usage error); `set KEY --file PATH` takes one key and multi-line values; keys required together (such as `quartermaster` and `quartermaster_inbox`) are set in one call.
+- `set` takes one or more KEY VALUE pairs, applies them to one copy, validates once, and writes once (an odd count is a usage error); `set KEY --file PATH` (synonym `--from-file` for `--file`) takes one key and multi-line values; keys required together (such as `quartermaster` and `quartermaster_inbox`) are set in one call.
 - `unset` takes dotted keys (a setting, a section, or an indexed list item such as `captains.1`), removes them in the order given from one copy, validates once, and writes once, all or nothing; a key the policy does not hold changes nothing and succeeds; it refuses, writing nothing, a required key, a key under `budget.grants`, an operator-only budget key from inside a herdr pane, and any removal whose result is invalid (one half of a quartermaster pair; name both keys in one call).
 - `prompt [KEY]` is read-only and prints each `prompt.*` key with its `key`, `text` in use, and `source` (`override` when the policy holds non-empty text, else `default`); an unknown key lists the valid ones; a schema key the policy lacks is an `ignored` note.
 - Setting a field at the next free index of a list adds an item (a captain is seeded from its `work_area`, with the first unused name of `captain`, `captain2`, and so on and the first unused `worker_workspace_id` of `w1`, `w2`, and so on; an item of any other list, such as `schedule.duties`, starts empty, so one `set` gives all its required fields).
@@ -37,6 +39,7 @@ Policy keys (the schema `policy-schema.yaml` is the one definition; defaults in 
 - `urgent_push` (admiral or quartermaster) is a string the daemon splits as `shlex` does and runs without a shell, for a real emergency; absent means no push.
 - `notify`: `desktop` (`auto`), `urgency`, `hung_excerpt` (true), `quiet_hours`, `notes`.
 - `prompt.*` text overrides (`header`, `verify_pointer` for every wake, `evidence_pointer` for a wake with evidence, `backend_pointer` for a wake with the Backends section, `review_pointer` for the backlog review, `duties_pointer` for `routine_duties`, `duty:<name>`, and `duty_flagged` wakes, `no_idle_violation`) replace pointer lines, a set `header` adds a line above `WAKE: <reasons>`, overrides count toward message length, and an empty value means the built-in text.
+  A policy that already sets a `prompt.*` key keeps its old text until the key is cleared with `fleet-monitor-policy set prompt.<key> ''`, and the skill's upgrade note says so.
   The built-in texts live in the daemon, and every wake keeps at least one pointer to the captain's "Handling a WAKE".
 - Operator-only budget keys (refused from inside a pane): `budget.small_adjustment_max_percent` and every `budget.pools[]` entry's whole entry, `name`, `money`, `meter`, `allowance`, and `fleet_override`; `budget.over_pace_percent`, `budget.behind_pace_percent`, and `budget.quiet_hours` are not operator-only.
 Removed keys (`prompting.backlog_review_seconds`, `prompting.review_seconds`, `gates.running_review_max_agents`, `quartermaster_captain`, `seats.local`, a `budget` under `admiral` or `quartermaster`) make a policy an old format; a policy holding the first three loads and `check` and the daemon's log name them as ignored.
@@ -152,6 +155,7 @@ The relaunch commands update the seat record under the state file's lock, and th
 
 Traces To: R-MON-011
 
+On every wake the captain first runs `decision_log.py list --strict --status answered --since <previous wake time>` (no `--fleet`), applies each answer that changes dispatch or todos, and updates the board before dispatching.
 A wake may end "no action" only after this order:
 
 1. Mine the board, markers, and evergreen pool tasks first.
@@ -267,13 +271,13 @@ Tools (each a script in `skills/agent-fleet/scripts/`):
   It exits 0 after a lease, 2 for a bad fleet name, and 16 for a bad policy.
   It emits `seat_new` (`agent`, `pane`) and `seat_gone` (adds `reason` `closed`, `exited`, `released`, `pane_vanished`, `missing`) plus an `error` event (`message`) for a failed edit or log write; service lines use component `seat-watch` and the closed events `seat_new`, `seat_gone`, `lease_start`, `lease_end`, `stream_up`, `stream_down`, `herdr_down`, `herdr_up`, `lock_held`, and `error`.
 - `repo_hygiene.py`: for each declared repository in each captain's work area (the children of a meta fleet when the configuration has a `meta` block, an uninitialized child being a failed count that points at the `sync` recipe; linked-worktree checkouts under `repos/` are skipped), counts branches (`git for-each-ref refs/heads`) and worktrees (`git worktree list`, including the main) against the caps.
-  Exit 0, or 1 when over a cap (findings in the document) or a count fails (an error record); the configuration loads for the derived fleet and an unloadable one is exit 16; read-only; run from an hourly timer; kickoff uses the same library.
+  Exit 0, or 1 when over a cap (findings in the document) or a count fails (an error record); the configuration loads for the derived fleet and an unloadable one is exit 16; read-only; takes `--max-branches` for `--branch-cap`, `--max-worktrees` for `--worktree-cap`, and `--output` for `--result` as synonyms; run from an hourly timer; kickoff uses the same library.
   The result file (kind `agent-fleet-hygiene`) holds `generated_at` and `repositories` (`work_area`, `repository`, `branches`, `worktrees`, `branch_cap`, `worktree_cap`, `over_cap`).
 - `event_log.py`, with three commands.
   `append` takes events from the closed name list, checks `data` keys, folds line breaks, validates the file after every append and restores the previous content when validation fails, and refuses an empty `detail` where one is required or any other non-printable character.
   `exception` takes `--id --target --wrapper-error --result` (results `delivered`, `not-delivered`, `unknown`), stores it in `send_exceptions`, and allows a later final observation under the same id.
   `ack WAKE_ID [--outcome CODE]` records receipt at once, sets the wake or check state in the monitor state under lock, and appends an `ack` event with `wake_id` and optional `outcome`.
-Specified only as interfaces, built elsewhere: the heavy-run lock (expiring lease, holder identity), the budget ledger, and a host change runbook helper.
+Interfaces held by other components: the heavy-run lock (expiring lease, holder identity), the budget ledger, and a host change runbook helper.
 
 ## Monitor State
 
@@ -306,7 +310,8 @@ The event names are these.
 - health (`degraded`, `recovered`, `notify`, `delivery`, `alert_opened` (`alert`, `class`, `subject`), `alert_closed` (`alert`, `class`, `reason`), `note`, `send_exception`).
 Other events' `data` keys: lane events `agent`, `old`, `new`; rename events `old`, `new`, `count`; `agent_entry_change` `agent`, `key`, `old`, `new`; `backend_add` and `backend_remove` `backend`, `type`; `backend_set` and `backend_unset` `backend`, `field`, `old`, `new`; limit events `backend`, `fleet`, `old`, `new`; launch events the relaunch record; `ack` `wake_id` and optional `outcome`.
 The monitor's heartbeat (`at`, `next_tick_due`) is written after every completed tick (a tick that completes with a skip still writes it); the stale threshold is the planned sleep (at least `tick_seconds`, at most 3600) plus one `tick_seconds` (two tick intervals without `next_tick_due`), so a daemon sleeping through herdr backoff raises `herdr_unreachable`, not `daemon_stale`.
-At each tick start the daemon compares the previous heartbeat with the clock and a stale one adds a `heartbeat_stale` warning to its first wake; `fleet-monitor status` prints `heartbeat`, `age_seconds`, `tick_seconds`, the stale result, the resolved notify mode and reason, active notifier degraded states, and counts of `notify.notes` `sent` and `held` over the last 24 hours, exiting 0 when fresh and 1 (`general_error`) when stale, absent, or unreadable.
+At each tick start the daemon compares the previous heartbeat with the clock and a stale one adds a `heartbeat_stale` warning to every wake of that tick.
+`fleet-monitor status` prints `heartbeat`, `age_seconds`, `tick_seconds`, the stale result, the resolved notify mode and reason, active notifier degraded states, and counts of `notify.notes` `sent` and `held` over the last 24 hours, exiting 0 when fresh, 1 (`general_error`) when stale, absent, or unreadable, 2 on a malformed fleet name, and 16 on a bad policy.
 
 ## Outside Watchdog
 
@@ -361,7 +366,7 @@ The result holds `key`, `level`, `outcome`, `shown`; exit 0 shown, 1 not shown (
 
 Traces To: R-MON-025
 
-`fleet-monitor-policy notional-gate SEAT --tui T --model M --effort E [--pool P] [--backend B]` is the one authority that opens a notional seat; the captain declares the facts at gate time and opens the seat with exactly them; the gate runs at each wake, and a later denying reading stops a running notional seat.
+`fleet-monitor-policy notional-gate SEAT --tui T --model M --effort E [--pool P] [--backend B]` (synonyms `--reasoning-effort` for `--effort` and `--budget-pool` for `--pool`) is the one authority that opens a notional seat; the captain declares the facts at gate time and opens the seat with exactly them; the gate runs at each wake, and a later denying reading stops a running notional seat.
 Rules in order, the first decision ends it:
 
 1. A seat on a readable `local` registry entry is local and allowed only when the backend has room in the fleet's allocation.

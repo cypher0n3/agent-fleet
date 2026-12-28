@@ -43,7 +43,7 @@ Resume uses the kind's `session_source` (a `herdr agent get` field or a regex ov
 
 ## Kickoff
 
-Traces To: R-FLEET-005
+Traces To: R-FLEET-005, R-FLEET-011
 
 `kickoff.py` (`python3 <skills root>/agent-fleet/scripts/kickoff.py`, usage in `references/kickoff-usage.md`) runs at the start of every task and after compaction, from the agent's own folder, instead of trusting memory; it prints YAML.
 Kickoff prints these sections.
@@ -74,7 +74,7 @@ A meta fleet follows [Meta Repositories](meta-repos.md): children come from `.gi
 
 ## Agent Mail
 
-Traces To: R-MAIL-001, R-MAIL-002, R-MAIL-003
+Traces To: R-MAIL-001, R-MAIL-002, R-MAIL-003, R-MAIL-004
 
 `agent_mail.py` sends, lists, reads, drains, and deletes inbox files; its library is `mail.py` (send path and inbox files) and `mail_cli.py`, with a top-level `mail` shim so herdr imports it as `mail`.
 Paths come from the shared reader; a missing agent folder, `_inbox/`, `read/`, and `.gitignore` are created through the shared helper with `created` notes (existing files unchanged, an existing inbox gains only what it lacks), for `send`, `list`, `read`, and `delete` of any map agent.
@@ -84,9 +84,10 @@ With no fleet, or no name source matching a key, or herdr unable to name the pan
 `fleet-monitor` and names starting `operator` are reserved (the daemon alone is `fleet-monitor`, accepted only outside a pane).
 A message is `<id>.md` with the inbox front matter in the shared library (OQ-17e; id = compact local time with offset, sender name, and slug of the title, no recipient; the slug lowercases the title, turns each run outside `a-z0-9` into one hyphen, trims, keeps at most 40 characters, and is `message` when nothing is left.
 An alert with no subject uses its class), written atomically (hidden temporary file in the inbox, synced, then hard-linked to its name, failing rather than replacing) and never changed afterward; `subject` is omitted when absent.
+The common front matter fields, in order, are `schema`, `kind`, `message_kind`, `id`, `from`, `to`, `sent`, `subject`, `in_reply_to`, and `pane` (the sender's herdr pane, when known).
 An id is matched ignoring case, by a unique leading part (an ambiguous part lists the matches; an exact id wins; an unread item beats a read one with the same id; a trailing `.md` is read as the id with a `normalized` note); a sender or id name outside letters, digits, `.`, `_`, and `-` is refused, and a same-second clash appends `-2`, `-3`.
 
-- `send AGENT (--text TEXT | --file PATH) [--subject TEXT]` writes the message and prints `id` and `path` (exactly one of text and file; empty is refused); `--body` is a synonym of `--text`, `--text-file` of `--file`, `--title` of `--subject`, and `--to` with a different positional recipient is a usage error.
+- `send AGENT (--text TEXT | --file PATH) [--subject TEXT] [--in-reply-to ID]` writes the message and prints `id` and `path` (exactly one of text and file; empty is refused; `--in-reply-to` sets `in_reply_to`, the id of the message the reply answers, which is omitted when absent and refused when outside the id characters); `--body` is a synonym of `--text`, `--text-file` of `--file`, `--title` of `--subject`, and `--to` with a different positional recipient is a usage error.
 - `list [AGENT] [--all|--full]` prints unread items oldest first (`items` of `id`, `message_kind`, `from`, `sent`, `subject`, `state`, `path`; hidden files and folders are not items; `--all` adds `read/` and removes the cap) with a `summary`; without `AGENT` it uses the cwd's agent with `note_default`.
 - `read ID [--keep]` prints the whole document, flushes, then moves it to `read/`; `drain [AGENT] [--limit N]` prints unread items oldest first (default `mail.drain_limit`, else 10; below 1 refused), moving each to `read/` only after printing, and reports `remaining_unread` with a `drain` remedy; `delete ID [--force]` moves to `read/` (already read stays, `already_read`) or with `--force` removes it (the skill requires the user's explicit approval).
   `read` prints a `result` record of the item's `list` fields with the post-move `state` and `path` and `text` without front matter; `drain` prints `items` of the `read` fields (empty for an empty inbox; a dry run prints them unmoved) and, like `list`, uses the cwd agent when `AGENT` is absent, with `note_default`; `delete` prints a `result` with `id`, `path`, and `outcome` (`moved`, `removed`, `already_read`, `would_move`, `would_remove`); `kind` is never listed.
@@ -100,7 +101,7 @@ Mail settled with the owner: anyone may read another's mail; `.gitignore` is add
 
 ## Fleet Search
 
-Traces To: R-FLEET-007
+Traces To: R-FLEET-007, R-FLEET-010
 
 `fleet_search.py` searches decision logs, work logs, boards, and inboxes together and writes nothing; the shared matcher (`text_search`) also serves `list --search` of `decision_log.py`, `work_log.py` (also `export`), and `todos.py`.
 Patterns: `-e PATTERN` (repeatable) and the positional pattern; joined into one alternation, each compiled alone first so an invalid one is named (a usage error for search, an argument error for `list`); `-F` plain text; `-i`, `-s`, `-S` (last wins.
@@ -153,7 +154,7 @@ The rename output holds these fields.
 
 ## Setup Check
 
-Traces To: R-SETUP-001, R-SETUP-002, R-SETUP-003, R-SETUP-004
+Traces To: R-SETUP-001, R-SETUP-002, R-SETUP-003, R-SETUP-004, R-SETUP-005
 
 `fleet_setup_check.py [--config PATH] [--dry-run] [--all|--full]` reports local fleet setup and the safe fixes it made, in one setup session; it uses the shared reader, check report, and `cli_tolerance`, runs every check after a failure, and `--dry-run` creates nothing (each safe fix is a `would_create` note).
 A `fleets.yaml` with one entry needs no fleet name; with several, the fleet comes from `FLEET_MONITOR_FLEET`, and with none the check exits 2 naming it.

@@ -58,7 +58,7 @@ The decision log's default file is `{root}/_data/decisions.yaml` and its `record
 
 ## Agent Folders and Lanes
 
-Traces To: R-CFG-007, R-CFG-008
+Traces To: R-CFG-007, R-CFG-008, R-CFG-023
 
 A lane groups peers doing one kind of work (`builders`); a peer is one agent in it (`builder1`).
 
@@ -132,7 +132,7 @@ A name clashing with a lane is refused without creating its home, and a missing 
 An existing non-directory or unreadable configured root stays an error.
 Absent peers' declared lanes group and clash, and a declared lane is compared to a folder only when that home exists.
 For `fleets.yaml` only the selected fleet changes.
-Backend source: an agent's entry alone names its backend and the registry's `type` says local or cloud; the daemon finds each captain's entries through its `work_area`, matches them to the live listing by lowercase herdr name, and rereads on change; with the file missing or invalid it counts that area's agents as cloud and names the error in the next wake.
+Backend source: an agent's entry alone names its backend and the registry's `type` says local or cloud; the daemon finds each captain's entries through its `work_area`, matches them to the live listing by lowercase herdr name, and rereads on change; with the file missing or invalid it counts that area's agents as cloud and names the error in the next wake; nothing about the match is stored in fleet state.
 Changes: the operator edits the file directly or any captain or the operator uses the tool; the tool logs each change (`agent_entry_change`: `agent`, `key`, `old`, `new`); an entry grants nothing (budget, allocation, and lane rules still apply); a captain moving an agent to another model for longer than a task updates the entry in the same step; a captain launches, relaunches, and stops with `fleet_agents.py agent` and runs `agent check` at kickoff; roster files stay banned.
 
 ## Generated Commands and TUI Definitions

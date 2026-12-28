@@ -96,7 +96,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 
 - R-TASK-001: The task tool SHALL provide the file, task, and subtask commands with documented exit codes.
 - R-TASK-002: Writers SHALL take turns with a lock timeout, readers SHALL NOT wait, and every change SHALL be confirmed.
-- R-TASK-003: `init` SHALL create an empty file and SHALL NOT overwrite one, and a missing file SHALL be named.
+- R-TASK-003: `init` SHALL create an empty file and SHALL NOT overwrite one, and a missing file SHALL be named, and SHALL accept an optional `--title` for the file title.
 - R-TASK-004: A malformed structure SHALL be refused on load, the schema and dependencies SHALL be checked on load, every write SHALL be validated first, and comments and layout SHALL be kept.
 - R-TASK-005: Task ids SHALL be generated or custom, unique, and renamable to a free id with references updated.
 - R-TASK-006: Subtasks SHALL have an existing parent, a move SHALL never create a loop, removal SHALL need recursion for subtasks and drop dependencies, and clean SHALL remove done tasks and report each.
@@ -111,6 +111,8 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-TASK-015: Listing SHALL show open tasks by default, with filters, order, ready filter, search, and refs rollup.
 - R-TASK-016: Dry run SHALL write nothing and report the change, and output SHALL follow the other tools.
 - R-TASK-017: `todos update` SHALL append or prepend text to a description with a blank line between the old and new text, SHALL set the description when none exists, and SHALL refuse the combination with `--description` (Q-DESC, Q-DESC-2).
+- R-TASK-018: `todos.py update` SHALL accept `--reason TEXT`, which sets `blocked_reason` when the target status is `blocked` and `reason` when it is `cancelled`, so a task is blocked or cancelled in one call, and SHALL refuse `--reason` for any other target status.
+- R-TASK-019: `todos.py list` SHALL accept `unassigned` as an assignee kind and list the tasks with no assignee.
 
 ## Agent Fleet Requirements
 
@@ -123,13 +125,17 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-FLEET-007: A fleet search SHALL cover decision logs, work logs, boards, and inboxes with ranked hits.
 - R-FLEET-008: A fleet SHALL be renamed by one resumable command with checks first and by-hand steps listed.
 - R-FLEET-009: Each failure class SHALL map to one mechanism, and the known limits SHALL be documented.
+- R-FLEET-010: A fleet search SHALL print one YAML document.
+- R-FLEET-011: Kickoff SHALL print its sections in one fixed order.
 - R-MAIL-001: One tool SHALL send, list, read, drain, and delete inbox messages.
 - R-MAIL-002: Agent names SHALL ignore case, only agents SHALL have inboxes, and missing paths SHALL be created.
 - R-MAIL-003: Messages SHALL say who and when, reading SHALL NOT destroy, and there SHALL be one sending path.
+- R-MAIL-004: A reply SHALL carry the id of the message it answers, set with the send switch `--in-reply-to ID`.
 - R-SETUP-001: A read-only setup check SHALL report every area and drive one setup session.
 - R-SETUP-002: The check SHALL cover the listed areas, scope seats to the fleet, and report an error summary.
 - R-SETUP-003: Setup SHALL ask for agent names and roles, one question at a time, record answers in the configuration, and compare policy captain names with the agents map.
 - R-SETUP-004: The setup check SHALL ask whether to install the optional `agent-relaunch` command into `~/.local/bin` and SHALL remember a refusal (Q-RELAUNCH).
+- R-SETUP-005: The setup check SHALL print one YAML document.
 
 ## Configuration Requirements
 
@@ -155,11 +161,13 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-CFG-020: A user SHALL be able to type `! agent-relaunch`, with no arguments or prompts, in any named herdr agent pane, in a fleet or not, and get the same agent back with a clean context, its model and reasoning level kept, started detached, with one line printed before the quit and, on failure, a shell prompt and the reason (Q-RELAUNCH, Q-RELAUNCH-intent).
 - R-CFG-021: The agent tool SHALL let an agent relaunch itself, and no other action on itself (Q-RELAUNCH).
 - R-CFG-022: Each TUI definition SHALL record where to read the current model and reasoning level and whether `!` runs a shell command, confirmed by its live check (Q-RELAUNCH, Q-RELAUNCH-bang).
+- R-CFG-023: Converting an agent to a lane SHALL accept `--add N` to add peers, SHALL NOT write the lane's shared `AGENTS.md`, and SHALL change nothing on a repeat.
 
 ## Monitor Requirements
 
 - R-MON-001: One daemon and one policy tool SHALL run the fleet monitor, instanced by fleet.
 - R-MON-002: The policy tool SHALL be the one validating writer, validated at write, start, and reload, and removed keys SHALL make a policy an old format.
+  Removing a policy key the policy does not hold SHALL change nothing and succeed.
 - R-MON-003: The hang watch SHALL track agents by name with a pane-id fallback and SHALL hold only name-to-captain mappings.
 - R-MON-004: Seats SHALL be watched by a lease-bound watcher and a hygiene counter.
 - R-MON-005: A captain wake SHALL pass fixed preconditions in a fixed order.
@@ -197,6 +205,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-BUD-007: Writing records SHALL follow the grant guard and the tolerant-input rules.
 - R-BUD-008: A pool's window SHALL carry the vendor's reset, with drift and early reset detected.
 - R-BUD-009: A stale or unknown meter SHALL be loud, never zero.
+  The first such run of a day, and the first run that recovers, SHALL each be reported to the quartermaster as one budget alert.
 - R-BUD-010: A meter command SHALL be limited to an allowlist and SHALL be reported down only after repeated failures.
 - R-BUD-011: Day lines SHALL rebase at midnight and follow waking hours, and a target MAY be due before the reset.
 - R-BUD-012: Projections SHALL respect the meter's step.
@@ -220,6 +229,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-BND-009: One tool SHALL manage the registry and show a cross-fleet capacity view.
 - R-BND-010: Only the admiral, a configured quartermaster, or the operator SHALL change the registry, and resource authority SHALL stay on one host.
 - R-BND-011: A suspect backend SHALL be rechecked without disturbing a working seat.
+- R-BND-012: Load and health checks SHALL read a host's status or metrics endpoint and SHALL NOT read its journal or service logs.
 
 ## Role Requirements
 
@@ -234,6 +244,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-ROLE-009: A fleet SHALL have a name, and an agent identity SHALL include the fleet.
 - R-ROLE-010: Senders SHALL be names with fleets, reserved names SHALL be refused, and the cutover SHALL be one release.
 - R-ROLE-011: Channel choice SHALL have one home: native first, then the wrapper, then audited direct herdr.
+- R-ROLE-012: A relayed message SHALL NOT be an approval, and a relay SHALL NOT grant one.
 - R-ENVOY-001: An envoy SHALL be an owner-facing role that grills the owner one question at a time.
 - R-ENVOY-002: No captain SHALL dispatch to an envoy unless the owner said to or the envoy asked, and agents SHALL message an envoy only for owner items.
 - R-ENVOY-003: An envoy SHALL be a meta agent by default, and setup SHALL ask about an envoy.
@@ -249,6 +260,8 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-META-007: A pin SHALL be refused unless every precondition holds.
 - R-META-008: A pin SHALL need gate evidence for exactly the pinned commit.
 - R-META-009: Meta checks SHALL run on worktrees and report every error.
+  A command run by a meta check SHALL run without a shell within a time limit and SHALL NOT stop the run on failure.
+  The lint, check and test tooling SHALL exit 0 with no errors and 1 with any.
 - R-META-010: The worktree layout SHALL be configurable and enforced.
 - R-META-011: The meta repository SHALL have one linear history committed on `main`.
 - R-META-012: A meta commit SHALL be made under the meta lock by a helper and SHALL use no trailer.
