@@ -17,6 +17,7 @@ from pathlib import Path
 
 from agent_fleet_lib import envelope, schema_lite
 from agent_fleet_lib.errors import FleetError
+from agent_fleet_lib.repair_copy import RepairCopy
 
 from .context import Context
 from .pending import Store
@@ -41,7 +42,7 @@ def log(ctx: Context, store: Store, event: str, **detail: object) -> None:
         store.root.mkdir(parents=True, exist_ok=True, mode=0o700)
         schema = schema_lite.load_schema(SCHEMA_PATH)
         envelope.update(path, schema, lambda body: _append(body, record, ctx.clock()),
-                        create=lambda: {"records": []})
+                        create=lambda: {"records": []}, copying=RepairCopy("herdr"))
     except (FleetError, OSError) as error:
         sys.stderr.write(f"herdr deliverer log failed: {error}\n")
 

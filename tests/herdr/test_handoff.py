@@ -8,7 +8,10 @@ folder).
 
 import contextlib
 import io
+import os
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from agent_fleet_lib import envelope
@@ -42,6 +45,16 @@ class LogTests(HandoffCase):
         self.assertEqual(found[1]["detail"], {"message_id": "a", "steer": "enter:agent_handles"})
         self.assertEqual((found[0]["pane"], found[0]["at"]), ("w1:p2", instant(EPOCH)))
         self.assertTrue(handoff.log_path(self.store).read_text(encoding="utf-8").startswith("schema: 1\n"))
+
+    def test_a_repaired_log_keeps_a_copy_of_its_original_before_it_is_written_back(self):
+        handoff.log(self.ctx, self.store, "started")
+        path = handoff.log_path(self.store)
+        path.write_text(path.read_text(encoding="utf-8").replace("event: started", "event: STARTED"), encoding="utf-8")
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"TMPDIR": tmp}):
+            handoff.log(self.ctx, self.store, "sent", message_id="a")
+            copies = list(Path(tmp, "agent-tool-repair", "herdr").iterdir())
+        self.assertEqual(len(copies), 1)
+        self.assertEqual([r["event"] for r in self.records()], ["started", "sent"])
 
     def test_the_log_is_cut_at_the_rotation_size_dropping_records_older_than_a_week(self):
         with mock.patch.object(handoff, "LOG_ROTATE", 3):

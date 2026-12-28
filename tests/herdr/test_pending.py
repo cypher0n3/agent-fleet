@@ -289,7 +289,7 @@ class RepairTests(StoreCase):
         self.store.mark_sent("a", EPOCH + 2, tier=1)
         self._without_ended_at()
         self.assertEqual(self.store.records()[0]["ended_at"], instant(EPOCH + 2))
-        self.assertEqual([(n["code"], n["step"]) for n in self.store.notes], [("repaired", "default_filled")])
+        self.assertEqual([(n["code"], n["step"]) for n in self.store.notes], [("repaired", "derived")])
 
     def test_a_dropped_or_dead_record_with_no_ended_at_is_refused_with_the_remedy(self):
         for ending in ("drop", "kill"):
