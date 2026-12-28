@@ -122,6 +122,9 @@ codes:
   - code: validation_failed
     retryable: true
     exit: refused_retryable
+  - code: wake_not_found
+    retryable: true
+    exit: general_error
   - code: work_root_not_found
     retryable: true
     exit: refused_retryable

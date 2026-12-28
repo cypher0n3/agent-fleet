@@ -59,6 +59,7 @@ note_codes:
   - dropped
   - field_conflict
   - folded_breaks
+  - ignored
   - normalized
   - output_not_saved
   - repaired
@@ -133,7 +134,26 @@ held_causes:
   - quiet_hours
   - rate_limit
 
-# The error codes of a meter reading (docs/specs/file-formats.md#closed-lists).
+# The outcome codes of an `ack` event (docs/specs/agent-fleet.md#wake-identity and #outcome-checks).
+ack_outcomes:
+  - acted
+  - acting
+  - declined
+  - deferred
+  - escalated
+  - none_needed
+  - read
+
+# The conditions of a degraded component of the monitor state file (docs/specs/state-machines-agent-fleet.md#daemon-health).
+degraded_conditions:
+  - heartbeat_stale
+  - herdr_unreachable
+  - old_format_file
+  - policy_invalid_reload
+  - seat_watch_stream_dropped
+  - state_file_unwritable
+
+# The meter error codes (docs/specs/file-formats.md#closed-lists).
 meter_error_codes:
   - command_failed
   - command_timeout
@@ -144,3 +164,15 @@ notify_results:
   - failed
   - sent
   - skipped
+
+# The outcome codes that end a no-idle check (docs/specs/state-machines-agent-fleet.md#captain-no-idle-check).
+reset_outcomes:
+  - blocked_card
+  - board
+  - duty_acted
+  - duty_escalated
+  - duty_none_needed
+  - fleet_full
+  - minimum_working
+  - motion
+  - notional

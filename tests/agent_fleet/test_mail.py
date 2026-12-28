@@ -89,7 +89,7 @@ class SendTests(FleetCase):
 
     def test_an_unknown_sender_is_a_usage_error(self):
         env = {**self.env, "HERDR_PANE_ID": "w1:p2"}
-        for pane_name in (None, lambda pane: None, lambda pane: "stranger"):
+        for pane_name in (lambda pane: None, lambda pane: "stranger"):
             run = self.call("send", "worker2", "--text", "x", env=env, pane_name=pane_name)
             self.assertEqual((run.status, run.error["code"]), (2, "usage"), run.out)
         self.assertEqual(self.call("send", "worker2", "--text", "x").status, 2)
@@ -349,10 +349,10 @@ class DrainDeleteTests(Mailbox):
         home.mkdir()
         self.assertEqual(self.ok("read", first, "--agent", "worker1", cwd=home).doc["result"]["text"], "body 0")
 
-    def test_wake_files_and_alerts_are_listed_by_their_kind_and_a_wake_read_becomes_read(self):
+    def test_wake_files_and_alerts_are_listed_by_their_kind_and_a_wake_read_is_moved_unchanged(self):
         paths = inbox.ensure(self.config, "Captain", False, [])
         wake = {"message_kind": "wake", "id": "", "from": "fleet-monitor@demo", "to": "captain@demo",
-                "sent": "2026-12-27T10:00:00-05:00", "state": "unread", "expires": "2026-12-27T12:00:00-05:00",
+                "sent": "2026-12-27T10:00:00-05:00", "expires": "2026-12-27T12:00:00-05:00",
                 "reasons": [{"code": "routine_duties", "subject": "captain@demo"}]}
         alert = {"message_kind": "alert", "id": "", "from": "fleet-monitor@demo", "to": "captain@demo",
                  "sent": "2026-12-27T10:00:01-05:00", "key": "k", "class": "missing_captain", "state": "open",
@@ -365,7 +365,7 @@ class DrainDeleteTests(Mailbox):
         read = self.ok("read", wake_id, "--agent", "captain").doc["result"]
         self.assertEqual(read["message_kind"], "wake")
         stored = inbox.read_item(Path(read["path"]), False)
-        self.assertEqual(stored.front["state"], "read")
+        self.assertEqual(("state" in stored.front, stored.unread), (False, False))
 
     def test_an_old_format_file_is_refused_naming_the_file(self):
         paths = inbox.ensure(self.config, "worker1", False, [])

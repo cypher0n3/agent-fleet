@@ -18,18 +18,17 @@ import contextlib
 import os
 import re
 import secrets
-from collections.abc import Iterator
+from collections.abc import Container, Iterator
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
 from agent_fleet_lib import file_check, time_forms, yaml_subset
 from agent_fleet_lib.errors import FleetError
-from agent_fleet_lib.fileio import read_text, write_text_atomic
+from agent_fleet_lib.fileio import read_text
 from agent_fleet_lib.fleet_config import FleetConfig
 from agent_fleet_lib.input_repair import MAX_CANDIDATES
 from agent_fleet_lib.locked_file import locked
-from agent_fleet_lib.machine_tables import WAKE_FILE
 from agent_fleet_lib.records import note
 from agent_fleet_lib.schema_lite import check, schema_for
 
@@ -203,13 +202,13 @@ def lock(paths: Paths) -> contextlib.AbstractContextManager:
     return locked(paths.inbox / LOCK_NAME) if paths.inbox.is_dir() else contextlib.nullcontext()
 
 
-def _free(paths: Paths, base: str) -> tuple[str, Path]:
-    """Return the first id from `base`, then `base-2`, `base-3`, ..., that no inbox or `read/` file holds."""
+def _free(paths: Paths, base: str, taken: Container[str] = ()) -> tuple[str, Path]:
+    """Return the first id from `base`, then `base-2`, `base-3`, ..., that no inbox or `read/` file or `taken` holds."""
     number = 1
     while True:
         found = base if number == 1 else f"{base}-{number}"
         target = paths.inbox / f"{found}.md"
-        if not target.exists() and not (paths.read / f"{found}.md").exists():
+        if found not in taken and not target.exists() and not (paths.read / f"{found}.md").exists():
             return found, target
         number += 1
 
@@ -219,28 +218,51 @@ def would_write(paths: Paths, moment: datetime, sender: str, title: str | None) 
     return _free(paths, message_id(moment, sender, title))[1]
 
 
+def _stage(paths: Paths, found: str, front: dict, body: str) -> Path:
+    """Write the text of message `found` to a hidden synced temporary file in the inbox and return its path."""
+    temporary = paths.inbox / f".{found}.{os.getpid()}-{secrets.token_hex(4)}.tmp"
+    with open(temporary, "w", encoding="utf-8", newline="") as handle:
+        handle.write(render({**front, "id": found}, body))
+        handle.flush()
+        os.fsync(handle.fileno())
+    return temporary
+
+
 def write_new(paths: Paths, moment: datetime, sender: str, title: str | None, front: dict, body: str) -> Path:
     """Write a message file and return its path; no existing file is replaced, and a file is never changed after.
 
-    The text goes to a hidden synced temporary file in the inbox and takes its name by a hard link, which fails
-    rather than replace a file; a clash with a file written at the same moment takes the next `-<n>` (OQ-17e).
+    The text takes its name by a hard link, which fails rather than replace a file; a clash with a file written at
+    the same moment takes the next `-<n>` (OQ-17e).
     """
     base = message_id(moment, sender, title)
-    temporary = paths.inbox / f".{base}.{os.getpid()}-{secrets.token_hex(4)}.tmp"
+    while True:
+        found, target = _free(paths, base)
+        temporary = _stage(paths, found, front, body)
+        try:
+            os.link(temporary, target)
+        except FileExistsError:
+            continue
+        finally:
+            temporary.unlink(missing_ok=True)
+        return target
+
+
+def allocate(paths: Paths, moment: datetime, sender: str, title: str | None, taken: Container[str] = ()) -> str:
+    """Return a message id that no inbox file and no member of `taken` holds, before any file is written."""
+    return _free(paths, message_id(moment, sender, title), taken)[0]
+
+
+def write_with_id(paths: Paths, found: str, front: dict, body: str) -> Path:
+    """Write the message file of the already allocated id `found`; a file that appeared since is a conflict."""
+    target = paths.inbox / f"{found}.md"
+    temporary = _stage(paths, found, front, body)
     try:
-        while True:
-            found, target = _free(paths, base)
-            with open(temporary, "w", encoding="utf-8", newline="") as handle:
-                handle.write(render({**front, "id": found}, body))
-                handle.flush()
-                os.fsync(handle.fileno())
-            try:
-                os.link(temporary, target)
-            except FileExistsError:
-                continue
-            return target
+        os.link(temporary, target)
+    except FileExistsError as error:
+        raise FleetError("config_conflict", f"{target} was written by another process", subject=str(target)) from error
     finally:
         temporary.unlink(missing_ok=True)
+    return target
 
 
 def target_name(folder: Path, name: str) -> Path:
@@ -253,15 +275,5 @@ def target_name(folder: Path, name: str) -> Path:
 
 
 def mark_read(item: Item, target: Path) -> None:
-    """Move an unread item to `target` in `read/`; a wake file's `state` moves with it, written in the same step.
-
-    A wake file that is `unread` becomes `read`; one already `superseded` or `expired` keeps that state (it is the
-    reason it is in `read/`). Anything else is moved unchanged.
-    """
-    front = item.front
-    if front["message_kind"] == "wake" and front.get("state") == "unread":
-        WAKE_FILE.check("unread", "read", subject=item.id)
-        changed = yaml_subset.loads(yaml_subset.dumps(front))
-        changed["state"] = "read"
-        write_text_atomic(item.path, render(changed, item.body))
+    """Move an unread item to `target` in `read/`; the file is not changed, its folder is its read state (R-FMT-013)."""
     os.rename(item.path, target)

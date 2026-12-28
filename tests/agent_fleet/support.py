@@ -18,6 +18,8 @@ def load(name):
 
 SCRIPTS_TOOL = Path(__file__).resolve().parents[2] / "skills" / "agent-fleet" / "scripts"
 mail, mail_cli, inbox = load("mail"), load("mail_cli"), load("inbox")
+entry_cli, entries, roles, tuis = load("entry_cli"), load("entries"), load("roles"), load("tuis")
+wakes, duties = load("wakes"), load("duties")
 
 ZONE = timezone(timedelta(hours=-5))
 START = datetime(2026, 12, 27, 10, 0, 0, tzinfo=ZONE)
@@ -83,12 +85,16 @@ class FleetCase(unittest.TestCase):
         """Move the clock forward."""
         self.now += timedelta(**delta)
 
-    def call(self, *argv, env=None, cwd=None, stdin=None, pane_name=None):
-        """Run the command line with the fixed clock and return the run."""
+    def entry(self, *argv, **kwargs):
+        """Run `fleet_agents.py` with the fixed clock and return the run."""
+        return self.call("entry", *argv, tool=entry_cli, **kwargs)
+
+    def call(self, *argv, env=None, cwd=None, stdin=None, pane_name=lambda pane: None, tool=mail_cli):
+        """Run a tool's command line, `agent_mail.py` unless `tool` says otherwise, with the fixed clock."""
         out, err = io.StringIO(), io.StringIO()
         process = mail_cli.Process(self.env if env is None else env, cwd or self.dir, lambda: self.now,
                                    stdin or io.StringIO(), pane_name)
-        status = mail_cli.main(list(argv), out, err, process)
+        status = tool.main(list(argv), out, err, process)
         return Run(status, out.getvalue(), err.getvalue())
 
     def ok(self, *argv, **kwargs):

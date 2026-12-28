@@ -4,11 +4,13 @@ Satisfies R-STATE-001 to R-STATE-004 and R-STATE-015 (closed states and transiti
 waiting states), R-STATE-007 (the published tables equal these, checked by tests/test_published_tables.py),
 R-STATE-023 and R-STATE-024 (decision card), R-STATE-053 to R-STATE-055 (task), R-STATE-044 to
 R-STATE-047 (backend), R-STATE-030 (uncertain wake), R-STATE-032 to R-STATE-035 (seat), R-STATE-001 to
-R-STATE-004 (lock and grant).
+R-STATE-004 (lock and grant), R-STATE-027 to R-STATE-029 (no-idle check), R-STATE-060 to R-STATE-063
+(routine duties), R-STATE-015 (daemon health, wake tick).
 
 The specification names an owning module for each table (`models.TASK`, `states.CARD`, `backends.BACKEND`,
-`wake_delivery.WAKE_RECORD`, `seat_state.SEAT_STATE`, `locked_file.LOCK`, `grants.GRANT`); PUBLISHED maps
-that name to the table, and the owning module imports its table from here.
+`wake_delivery.WAKE_RECORD`, `seat_state.SEAT_STATE`, `locked_file.LOCK`, `grants.GRANT`, `noidle.CHECK`,
+`degraded.DAEMON`, `wake_cycle.WAKE_TICK`, `reasons.ROUTINE_DUTIES`);
+PUBLISHED maps that name to the table, and the owning module imports its table from here.
 """
 
 from __future__ import annotations
@@ -209,17 +211,97 @@ ALERT = Machine(
     },
 )
 
+CHECK = Machine(
+    "check",
+    ("no_check", "window_open", "reprompt_owed", "admiral_notified", "operator_card_open", "hung_before_wake",
+     "reset"),
+    ("reset",),
+    [
+        rule("no_check", "window_open", "eligible_wake_delivered"),
+        rule("window_open", "reset", "outcome_seen"),
+        rule("window_open", "reset", "fleet_full"),
+        rule("window_open", "reset", "minimum_working"),
+        rule("window_open", "reprompt_owed", "window_passed_miss_1"),
+        rule("reprompt_owed", "window_open", "violation_wake_delivered"),
+        rule("window_open", "admiral_notified", "window_passed_miss_2_with_admiral"),
+        rule(("window_open", "admiral_notified"), "operator_card_open", "window_passed_miss_3"),
+        rule(("window_open", "admiral_notified"), "operator_card_open", "window_passed_miss_2_without_admiral"),
+        rule(("window_open", "admiral_notified"), "operator_card_open", "pane_hung"),
+        rule("no_check", "hung_before_wake", "hung_one_window"),
+        rule("hung_before_wake", "operator_card_open", "card_opened"),
+        rule(("operator_card_open", "hung_before_wake", "admiral_notified", "reprompt_owed"), "reset", "outcome_seen"),
+        rule(("operator_card_open", "hung_before_wake", "admiral_notified", "reprompt_owed"), "reset", "fleet_full"),
+        rule(("operator_card_open", "hung_before_wake", "admiral_notified", "reprompt_owed"), "reset",
+             "minimum_working"),
+    ],
+    waiting={
+        "window_open": "the window passes or an outcome is seen",
+        "reprompt_owed": "a wake delivers the reminder",
+        "admiral_notified": "the next window passes or an outcome is seen",
+        "operator_card_open": "an outcome is seen, or the operator answers the card",
+        "hung_before_wake": "the card opens or an outcome is seen",
+    },
+)
+
+DAEMON = Machine(
+    "daemon",
+    ("starting", "running", "backing_off", "stopped"),
+    (),
+    [
+        rule("starting", "running", "first_tick_done"),
+        rule("running", "backing_off", "herdr_unavailable"),
+        rule("backing_off", "running", "herdr_available"),
+        rule(("starting", "running", "backing_off"), "stopped", "exit"),
+        rule("stopped", "starting", "start"),
+    ],
+    waiting={"starting": "the first tick completes", "backing_off": "herdr answers again"},
+)
+
+_TICK_RESULTS = ("captain_missing", "captain_missing_backoff", "send_backoff", "board_unreadable", "skipped",
+                 "delivered", "not_delivered", "error")
+
+WAKE_TICK = Machine(
+    "wake_tick",
+    ("tick_start", *_TICK_RESULTS),
+    _TICK_RESULTS,
+    [
+        rule("tick_start", "captain_missing", "lookup_found_no_seat"),
+        rule("tick_start", "captain_missing_backoff", "lookup_backing_off"),
+        rule("tick_start", "send_backoff", "send_backing_off"),
+        rule("tick_start", "board_unreadable", "board_read_failed"),
+        rule("tick_start", "skipped", "precondition_failed"),
+        rule("tick_start", "delivered", "send_sent"),
+        rule("tick_start", "not_delivered", "send_not_sent"),
+        rule("tick_start", "error", "tick_error"),
+    ],
+)
+
+ROUTINE_DUTIES = Machine(
+    "routine_duties",
+    ("idle", "due", "delivered"),
+    (),
+    [
+        rule("idle", "due", "cadence_period_passed"),
+        rule("due", "delivered", "routine_duties_wake_delivered"),
+        rule("delivered", "idle", "wake_stamped"),
+    ],
+    waiting={"due": "delivery", "delivered": "the cadence period"},
+)
+
 PUBLISHED = {
     "seat_state.SEAT_STATE": SEAT_STATE,
     "locked_file.LOCK": LOCK,
     "grants.GRANT": GRANT,
     "backends.BACKEND": BACKEND,
+    "degraded.DAEMON": DAEMON,
+    "noidle.CHECK": CHECK,
+    "reasons.ROUTINE_DUTIES": ROUTINE_DUTIES,
+    "wake_cycle.WAKE_TICK": WAKE_TICK,
     "wake_delivery.WAKE_RECORD": WAKE_RECORD,
     "models.TASK": TASK,
     "states.CARD": CARD,
     "mail.WAKE_FILE": WAKE_FILE,
     "mail.INBOX_MESSAGE": INBOX_MESSAGE,
-    "board.POOL_UNIT": POOL_UNIT,
     "budget_watch_state.ALERT": ALERT,
     "budget_watch_state.READING": READING,
     "notify.NOTIFICATION": NOTIFICATION,
