@@ -125,7 +125,7 @@ The skill covers:
 - Multi-repo fleets (declared checkouts, per-repo checks, lands-together tasks) and the quartermaster role (rules, routine duties, and the seat watcher and hygiene counter tools).
 
 The skill's SKILL.md follows repository skill authoring standards: imperatives, one H1, no bold lead-ins, no fragments, no embedded examples.
-Supporting material (policy schema, agent-kinds data, example AGENTS.md, decision-log card reference, kickoff usage, fleet and fleet-monitor setup, quartermaster interfaces, and systemd unit templates) lives in `skills/agent-fleet/references/`.
+Supporting material (policy schema, agent-tuis data, example AGENTS.md, decision-log card reference, kickoff usage, fleet and fleet-monitor setup, quartermaster interfaces, and systemd unit templates) lives in `skills/agent-fleet/references/`.
 
 The kickoff entry point is `skills/agent-fleet/scripts/kickoff.py`, a thin script with its logic in a package beside it, matching the herdr skill's `herdr_send.py` and its package.
 Agents run it from their home directory as `python3 <skills root>/agent-fleet/scripts/kickoff.py`, so one installed copy serves every project, no stale per-project copy exists, and no `PYTHONPATH` setup is needed.
@@ -283,13 +283,13 @@ Traces To: R-FLEET-008, R-FLEET-012, R-FLEET-013, R-FLEET-014, R-FLEET-017, R-FL
 Work dispatch uses goal-loop commands, not plain prompts.
 Plain prompts are reserved for non-work traffic such as acknowledgments, coordination, and close-outs.
 The system enforces command-first discipline: slash commands must be the first characters of the send.
-A kind without a goal loop (`goal_loop: false` in its agent-kinds data) cannot receive a slash command, so work dispatch for it is a plain prompt whose first characters are the fixed prefix token `TASK:`.
+A kind without a goal loop (`goal_loop: false` in its agent-tuis data) cannot receive a slash command, so work dispatch for it is a plain prompt whose first characters are the fixed prefix token `TASK:`.
 This is the only exception to goal-loop dispatch, and the fixed prefix keeps such dispatches greppable in pane history.
 
 The system supports multiple agent kinds (pi, claude, codex, cursor, agy, xorc, grok).
-Agent-kind-specific behavior is defined in a configuration file at `skills/agent-fleet/references/agent-kinds.yaml`.
+Agent-kind-specific behavior is defined in a configuration file at `skills/agent-fleet/references/agent-tuis.yaml`.
 A project may add `tuis` to its fleet configuration file (see [Fleet Configuration and Agent File Layout](fleet-config.md)), which is merged over the skill default key by key, so common kinds work out of the box and a project can override them for a custom runtime or command.
-The reference template is at `skills/agent-fleet/references/agent-kinds.yaml`.
+The reference template is at `skills/agent-fleet/references/agent-tuis.yaml`.
 
 Each agent kind defines:
 
@@ -308,8 +308,8 @@ Each agent kind defines:
 - `meter_timeout_seconds`: optional integer, minimum 1; the default meter timeout of a budget pool whose members all name this kind ([The Watch](fleet-budget.md#the-watch)); grok sets 70, since `grok usage --json` takes up to about 30 seconds and its own reader may stop it at 60.
 
 A kind's delivery and relaunch commands count as verified only after a live run against a test agent of that kind, which catches integration problems that mock profiles miss.
-The verification agent runs those live checks, may propose changes to the kinds or commands, and accepted proposals are folded into `agent-kinds.yaml`.
-Each kind's `verified` flag and `notes` in `agent-kinds.yaml` are the compatibility matrix; pi, claude, codex, cursor, agy, xorc, and grok are all verified.
+The verification agent runs those live checks, may propose changes to the kinds or commands, and accepted proposals are folded into `agent-tuis.yaml`.
+Each kind's `verified` flag and `notes` in `agent-tuis.yaml` are the compatibility matrix; pi, claude, codex, cursor, agy, xorc, and grok are all verified.
 A kind may be marked `verified: true` only when its `stall_ignore` list is non-empty or a `stall_ignore_reason` records why none is needed.
 
 The standard header used by [Safe-Send Integration](#safe-send-integration) is:
@@ -401,6 +401,7 @@ XDG layout:
 The policy has a `captains` list, one entry per captain with its `name`, `work_area`, `inbox`, `workspace_id`, and `worker_workspace_id`; the todos path is relative to each captain's `work_area`, so the installed daemon needs nothing from any checkout.
 Captain names and `worker_workspace_id` values are each unique across the list, and a captain added with `set captains.<next index>.work_area` is seeded with the first unused name of `captain`, `captain2`, and so on and the first unused workspace of `w1`, `w2`, and so on.
 A one-captain fleet has a list of one.
+The policy key paths are `captains[].name`, `tick_seconds`, `prompting.cooldown_seconds`, `prompting.max_prompts_per_hour`, `prompting.duty_seconds`, `prompting.check_in_delay_bound_seconds`, and `log.max_entries`.
 An empty `captains` list uses the admiral as acting captain when its `work_area`, `workspace_id`, and `worker_workspace_id` are configured.
 [Policy Captains](fleet-setup-check.md#policy-captains) defines an admiral without those settings, and how `check` compares captain names with the agents map.
 Every captain in the list gets the full wake evaluation against its own board, with its own state, cooldown, and rate limit; its long wakes go to its own `inbox`.
@@ -452,7 +453,7 @@ Wake preconditions (all must hold):
 - Captain is herdr `idle`, `done`, or `working`; a `blocked`, `unknown`, or other state skips as `captain-<state>`.
   A working captain is woken like an idle one, since its agent queues or steers the wake line itself.
 - Captain's input box is empty.
-- Captain is not compacting: the captain kind's `compacting` pattern from agent-kinds data does not match the pane tail, or herdr reports no compacting state.
+- Captain is not compacting: the captain kind's `compacting` pattern from agent-tuis data does not match the pane tail, or herdr reports no compacting state.
   For a kind with neither, the precondition cannot be checked and is treated as satisfied; the log entry records `compacting_unverified`.
 - At least one wake reason fires.
 - Subject to `prompting.cooldown_seconds` and `prompting.max_prompts_per_hour`.
@@ -1043,7 +1044,7 @@ The daemon finds a captain's seat in this order and stops at the first step that
 3. The fallback below, over the tab label, terminal title, and pi session name.
 4. Missing.
 
-Fallback lookups exclude seats whose kind is a worker kind, meaning a kind whose agent-kinds data sets the optional boolean `worker_only` (default false), and they strip control characters and spinner glyphs from a title before matching.
+Fallback lookups exclude seats whose kind is a worker kind, meaning a kind whose agent-tuis data sets the optional boolean `worker_only` (default false), and they strip control characters and spinner glyphs from a title before matching.
 The stripped set is every Unicode control character, then leading characters from the Braille patterns block (U+2800 to U+28FF), the quadrant circles (U+25D0 to U+25D3), the dingbat asterisks and stars (U+2722 to U+273D), and the middle dot (U+00B7), with the whitespace between them.
 
 #### Captain Lookup Fallback
@@ -1218,7 +1219,7 @@ The budget pace check and the gate both take the mark from one shared function, 
 
 Traces To: R-FLEET-046, R-FLEET-056, R-FLEET-057, R-FLEET-058, R-FLEET-100
 
-Before a captain opens a notional seat, it asks the gate, `fleet-monitor-policy notional-gate <seat-name> --tui <tui> --model <model> --effort <effort> [--pool <pool>]`, which prints YAML with `allowed` (boolean) and `reason`, and exits 0 when allowed and 3 when not.
+Before a captain opens a notional seat, it asks the gate, `fleet-monitor-policy notional-gate <seat-name> --tui <tui> --model <model> --effort <effort> [--pool <pool>]`, which prints YAML with `allowed` (boolean) and `reason`, and exits 0 when allowed and `budget_refused` (15) when not.
 The gate decides in this order, and the first rule that ends in a decision ends the gate:
 
 The captain declares the seat's facts at gate time, and the gate reads them from nothing else: not from kind data and not from herdr, and the kinds schema does not change.

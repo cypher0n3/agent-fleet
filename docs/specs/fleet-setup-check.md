@@ -122,7 +122,7 @@ The areas are checked in this order:
 12. `skills-sync`: not carried; the host skills collection owns the skills sync check and reports its state (R-PKG-010), and this setup check neither asks about it nor reports it.
 13. `meta`: only when the configuration has a `meta` block or the work root holds a meta repository (a `.gitmodules` file), the script runs `fleet_meta.py check` and lists each of its findings as an item of this area, with the same ids; it does not repeat any of that check's logic, and a missing inbox the meta check creates is reported once.
     The call is in process and skips the meta check's inbox step, because the `inboxes` area already creates the inboxes, as [Meta Repository Needs](meta-repos.md#meta-repository-needs) says.
-14. `envoy`: the agents map has an entry with `role: envoy`, or, in a map with no `role` keys, an agent named `Envoy`.
+14. `envoy`: the agents map has an entry with `role: envoy`.
     A fleet with none gets a step that asks whether the user wants one, with the reasons of [Why an Envoy](fleet-setup-check.md#the-report), unless the configuration holds `setup.envoy: declined`; for a standalone captain it is `info`.
 
 The `herdr` area first registers detected persistent agents through [Detected Agents](fleet-config.md#detected-agents), preserving workspace scope and the ephemeral exclusion.
@@ -233,7 +233,7 @@ The integration homes are:
 Traces To: R-SETUP-005, R-SETUP-006, R-SETUP-007
 
 1. How the check finds the envoy and the captain.
-   Answered by the owner: an optional `role` key on an `agents` map entry, such as `role: envoy` and `role: captain`; a map without `role` keys falls back to the default names `Envoy` and `captain`.
+   Answered by the owner: an optional `role` key on an `agents` map entry, such as `role: envoy` and `role: captain`; a map with entries and no `role` key is an old format, refused with `old_format` (exit `11`) and the remedy of running the `agent-fleet-migrate` skill (Q-ROLES).
 2. Whether a declined envoy is remembered.
    Answered by the owner: yes, as `setup.envoy: declined` in the fleet configuration, and later checks do not ask again until the user removes it.
 3. Whether the check may start the fleet monitor unit for the user.

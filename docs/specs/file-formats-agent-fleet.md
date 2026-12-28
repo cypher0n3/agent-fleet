@@ -30,9 +30,9 @@ The top-level keys are these.
 - `captains`: a map from a captain's name to the captain record below.
   Owner: `fleet_monitor.py`.
 - `checks`: the no-idle checks, a map from `<scope>:<subject>` to the check record of [Captain No-Idle Check](state-machines-agent-fleet.md#captain-no-idle-check).
-  Owner: `fleet_monitor.py`, except the three fields `outcome`, `flagged`, and `reset_outcome` of a check record, which `event_log.py` owns because its `ack` command writes them.
+  Owner: `fleet_monitor.py`, except the four fields `state`, `outcome`, `flagged`, and `reset_outcome` of a check record, which `event_log.py` owns because its `ack` command writes them.
 - `wakes`: the uncertain wakes, a map from wake id to the record of [Uncertain Wake](state-machines-agent-fleet.md#uncertain-wake).
-  Owner: `fleet_monitor.py`, except the record's `outcome` field, which `event_log.py` owns because its `ack` command writes it.
+  Owner: `fleet_monitor.py`, except the record's `state` and `outcome` fields, which `event_log.py` owns because its `ack` command writes them.
 - `episodes`: the groups `hung_pane` and `missing_captain`, each a map from a name to the episode record of [Episodes](state-machines-agent-fleet.md#episodes).
   Owner: `fleet_monitor.py`.
 - `degraded`: the active degraded conditions, a map from `<component>.<condition>` to its record.
@@ -79,7 +79,7 @@ The notional gate's record of a pool holds `seats`, `burn_check`, and `burn`.
 `burn_check` is null or a record of `started_at`, `used`, and `resets`.
 `burn` is a map from a model to a map from an effort to a list of the last ten measured points per hour, oldest first.
 
-The notes record holds `last_shown`, a map from a note level to the time of the last note shown at that level, `held`, a list of records of `key`, `at`, and `cause` (`rate_limit` or `quiet_hours`) for the notes held since the last note shown, and `recent`, a list of records of `at`, `level`, and `result` for the notes of the last 24 hours, oldest first.
+The notes record holds `last_shown`, a map from a note level to the time of the last note shown at that level, `held`, a list of records of `key`, `at`, and `cause` (`rate_limit` or `quiet_hours`) for the notes held since the last note shown, and `recent`, a list of records of `at`, `level`, `result`, and optionally `sender` for the notes of the last 24 hours, where `sender` is the address that the per-sender urgent limit counts, oldest first.
 
 A reload that changes a captain's work area or name removes that captain's record.
 An example, shortened:
@@ -213,7 +213,7 @@ Traces To: R-FMT-005, R-FMT-006, R-OUT-009, R-FMT-024
 The wake log, `wake_log.yaml`, kind `agent-fleet-wake-log`, holds one entry for each captain assessment, appended in time order under an `entries` list.
 An entry holds `at`, `captain`, `decision` (`wake`, `skip`, or `error`), and `result`, the tick result.
 For a skip or an error, it holds `reason`, a record of `code`, `subject`, and `detail`, and when a remedy exists it holds `remedy`, a separate record of `code` and `command`.
-It also holds `reasons`, `warnings`, and `alarm`, as records (P-01), and a `send` record with `wake_id`, `outcome`, `reason`, `exit_code`, `retryable`, and `stop`, and `focused` for information only.
+It also holds `reasons`, `warnings`, and `alarm`, as records (P-01), and a `send` record with `wake_id`, which is absent when the send was refused before the wake was composed, and `outcome`, `reason`, `exit_code`, `retryable`, and `stop`, and `focused` for information only.
 The codes and record shapes are in [Skip Codes](state-machines-agent-fleet.md#skip-codes) and [Wake Log Warnings and Alarms](state-machines-agent-fleet.md#wake-log-warnings-and-alarms).
 Every other field keeps its name and meaning.
 

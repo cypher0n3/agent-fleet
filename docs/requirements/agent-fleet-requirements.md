@@ -1226,7 +1226,7 @@ Rationale: Herdr cannot report the intended model, effort, or purpose, so record
 A schema in the YAML schema subset, shipped at `skills/agent-fleet/references/fleet-config-schema.yaml`, SHALL describe the whole `fleet-config.yaml`, including the `agents` map.
 Every tool that reads the file SHALL validate it against that schema first.
 The schema SHALL fix the required keys, the types, the lengths this specification states, and the closed key sets, and SHALL refuse unknown keys.
-The agent-kinds schema SHALL accept `start_args`, `session_args`, `setting_args`, and `launch`, and SHALL refuse `relaunch_command`.
+The agent-tuis schema SHALL accept `start_args`, `session_args`, `setting_args`, and `launch`, and SHALL refuse `relaunch_command`.
 Rules that need another file, or a comparison between keys, SHALL be checked in code: names that differ only in case, whether `tui`, `captain`, and `backend` exist, and whether the TUI has a template for each value the entry sets.
 `entry validate` SHALL run the schema and those checks, and SHALL name the key and the rule for each error.
 

@@ -127,8 +127,12 @@ A field of any other file holds the form of its own section.
 
 The `type` of an identity is a built-in type, an agent type, or `lane`.
 The built-in types are `captain`, `admiral`, `watcher`, `human`, and `lane`, and they have no definition files (OQ-TYPES).
-The agent types are the closed list read from the host skills collection's agent definitions, whose file stems are the type names, such as `researcher`, `reviewer`, `coder`, and `investigator`.
+The agent types are the closed list read from the agent definitions of dotagents, whose file stems are the type names (Q-TYPESRC).
+The built-in types have no definition file.
 The tool finds the definitions in the folder named by the configuration key `agent_types.source`, which defaults to the folder `agent_sources` beside the skills root.
+A definition is a `*.md` file whose YAML front matter, between `---` lines at the top, has a `name` equal to the file stem; the real files carry `schema`, `name`, `description`, `model`, and `color`.
+A file with no front matter, such as `README.md`, is not a type, and a file whose `name` differs from its stem is skipped with a `source_ignored` note that names the file in `file` and the reason in `what`.
+The set today is `architect`, `coder`, `docs-writer`, `feature-author`, `investigator`, `planner`, `researcher`, `reviewer`, `reviewer-go`, `spec-author`, and `test-runner`, plus the five built-in types.
 A tool refuses a type that is in neither the built-in types nor that list, and it never stores an agent's name or its `tui` as a type.
 
 ## Counters and Derived Fields

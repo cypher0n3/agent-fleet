@@ -24,8 +24,7 @@ These details are not decided anywhere, and each needs a decision before the cod
 These are places where two source documents disagree, and the specification chose a reading that the owner should confirm or reverse.
 
 1. Closed by Q-P15: P-15's applied-default time is dropped, since R-STATE-050 and the owner's answer 23 remove defaults, and `archived_at` and `followed_up_at` stay.
-2. R-FMT-034 asks for the source of the agent type list to be confirmed in the specification.
-   The specification reads the file stems of the host skills collection's agent definitions, from the folder named by `agent_types.source`, defaulting to the folder `agent_sources` beside the skills root, and adds the built-in types `captain`, `admiral`, `watcher`, `human`, and `lane`, which have no definition files (OQ-TYPES), as the other `type` values.
+2. Closed by Q-TYPESRC: the agent types are the file stems of the definitions in dotagents' `agent_sources` folder, plus the five built-in types, as [Addresses and Identities](file-formats.md#addresses-and-identities) says.
 
 ## Specification Choices Without a Requirement
 
@@ -35,11 +34,11 @@ These choices fill a gap that the requirements leave, and each can change withou
 2. The names of the switches that the requirements leave open, `--clean` for a clean relaunch and `--supersedes` for a replacement decision card, the closed list of session states `known`, `pending`, and `unknown`, and the decision-log switches `--fleet NAME` and `--strict` with `DECISION_LOG_STRICT`, the codes `session_pending` and `clean_fallback` (R-STATE-073, R-STATE-074).
 3. The monitor state file's shape: the keys, the seat record's fields, where each machine's state is stored, with the owning module of each key (R-STATE-040), where the owners listed in [Monitor State File](file-formats-agent-fleet.md#monitor-state-file) are specification choices.
 4. The one `ack WAKE_ID [--outcome CODE]` command that writes the stored state of a wake or a check, so that no tool reads an event back (R-STATE-026), where a later different outcome appends a new `ack` event and the latest one is stored, and the same outcome again is an `ignored` note.
-5. The decision that the work log day file stores no time zone name, since its folder suffix gives it (R-FMT-015).
-6. The loading mechanism: the two-root lookup, the generated entry bootstrap, and the `require_skill` function (R-PKG-005).
+5. Confirmed by the owner (Q-WLTZ): the decision that the work log day file stores no time zone name, since its folder suffix gives it (R-FMT-015).
+6. Confirmed by the owner (Q-LOAD): the loading mechanism: the two-root lookup, the generated entry bootstrap, and the `require_skill` function (R-PKG-005).
 7. The exit mapping of `fleet_notify.py note`: a note that was not shown exits `1`, with `card_written` and the `cause` in the result, where the old tool used its own number `4`.
 8. The work log's entry and append field `kind` is renamed `type`, with the switches `--type` and `--append-type`, because OQ-11 says `kind` names only a file format; the identity and seat records' TUI field is `tui`, matching herdr's `--tui` (Q-KIND).
-9. The zone table's `canonical` map, which lets the tool find a root's zone from a day folder's code when the root file is lost, since the day file no longer stores the zone.
+9. Confirmed by the owner (Q-WLTZ): the zone table's `canonical` map, which lets the tool find a root's zone from a day folder's code when the root file is lost, since the day file no longer stores the zone.
 10. The convention that a check tool whose result needs attention, such as a stale heartbeat, an open alert, an over-cap repository, or a missing need, exits `1` (`general_error`) with the findings in the document and no error record, as the decision log's `check` does, where each tool used its own number `3` before, and that a bad policy exits `integrity_failure` (16) and a bad fleet name or argument exits `usage_error` (2).
 11. The decision log's `set-status` command, which makes the `interim` and `deferred` transitions, and its switches `--supersedes`, `--duplicate-of`, `--revisit-at`, and `--interim-result`, since the requirements name the states and not the commands.
 12. The monitor state keys `readings`, `notional`, `notes`, and `send_exceptions`, their record shapes, their owning modules, and the `event_log.py exception` command, which store what the budget gate, the meter reader, the agent notes, and the send-exception audit read back from the event log today (R-STATE-026, R-STATE-040).
@@ -51,9 +50,9 @@ These choices fill a gap that the requirements leave, and each can change withou
     The evidence `where`, the output item, and the backend load `kind` become `type`.
     Repair accepts old `kind` keys with a `repaired` note whose `step` is `key_synonym` (File Repair).
 14. Closed: the typed reference's `kind`, `ref_kinds`, `card_ref_kinds`, the error code `unknown_ref_kind`, and the switches `--ref-kind` and `--remove-ref-kind` became `type`, `ref_types`, `card_ref_types`, `unknown_ref_type`, `--ref-type`, and `--remove-ref-type`, and old names repair with a `repaired` note whose `step` is `key_synonym` (item 13, File Repair).
-    The file names `agent-kinds.yaml`, which the old-format refusal names, and herdr's own `--kind` switch are not renamed.
+    The data file `agent-kinds.yaml` is now `agent-tuis.yaml`, the legacy name stays only where the old-format refusal names it, and herdr's own `--kind` switch is not renamed.
 15. Closed: the exit reason `approval_required`, status `17`, and the error code `force_required` come from the maintainer's direction, and the exit table of [Output Contracts](output-contracts.md#exit-codes) now lists them.
-16. The event names are the key `event_names` of `closed-lists.yaml`, not a separate `event-names.yaml`, so the one file holds every closed list.
+16. The event names are the key `event_names` of `closed-lists.yaml`, so the one file holds every closed list.
 17. The `wake_read` event, with `data.wake_id` and `data.reason`, records every move of a wake file to `read/`.
 18. The data keys of the lane, rename, backend, seat, watch, and alert events, as [Event Data Keys](file-formats-agent-fleet.md#event-data-keys) lists them.
 19. The notifier's degraded conditions `notifier_missing`, `notifier_failing`, and `notifier_session_unreachable`.
@@ -61,6 +60,8 @@ These choices fill a gap that the requirements leave, and each can change withou
 21. `absent` is an entry source and never a listed state, and the watch list's removal ends in the new final state `forgotten`.
 22. The one `delivery` event, with `data.recipient`, `data.outcome`, and optional `data.pool`, `data.alert`, and `data.topic`.
 23. The `ack` outcomes `read`, `acting`, `deferred`, and `declined` belong to a captain wake, and `acted`, `escalated`, and `none_needed` to a duty wake.
+24. The names of the TUI definition keys `ready`, `title`, `naming`, `quit`, and `trust`, with `trust.form` from `claude_json`, `codex_toml`, `grok_toml`, `cursor_marker`, and `trusted_list`, as [TUI Definitions](fleet-config.md#tui-definitions) defines them.
+25. The retryable error `template_unconfirmed`, exit `refused_retryable` (10), for a launch of a TUI that is not `verified`.
 
 ## Carried Material
 
