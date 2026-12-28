@@ -597,7 +597,7 @@ The routine-duties wake lists applicable blocked tasks, the running review, and 
 The no-idle reminder appears in the next wake of any reason.
 The removed `prompting.backlog_review_seconds`, `prompting.review_seconds`, and `gates.running_review_max_agents` make a policy an old format (R-COMPAT-005), and policy `check` names them as removed.
 
-Actionable work is a task with a status in `work.statuses` (default `pending` and `in_progress`) and an assignee kind in `work.assignee_kinds` (default `agent`).
+Actionable work is a task with a status in `work.statuses` (default `pending` and `in_progress`) and an assignee type in `work.assignee_types` (default `agent`, and the old key `work.assignee_kinds` is read as it with a `repaired` note whose `step` is `key_synonym`).
 Blocked tasks are never actionable.
 Only `pending` tasks whose `depends_on` tasks are all `done` are ready for dispatch, as `todos.py list --ready` decides; `in_progress` alone does not prevent backlog review.
 A task with no explicit status counts as `pending`.
@@ -609,7 +609,7 @@ The key paths, with the default where the specification gives one, are these.
 
 - Top level: `tick_seconds`, `captains[]`, `admiral`, `quartermaster`, `work`, `gates`, `stall`, `hang_watch`, `prompting`, `no_idle`, `evergreen`, `schedule`, `backups`, `log`, `notify`, `prompt`, `backends`, and `budget`.
 - `captains[]`: `name`, `work_area`, `inbox`, `workspace_id`, `worker_workspace_id`, `workspace_label`, and optionally `quartermaster`, `quartermaster_inbox`, `admiral`, and `admiral_inbox`.
-- `work`: `todos`, `statuses` (default `pending` and `in_progress`), and `assignee_kinds` (default `agent`).
+- `work`: `todos`, `statuses` (default `pending` and `in_progress`), and `assignee_types` (default `agent`).
 - `gates.min_other_agents_working` (default 1) and `stall.seconds` (default 1800).
 - `hang_watch.min_minutes_between_wakes` and `hang_watch.miss_ticks` (default 3).
 - `prompting`: `cooldown_seconds`, `max_prompts_per_hour`, `duty_seconds`, `check_in_delay_bound_seconds`, `stuck_input_ticks` (default 5), `wake_file_ttl_seconds` (default 86400), and `wake_file_retention_days` (default 7).
