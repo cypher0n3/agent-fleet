@@ -147,6 +147,15 @@ def _enter(notifications: dict, key: str, state: str, now: datetime, detail: str
                           "detail": detail}
 
 
+def _settle(notifications: dict, key: str, state: str, now: datetime, detail: str) -> None:
+    """Move a note's record to a later state by the machine, or enter it there when it has none."""
+    if key in notifications:
+        NOTIFICATION.transition(notifications[key], state, subject=key)
+        notifications[key].update(at=time_forms.format_instant(now), detail=detail)
+    else:
+        _enter(notifications, key, state, now, detail)
+
+
 def _record(access: StateAccess, facts: Facts, decision: Decision, result: str | None, now: datetime) -> None:
     at = time_forms.format_instant(now)
     entry = {"at": at, "level": facts.level, "sender": facts.sender}
@@ -208,17 +217,17 @@ def _record_release(access: StateAccess, facts: Facts, decision: Decision, resul
             notes["last_shown"][facts.level] = at
             notes["held"] = [item for item in notes["held"] if item["key"] not in gone]
             notes["recent"].append({**entry, "result": SHOWN})
-            if facts.key in notifications:
-                NOTIFICATION.transition(notifications[facts.key], "sent", subject=facts.key)
-            else:
-                _enter(notifications, facts.key, "sent", now, "shown")
+            _settle(notifications, facts.key, "sent", now, "shown")
         elif decision.action == "show":
+            notes["held"] = [item for item in notes["held"] if item["key"] != facts.key]
             notes["recent"].append({**entry, "result": FAILED})
+            _settle(notifications, facts.key, "failed", now, str(result))
         else:
             for item in notes["held"]:
                 if item["key"] == facts.key:
                     item["cause"] = "rate_limit"
             notes["recent"].append({**entry, "result": SKIPPED})
+            _settle(notifications, facts.key, "held_rate_limit", now, "rate_limit")
         _trim(notes, now)
 
     access.update_keys(change, "notes", "notifications")

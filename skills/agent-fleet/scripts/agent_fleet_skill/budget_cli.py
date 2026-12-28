@@ -13,21 +13,18 @@ state file, and the meter runner.
 
 from __future__ import annotations
 
-import os
 import re
-import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from typing import TextIO
 
-from agent_fleet_lib import exit_help, fleet_config, records, time_forms, tolerant_cli
+from agent_fleet_lib import fleet_config, records, time_forms, tolerant_cli
 from agent_fleet_lib.errors import FleetError, UsageError, remedy
 from agent_fleet_lib.input_repair import CommandSpec, Field
 from agent_fleet_lib.tolerant_cli import Cli, Command
 
-from . import budget_policy, budget_records, budget_windows, grant_state, meter
+from . import cli_run, event_audit, state_paths, budget_policy, budget_records, budget_windows, grant_state, meter
 from .owned_state import StateAccess
 
 COMMON = ("fleet", "dry_run")
@@ -45,10 +42,6 @@ SYNONYMS = {"list": {"full": "all"}}
 _DURATION = re.compile(r"(\d+(?:\.\d+)?)([smhdw])")
 _UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}
 Audit = Callable[[str, dict], None]
-
-
-def _ignore_audit(_event: str, _data: dict) -> None:
-    """The default event writer: it writes nothing, until the event log writer is given."""
 
 
 REQUIRED = {"add": ("type", "pool"), "window": ("pool",), "end": ("id",)}
@@ -73,30 +66,29 @@ class Seams:
     """What a run reads from outside the budget: herdr seats, the event log writer, the state file, the meter."""
 
     live: budget_records.LiveSeats | None = None
-    audit: Audit = _ignore_audit
+    audit: Audit | None = None
     state: Callable[[Mapping[str, str], str], StateAccess] | None = None
     run: meter.Run = meter.run_command
     kind_timeouts: Mapping[str, int] = field(default_factory=dict)
 
 
 @dataclass
-class Process:
-    """What the run reads from the process: environment, clock, standard input, and the outside seams."""
+class Process(cli_run.Process):
+    """The shared process of a tool run, and the outside seams of the budget."""
 
-    environ: Mapping[str, str] = field(default_factory=lambda: os.environ)
-    clock: Callable[[], datetime] = time_forms.now_datetime
-    stdin: TextIO = field(default_factory=lambda: sys.stdin)
     seams: Seams = field(default_factory=Seams)
 
 
 def state_access(process: Process, fleet: str) -> StateAccess:
-    """Return the fleet's monitor state file: the state module's, else `<state>/fleet-monitor/<fleet>/state.yaml`."""
+    """Return the fleet's monitor state file, the one `state_paths` names, unless the state seam gives another."""
     if process.seams.state is not None:
         return process.seams.state(process.environ, fleet)
-    base = process.environ.get("XDG_STATE_HOME", "").strip()
-    home = process.environ.get("HOME", "").strip()
-    root = Path(base) if base else Path(home or Path.home()) / ".local" / "state"
-    return StateAccess(root / "fleet-monitor" / fleet / "state.yaml")
+    return StateAccess(state_paths.state_file(process.environ, fleet), process.clock)
+
+
+def audit_of(process: Process, fleet: str) -> Audit:
+    """Return the event writer: the audit seam, else the event log writer of the fleet."""
+    return process.seams.audit or event_audit.writer(process.environ, fleet, process.clock)
 
 
 @dataclass(frozen=True)
@@ -244,8 +236,9 @@ def _add(arguments: dict, loaded: Loaded, process: Process, notes: list[dict]) -
     for item in written:
         if item["type"] == "grant" and state.path.exists():
             state.update("grants", lambda grants, record=item: grant_state.ensure(grants, record["id"]))
-        process.seams.audit("budget_add", {"id": item["id"], "type": item["type"], "pool": item["pool"],
-                                           "value": item.get("value"), "name": _event_name(item)})
+        value = "none" if item.get("value") is None else item["value"]
+        audit_of(process, loaded.fleet)("budget_add", {"id": item["id"], "type": item["type"], "pool": item["pool"],
+                                                       "value": value, "name": _event_name(item)})
     return {"result": records.result_record("created", "budget_record", written[0]["id"], str(path)),
             "records": written}
 
@@ -265,7 +258,7 @@ def _end(arguments: dict, loaded: Loaded, process: Process, notes: list[dict]) -
     if ended["type"] == "grant" and state.path.exists():
         everything = budget_records.load(path)
         state.update("grants", lambda grants: grant_state.settle(grants, everything, now))
-    process.seams.audit("budget_end", {"id": ended["supersedes"], "name": _event_name(ended)})
+    audit_of(process, loaded.fleet)("budget_end", {"id": ended["supersedes"], "name": _event_name(ended)})
     change = records.change("until", None, ended["until"])
     return {"result": records.result_record("updated", "budget_record", ended["supersedes"], str(path), [change]),
             "records": [ended]}
@@ -315,35 +308,14 @@ def _handle(operation: tolerant_cli.Parsed, process: Process, notes: list[dict])
     return _window(arguments, loaded, process)
 
 
-def run(argv: list[str], process: Process) -> tuple[dict, int]:
-    """Run one call and return its document and exit status."""
-    if [part.lower().replace("_", "-") for part in argv[:2]] == ["help", "exit-codes"]:
-        return exit_help.help_document(argv[2] if len(argv) > 2 else None), 0
-    resolved = tolerant_cli.resolve(CLI, argv, process.stdin, process.environ,
-                                    fleet_config.config_folder(process.environ))
-    if resolved.help is not None:
-        return resolved.help, 0
-
-    def one(operation: tolerant_cli.Parsed) -> dict:
-        notes = [*resolved.notes, *operation.notes]
-        document = _handle(operation, process, notes)
-        return {**document, **({"notes": notes} if notes else {})}
-
-    if len(resolved.operations) == 1:
-        return one(resolved.operations[0]), 0
-    return tolerant_cli.run_batch(resolved.operations, one)
+def handle(operation: tolerant_cli.Parsed, process: Process, shared: list[dict]) -> cli_run.Handled:
+    """Run one operation; return its document, with the notes of the call and of the operation."""
+    notes = [*shared, *operation.notes]
+    document = _handle(operation, process, notes)
+    return {**document, **({"notes": notes} if notes else {})}, []
 
 
 def main(argv: list[str] | None = None, stdout: TextIO | None = None, stderr: TextIO | None = None,
          process: Process | None = None) -> int:
     """Run the command line; every failure is an error record on standard output, and the status is its exit code."""
-    stdout, stderr = stdout or sys.stdout, stderr or sys.stderr
-    status: list[int] = []
-
-    def command() -> dict:
-        document, code = run(sys.argv[1:] if argv is None else argv, process or Process())
-        status.append(code)
-        return document
-
-    failed = records.run(command, stdout, stderr)
-    return failed or (status[0] if status else 0)
+    return cli_run.main(CLI, handle, argv, stdout, stderr, process or Process())

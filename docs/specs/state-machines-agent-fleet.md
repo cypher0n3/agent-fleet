@@ -539,6 +539,7 @@ The states are:
   Final.
 - `held_quiet_hours`: the quiet-hours gate holds it.
   Waits: the quiet hours end, or the hold ends in `dropped`.
+  With `quiet_hours: drop` the note goes to `dropped` at once instead of waiting.
 - `held_rate_limit`: the rate limit holds it.
   Waits: the rate limit window frees, or the hold ends in `dropped`.
 - `dropped`: the gate dropped the held notification.
@@ -548,6 +549,9 @@ The transitions are:
 
 - `absent` to `sent` or `failed` or `held_quiet_hours` or `held_rate_limit` on `notify`.
 - `held_quiet_hours` or `held_rate_limit` to `sent` on `gate_opened`.
+- `held_quiet_hours` to `held_rate_limit` on `rate_limit_met`: the quiet hours ended and the released note meets the rate limit.
+- `held_quiet_hours` or `held_rate_limit` to `failed` on `notifier_error`: the notifier returned an error when the hold was released.
+- `held_quiet_hours` to `dropped` on `quiet_hours_drop`: the policy's `quiet_hours` is `drop`.
 - `held_quiet_hours` or `held_rate_limit` to `dropped` on `hold_expired`.
 
 The hold's expiry follows the existing notification rules, which are not moved by this change; see [Open Questions](open-questions.md).
@@ -639,7 +643,8 @@ The transitions are:
 - `unstarted` to `assigned` on `captain_assigns`.
 - `assigned` to `unstarted` on `assignee_removed`.
 - `assigned` to `started` on `agent_starts`.
-- `started` to `paused` on `task_blocked`, and `paused` to `started` on `task_unblocked`.
+- `started` to `paused` on `task_blocked`.
+- `paused` to `started` on `task_unblocked`.
 - `started` or `paused` to `closed` on `task_finished`.
 - `unstarted` or `assigned` to `closed` on `task_finished`.
 

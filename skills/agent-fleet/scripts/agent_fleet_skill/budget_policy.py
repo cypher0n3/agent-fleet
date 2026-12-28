@@ -49,7 +49,7 @@ POOL_NODE = _object({
     "meter": _object({"command": _STRINGS, "timeout_seconds": _count(1), "max_age_seconds": _count(1),
                       "step": {"type": "number", "minimum": 0}}, ("command",)),
     "allowance": _object(ALLOWANCE_KEYS), "fleet_override": _object(ALLOWANCE_KEYS),
-    "members": {"type": "array", "items": _object({"name_pattern": _STR, "agent_kind": _STR})},
+    "members": {"type": "array", "items": _object({"name_pattern": _STR, "tui": _STR})},
     "coordinators": _STRINGS, "coordination_only": {"type": "boolean"}, "shared": {"type": "boolean"},
     "spills_to": _STR, "models": _STRINGS,
     "allowed_models": {"type": "array", "items": _object({"model": _STR, "efforts": _STRINGS}, ("model",))},
@@ -149,8 +149,8 @@ def _allowance(node: Mapping | None) -> Allowance | None:
 
 def default_timeout(members: list[Mapping], kind_timeouts: Mapping[str, int]) -> int:
     """Return the meter timeout a pool takes when it names none: its one agent kind's, else 10 (R-FLEET-219)."""
-    kinds = {item.get("agent_kind", "").lower() for item in members}
-    if len(kinds) == 1 and all(item.get("agent_kind") for item in members):
+    kinds = {item.get("tui", "").lower() for item in members}
+    if len(kinds) == 1 and all(item.get("tui") for item in members):
         return kind_timeouts.get(kinds.pop(), DEFAULT_METER_TIMEOUT)
     return DEFAULT_METER_TIMEOUT
 
@@ -163,7 +163,7 @@ def _pool(node: Mapping, kind_timeouts: Mapping[str, int]) -> Pool:
         raise _invalid("models is required with spills_to and refused without it", node["name"])
     members = node.get("members", [])
     if any(not item for item in members):
-        raise _invalid("a member names a name_pattern, an agent_kind, or both", node["name"])
+        raise _invalid("a member names a name_pattern, a tui, or both", node["name"])
     timeout = meter.get("timeout_seconds") or default_timeout(members, kind_timeouts)
     allowed = tuple((item["model"], tuple(item["efforts"]) if "efforts" in item else None)
                     for item in node.get("allowed_models", []))
@@ -176,12 +176,16 @@ def _pool(node: Mapping, kind_timeouts: Mapping[str, int]) -> Pool:
 def parse(budget: Mapping, kind_timeouts: Mapping[str, int] | None = None) -> Budget:
     """Return the checked `budget` mapping, or raise `policy_invalid` naming up to 20 problems.
 
-    `kind_timeouts` maps a built-in agent kind to its `meter_timeout_seconds`.
+    `kind_timeouts` maps a TUI name to its `meter_timeout_seconds`.
     """
     if "grants" in budget:
         command = ["fleet_budget.py", "add", "grant", "POOL", "AMOUNT", "--until", "TIME"]
         raise _invalid("budget.grants is gone: a grant is a record; run fleet-budget add grant", "budget.grants",
                        remedies=[remedy("record the grant", command)])
+    for node in budget.get("pools", []):
+        for member in node.get("members", []):
+            if isinstance(member, dict) and "agent_kind" in member and "tui" not in member:
+                member["tui"] = member.pop("agent_kind")  # the key synonym `agent_kind` reads as `tui` (OQ-11)
     found = iter_errors(budget, BUDGET_NODE)
     if found:
         raise _invalid("the budget mapping does not match its schema", "budget", problems=found[:20])

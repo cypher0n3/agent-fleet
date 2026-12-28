@@ -79,7 +79,7 @@ The notional gate's record of a pool holds `seats`, `burn_check`, and `burn`.
 `burn_check` is null or a record of `started_at`, `used`, and `resets`.
 `burn` is a map from a model to a map from an effort to a list of the last ten measured points per hour, oldest first.
 
-The notes record holds `last_shown`, a map from a note level to the time of the last note shown at that level, `held`, a list of records of `key`, `at`, and `cause` (`rate_limit` or `quiet_hours`) for the notes held since the last note shown, and `recent`, a list of records of `at`, `level`, and `result` for the notes of the last 24 hours, oldest first.
+The notes record holds `last_shown`, a map from a note level to the time of the last note shown at that level, `held`, a list of records of `key`, `at`, and `cause` (`rate_limit` or `quiet_hours`) for the notes held since the last note shown, and `recent`, a list of records of `at`, `level`, `result`, and optionally `sender` for the notes of the last 24 hours, where `sender` is the address that the per-sender urgent limit counts, oldest first.
 
 A reload that changes a captain's work area or name removes that captain's record.
 An example, shortened:

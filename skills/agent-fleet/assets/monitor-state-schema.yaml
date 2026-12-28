@@ -88,6 +88,7 @@ properties:
             at: {$ref: "#/$defs/instant"}
             level: {type: string}
             result: {enum: [sent, failed, skipped]}
+            sender: {type: string}
   send_exceptions:
     type: object
     additionalProperties:

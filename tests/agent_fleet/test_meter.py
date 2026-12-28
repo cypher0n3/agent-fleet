@@ -147,7 +147,7 @@ class ObserveTests(BudgetCase):
         found, _ = meter.observe(self.pool, self.state, self.audit, START, run=printing("", 2), dry_run=True)
         self.assertEqual((found["error"], found["dry_run"]), ("command_failed", True))
         self.assertEqual(self.events[0][1]["error"], "command_failed")
-        self.assertIn("exited 2", self.events[0][1]["detail"])
+        self.assertEqual(sorted(self.events[0][1]), ["error", "pool", "read_at", "result"])
         self.assertEqual(self.state_body()["readings"]["main"]["latest_live"], None)
 
     def test_the_event_carries_the_free_reset_values(self):

@@ -13,8 +13,10 @@ from datetime import timedelta
 from unittest import mock
 
 from .budget_support import (GOOD_METER, START, BudgetCase, budget_cli as cli, budget_records, instant, meter_cli,
-                             reading)
-from .support import SCRIPTS_TOOL, Run
+                             read_yaml, reading)
+from .support import SCRIPTS_TOOL, Run, load
+
+cli_run = load("cli_run")
 
 HOUR = timedelta(hours=1)
 
@@ -32,7 +34,7 @@ class CliCase(BudgetCase):
         """Return the process of one call."""
         seams = cli.Seams(live=lambda: self.seats, audit=lambda event, data: self.events.append((event, data)),
                           run=lambda argv, timeout: self.meter_output, kind_timeouts={"claude": 40})
-        return cli.Process({**self.env, **(env or {})}, self.clock, io.StringIO(stdin), seams)
+        return cli.Process(environ={**self.env, **(env or {})}, clock=self.clock, stdin=io.StringIO(stdin), seams=seams)
 
     def fleet(self, *argv, env=None, stdin="", tool=cli):
         """Run a command of the tool and return what it printed."""
@@ -210,7 +212,7 @@ class EndAndListTests(CliCase):
         for number in range(cli.LIST_CAP + 3):
             added = self.fleet("add", "hold", "main", "--scope-fleet", f"f{number}", "--source", "x")
             self.assertEqual(added.status, 0, added.out)
-        document, status = cli.run(["list"], self.process())
+        document, status, _ = cli_run.run(cli.CLI, cli.handle, ["list"], self.process())
         self.assertEqual((status, len(document["records"]), document["left_out"]), (0, cli.LIST_CAP, 3))
         self.assertEqual(document["remedies"][0]["command"], ["fleet_budget.py", "list", "--all"])
 
@@ -254,7 +256,7 @@ class WindowTests(CliCase):
         self.make_state()
         seen = []
         seams = cli.Seams(state=lambda environ, fleet: seen.append(fleet) or self.state, run=lambda *_: (0, GOOD_METER))
-        process = cli.Process(dict(self.env), self.clock, io.StringIO(), seams)
+        process = cli.Process(environ=dict(self.env), clock=self.clock, stdin=io.StringIO(), seams=seams)
         out = io.StringIO()
         self.assertEqual(meter_cli.main(["main"], out, io.StringIO(), process), 0)
         self.assertEqual(seen, ["qm"])
@@ -276,11 +278,19 @@ class HelpTests(CliCase):
         process = cli.Process()
         self.assertIs(process.environ, os.environ)
         self.assertIsNone(process.seams.live)
-        self.assertEqual(cli.state_access(cli.Process({"HOME": "/h"}), "f").path.as_posix(),
+        self.assertEqual(cli.state_access(cli.Process(environ={"HOME": "/h"}), "f").path.as_posix(),
                          "/h/.local/state/fleet-monitor/f/state.yaml")
-        self.assertEqual(cli.state_access(cli.Process({"XDG_STATE_HOME": "/s", "HOME": "/h"}), "f").path.as_posix(),
-                         "/s/fleet-monitor/f/state.yaml")
-        self.assertIsNone(cli.Seams().audit("e", {}))
+        process = cli.Process(environ={"XDG_STATE_HOME": "/s", "HOME": "/h"})
+        self.assertEqual(cli.state_access(process, "f").path.as_posix(), "/s/fleet-monitor/f/state.yaml")
+
+    def test_the_default_audit_appends_to_the_event_log(self):
+        out = io.StringIO()
+        process = cli.Process(environ=dict(self.env), clock=self.clock, stdin=io.StringIO())
+        self.assertEqual(cli.main(["add", "hold", "main", "--source", "x"], out, io.StringIO(), process), 0)
+        log = self.dir / "state" / "fleet-monitor" / "qm" / "event_log.yaml"
+        entry = read_yaml(log)["events"][0]
+        self.assertEqual((entry["event"], entry["subject"], entry["data"]["type"]), ("budget_add", "main", "hold"))
+        self.assertEqual(entry["data"]["value"], "none")
 
     def test_main_reads_argv_and_the_real_streams(self):
         out = io.StringIO()

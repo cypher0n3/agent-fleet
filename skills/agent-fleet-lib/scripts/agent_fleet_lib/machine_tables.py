@@ -161,6 +161,9 @@ NOTIFICATION = Machine(
     [
         rule(ABSENT, ("sent", "failed", "held_quiet_hours", "held_rate_limit"), "notify"),
         rule(("held_quiet_hours", "held_rate_limit"), "sent", "gate_opened"),
+        rule("held_quiet_hours", "held_rate_limit", "rate_limit_met"),
+        rule(("held_quiet_hours", "held_rate_limit"), "failed", "notifier_error"),
+        rule("held_quiet_hours", "dropped", "quiet_hours_drop"),
         rule(("held_quiet_hours", "held_rate_limit"), "dropped", "hold_expired"),
     ],
     waiting={
@@ -293,6 +296,7 @@ PUBLISHED = {
     "locked_file.LOCK": LOCK,
     "grants.GRANT": GRANT,
     "backends.BACKEND": BACKEND,
+    "board.POOL_UNIT": POOL_UNIT,
     "degraded.DAEMON": DAEMON,
     "noidle.CHECK": CHECK,
     "reasons.ROUTINE_DUTIES": ROUTINE_DUTIES,
