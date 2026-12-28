@@ -35,7 +35,7 @@ These choices fill a gap that the requirements leave, and each can change withou
 3. The monitor state file's shape: the keys, the seat record's fields, where each machine's state is stored, with the owning module of each key (R-STATE-040), where the owners listed in [Monitor State File](file-formats-agent-fleet.md#monitor-state-file) are specification choices.
 4. The one `ack WAKE_ID [--outcome CODE]` command that writes the stored state of a wake or a check, so that no tool reads an event back (R-STATE-026), where a later different outcome appends a new `ack` event and the latest one is stored, and the same outcome again is an `ignored` note.
 5. Confirmed by the owner (Q-WLTZ): the decision that the work log day file stores no time zone name, since its folder suffix gives it (R-FMT-015).
-6. The loading mechanism: the two-root lookup, the generated entry bootstrap, and the `require_skill` function (R-PKG-005).
+6. Confirmed by the owner (Q-LOAD): the loading mechanism: the two-root lookup, the generated entry bootstrap, and the `require_skill` function (R-PKG-005).
 7. The exit mapping of `fleet_notify.py note`: a note that was not shown exits `1`, with `card_written` and the `cause` in the result, where the old tool used its own number `4`.
 8. The work log's entry and append field `kind` is renamed `type`, with the switches `--type` and `--append-type`, because OQ-11 says `kind` names only a file format; the identity and seat records' TUI field is `tui`, matching herdr's `--tui` (Q-KIND).
 9. Confirmed by the owner (Q-WLTZ): the zone table's `canonical` map, which lets the tool find a root's zone from a day folder's code when the root file is lost, since the day file no longer stores the zone.
