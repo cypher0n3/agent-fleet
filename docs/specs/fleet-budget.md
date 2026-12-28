@@ -52,7 +52,7 @@ A pool declaration holds these optional keys, set with `fleet-monitor-policy set
 The shared `budget` mapping holds: `breach_margin_points` (default 1), `jump_points` (5), `restop_points` (0.5), `meter_down_reads` (3), `amount_alert_percents` (`[50, 90]`), `reset_near_points` (5), `reset_expiry_days` (3), `over_pace_percent` (5), `behind_pace_percent` (15), `small_adjustment_max_percent` (2), `quiet_hours`, and optional `quiet_days` (a list of local dates).
 The point and day settings are numbers at least 0, `meter_down_reads` is an integer at least 1, alert shares are numbers, and `over_pace_percent`, `behind_pace_percent`, and `small_adjustment_max_percent` are integers at least 0.
 `budget.grants` is refused with an error naming `fleet-budget add grant`; grants are records.
-`urgent_push` under `admiral` or `quartermaster` is an optional argv run without a shell, with the alert text as its last argument, ended after 30 seconds; a failure is booked under recipient `operator` and retried next tick, and the inbox file is written either way.
+`urgent_push` under `admiral` or `quartermaster` is an optional argv (a missing key or an empty list turns it off) run without a shell, with the alert text as its last argument, ended after 30 seconds; a failure is booked under recipient `operator` and retried next tick, and the inbox file is written either way.
 
 ## Budget Records
 
@@ -135,9 +135,9 @@ The `meter` event carries `free_resets` (integer), `applicable` (boolean), and `
 - `drift` is the first that holds of `mismatch` (`resets_at - start` differs from `window_hours` by more than the tolerance; skipped with no `window_hours`), `moved` (`resets_at` moved with `start` unchanged), else `none`.
 - A drift logs `window_drift` (`pool`, `drift`, `start`, `resets`) once per distinct drift and tells the quartermaster, and `reset_mismatch` stays set until a reading shows no drift; while it lasts the window in force is that of the `last_no_drift` reading until its `resets_at` passes, then (or with no such reading) `window_hours` long ending at the reported `resets_at`, or the reported window when the pool has no `window_hours`; `check-in` prints it with the drift.
 A pool whose newest reading is unreadable, or whose last readable reading is older than `meter.max_age_seconds`, shows `status: unknown` or `stale` with its last readable `used`, that reading's age, and the reason; the last readable reading is the newer of the monitor state's `latest_ok` and the watch's `last_sample`; it is never dropped, and its usage is never taken as zero.
-The watch counts consecutive failed reads; at `meter_down_reads` it logs `meter_down` (`pool`, `reason`), tells the quartermaster, and marks the pool down once per outage, and failed reads before that, or while marked down, send nothing; the first good reading logs `meter_up` (`pool`), tells the quartermaster, and clears the mark.
+The watch counts consecutive failed reads; at `meter_down_reads` it logs `meter_down` (`pool`, `reason`), tells the quartermaster, and marks the pool down once per outage, and failed reads before that, or while marked down, send nothing; the first good reading logs `meter_up` (`pool`), tells the quartermaster, and clears the mark; watch state written before failure counts existed is read as not down.
 A tick that fails before its alerts are queued saves the pool's state as it was at tick start.
-A `meter.command` change logs `meter_command` (`pool`, `name`).
+A `meter.command` change, the operator's included, logs `meter_command` (`pool`, `name`) with each argument shown as a single-line word.
 A pool's `meter.command` runs as the user on every tick.
 The command allowlist is `skills/agent-fleet/references/meter-allowlist.yaml`, shipped with the skill and never written at run time: executables by base name, resolved on the installed path and never from the argument's own path, each with its switches and a closed value form per switch (none, a pool name, a number, or a closed set of words); only the skill's own readers and supported vendor tools are listed; it ships empty, so only the operator sets a command until entries are added.
 Setting `meter.command` (a new pool included) applies the budget caller guard: the operator may set any command; the quartermaster pane may set one only when its first word is allowed and every later word is a switch the entry names or a value of that switch's form, matched exactly; every other caller is refused.
@@ -175,7 +175,7 @@ Each pool entry holds `status` (`ok`, `stale`, `unknown`), `used`, `window`, `ta
 `last_window` is `{at, used, target, short}` or null, and `alerts_today` lists each alert with its recipients and outcomes.
 `shared: true` and `note: usage includes use outside the fleet` mark a shared pool.
 `stop_pending` marks a pool at or past D whose `stop` marker is unset.
-An amount pool shows `used`, `unit`, its budget, and thresholds.
+An amount pool shows `used`, `unit`, its budget, and thresholds; one with no active `target` or `cap` has none of the day line, mark, pace, `behind_pace` and `over_pace` flags, or projections.
 
 ## The Watch
 
@@ -193,7 +193,7 @@ An alert needing a current reading is skipped for a pool with none, and the run 
   A day that began past the line raises none.
 - Stop recipients, each once: working member seats (the worker text, unless `stop_mode: hard`), the captain of each, and every live seat in `coordinators`.
   A captain, admiral, or quartermaster of any fleet, or a coordinator, is never counted as a member seat.
-  The worker text says it is not the operator and tells the seat to finish its current unit (commit, gate, push, report), take nothing new, then close.
+  The worker text says it is not the operator and tells the seat to finish its current unit (commit, gate, push, report), take nothing new, then close (for a shared pool, also that usage includes outside use); it goes to working member seats for every `stop` and `amount_stop`, a quiet-mode stop included.
   Captains and coordinators get the stop text, which says it is not the operator, names the pool, usage, and D, says workers and routine subagents stop, leads keep coordinating and open no new seat on the pool, the quartermaster's work is not stopped, and the quartermaster relays a request for a grant (for a shared pool, also that usage includes outside use).
   The quartermaster also gets the recipients and outcomes and relays to the operator.
   With `stop_mode: hard`, every recipient gets the stop text.
@@ -206,6 +206,7 @@ An alert needing a current reading is skipped for a pool with none, and the run 
   A `target` with no `cap` gets threshold alerts only.
 - `spill`: a percent pool with `spills_to` at or past 100 logs `spill` (`pool`, `used`, `spills_to`) once per window and tells the captains of live seats that herdr reports `working` and whose agent entry's `model` is in the pool's `models`, and the quartermaster, whether or not a seat works; the text says further use of those models charges the named amount pool and that the captain moves its seats off them or asks for a grant on that pool.
 - `early_reset`: when usage before was above 0, logged once for the ended window (`pool`, `used_before`, `read_at`) and told to the quartermaster with the previous usage and the new `resets_at`; with usage 0 nothing is sent and no marker is set.
+  `early_reset` and `window_end` are judged against the watch's `last_sample`, so with no previous sample neither is raised.
   `reset_usable` (percent pools; `pool`, `used`, `available`, `resets`; once per window) when `resets_applicable` and usage is at or past `100 - reset_near_points` (or the high projection at `resets_at` reaches 100); `reset_expiring` (`pool`, `available`, `expires`; once per local day) when `resets_available` is above 0 and expiry is within `reset_expiry_days`; both tell the quartermaster, a meter printing neither value gets neither, and the quartermaster, not the watch, applies a reset.
 - `window_end` (the window in force starts later than the previous sample's by more than the tolerance, and the previous window was not pending) logs `pool`, `used`, `target`, and `short` = `max(0, target - used)`.
 - `day_end` (percent pools only; the first tick of a new local date) logs `pool`, `used`, and `day_target`.
@@ -217,6 +218,7 @@ A change of outcome logs one `delivery` (`recipient`, `outcome`, and `pool` and 
 The first line of every alert names who was prompted and who relays; the `stop` event holds `pool`, `used`, `day_target`, `cap` (null for none), `prompted` (addresses, empty for nobody), `relays` (the quartermaster's address).
 `watch --dry-run` decides everything and sends nothing: it prints `generated_at` and `alerts` (type, pool, values, text, would-be recipients; `already_sent: true` for one sent today), prompts no seat, writes no inbox file, runs no `urgent_push`, logs no alert, keeps `last_sample`, and leaves `budget-watch.yaml` and the record store unchanged.
 It stores the readings and `meter` events a tick stores (a stored reading carries `dry_run: true` and is read like any other, except as a jump baseline, which keeps the sample from before the dry run; with no watch state the baseline is `latest_live`), and takes the same lock and exit codes.
+The skill ships systemd and launchd templates for `watch` (every five minutes) and `check-in` (every hour) beside the other duty timers, and its setup guide says how to install them and how to switch over from another watcher.
 The setup check reports a policy that declares pools with no active budget-watch timer.
 The watch state file (kind `agent-fleet-budget-watch`) holds `pools`, each with `last_sample`, `last_window`, `down`, `failures`, `book`, and markers; the records file (`agent-fleet-budget-records`) holds `records`; keys are never strings that join several fields.
 
@@ -228,7 +230,7 @@ The gate alone opens a notional cloud seat; the watch never opens or closes one.
 The watch alerts for directed and notional seats; the gate decides only notional ones.
 Rules 1 to 8 are in [Fleet Monitor](fleet-monitor.md#notional-gate).
 Budget changes to them: an active `hold` matching the seat's name, model, and effort denies it before rule 3 (reason names the hold id and expiry or `standing`).
-Grants come from active grant records whose scope matches the pool and seat, oldest first (a grant's model scope replaces `cheap_models` for rule 6), with status and baseline kept in the monitor state `grants` map (`grant_start` is an audit copy); rule 8 counts a task as running while `in_progress` or `in_review`, not `blocked` (OQ-17g); rules 5 and 7 accept usage above 100.
+Grants come from active grant records whose scope matches the pool and seat, oldest first (a grant's model scope replaces `cheap_models` for rule 6), with status and baseline kept in the monitor state `grants` map under the record id (`grant_start` is an audit copy); rule 8 counts a task as running while `in_progress` or `in_review`, not `blocked` (OQ-17g); rules 5 and 7 accept usage above 100.
 Rule 7 uses the gate's window mark and a reset-eve line of `T - reserve_percent`; the rule 4 denial carries `grant_command` (`fleet-budget add grant <pool> <AMOUNT> --until <TIME> --quartermaster-call`); the output adds `cost_hint`, null when no hint exists.
 
 ## Seat Start
@@ -240,8 +242,8 @@ With no quartermaster named in the policy nothing is checked.
 Otherwise the policy and record store are read, and an error reading either refuses the start.
 The seat's pools are those whose `members` match its name and kind, leaving out a pool that names the agent among its `coordinators`; an active `hold` matching the agent, its `model`, `effort`, and the fleet refuses the start, and so does a model or effort outside `allowed_models`.
 A refusal is exit `budget_refused` (15) naming the pool and rule: a hold names its id and its expiry or `standing`; an allowed-models refusal names the allowed models and efforts, and an agent entry with no `model` counts as outside the list.
-The operator outside herdr may pass `--budget-override` to start anyway (each broken rule becomes a `warnings` record and a `budget_override` event); a pane caller that passes it is refused.
-A dry run reports the refusal or warnings.
+The operator outside herdr may pass `--budget-override` to start anyway (each broken rule becomes a `warnings` record and a `budget_override` event with `fleet`, `agent`, `pool`, `reason`); a pane caller that passes it is refused.
+A dry run reports the refusal or warnings and starts nothing.
 The notional gate applies the same hold and `allowed_models` rules.
 
 ## Cost Hints
@@ -263,7 +265,7 @@ No entry, including `notes`, holds credentials or account identifiers.
 Each entry is one local backend or one cloud account or plan.
 
 - `name` (unique, `[a-z][a-z0-9_-]{0,31}`), `type` (`local` or `cloud`), `lanes` (required integer, at least 1; most threads at once across fleets), `status` (`available`, `reserved`, `away`, `suspect`; state machine in Backend Status below), `reserved_for`, `away_until`, `suspect_since`, `last_check_at`, `consecutive_failures`, and `set_by` and `set_at` of the last status change.
-- Local only: `endpoint` (required), `models` (required, non-empty list of strings), optional `load` (mapping; `type` `prometheus` or `ollama_ps` and `path` required, the path appended to `endpoint`; `metric` for prometheus).
+- Local only: `endpoint` (required), `models` (required, non-empty list of strings), optional `load` (mapping; `type` `prometheus` or `ollama_ps` and `path` required, the path appended to `endpoint`; `metric`, required for prometheus, the gauge whose value is the number of requests in flight).
 - Cloud only: optional `tuis` (the TUIs the plan serves).
   Each API key has its own entry, named without the key, and an entry never holds the key.
   An agent with no `backend` counts against the one cloud entry listing its kind; several entries means the agent's entry must name its backend, and validation reports that.
@@ -280,7 +282,7 @@ Traces To: R-BND-003
 `backends.local_backend` alone decides local versus cloud.
 An agent is local only when its entry's `backend` names a readable `local` registry entry; every other agent (cloud entry, missing entry, unreadable registry, no `backend`, no entry) is cloud, so a fault can only block local notional work.
 A backend template lives in the kind's `setting_args`; a cloud `backend` goes to the launch command only when the kind has one, and a local `backend` requires one.
-The backend an agent runs on is recorded in `backend-seats.yaml` while it is live.
+The backend an agent runs on is recorded in `backend-seats.yaml` while it is live; it is the only record of which backend a multi-backend agent runs on.
 
 ## Allocation at Seat Start
 
@@ -295,7 +297,7 @@ The daemon never refuses a dispatch; wakes only inform.
   A relaunch onto the backend the agent already uses counts it as there.
 - The operator outside herdr may pass `--over-allocation`; the tool logs `over_allocation` (`fleet`, `agent`, `backend`) to the quartermaster's event log.
 - If the registry or the live listing cannot be read, a checked start is refused naming what failed and the `--over-allocation` remedy, and `backend-seats.yaml` is unchanged.
-- An agent started by other means is still counted, so the wake's `OVER LIMIT` mark shows it.
+- An agent started by other means is still counted, from its entry's single backend, else its kind's one cloud entry, else as `unassigned`, so the wake's `OVER LIMIT` mark shows it.
 
 `backend-seats.yaml` (kind `agent-fleet-backend-seats`, host-wide, in the quartermaster's state folder, locked) holds `seats` of `fleet`, `agent`, `backend`, and `started_at`; every read prunes it against the live listing.
 
@@ -303,7 +305,7 @@ The daemon never refuses a dispatch; wakes only inform.
 
 Traces To: R-BND-006
 
-A live seat that no configured fleet names has no entry.
+A live seat that no configured fleet names, as a reserved name, an agents-map entry, or a `backend-seats.yaml` agent, has no entry.
 `seat_owner.place`, through `backend_seats.placement`, decides its fleet; the daemon wake, `usage`, and the start check all call it.
 
 - A seat in `temp-agents.yaml` belongs to the recorded fleet; every other fleet's scope drops it.
@@ -313,6 +315,7 @@ A live seat that no configured fleet names has no entry.
 - If any fleet's policy, hang watch, agents map, or `temp-agents.yaml` cannot be read, no seat is placed: out-of-scope seats are uncounted, a warning is given in wakes, `usage`, and launch and relaunch stderr, and the start check goes on without placement.
 
 `temp-agents.yaml` (kind `agent-fleet-temp-agents`, beside `backend-seats.yaml`, locked) holds `agents` of `fleet`, `agent`, `pane`, `started_at`; a row matches a seat by both name and pane; every read with a live listing prunes dead rows (read-only `usage` only skips them); a row whose agent has an entry anywhere is ignored; recording again replaces the row, and another fleet's row is replaced only by the quartermaster or operator; any other replacement is refused naming the recorded fleet.
+`fleet_agents.py agent temp` refuses a seat that is not live and a seat that has an agents-map entry.
 A seat with no entry uses the one cloud entry listing its TUI (else `unassigned`), via `backend_allocation.kind_backends`.
 
 ## Counting and Wake Section
@@ -339,10 +342,10 @@ No setting turns this off.
 Traces To: R-BND-009, R-BND-010
 
 `fleet_backends.py` is the one registry tool.
-Read commands: `list [--type]`, `show NAME`, `validate`, `usage [--fleet NAME]`.
+Read commands: `list [--type local|cloud]` (prints the entries in YAML with limits and notes), `show NAME`, `validate`, `usage [--fleet NAME]`.
 The mutating commands are these.
 
-- `add NAME --type --lanes N [--ruling] [--status] [--notes] [--endpoint] [--model ...] [--tui ...]`.
+- `add NAME --type --lanes N [--ruling] [--status] [--notes] [--endpoint] [--model ...] [--tui ...]` (`status` defaults to `available`).
 - `set NAME KEY VALUE` (`lanes`, `status`, `notes`, `endpoint`, `type`, `models --model ...` replacing the list, `load` with exactly one `--type` plus `--path [--metric]`, `tuis --tui ...` replacing the list; a duplicate `add` name is refused, naming `set`).
 - `unset NAME notes|load`.
 - `limit NAME FLEET N --ruling`.
