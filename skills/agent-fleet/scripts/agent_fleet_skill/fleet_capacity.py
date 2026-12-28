@@ -47,7 +47,7 @@ class LiveCapacity:
         return snapshot is not None and backend_capacity.is_full(snapshot, self.config.fleet or "")
 
     def level(self, captain: str) -> str:
-        """Return `full`, `minimum` (the floor of working workers is reached), or `below`; any captain gets the fleet's."""
+        """Return `full`, `minimum` (the floor of working workers is reached), or `below`; the same for any captain."""
         del captain
         snapshot, fleet = self._snapshot(), self.config.fleet or ""
         if snapshot is None:
