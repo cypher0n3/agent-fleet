@@ -100,7 +100,7 @@ A child with no `gates` entry stops a pin that needs a gate entry (an error nami
 Traces To: R-META-009
 
 An allowed worktree of a child is checked as content like its main checkout.
-`check --command CMD ...` runs each command once per root (the meta checkout, each child's main checkout, each allowed worktree) with that root as working directory and `{root}` in the command replaced by the root's path, reports each result as a record with `child`, `path`, and `branch`, and never lets one failure stop another.
+`check --command CMD ...` runs each command without a shell and with no input, within a time limit (600 seconds by default, set by `--timeout` or per entry), once per root (the meta checkout, each child's main checkout, each allowed worktree) with that root as working directory and `{root}` in the command replaced by the root's path, reports each result as a record with `child`, `path`, and `branch`, records each failing or timed-out command, and never lets one failure stop another.
 A flagged or nested worktree is reported by hygiene and not checked.
 A check that globs the meta checkout skips `<child>_worktrees/`.
 The pin step 3 and the landing gate read these results.
