@@ -64,6 +64,7 @@ todos:
 Traces To: R-STATE-009, R-STATE-010, R-STATE-042, R-STATE-053, R-STATE-056, R-FMT-007, R-FMT-022
 
 A task keeps the carried fields `id`, `title`, `description`, `priority`, `depends_on`, `files`, `acceptance_criteria`, `tags`, `repos`, `lands_together`, `refs`, `due`, `created`, `historical`, `recorded_at`, and `subtasks`, and changes these.
+A task also may hold `gate_evidence`, an optional list of the mappings that `fleet_meta.py evidence` appends, each a gate entry of `child`, `commit`, `command`, `exit_status`, and `at` or a request entry of `child`, `commit`, `request`, `passed`, and `at`, as [Gate Evidence](meta-repos.md#gate-evidence) defines.
 
 - `status`: required, one of the eight task states; a task that lacks it is repaired to `pending` with a note, as [Deterministic Repair Policy](cli-tolerance.md#deterministic-repair-policy) states, and the stored file never lacks it.
 - `status_history`: required, a list, oldest first, of `status`, `at`, `actor` (an identity record), and optionally `reopen: true`, `historical: true`, and `recorded_at`.

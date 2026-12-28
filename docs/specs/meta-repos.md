@@ -20,7 +20,7 @@ Traces To: R-META-001 through R-META-017
 
 ## Implementation Status
 
-The error-collecting library of [Reporting Every Error](#reporting-every-error) with its template script, `fleet_meta.py` with the subcommands of [Meta Tool](#meta-tool), the `meta` and `fleet` keys of the schema and shared reader, and the setup check's `meta` area are implemented.
+The error-collecting library of [Reporting Every Error](#reporting-every-error) as a library module, `fleet_meta.py` with the subcommands of [Meta Tool](#meta-tool), the `meta` and `fleet` keys of the schema and shared reader, and the setup check's `meta` area are implemented.
 The pieces listed in [Not Yet Implemented](#not-yet-implemented) are not, and each stays specified here so the contract is kept.
 
 ## Fleet and Workspace
@@ -83,11 +83,12 @@ It follows the tolerant CLI rules of [Tolerant CLI](cli-tolerance.md) and has th
 Each subcommand takes `--config` and `--fleet` and reads the configuration through `fleet_config` of the shared skill, which carries the `meta` block and validates it against the schema, so an unknown key, a bad `worktree_layout`, or an absolute `path` is an error that names the key.
 The exit status is the same for every subcommand:
 
-- 0: success.
-- 1: a usage error or any other error.
-- 3: a refusal (a refusal in steps 1 to 4 of the pin, or a `wt-add` refusal) or any finding (a `hygiene` or `check` finding, or a `landing` result of hold or blocked).
+- `0`: success, including a `landing` result of `land` or `ready_to_pin`.
+- `1` (`general_error`): any finding (a `hygiene` or `check` finding, or a `landing` result of `blocked`) or any other error.
+- `2` (`usage_error`): a bad command line.
+- `10` (`refused_retryable`): a refusal that a corrected call or a later state can clear, such as a refusal in steps 1 to 4 of the pin, a `wt-add` refusal, or a `landing` result of `hold`.
 
-A caller can therefore tell a refusal or a finding from a bad call.
+These are the shared table of [Exit Codes](output-contracts.md#exit-codes), so no subcommand has a number of its own, and a caller can tell a finding from a retryable refusal and from a bad call.
 
 ## Inventory
 
@@ -185,7 +186,7 @@ The note is recorded with `fleet_meta.py evidence`:
 fleet_meta.py evidence --unit <task-id> --child <name> --commit <sha> (--gate-command <cmd> --exit-status <n> | --request <url>)
 ```
 
-It appends one mapping to a `gate_evidence` list on that task in the board (`agents/_data/todos.yaml`), under the board lock and through the checked writer.
+It appends one mapping to a `gate_evidence` list on that task in the board, which is the policy's `work.todos`, else `<work root>/<agent root>/_data/todos.yaml`, under the board lock and through the checked writer.
 A gate entry holds `child`, `commit`, `command`, `exit_status`, and `at`, a local-offset time.
 A request entry holds `child`, `commit`, `request`, `passed: true`, and `at`.
 The pin reads the latest entry for each child.
@@ -219,9 +220,12 @@ Each child is in one state, from the latest gate evidence of [Gate Evidence](#ga
 
 The result is one of these:
 
-- `hold`: some child is red or pending and none has landed; the exit reason `refused_retryable` (10).
+The output is one YAML document whose `landing` key holds `result` (`hold`, `land`, `ready_to_pin`, or `blocked`), `next` for `land`, `children` (each child with its state), and `detail`.
+
+- `hold`: some child is red or pending and none has landed, which includes a unit with only partial evidence; the exit reason `refused_retryable` (10).
 - `land` with `next: <child>`: every child is green or landed, and `next` is the first child in landing order that has not landed; exit 0.
 - `ready_to_pin`: every child has landed; exit 0.
+  A unit with no children is `ready_to_pin` with a `detail` saying so, because every one of none has landed, and the pin refuses it with an error record.
 - `blocked`: some child has landed and another is red; the exit reason `general_error` (1).
   The `detail` of the result names the landed and the failed children, for the captain to set `blocked` with `todos.py` and file a decision card.
 
@@ -269,7 +273,7 @@ Summary: <errors> errors in <checks> checks; <lines> error lines above
 - Warnings print before the errors, never count, and never change the exit status.
 - The exit status is `0` without errors and `1` (`general_error`) with any; a usage error of the runner is `2`.
 
-This part, the library and its template script, is implemented.
+This part is a module of the library, and the command line and the template script below are specified and not built (see [Not Yet Implemented](#not-yet-implemented)).
 The library is `skills/agent-fleet-lib/scripts/check_report/`, a standard-library package laid out and tested like `skills/agent-fleet-lib/scripts/cli_tolerance/`, with its tests in `.ci_scripts/test_check_report.py`.
 The reference Check Report Usage tells agents how to use it and how to read the tail.
 
@@ -377,6 +381,8 @@ Within one level the order is `meta.md`, then `AGENTS.md`, then `AGENTS.override
 Across levels, the more specific wins: the agent home over a child, a child over the meta root, the meta root over the user-wide file.
 A conflict that the order does not settle is reported to the captain and not resolved by the agent.
 The kickoff output lists each file it found, with its path, in this order, as an `instructions` key, so an agent that skipped one can see it; this kickoff output is listed in [Not Yet Implemented](#not-yet-implemented).
+The user-wide `AGENTS.md` is each of `~/.agents/AGENTS.md`, `~/.claude/AGENTS.md`, and `~/.codex/AGENTS.md` that exists, in that order.
+The kickoff document carries its totals as the `summary` mapping and has no separate `Summary` string, because the `Summary:` line belongs to the check report's text view only.
 The child files are the child's own; the meta root's files never restate them (DRY), and point to them.
 
 ## Meta Repository Needs
@@ -399,6 +405,8 @@ A meta repository set up for a fleet has:
 
 The `agent-fleet` skill's Fleet Setup guide (`skills/agent-fleet/references/fleet-setup.md`) points here instead of repeating the list.
 A check, `fleet_meta.py check`, reports each need that is missing as a record in `items` and exits `1` when any is missing.
+The `code` of a finding is from this closed list: `meta_missing` (the root `meta.md`), `instruction_file_missing` (the root `AGENTS.md`), `owner_questions_unset`, `owner_questions_missing`, `child_uninitialized`, `gitignore_entry`, `recipe_missing`, `inbox_unusable`, `child_unlistable`, and the hygiene codes `meta_worktree`, `meta_branch`, `worktree_in_child`, `worktree_misplaced`, `worktree_missing`, `folder_unlisted`, `stray_worktree_folder`, and `worktrees_not_ignored`.
+The hygiene codes name, in order, the flagged cases of [Hygiene Checks](#hygiene-checks): a meta repository worktree, a meta repository branch other than `main`, a worktree inside a child, a child worktree outside its folder, a registered worktree with no folder, a listed folder no repository lists, any other folder named like a worktree folder, and a `<child>_worktrees/` folder that `.gitignore` does not list.
 It creates nothing except the known-agent paths of [Missing Inboxes](#missing-inboxes).
 
 `fleet_meta.py check [--command CMD ...] [--dry-run]` reports each missing need as a finding, a record with `code` from a closed list, `subject`, `status` (`missing` or `wrong`), `path`, and `detail`.
@@ -519,6 +527,7 @@ These parts of the contract above are not built; each stays specified in its sec
 - `kickoff.py` gains the `instructions` key of [Instruction Files](#instruction-files) and reads children from the inventory of [Inventory](#inventory).
 - `repo_hygiene.py` gains the layout-aware scan of [Hygiene Checks](#hygiene-checks); `fleet_meta.py hygiene` does that scan instead.
 - The `commit` subcommand or recipe helper that takes the meta lock for every other meta commit, as [Meta Writes](#meta-writes) says; only the pin takes the lock in code.
+- The `python3 -m check_report` command line and the template script `meta_check_template.py` of [Reporting Every Error](#reporting-every-error); only the library module is built.
 - The interactive setup flow of [Setup Flow](#setup-flow), which remains the [Fleet Setup Check](fleet-setup-check.md) draft's.
 
 ## Decisions

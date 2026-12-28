@@ -88,6 +88,8 @@ These choices fill a gap that the requirements leave, and each can change withou
 42. A sole captain with no `worker_workspace_id` is watched in its own `workspace_id`, and the seat watcher's service log has an `error` event for a failed list edit or event write.
 43. Duty wakes keep `duty_wakes.<duty>.last_wake_at` per duty, ignore the captain cooldown and hourly cap, and use the check keys `duty:<holder>` and `admiral_duty:<holder>`.
     A flagged duty is the reason `duty_flagged`, the alert classes are `duty_no_outcome` and `duty_pane_hung`, the skip code is `role_missing`, and a relative `result_file` is under `$XDG_STATE_HOME/quartermaster`.
+44. The meta tool exits by the shared table, its finding codes are a closed list, the landing output key is `landing`, a unit with no children lands as `ready_to_pin` and the pin refuses it, `gate_evidence` is a task field, and the kickoff has a `summary` mapping and no `Summary` string.
+    The meaning of `meta_missing` and `instruction_file_missing`, and the three user-wide instruction paths, are my choices to confirm against the code.
 
 ## Carried Material
 
