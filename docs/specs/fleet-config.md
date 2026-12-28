@@ -1,0 +1,209 @@
+# Fleet Configuration
+
+## Overview
+
+This specification defines `fleet-config.yaml`, the configuration folder, the agents map, TUI definitions, the agent tool (launch, relaunch, stop, rename), folder layout and lanes, and the inbox helper.
+The requirements are in [Requirements](../requirements/requirements.md).
+Shared rules are in [Shared Library](agent-fleet-lib.md).
+Moving a fleet folder from an old path is the work of `agent-fleet-migrate`.
+
+## Configuration Folder
+
+Traces To: R-CFG-001
+
+Configuration lives under `${XDG_CONFIG_HOME:-~/.config}/agent-fleet/` (a blank variable reads as unset), one file per area and one subfolder per fleet, every file optional with defaults:
+
+- `fleet-config.yaml` (selected whole file) or `fleets.yaml` for several fleets; `backends.yaml` (host registry, see [Fleet Budget and Backends](fleet-budget.md)); `fleets/<fleet>/` holding `policy.yaml`, `policy-schema.yaml`, `hang_watch.yaml`, and `launchd/` (manually started plists on macOS).
+- `cli.yaml` beside them holds `stdin_wait_seconds`; `todos-config.yaml` (kind `agent-fleet-todo-settings`) holds default ref types and trackers for the task tool.
+`config_paths` names these folders and resolves the XDG config, state, and data bases.
+Systemd unit templates name no path in a fleet's folder (each `ExecStart` passes `--fleet`), so moving the folder needs no `systemctl` call.
+A fleet rename record in progress is `fleets/.fleet-rename.yaml` (kind `agent-fleet-fleet-rename`, keys `old`, `new`, `started_at`).
+
+## Configuration Schema
+
+Traces To: R-CFG-002, R-CFG-003
+
+`fleet-config.yaml` is a mapping; every key is optional:
+
+- `root` (default `agents`), `layout.agents_file` (default `{root}/{name}/AGENTS.md`), `layout.inbox` (default `{root}/{name}/_inbox/`), relative to the work root.
+- `tuis`: TUI definitions merged key by key over the built-ins (Q-KIND).
+- `roles`, `fleet`, `setup` (`envoy: declined`, `fleet_monitor: declined`), `agents`, `relays`, `routine_work`, `meta` (see [Meta Repositories](meta-repos.md)), `mail.drain_limit` (integer, at least 1, default 10), `work_log.root` (absolute or `~/` path).
+An unknown top-level key, `layout` key, or agent-entry key is a configuration error.
+The schema `skills/agent-fleet/references/fleet-config-schema.yaml` (the schema subset of the shared library) fixes keys, types, the 300-character `purpose` limit, and closed key sets, and every tool validates against it first.
+Rules needing another file or a key comparison stay in code: names differing only in case, whether `tui`, `captain`, and `backend` exist, whether a TUI has a template for each value the entry sets, and lane checks.
+`fleet_agents.py entry validate` runs the schema and those checks and names the key and rule for each error.
+Placeholders: `{Name}` (as written), `{name}` (lowercase), `{root}`; any other token, an absolute path, or a path escaping the work root is an error naming the key; `layout.agents_file` needs exactly one name placeholder filling a whole component of its directory part; the inbox keeps a fixed `read/` subfolder.
+
+## Names, Paths, and Discovery
+
+Traces To: R-CFG-004, R-CFG-005, R-CFG-006
+
+Names (agent, lane, folder, herdr, assignee, address, sender filter) match case-insensitively and keep their configured or detected spelling; names differing only in case are an error naming both.
+To resolve an agent's path: find its folder and lane; expand placeholders (`{root}` first), inserting `+<lane>/` before the name component for a peer; join to the work root; walk each component matching existing entries case-insensitively (a missing component and the rest stay as expanded; two matching entries are a hard error naming both).
+The home is the directory part of the resolved agents-file path.
+Kickoff infers the agent from the working directory with no naming option: the nearest ancestor that is an agent home (a lane folder may precede the name) matched case-insensitively to the `agents` map, failing with the known agents when none; a subdirectory identifies the same agent; a lane or data folder is not a home.
+Discovery walks the agent root one level and `+<lane>/` folders one more, skipping `_` folders, inferring nothing from names.
+The work root is `AGENT_WORK_ROOT`, else the nearest ancestor holding `agents/fleet-config.yaml`, `agents/fleets.yaml`, or the agent root; a named config alone gives `W` from `<W>/agents/...`; none found is an error naming `AGENT_WORK_ROOT`; running inside `agents/` finds its parent.
+The configuration file is the first of `--config`, `AGENT_FLEET_CONFIG`, the per-user file, the tracked file, then built-in defaults; the selected file wins whole including `agents` (only `tuis` merges, over built-ins); a missing named file or one failing validation is an error record, exit 1.
+A tracked repository never holds both filenames, nor the per-user directory; setup creates neither when the other exists; a removed `agent-kinds.yaml` is refused with an error directing its kinds into `fleet-config.yaml`; there is no `agent_files/` fallback.
+Fleet name, highest first: `--fleet`, `FLEET_MONITOR_FLEET`, the `fleet` key of the loaded configuration (a `fleets.yaml` with several fleets and no key names none); a defaulted name is a `note_default`; kickoff reports an unusable name as `fleet name or configuration unusable` and goes on; with none the tool fails naming `--fleet` and `FLEET_MONITOR_FLEET`; `agent_mail.py` keeps its own order.
+The board path is the policy's `work.todos` else `{root}/_data/todos.yaml`; an explicit captain inbox in the policy is absolute; the registry path is `backends.registry`.
+The shared reader (`fleet_config` in the shared library) returns the work root, effective `root`, templates, `tuis`, and the selected `agents` map; every tool gets homes, lanes, identities, and inboxes from it.
+`ToolContext` loads the configuration once for a tool that keeps its own file (decision log, work log) and locates the file from the tool's flag, its environment variable, its path in the fleet, then `${XDG_DATA_HOME:-~/.local/share}` (strict mode refuses the last).
+`FleetConfig.entry_key(name)` and `agent_at(cwd)` are the lookups.
+The decision log's default file is `{root}/_data/decisions.yaml` and its `recorded_by.agent` is the agent at the working directory; a new captain's default inbox is the `layout.inbox` template resolved for it (renaming it moves an inbox still at the default).
+
+## Agent Folders and Lanes
+
+Traces To: R-CFG-007, R-CFG-008
+
+A lane groups peers doing one kind of work (`builders`); a peer is one agent in it (`builder1`).
+
+```text
+<repo root>/agents/
+  AGENTS.md              (optional, every fleet agent)
+  fleet-config.yaml      (or fleets.yaml, never both)
+  _data/ todos.yaml  decisions.yaml  worklog/
+  captain/ AGENTS.md  _inbox/read/
+  +builders/ AGENTS.md  builder1/ AGENTS.md  _inbox/read/
+```
+
+Every agent has its own home and inbox; peers never share one.
+A direct folder under the root is an agent folder unless it begins with `+` (a lane: shared instructions plus one folder per peer, never another lane) or `_` (reserved for data such as `_data`, `_inbox`); a leading `-` is refused.
+Agent names and lane values match `[a-z][a-z0-9_-]{0,31}` in any case; unsafe values are configuration errors and never build paths; names are otherwise free (no numbering rule); a lane name equal to an agent name (ignoring case) is refused naming both.
+An agent folder is its lowercase name; a peer resolves to `agents/+<lane>/<name>/`.
+Kickoff prints instruction paths least to most specific, skipping missing files, the later winning a conflict: user-wide `AGENTS.md`, repo-root, `agents/AGENTS.md`, `agents/+<lane>/AGENTS.md` (peers), the agent's own.
+Each peer has its own entry with its own purpose, kind, and settings; peers differ in everything except their captain and role (`lead` stays a permanent input alias for `captain`); the check reports differing captains or roles (role values compare exactly, captains ignoring case, including a missing value beside a supplied one).
+`lane` must equal the containing folder's lane in lowercase (derived from the folder when absent; set outside a lane or different from the folder is an error naming agent, key, and folder); changing it does not move the peer.
+A peer folder with no map entry is reported.
+`fleet_agents.py entry lane --from --lane [--peer] [--add N] [--dry-run]` turns an agent into a lane, keeping the plan, checks, and writers shared with entry rename.
+
+## Inboxes
+
+Traces To: R-CFG-009
+
+A known agent is a key of the `agents` map.
+`inbox.ensure` (agent-fleet, via `require_skill`) creates, in order, whatever is missing: the agent folder (a peer's goes in its lane folder), `_inbox/`, `read/`, and `.gitignore` holding `*`; it reports a `created` note per path (`would_create` on a dry run, creating nothing).
+It validates all four paths before creating anything and refuses an escape from the agent root, including by symlink; existing files stay unchanged (an existing inbox gains only the missing `read/` or `.gitignore`); a file where a folder belongs is left for the caller; a path created concurrently is neither an error nor noted; a custom `layout.inbox` for a missing peer uses the same lane folder; an unknown agent is refused; a lane has no inbox.
+Kickoff, `herdr_send.py`, `agent_mail.py`, wake and alert writes, setup, and the meta check use it.
+`entry validate`, `agent check`, and kickoff's raw-herdr audit only report, running it as a dry run for every known agent.
+A detected agent's registration completes its paths.
+
+## Agents Map
+
+Traces To: R-CFG-010, R-CFG-011
+
+The `agents` map records how each named agent is meant to run; herdr cannot report intent, so it is not a roster of live state (no panes, tabs, sessions, status, or tasks are stored); an absent key means no entries; a live agent with no entry counts as cloud.
+Entry keys (any other, including `home`, is an error):
+
+- `purpose` (required, at most 300 characters; the agent's `AGENTS.md` wins a disagreement), `tui` (required; a name in the merged `tuis`), `role` (one name from the merged role list; unknown is an error; automatically added entries omit it until setup asks; entries with no `role` anywhere are an old format, Q-ROLES), `lifetime` (`persistent` or `on-call`), `captain` (the dispatching captain.
+  Absent means it is a captain or the fleet has one), `lane`, `specializations` (text or list, informational), `seat_dir` (required when the kind's `launch` uses `{seat_dir}`; the error names the key).
+- `model`, `effort`: passed as written; absent leaves the runtime default; a setting the kind has no template for is an error naming kind and setting (a value is never dropped).
+- `backend`: a registry name or list of names (see [Fleet Budget and Backends](fleet-budget.md)); a cloud `backend` is passed only when the kind has a `backend` template.
+- `args`: list of strings, never credentials; `entry add` and `entry set NAME args` take repeatable `--arg VALUE` (a dash-leading word and `--arg=VALUE` are values), replacing the whole list; `entry set NAME args` with no `--arg`, `--arg` on another key, or a positional value for `args` is a usage error showing the `--arg` form; `entry unset NAME args` removes it.
+`{home}` in a launch template is the agent's home and starting directory, created with missing parents before a tab opens or `cd` is sent, and must be inside the configured agent root (any other path is an error naming it).
+Detection (in `fleet_monitor.py`, `fleet_setup_check.py`, and `agent check`; the raw-send audit does not read herdr): register only agents in the resolved fleet workspace (each captain's workspace and `worker_workspace_id`; setup and check resolve the selected fleet's workspace label ignoring the caller's `HERDR_WORKSPACE_ID`, which counts only when no fleet is selected); an unresolved workspace registers nothing.
+The ephemeral pattern is a case-insensitive full match of the seat's herdr kind, a hyphen, then `[a-z0-9][a-z0-9_-]*` (`codex-u12` for a `codex` seat; `coder-u12` is not); unnamed seats and other workspaces are ignored.
+An unsafe persistent name, a missing herdr kind, or detected names differing only in case are rejected before recording.
+A detected name matching an existing key keeps that entry unchanged.
+Any other detected name is handled as ephemeral and never written to the map (Q-REG): it is recorded as a `temp-agents.yaml` row (fleet, herdr spelling, pane, start time, under the lock, pruned when its seat is gone), the setup check lists it as an `info` ephemeral finding with the step `entry add NAME --role ROLE --purpose TEXT --tui TUI`, and a rerun finding the same fleet, agent, and pane returns it with a `returned_existing` note and writes nothing.
+A name the daemon cannot record is a `note` event once per episode.
+`entry add` (shared helper) writes only the existing selected configuration (it creates neither a configuration nor agent paths when none is selected), locking the file, reloading, checking names and schema, and validating lane semantics and the new agent's planned paths (a name clashing with a lane is refused without creating its home; a missing root is allowed while planning.
+For `fleets.yaml` only the selected fleet changes), then completes the paths with a `created` note; setup dry runs give `would_create` notes.
+Backend source: an agent's entry alone names its backend and the registry's `type` says local or cloud; the daemon finds each captain's entries through its `work_area`, matches them to the live listing by lowercase herdr name, and rereads on change; with the file missing or invalid it counts that area's agents as cloud and names the error in the next wake.
+Changes: the operator edits the file directly or any captain or the operator uses the tool; the tool logs each change (`agent_entry_change`: `agent`, `key`, `old`, `new`); an entry grants nothing (budget, allocation, and lane rules still apply); a captain moving an agent to another model for longer than a task updates the entry in the same step; a captain launches, relaunches, and stops with `fleet_agents.py agent` and runs `agent check` at kickoff; roster files stay banned.
+
+## Generated Commands and TUI Definitions
+
+Traces To: R-CFG-012, R-CFG-013
+
+The tool generates every launch and relaunch command from the entry, the kind, and the live herdr listing; nobody writes or stores one, and `relaunch_command` is refused.
+Most kinds use `herdr agent start <name> --pane <pane> --kind <tui> -- <start_args> <session_args> <setting_args> <args>` (name lowercase).
+A kind with a `launch` template (for one herdr refuses) runs `herdr pane run` of `launch.command` with `launch.env`, the session, setting, and extra arguments, and `launch.final_args`, then polls `herdr agent get <pane>` (retrying `agent_not_found`, within the start bound) until an agent registers in that pane, then runs `herdr agent rename`; a timeout names the pane and leaves the rename in `remaining`.
+Each argument is shell-quoted.
+Placeholders: `{session_uuid}`, `{model}`, `{effort}`, `{backend}`, `{seat_dir}`, `{home}`; any other is an error naming template and token.
+The built-in TUIs are `skills/agent-fleet/references/agent-tuis.yaml` (schema `agent-tuis-schema.yaml` refuses unnamed keys; no code hardcodes a TUI value).
+A definition holds:
+
+- `command` (program, default the TUI name), `launch` (`command`, `env`, `final_args`), `start_args` (fixed, first on every start and resume; a kind's own trust flag may go here), `session_args` (resume, with `{session_uuid}`), `setting_args` (`model`, `effort`, `backend` to argument lists; no entry means it cannot be set).
+- `ready` (regex over the visible screen: start finished and input box ready; absent within the start wait limit means `failed`), `title` (terminal title pattern with `{name}` and `*`), `naming` (`command` such as `/name {name}` and optional `confirm`; none means `herdr agent rename` alone), `quit` (exit line), `quit_line` (`session` regex with group `id`, `herdr` boolean default true), `exit_prompt` (regex for a prompt the exit opens; only claude sets it).
+- `trust`: `step` (`none`, `prompt_per_folder`, `trusted_workspaces`), `record` (file path with `~`), `form` (`claude_json`, `codex_toml`, `grok_toml`, `cursor_marker`, `trusted_list`); a `none` step with no flag in `start_args` has neither `record` nor `form`.
+- `verified` (true only after a live check on a fresh start and a resume, and only with a non-empty `stall_ignore` or a `stall_ignore_reason`), `notes` (date and source of each finding), `session_scope`, `session_files`, `session_source`, `compacting`, `goal_loop`, `state_field`, `stall_ignore`, `stall_ignore_reason`, `worker_only`, `meter_timeout_seconds`.
+A TUI with `verified` false or absent makes `agent launch` and `relaunch` refuse before anything starts with `template_unconfirmed` (exit 10, retryable, the TUI as subject); the check reports it `unverified` and a dry run shows the same refusal; the remedy is the live check or a hand start.
+Templates ship only after a live check on a fresh start and a resume; codex effort and every agy or xorc flag stay unconfirmed and untemplated; cursor has no effort flag (an `effort` value on a cursor entry is an error); grok's trust flag sits in `start_args` and it has no `session_files` because it keeps its folder in its own databases (checked live).
+
+## Agent Tool
+
+Traces To: R-CFG-014, R-CFG-015, R-CFG-016
+
+`fleet_agents.py` prints YAML and accepts names in any case.
+
+- `agent launch NAME [PANE]`, `agent relaunch NAME [--clean] [--session ID]`, `agent stop NAME`, `agent temp NAME` (records a live no-entry seat as a temp agent; another fleet's row is moved only by the quartermaster or operator), and `agent check [--all]`; launch and relaunch take `--over-allocation`, `--budget-override`, `--trust`, `--dry-run`, and `--wait SECONDS` (waits for the turn to end; nothing interrupts a turn).
+- `entry list [--captain NAME] [--all]` (at most 20, with the count left out and the rerun remedy), `entry show NAME`, `entry add NAME --purpose --tui [--model --effort --backend --captain --seat-dir --lane --role --lifetime --specializations --arg ...]` (refuses an existing name, naming `entry set`), `entry set NAME KEY VALUE`, `entry unset NAME KEY`, `entry remove NAME` (the entry only), `entry validate`, `entry rename OLD NEW [--dry-run]`, `entry lane`.
+Every change validates before an atomic write that keeps comments and untouched keys; a malformed `specializations` list, non-string item, or `lifetime: ephemeral` refuses the whole write; project subagent definitions resolve from the work root.
+A kind with `verified: false` gets dry-run output only.
+The caller's herdr pane decides who may run a command: an agent's configured captain, the quartermaster, the admiral, or the operator may launch, relaunch, and stop it; only the quartermaster, admiral, or operator may for a captain; an agent never acts on itself; the refusal names each allowed actor and gives the command `fleet_agents.py agent ACTION NAME`; there is no detached self-relaunch; the guard prevents mistakes and is not a security boundary.
+`agent launch`, in order:
+
+1. Refuse `template_unconfirmed`, an already running agent, a budget refusal, or no backend with room.
+2. Use PANE (at a shell prompt), else the agent's tab, else a new tab named for it.
+3. Read the trust step: a `trusted_workspaces` kind whose record lacks the home is refused (error names home, record, step); `none` starts unchecked (the tool writes nothing except under `--trust`); a `prompt_per_folder` kind whose record lists the home starts without waiting on dialog chrome (codex counts the home or any ancestor up to the git root, or only the home with no git root.
+   Cursor's slug is the resolved path with each non-alphanumeric run as one hyphen, trimmed); with no record the tool starts the agent and on the dialog stops with `needs_trust`, reason `target_not_ready` (exit 14), leaves the agent up, and sends no naming line (idle alone is not ready until the dialog or the ready screen shows within the bound; a timeout names the pane and last lines).
+4. Wait within the exit-clear bound until the pane's shell is the foreground and the old name is gone from the agent list (before every start, including after a stop, a relaunch, and a custom template); start in the home; wait a bounded time for ready; a non-zero start with `agent_not_ready` is not a failed start (treated as the dialog or not ready yet).
+5. Name the session through the kind's `naming` with `--no-handoff` and `--again` (not `--disable-working` or `--wait 0`); only `result: sent` counts; a refused or queued send is a failed step with the remaining command; the naming line is sent once more when it does not take; the title check uses the kind's `title` (`{name}` matches exactly, `{name} | *` matches a continuation).
+A pane is at a shell prompt when `herdr pane process-info` reports equal `shell_pid` and `foreground_process_group_id` (a busy pane or an unreadable record stays unverified); `agent check` inspects every row, and single-agent waits filter by target name first.
+The ready wait requires a verified empty input box for every kind (herdr idle is not enough); a kind whose `ready` is unverified fails at once; a start the agent rejects at once (returns to the shell, prints `No conversation found`) fails with the pane text without waiting.
+`agent relaunch`, in order:
+6. Read the pane and session from herdr.
+7. Run the pre-exit checks: the agent is idle or done (working is refused); its input box is empty (via the safe-send profile); no dialog is open; for a `prompt_per_folder` kind the trust record covers the home (`trusted`, `running in the home` when another seat of the kind runs there, or `not checked` when the record names no readable file.
+   Otherwise refused even in a dry run, with the manual-start remedy, or `agent stop` then `agent relaunch` when the start shows no dialog); a resume has a session.
+8. Record the pane and session in the seat's `session` of the monitor state, and append `agent_relaunch`.
+9. Send the exit through `herdr_send.py` and wait within one bound until the pane is at a shell and `herdr agent get` answers `agent_not_found` (a bound that runs out is the timed-out report with last step `exit sent`; before moving anything it reads both conditions again and stops with `NAME is not offline in PANE`).
+10. Start in the same pane with the session arguments (none with `--clean`) and finish as launch does from the ready wait.
+Every exit send waits for a verified empty box first, passes `--no-handoff --wait 0 --disable-working`, and after sending requires the exit text on a new line or the process to leave; failing both within a short bound while the agent is still foreground, it resends once with `--again`, then fails with the last pane lines and the remaining command; the exit is not typed once the shell is foreground; a refused exit drops its message by id and reports nothing closed.
+Inside a pane the sends omit `--external-caller`; outside a pane they pass `--external-caller --from fleet-agents`.
+A kind with `exit_prompt` watches new screen lines (lines present before the exit do not count) and herdr `blocked` status on every poll; when the prompt shows the tool stops with last step `exit sent`, quotes the line, and says to keep the session open and rerun; it types nothing more.
+Sessions (OQ-17a: states `known`, `pending`, `unknown`; `--clean` forces a fresh session; `unknown` falls back to a clean start with a note): a stored `pending` is refused with `session_pending` (exit 10, nothing closed, no event); `unknown` when the session comes only from herdr, or a down agent with `unknown` or `from the exit line`, starts clean with the `clean_fallback` note (names agent, pane, last lines, and both remedy commands); `--session ID` wins over the live session.
+A kind whose `quit_line` sets `herdr: false` never resumes herdr's `agent_session` (agy takes none from the quit line); otherwise the session is `--session`, then herdr's `agent_session`, then the quit line, shown `from the exit line` in a dry run and stored `pending` until the start succeeds.
+The quit-line resume reads the id after the last shell echo of the start command this tool ran in that pane (the echo ends its line, quoted as at start; a fresh echo omits the session arguments); a prior echo or a longer line does not count; the echo may follow a shell prompt (any prefix other than ASCII letters, digits, underscore, space and `,.:;!?'*-`-only text, or text holding `$` plus more) while the quit pattern matches anywhere after the anchor.
+When the seat's recorded start for the pane is a resume that id wins unless a later quit line names another, and a fresh start requires a quit line after its echo.
+The session field changes only on a start or resume: `agent stop` logs herdr's session when the kind trusts it, else the quit line, else the last field unchanged; `--clean` and a launch with no known id log `unknown` before the start, then the new id after ready when the kind trusts herdr; a failed start appends a record marked failed that does not replace the last good session; a relaunch record naming a session is appended only after a successful start.
+`--clean` also reports a fresh session or null.
+Down relaunch: no exit; session from `--session` or the seat's record; waits for the shell and released name as launch does; a stopped process alone does not prove the name released, and a failed wait reports the carried session without starting.
+The tool never answers a trust or permission dialog, kills a process, or closes a tab.
+When an agent does not exit or start in time, or a later command fails, it stops, reports the last step that worked, and prints the remaining commands with the session value; a send running past its bound is the same report.
+The relaunch event record has `action`, `outcome` (`ok`, `failed`, `pending`), `session_kind` (`resumed`, `clean`), `old_session`, `new_session`, `pane`, and `step` (from a closed step list; never raw command text).
+`agent check` differences with their settling command: `unlisted` (live in an agent home with no entry), `not_running` (information only), `wrong_kind`, `wrong_home`, `unmapped` (a folder with no entry, with its `folder`; reported without stopping); model and effort are listed `unverified`; exit 1 for `unlisted`, `wrong_kind`, `wrong_home`, or `unmapped`, else 0.
+
+## Trust, Relaunch Into Home, and Rename
+
+Traces To: R-CFG-017, R-CFG-018, R-CFG-019
+
+`--trust` (off by default; logic in `trust_grant.py`, `trust_repo.py`, `trust_records.py`, `trust_file.py`) decides before any exit or start; a refusal changes nothing.
+It reads only the kind's own record; a `none` kind with no flag in `start_args` reports `none needed`.
+The proof: the kind's record must list the main checkout itself (the first entry of `git worktree list --porcelain` against the common directory; the home's top-level must itself be an entry; a bare repository, no repository, failed git, or no git has no main checkout; an ancestor does not count) and a missing, unreadable, or unparsable record is no proof (the error names the main checkout, kind, and record).
+Per record: `~/.claude.json` `projects."<main>".hasTrustDialogAccepted` true; `~/.codex/config.toml` `[projects."<main>"]` `trust_level = "trusted"`; `~/.grok/trusted_folders.toml` `[folders."<main>"] trusted = true` (the home check is skipped, the flag passes); `~/.cursor/projects/<slug>/.workspace-trusted` for the main checkout's slug; `trustedWorkspaces` holding the main checkout.
+The grant: already trusted reports `already trusted`; an exact codex entry for the home with another value is refused (change it by hand); a claude entry with `hasTrustDialogAccepted: false` counts as no entry; a kind whose `start_args` pass `--trust` (grok) reports `flag` and gets nothing more; claude sets `projects."<home>".hasTrustDialogAccepted` true.
+Codex appends `[projects."<home>"]` with `trust_level = "trusted"` only if absent (the new text must parse and equal the old plus that entry); `trusted_workspaces` appends the home; cursor and any other record form are refused (the tool writes no guess; the operator accepts the dialog once); the key written is the resolved home, never its parent or the repository.
+The write follows a symlink to the real file, changes only the one entry, writes a same-mode temporary file in the same directory and flushes it, rereads just before replacing and retries from new content up to three times then refuses, replaces with `os.replace`, and removes the temporary file on failure; JSON is parsed strictly and refused on a repeated key or wrong shape and rewritten with its indent; it happens after every check and before the start event.
+`--dry-run` stops before it.
+The event log gets `agent_trust` (`agent`, `home`, `record`) before the start, and the result carries `trust_grant` (`action` `none needed`, `already trusted`, `flag`, or `write`, `home`, `main_checkout`, `record`); a `needs_trust` stop, an untrusted-home relaunch refusal, and a `trusted_workspaces` refusal name `--trust` only when the proof and grant would now succeed.
+Relaunch into the configured home (an up relaunch that resumes, not `--clean` or down):
+
+1. Read the seat's `cwd` from `herdr agent list`; a move is planned when `session_scope` is `start_folder`, the `cwd` is set and differs from the home; a planned move for a kind with no `session_files` stops before the exit, saying nothing was closed and naming `agent relaunch NAME --clean`; dry runs show `session_move` (`from`, `to`, and `source` when the id is known).
+2. When the id is known before the exit, the id and source checks run before anything is sent (for a `start_folder` kind with `session_files` even when no move is planned); a failure stops with nothing sent, recorded, or closed; an id from the exit line is checked after the exit.
+3. After the exit and the old process is gone: the id must be a UUID (8-4-4-4-12 hex); the source is `<id>.jsonl` (and an `<id>/` folder) in the old folder's `transcripts` (else exactly one match across every folder the `transcripts` template names, none or several stopping with each match named); the target is the same names in the home's `transcripts`; a source equal to the target needs no move; an existing target stops.
+   The tool creates the target, renames the file then the folder (renaming the file back on failure), then starts; after ready and a taken naming, it polls within the exit-seen bound for a `running` record whose `sessionId` is the id and whose `cwd` resolves to the home.
+4. A stop after the exit appends `agents stop NAME pane=PANE session=ID` first; a later `agent relaunch NAME` resumes as down without moving files; no session file is overwritten or deleted; a confirmed resume adds `moved` (`from`, `to`); an unconfirmed start logs `session=unknown`, reports `session: null` and `resumed: false`, and exits 14 with remedy `agent relaunch NAME --session ID`.
+`session_scope` is `start_folder` or `global`; `session_files` has `transcripts`, `running`, and optional `memory` (a leading `~` is the user home; `{folder}` is the resolved folder with every non-alphanumeric character as `-`).
+Memory copy (an up relaunch, with or without `--clean`, of a kind with `session_files.memory`, claude only) runs after the old process is gone and any move, before the start; `{folder}` is the main checkout of the repository holding the folder (or the folder itself outside a repository); the target is that folder for the home; sources are that folder for the live `cwd` and the memory folder beside a moved transcript.
+Sources equal to the target (also through a link) or absent are skipped; the tool creates each copied file with its times and mode, never writes an existing file, keeps (reporting when content differs) an existing target file, skips links and special files, removes a partial copy and reports a failed file while copying the rest, and never changes sources; dry runs show `memory_copy`.
+The result adds `memory` (`from`, `to`, `copied`, and `kept`, `failed` paths) with notes at copy time.
+`entry rename OLD NEW [--dry-run] [--fleet NAME]` renames one agent everywhere, sharing plan, checks, and writers with `entry lane`.
+Checks first (nothing written): load and resolve `OLD`; refuse a new name that fails the rule, is reserved, is held, or equals a lane, and a new home that exists while the old exists; refuse a running agent (naming `agent stop OLD`) or an unreadable herdr; refuse an `in_progress` task claimed by the agent; validate the map change as `entry set` does.
+Plan steps in order (skipping those already in their end state): rename the home folder (carrying `AGENTS.md` and `_inbox/`); write the map under its lock (key and `captain` values; the folder is renamed back if this fails); move a configured inbox outside the home and complete the paths.
+Set policy fields naming the agent through the policy setter (`captains.N.name` moving a default inbox, `captains.N.quartermaster`, `captains.N.admiral`, `quartermaster.name`, `admiral.name`, `quartermaster_captain`, and an inbox field holding the old inbox path); rewrite the assignee and `claimed_by` of open tasks and subtasks; move the hang-watch entry and the captain's own watch list.
+Append `agent_rename_move`, `agent_rename_map`, `agent_rename_policy`, `agent_rename_board`, `agent_rename_watch` (each with `old`, `new`, `count`).
+Output: `agent`, `new_name`, `dry_run`, `steps`, `relaunch` (`fleet_agents.py agent launch NEW`), and for a `start_folder` kind `sessions` (the old and new transcript folders, saying launch moves and copies nothing and the operator moves or links the old folder to keep them; a kind with no `session_files` is told its sessions stay under the old folder).
+Verification: tests cover each schema rule and cross-check, every create, read, update, and delete command, refused changes leaving the file untouched, name case, and launch, relaunch, and stop for every kind against real herdr in a throwaway named session with inert programs; use the installed herdr or a container (build the test image locally, never publish it).
+Skip with a reason once per class when neither is available, but `FLEET_REQUIRE_REAL_HERDR=1` fails instead; a fake only where the real dependency cannot produce the failure, with the reason stated; a live run on scratch agents confirms each shipped template applies model and effort on resume and fresh start.
