@@ -242,6 +242,9 @@ codes:
   - code: unreadable_file
     retryable: true
     exit: general_error
+  - code: unit_move_failed
+    retryable: true
+    exit: general_error
   - code: unrecognized_chrome
     retryable: true
     exit: refused_retryable
