@@ -52,7 +52,7 @@ These choices fill a gap that the requirements leave, and each can change withou
 14. Closed: the typed reference's `kind`, `ref_kinds`, `card_ref_kinds`, the error code `unknown_ref_kind`, and the switches `--ref-kind` and `--remove-ref-kind` became `type`, `ref_types`, `card_ref_types`, `unknown_ref_type`, `--ref-type`, and `--remove-ref-type`, and old names repair with a `repaired` note whose `step` is `key_synonym` (item 13, File Repair).
     The file names `agent-kinds.yaml`, which the old-format refusal names, and herdr's own `--kind` switch are not renamed.
 15. Closed: the exit reason `approval_required`, status `17`, and the error code `force_required` come from the maintainer's direction, and the exit table of [Output Contracts](output-contracts.md#exit-codes) now lists them.
-16. The event names are the key `event_names` of `closed-lists.yaml`, not a separate `event-names.yaml`, so the one file holds every closed list.
+16. The event names are the key `event_names` of `closed-lists.yaml`, so the one file holds every closed list.
 17. The `wake_read` event, with `data.wake_id` and `data.reason`, records every move of a wake file to `read/`.
 18. The data keys of the lane, rename, backend, seat, watch, and alert events, as [Event Data Keys](file-formats-agent-fleet.md#event-data-keys) lists them.
 19. The notifier's degraded conditions `notifier_missing`, `notifier_failing`, and `notifier_session_unreachable`.

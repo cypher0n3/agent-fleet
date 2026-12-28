@@ -1218,7 +1218,7 @@ The budget pace check and the gate both take the mark from one shared function, 
 
 Traces To: R-FLEET-046, R-FLEET-056, R-FLEET-057, R-FLEET-058, R-FLEET-100
 
-Before a captain opens a notional seat, it asks the gate, `fleet-monitor-policy notional-gate <seat-name> --tui <tui> --model <model> --effort <effort> [--pool <pool>]`, which prints YAML with `allowed` (boolean) and `reason`, and exits 0 when allowed and 3 when not.
+Before a captain opens a notional seat, it asks the gate, `fleet-monitor-policy notional-gate <seat-name> --tui <tui> --model <model> --effort <effort> [--pool <pool>]`, which prints YAML with `allowed` (boolean) and `reason`, and exits 0 when allowed and `budget_refused` (15) when not.
 The gate decides in this order, and the first rule that ends in a decision ends the gate:
 
 The captain declares the seat's facts at gate time, and the gate reads them from nothing else: not from kind data and not from herdr, and the kinds schema does not change.
