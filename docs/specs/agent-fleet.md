@@ -893,7 +893,9 @@ It writes an `ack` event with this data and sets the wake's or the check's store
 
 - `data.wake_id`: the wake id, the identity in the delivered wake, independent of content placement.
 - `data.outcome`: optional, the outcome code.
-  For a duty wake it is one of `acted`, `escalated`, or `none_needed`, a closed set, and the event's `actor` is the recipient's address.
+  The outcomes split by the kind of wake.
+  For a captain wake it is one of `read`, `acting`, `deferred`, or `declined`, and for a duty wake, which has a duty check, it is one of `acted`, `escalated`, or `none_needed`, and the event's `actor` is the recipient's address.
+  An outcome of the other kind is refused as a usage error that lists the valid outcomes for that wake.
 
 - An outcome counts only when it names the wake id of the wake being checked and was recorded after that wake.
 - `none_needed` counts only for a duty wake that carried no flag needing action; a duty wake that carried a flag needs `acted` or `escalated`, and a `none_needed` for it is not an outcome.

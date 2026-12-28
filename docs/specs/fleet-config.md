@@ -266,7 +266,7 @@ The fields are:
 - `lifetime`: `persistent` by default or `on-call`, under [Lifetime](fleet-roles.md#lifetime).
   `ephemeral` is never an entry value; [Detected Agents](#detected-agents) preserves its name exclusion.
 - `role`: one name from the [merged role list](fleet-roles.md#project-roles), separate from the agent's name and kind.
-  An unknown role is a configuration error; automatically added entries omit it until setup asks the user, and role-free legacy maps retain the captain and envoy name fallback.
+  An unknown role is a configuration error; automatically added entries omit it until setup asks the user, and a map with entries and no `role` key is an old format that the reader refuses (Q-ROLES, [Fleet Roles](fleet-roles.md#project-roles)).
 - `specializations`: optional freeform text, a string or list of strings; informational only, with no tool behavior.
 - `seat_dir`: an optional string.
   Command generation requires it when the kind's `launch` template uses `{seat_dir}`, and the error names that key.
