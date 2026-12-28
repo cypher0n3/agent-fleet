@@ -398,6 +398,12 @@ class AssemblyTests(DaemonCase):
         detect()
         self.assertEqual(file.stat().st_mtime_ns, after)
 
+    def test_the_work_start_is_the_first_captains_work_area_else_the_given_folder(self):
+        self.assertEqual(real_ports.work_start(self.env, "demo", self.dir / "x"), self.dir / "x")
+        self.policy.write_text("captains:\n  - name: one\n    work_area: /a\n  - name: two\n    work_area: /b\n",
+                               encoding="utf-8")
+        self.assertEqual(real_ports.work_start(self.env, "demo", self.dir / "x"), Path("/a"))
+
     def test_the_detector_scans_the_workspaces_the_captains_name(self):
         document = {"captains": [{"name": "one", "workspace_id": "w1", "worker_workspace_id": "w2"},
                                  {"name": "two", "workspace_id": "w3"}, {"name": "three"}]}
