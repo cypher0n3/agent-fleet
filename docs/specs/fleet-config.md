@@ -12,7 +12,7 @@ Traces To: R-FLEET-003, R-FLEET-004, R-FLEET-006, R-FLEET-013, R-FLEET-019, R-FL
 
 `fleet-config.yaml` holds every setting that places files, defines kinds, and records each agent's intended setup.
 It replaces the former kinds-only override.
-The built-in agent kinds stay in `skills/agent-fleet/references/agent-kinds.yaml`.
+The built-in agent kinds stay in `skills/agent-fleet/references/agent-tuis.yaml`.
 
 ## Configuration Schema
 
@@ -328,7 +328,7 @@ Rules that need another file, or a comparison between keys, stay in code: names 
 
 The tool generates every launch and relaunch command from the agent's entry, its kind, and the live herdr listing (R-FLEET-130).
 Nobody writes or stores that command.
-`relaunch_command` is removed from `skills/agent-fleet/references/agent-kinds.yaml` and refused by the kinds schema (R-FLEET-013).
+`relaunch_command` is removed from `skills/agent-fleet/references/agent-tuis.yaml` and refused by the kinds schema (R-FLEET-013).
 
 Most kinds share one form:
 
@@ -392,6 +392,60 @@ The command-line help of the installed versions documents these flags, which are
 Placeholders in the templates are `{session_uuid}`, `{model}`, `{effort}`, `{backend}`, `{seat_dir}`, and `{home}`.
 Any other placeholder in a template is a configuration error that names the template and the token.
 
+## TUI Definitions
+
+Traces To: R-FLEET-013, R-FLEET-130, R-FLEET-131, R-FLEET-187, R-FLEET-241
+
+The built-in TUI definitions are the data file `skills/agent-fleet/references/agent-tuis.yaml`, and a `tuis` map in the fleet configuration merges over it key by key.
+The file is a YAML mapping from a TUI name to one definition, and the name is the value that herdr's `--tui` takes.
+The schema `agent-tuis-schema.yaml` refuses any key that this section and the sections it points to do not name, and every value in a definition is data: no code hardcodes a TUI's command, template, or line.
+
+A definition holds these keys.
+
+- `command`: string, the program the TUI starts, used by the agent check to find it on the path; the TUI's own name when absent.
+- `launch`: optional mapping with `command` (a list of strings), `env`, and `final_args`, used only for a TUI that `herdr agent start` refuses, as [Generated Commands](#generated-commands) defines.
+- `start_args`: list of strings, the fixed arguments passed first on every start and resume.
+  A TUI's own trust flag may go here.
+- `session_args`: list of strings, the arguments that resume a session, with the placeholder `{session_uuid}`, left out for a fresh start.
+- `setting_args`: mapping from `model`, `effort`, and `backend` to a list of strings with the placeholders `{model}`, `{effort}`, and `{backend}`; a setting with no entry cannot be set for that TUI.
+- `ready`: string, a regular expression matched against the visible screen, which tells the tool that a start has finished and the input box is ready for the naming send; a start that does not show it within the start wait limit is `failed`.
+- `title`: string, the pattern of the terminal title after the agent has a name, with the placeholder `{name}` and `*` for any text, such as `π - {name} - *`; the name lookup of [Name Matching](#name-matching) uses it.
+- `naming`: mapping with `command`, the text that names the session, with the placeholder `{name}`, such as `/name {name}`, and optionally `confirm`, a regular expression of the line the TUI prints when it took the name.
+  A TUI with no `naming` is named by `herdr agent rename` alone.
+- `quit`: string, the exit line that the relaunch types to end the TUI, such as `/quit` or `/exit`.
+- `trust`: mapping with `step`, one of `none`, `prompt_per_folder`, and `trusted_workspaces`, which says how the TUI treats a new folder (see [The Trust Switch](#the-trust-switch)), and `record`, the path of the file where the TUI keeps its trust, with `~` for the user's home, and `form`, one of `claude_json`, `codex_toml`, `grok_toml`, `cursor_marker`, and `trusted_list`, which says how the proof and the grant read and write that file.
+  A TUI with step `none` and no flag in `start_args` has no `record` and no `form`.
+- `verified`: boolean, true only after a live check on a fresh start and on a resume, and a TUI may be `true` only when its `stall_ignore` list is non-empty or a `stall_ignore_reason` says why none is needed.
+- `notes`: text, the date and source of each finding.
+- The keys that other sections define: `session_scope` and `session_files` ([TUI Session Fields](#tui-session-fields)), `session_source`, `compacting`, `goal_loop`, `state_field`, `stall_ignore`, `stall_ignore_reason`, `worker_only`, and `meter_timeout_seconds` ([Task Delivery](agent-fleet.md#task-delivery)).
+
+A claude definition, as an example of the shape; its `ready`, `title`, `naming`, and `quit` values are illustrative and must be pinned by the live check before `verified` is true:
+
+```yaml
+claude:
+  command: claude
+  start_args: []
+  session_args: ["--resume", "{session_uuid}"]
+  setting_args:
+    model: ["--model", "{model}"]
+    effort: ["--effort", "{effort}"]
+  ready: "^\u2502 >"
+  title: "{name}"
+  naming:
+    command: "/rename {name}"
+  quit: "/exit"
+  trust:
+    step: prompt_per_folder
+    record: "~/.claude.json"
+    form: claude_json
+  verified: true
+  notes: "Checked live on 2026-12-20."
+```
+
+A TUI whose `verified` is false or absent makes `agent launch` and `agent relaunch` refuse before anything starts, with the error `template_unconfirmed`, exit `refused_retryable` (10), `retryable: true`, and the TUI as its `subject`.
+The remedy is to run the live check of [Verification](#verification) for that TUI and set `verified: true` with a `notes` date, or to start the agent by hand.
+The check that reads the map reports the TUI as `unverified`, and a dry run shows the same refusal.
+
 ## Agent Tool
 
 `skills/agent-fleet/scripts/fleet_agents.py` prints YAML and accepts names in any case (R-FLEET-128).
@@ -430,7 +484,7 @@ A kind with `verified: false` gets that dry-run output only.
 
 `agent launch` proceeds in this order:
 
-1. Refuse when the agent is already running, when a budget rule of [Seat Start](fleet-budget.md#seat-start) refuses it, or when no backend it can use has room in the fleet's allocation ([Allocation at Seat Start](backend-capacity.md#allocation-at-seat-start)).
+1. Refuse with `template_unconfirmed` when the agent's TUI is not `verified`, and refuse when the agent is already running, when a budget rule of [Seat Start](fleet-budget.md#seat-start) refuses it, or when no backend it can use has room in the fleet's allocation ([Allocation at Seat Start](backend-capacity.md#allocation-at-seat-start)).
 2. Use PANE when it is given, and that pane must be at a shell prompt.
    Otherwise use the agent's existing tab, or else a new tab named after the agent.
 3. Read the kind's trust step before starting.
@@ -744,9 +798,9 @@ Traces To: R-FLEET-184, R-FLEET-185, R-FLEET-186, R-FLEET-187, R-FLEET-214, R-FL
 
 The requirements are in [Relaunch Into the Configured Home Requirements](../requirements/relaunch-home-requirements.md).
 
-### Kind Fields
+### TUI Session Fields
 
-Each kind in `skills/agent-fleet/references/agent-kinds.yaml` may set these keys, and its `notes` give the date and source of the finding (R-FLEET-187):
+Each kind in `skills/agent-fleet/references/agent-tuis.yaml` may set these keys, and its `notes` give the date and source of the finding (R-FLEET-187):
 
 - `session_scope`: `start_folder` when the kind files each session under the folder it started in, or `global` when one store serves every folder.
 - `session_files`: where a `start_folder` kind keeps its files, for a kind whose sessions the tool can move.

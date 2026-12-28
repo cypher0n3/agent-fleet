@@ -188,6 +188,7 @@ Every repair of command or file input is one of these steps, and each step must 
 - `key_synonym`: a per-command argument-key synonym, where the canonical key wins when both are given.
 - `default`: a default that the specification of the command declares.
 - `derived`: a missing field filled from another field of the same record, as [Repairable Drift](file-repair.md#repairable-drift) lists.
+- `key_order`: the keys of a file's mapping moved to the schema's order, as [Repairable Drift](file-repair.md#repairable-drift) lists.
 - `strip_null` and `strip_unknown`: a null value or an unknown key removed.
 - `close_match`: a value that is one edit away from exactly one known choice, as [Close Match](#close-match) defines (Q-DYM).
 
