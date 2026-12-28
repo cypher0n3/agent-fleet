@@ -20,14 +20,14 @@ from agent_fleet_lib.records import result_record
 from agent_fleet_lib.schema_lite import Schema
 from agent_fleet_lib.tolerant_cli import Command
 
-from . import backups, cli_run, event_writer, hang_watch_file, policy_edit, state_paths
+from . import backups, cli_run, event_writer, hang_watch_file, policy_check, policy_edit, state_paths
 from .cli_run import Handled, Process
 
 KIND = "agent-fleet-policy"
 SCHEMA = Schema(KIND, SCHEMA_VERSIONS[KIND], {"type": "object", "required": ["schema", "kind"], "properties": {
     "schema": {"const": SCHEMA_VERSIONS[KIND]}, "kind": {"const": KIND}}})
 WATCH_ACTIONS = ("add", "remove", "show")
-SYNONYMS = {"fleet_name": "fleet", "from_file": "file"}
+SYNONYMS = {"fleet_name": "fleet", "from_file": "file", "reasoning_effort": "effort", "budget_pool": "pool"}
 
 
 def _command(name: str, strings: str, positionals: str, summary: str, lists: str = "",
@@ -43,7 +43,9 @@ def _command(name: str, strings: str, positionals: str, summary: str, lists: str
 CLI = tolerant_cli.Cli((
     _command("set", "file", "items", "Set KEY VALUE pairs of the policy, all or nothing", "items", True),
     _command("show", "key", "key", "Show the policy, or one dotted key of it"),
-    _command("watch", "action captain target", "action captain target", "Add, remove, or show hang watch entries")))
+    _command("watch", "action captain target", "action captain target", "Add, remove, or show hang watch entries"),
+    _command("check", "", "", "Compare the policy's captain names with the agents map"),
+    _command("notional-gate", "seat tui model effort pool", "seat", "Ask whether a notional seat may open")))
 
 
 def _policy_file(environ: dict, fleet: str) -> Path:
@@ -109,12 +111,30 @@ def _watch(given: dict, process: Process, fleet: str, notes: list[dict]) -> dict
                                     if changed else [])}
 
 
+def _check(given: dict, process: Process, fleet: str, notes: list[dict]) -> dict:
+    policy = envelope.load(_policy_file(process.environ, fleet), SCHEMA, notes)
+    config = fleet_config.load(given.get("config"), process.environ, process.cwd, fleet)
+    document = policy_check.check(config, process.environ, policy)
+    return {**document, "exit": "general_error"} if document["problems"] else document
+
+
+def _gate(given: dict, process: Process, fleet: str, _notes: list[dict]) -> dict:
+    seat = {key: given.get(key) for key in ("seat", "tui", "model", "effort", "pool")}
+    for key, value in seat.items():
+        if value is not None and (not str(value).isprintable() or len(str(value).split()) != 1):
+            raise UsageError(f"{key} must be one word of printable characters", subject=key)
+    if seat["seat"] is None:
+        raise UsageError("notional-gate needs the SEAT name", subject="seat")
+    answer = process.tools.notional_gate(process.environ, fleet, seat)
+    return answer if answer.get("allowed") else {**answer, "exit": "budget_refused"}
+
+
 def handle(operation: tolerant_cli.Parsed, process: Process, extra: list[dict]) -> Handled:
     """Run one operation and return its document."""
     given = operation.arguments
     notes = [*extra, *operation.notes]
     fleet = state_paths.resolve_fleet(given.get("fleet"), process.environ, process.cwd, given.get("config"), notes)
-    handler = {"set": _set, "show": _show, "watch": _watch}[operation.command]
+    handler = {"set": _set, "show": _show, "watch": _watch, "check": _check, "notional-gate": _gate}[operation.command]
     document = handler(given, process, fleet, notes)
     return {**document, **({"notes": notes} if notes else {})}, []
 

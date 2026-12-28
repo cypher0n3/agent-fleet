@@ -163,6 +163,89 @@ class WatchTests(PolicyCase):
         self.assertEqual(self.watch("add").status, 2)
 
 
+class CheckTests(PolicyCase):
+    """`check`: the captain names against the agents map."""
+
+    def outside(self):
+        """Return a work area of its own, outside this work root."""
+        folder = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, folder)
+        return folder
+
+    def policy_with(self, **body):
+        """Replace the policy with POLICY plus these keys."""
+        self.policy.write_text(yaml_subset.dumps({**POLICY, **body}), encoding="utf-8")
+
+    def test_a_name_with_an_entry_passes_in_any_case_and_a_missing_one_is_a_problem_with_the_fix(self):
+        self.policy_with(captains=[{"name": "CAPTAIN"}, {"name": "captain2", "work_area": str(self.dir)}])
+        run = self.tool("check", "--fleet", "demo")
+        self.assertEqual(run.status, 1)
+        problem = run.doc["problems"][0]
+        self.assertEqual((problem["subject"], problem["code"]), ("captains.1.name", "name_unmapped"))
+        self.assertIn("seeded placeholder", problem["message"])
+        self.assertEqual(problem["remedies"][0]["command"][-3:], ["set", "captains.1.name", "<seat>"])
+        self.policy_with(captains=[{"name": "captain"}])
+        self.assertEqual(self.tool("check", "--fleet", "demo").status, 0)
+
+    def test_no_map_means_a_warning_for_a_placeholder_and_a_pass_for_another_name(self):
+        other = self.outside()
+        self.policy_with(captains=[{"name": name, "work_area": str(other)} for name in ("captain", "boss")])
+        run = self.tool("check", "--fleet", "demo")
+        self.assertEqual(run.status, 0)
+        self.assertEqual([item["code"] for item in run.doc["warnings"]], ["config_unreadable", "config_unreadable"])
+
+    def test_an_empty_map_warns_for_a_placeholder_only(self):
+        empty = self.outside()
+        (empty / "agents").mkdir()
+        (empty / "agents" / "fleet-config.yaml").write_text(
+            "schema: 1\nkind: agent-fleet-config\nfleet: demo\nagents: {}\n", encoding="utf-8")
+        self.policy_with(captains=[{"name": name, "work_area": str(empty)} for name in ("captain", "boss")])
+        run = self.tool("check", "--fleet", "demo")
+        self.assertEqual([item["code"] for item in run.doc["warnings"]], ["placeholder_name"])
+        self.assertEqual(run.status, 0)
+
+    def test_an_acting_admiral_is_compared_and_no_captain_is_a_note(self):
+        acting = {"work_area": str(self.dir), "workspace_id": "w1", "worker_workspace_id": "w2", "name": "nobody"}
+        self.policy_with(captains=[], admiral=acting)
+        self.assertEqual(self.tool("check", "--fleet", "demo").doc["problems"][0]["subject"], "admiral.name")
+        self.policy_with(captains=[], admiral={"name": "boss"})
+        run = self.tool("check", "--fleet", "demo")
+        self.assertEqual((run.status, run.doc["notes"][0]["code"]), (0, "no_captains"))
+
+
+class GateTests(PolicyCase):
+    """`notional-gate`: the answer of the wired gate, and exit 15 on a denial."""
+
+    asked = ()
+
+    def gate(self, answer, *argv):
+        """Run notional-gate with a gate that answers `answer` and records what it was asked."""
+        self.asked = []
+
+        def ask(_environ, fleet, seat):
+            self.asked.append((fleet, seat))
+            return answer
+
+        return self.call("notional-gate", *argv, tool=policy_cli, notional_gate=ask)
+
+    def test_an_allowed_seat_exits_zero_and_a_denied_one_exits_fifteen(self):
+        run = self.gate({"allowed": True, "reason": "ok"}, "w9", "--tui", "claude", "--model", "m",
+                        "--budget-pool", "p", "--reasoning-effort", "high", "--fleet", "demo")
+        self.assertEqual((run.status, run.doc["allowed"]), (0, True))
+        seat = {"seat": "w9", "tui": "claude", "model": "m", "effort": "high", "pool": "p"}
+        self.assertEqual(self.asked, [("demo", seat)])
+        run = self.gate({"allowed": False, "reason": "no"}, "w9", "--fleet", "demo")
+        self.assertEqual((run.status, run.doc["reason"]), (15, "no"))
+
+    def test_a_word_that_is_not_one_word_and_a_missing_seat_are_usage_errors(self):
+        self.assertEqual(self.gate({}, "w9", "--tui", "two words", "--fleet", "demo").status, 2)
+        self.assertEqual(self.gate({}, "--fleet", "demo").status, 2)
+
+    def test_until_integration_wires_the_gate_the_default_refuses(self):
+        run = self.tool("notional-gate", "w9", "--fleet", "demo")
+        self.assertEqual(run.error["code"], "internal_error")
+
+
 class HelperTests(unittest.TestCase):
     """The small pure parts."""
 

@@ -17,7 +17,7 @@ from typing import TextIO
 
 from agent_fleet_lib import exit_codes, exit_help, fleet_config, records, time_forms, tolerant_cli
 
-from . import delegate, herdr_live, herdr_names
+from . import delegate, herdr_live, herdr_names, notional_gate_seam
 from . import seat_start as seat_start_module
 
 After = Callable[[], None]
@@ -31,6 +31,7 @@ class Tools:
 
     seat_start: seat_start_module.SeatStart = seat_start_module.check
     run_tool: Callable[[Path, list[str], Mapping[str, str]], dict] = delegate.run
+    notional_gate: Callable[[Mapping[str, str], str, dict], dict] = notional_gate_seam.unwired
 
 
 @dataclass
