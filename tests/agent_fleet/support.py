@@ -121,6 +121,17 @@ class FakeHerdr:
 
 def allow_start(*_given):
     """A seat-start check that allows every start, standing in for the budget and allocation modules."""
+    return load("backend_start").Start()
+
+
+def chooses(backend):
+    """Return a seat-start check that allows every start on `backend`."""
+    return lambda *_given: load("backend_start").Start(backend)
+
+
+def warns(found):
+    """Return a seat-start check that allows every start and warns with `found`."""
+    return lambda *_given: load("backend_start").Start(warnings=tuple(found))
 
 
 class FleetCase(unittest.TestCase):

@@ -18,5 +18,6 @@ class Options:
     overridden: tuple[str, ...] = ()
 
     def overrides(self) -> dict[str, bool]:
-        """Return the operator's two overrides, as the seat-start check takes them."""
-        return {name: name in self.overridden for name in ("over_allocation", "budget_override")}
+        """Return the operator's two overrides and `dry_run`, as the seat-start check takes them."""
+        return {**{name: name in self.overridden for name in ("over_allocation", "budget_override")},
+                "dry_run": self.dry_run}

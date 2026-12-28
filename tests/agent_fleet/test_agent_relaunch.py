@@ -10,7 +10,7 @@ from unittest import mock
 
 from agent_fleet_lib import time_forms, yaml_subset
 
-from .support import FakeHerdr, load
+from .support import FakeHerdr, chooses, load, warns
 from .test_agent_launch import LaunchCase
 
 state_paths, monitor_state, trust_grant, temp_agents, tuis = (load(name) for name in (
@@ -124,10 +124,20 @@ class RelaunchTests(RelaunchCase):
                          [("agent_relaunch", "checked"), ("agent_relaunch", "exit_sent"), ("agent_relaunch", "stop"),
                           ("agent_relaunch", "start")])
 
+    def test_the_chosen_backend_is_passed_to_the_start_and_recorded_but_not_on_a_dry_run(self):
+        chosen = chooses("gpu-a")
+        seats = load("backend_seats").seats_path(self.env)
+        self.go("relaunch", "ada", "--dry-run", seat_start=chosen)
+        self.assertFalse(seats.exists())
+        _, fake = self.go("relaunch", "ada", seat_start=chosen)
+        self.assertEqual(fake.calls[4][4], ["--fixed", "--resume", "S1", "--model", "big", "--backend", "gpu-a", "--x"])
+        self.assertEqual([row["backend"] for row in yaml_subset.loads(seats.read_text(encoding="utf-8"))["seats"]],
+                         ["gpu-a"])
+
     def test_the_override_warnings_of_the_seat_start_are_in_the_document(self):
         warn = [{"code": "budget_override", "subject": "main", "message": "hold h1"}]
         for argv in (("relaunch", "ada"), ("relaunch", "ada", "--dry-run")):
-            run, _ = self.go(*argv, seat_start=lambda *_given: warn)
+            run, _ = self.go(*argv, seat_start=warns(warn))
             self.assertEqual((run.status, run.doc["warnings"]), (0, warn), argv)
         self.assertNotIn("warnings", self.go("relaunch", "ada")[0].doc)
 

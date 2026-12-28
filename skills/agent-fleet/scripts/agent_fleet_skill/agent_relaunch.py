@@ -23,7 +23,8 @@ from agent_fleet_lib import records
 from agent_fleet_lib.errors import FleetError, UsageError, remedy
 from agent_fleet_lib.fleet_config import FleetConfig
 
-from . import agent_auth, agent_launch, agent_options, seat_session, trust_grant, trust_records, tuis
+from . import (agent_auth, agent_launch, agent_options, backend_start, seat_session, trust_grant, trust_records,
+               tuis)
 
 
 def _quit(definition: dict, key: str) -> str:
@@ -246,17 +247,18 @@ def relaunch(config: FleetConfig, process: object, name: str, options: agent_opt
     if row:
         _check_ready(herdr, key, options.wait)
         trust = None if options.trust else _trust(config, process, key, definition, row)
-    extra = agent_launch.warned(process.tools.seat_start(config, process.environ, key, options.overrides()))
+    checked = process.tools.seat_start(config, process.environ, key, options.overrides())
     if row is None and herdr.at_prompt(pane) is not True:
         raise FleetError("pane_not_at_prompt", f"pane {pane} is not at a shell prompt", subject=pane)
-    plan = agent_launch.plan_start(config, process, key, pane, session, options)
+    plan = agent_launch.plan_start(config, process, key, pane, session, options, checked.backend)
     plan["commands"] = ([_exit_command(key, line)] if row else []) + plan["commands"]
     if trust:
         plan["trust"] = trust
     if options.dry_run:
         shown = "from the exit line" if source == "exit_line" else session
         visible = {k: v for k, v in plan.items() if not k.startswith("_")}
-        return {"result": {**visible, "session": shown, "outcome": "unchanged"}, **extra}
+        return {"result": {**visible, "session": shown, "outcome": "unchanged"},
+                **agent_launch.warned(list(checked.warnings))}
     if row:
         session, plan = _exit_up(config, process, plan, (definition, row, options, notes), (session, source))
     else:
@@ -267,8 +269,9 @@ def relaunch(config: FleetConfig, process: object, name: str, options: agent_opt
     if source == "none":
         notes.append(_fallback(key, pane))
     done = agent_launch.start(config, process, "relaunch", plan)
+    backend_start.record(process.environ, config.fleet, key, checked, process.clock())
     return {"result": {**done, "session": session, "session_kind": "resumed" if session else "clean",
-                       "outcome": "relaunched"}, **extra}
+                       "outcome": "relaunched"}, **agent_launch.warned(list(checked.warnings))}
 
 
 def _exit_up(config: FleetConfig, process: object, plan: dict, given: tuple, found: tuple) -> tuple[str | None, dict]:
@@ -300,5 +303,5 @@ def _exit_up(config: FleetConfig, process: object, plan: dict, given: tuple, fou
         notes.append(_fallback(key, pane, after))
         return None, plan
     seat_session.record(config, process, key, "known", session)
-    fresh = agent_launch.plan_start(config, process, key, pane, session, options)
+    fresh = agent_launch.plan_start(config, process, key, pane, session, options, plan["_backend"])
     return session, {**fresh, "commands": plan["commands"][:1] + fresh["commands"]}

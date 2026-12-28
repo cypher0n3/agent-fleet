@@ -10,12 +10,13 @@ from unittest import mock
 from agent_fleet_lib import yaml_subset
 from agent_fleet_lib.errors import FleetError
 
-from .support import FakeHerdr, FleetCase, load
+from .support import FakeHerdr, FleetCase, chooses, load, warns
 
 state_paths, launch_module = load("state_paths"), load("agent_launch")
 
 PILOT = {"command": "pilot", "start_args": ["--fixed"], "session_args": ["--resume", "{session_uuid}"],
-         "setting_args": {"model": ["--model", "{model}"]}, "ready": "^>", "title": "{name}",
+         "setting_args": {"model": ["--model", "{model}"], "backend": ["--backend", "{backend}"]},
+         "ready": "^>", "title": "{name}",
          "naming": {"command": "/name {name}"}, "quit": "/quit",
          "trust": {"step": "prompt_per_folder", "record": "~/.claude.json", "form": "claude_json"}, "verified": True}
 WSPACE = {"command": "ws", "verified": True, "ready": "^>", "title": "{name}",
@@ -84,6 +85,28 @@ class LaunchTests(LaunchCase):
                                       ("send", "ada", "/name ada", True)])
         self.assertEqual(self.events(), [("agent_launch", "checked", "pending"), ("agent_launch", "start", "ok")])
 
+    def test_the_chosen_backend_is_passed_through_the_template_and_recorded_after_the_start(self):
+        self.home().mkdir()
+        self.trust(self.home())
+        chosen = chooses("gpu-a")
+        seats = load("backend_seats").seats_path(self.env)
+        run, fake = self.run_launch("ada", "w1:p1", "--dry-run", seat_start=chosen)
+        self.assertIn("--backend", run.doc["result"]["commands"][0]["argv"])
+        self.assertFalse(seats.exists())
+        run, fake = self.run_launch(seat_start=chosen)
+        self.assertEqual(fake.calls[2][4], ["--fixed", "--model", "big", "--backend", "gpu-a", "--x"])
+        rows = yaml_subset.loads(seats.read_text(encoding="utf-8"))["seats"]
+        self.assertEqual([(row["agent"], row["backend"]) for row in rows], [("ada", "gpu-a")])
+
+    def test_a_start_that_fails_records_no_backend(self):
+        self.home().mkdir()
+        self.trust(self.home())
+        fake = FakeHerdr()
+        fake.says["ready"] = False
+        run, _ = self.run_launch(herdr=fake, seat_start=chooses("gpu-a"))
+        self.assertNotEqual(run.status, 0)
+        self.assertFalse(load("backend_seats").seats_path(self.env).exists())
+
     def test_a_trust_record_for_an_ancestor_counts_up_to_the_git_root_only(self):
         self.home().mkdir()
         (self.dir / ".git").mkdir()
@@ -141,7 +164,7 @@ class LaunchTests(LaunchCase):
 
         run, fake = self.run_launch("ada", "w1:p1", "--over-allocation", seat_start=refuse)
         self.assertEqual((run.status, run.error["code"]), (15, "budget_refused"))
-        self.assertEqual(seen, [("ada", {"over_allocation": True, "budget_override": False})])
+        self.assertEqual(seen, [("ada", {"over_allocation": True, "budget_override": False, "dry_run": False})])
         self.assertEqual(fake.calls, [])
 
     def test_a_dialog_the_screen_shows_stops_at_needs_trust_and_leaves_the_agent_up(self):
@@ -310,17 +333,19 @@ class SeatStartTests(LaunchCase):
     """The default seat-start check is the budget module's, whose override warnings become `warnings` records."""
 
     def test_a_fleet_with_no_quartermaster_and_an_entry_with_no_backend_checks_nothing(self):
-        self.assertEqual(load("seat_start").check(self.config, self.env, "ada", {}), [])
+        self.assertEqual(load("seat_start").check(self.config, self.env, "ada", {}), load("backend_start").Start())
 
     def test_the_default_is_the_budget_and_allocation_check_and_its_warnings_are_records(self):
         seat_start = load("seat_start")
         found = [{"pool": "main", "reason": "hold h1 on main until standing"},
                  {"code": "registry_unreadable", "reason": "no registry"}, {"code": "backend_unknown", "backend": "b1"},
                  {}]
-        with mock.patch.object(load("budget_seat_start"), "check", return_value=found) as budget:
-            records = seat_start.check(self.config, self.env, "ada", {"budget_override": True})
+        chosen = load("backend_start").Start("gpu-a", tuple(found), True)
+        with mock.patch.object(load("budget_seat_start"), "check", return_value=chosen) as budget:
+            checked = seat_start.check(self.config, self.env, "ada", {"budget_override": True})
         budget.assert_called_once_with(self.config, self.env, "ada", {"budget_override": True})
-        self.assertEqual(records, [
+        self.assertEqual((checked.backend, checked.over_allocation), ("gpu-a", True))
+        self.assertEqual(list(checked.warnings), [
             {"code": "budget_override", "subject": "main", "message": "hold h1 on main until standing"},
             {"code": "registry_unreadable", "subject": "ada", "message": "no registry"},
             {"code": "backend_unknown", "subject": "b1", "message": "backend_unknown"},
@@ -331,9 +356,9 @@ class SeatStartTests(LaunchCase):
         warn = [{"code": "budget_override", "subject": "main", "message": "hold h1"}]
         self.home().mkdir()
         self.trust(self.home())
-        run, _ = self.run_launch("ada", "w1:p1", seat_start=lambda *_given: warn)
+        run, _ = self.run_launch("ada", "w1:p1", seat_start=warns(warn))
         self.assertEqual((run.status, run.doc["warnings"]), (0, warn))
-        run, _ = self.run_launch("ada", "w1:p1", "--dry-run", seat_start=lambda *_given: warn)
+        run, _ = self.run_launch("ada", "w1:p1", "--dry-run", seat_start=warns(warn))
         self.assertEqual((run.status, run.doc["warnings"]), (0, warn))
         run, _ = self.run_launch("ada", "w1:p1")
         self.assertNotIn("warnings", run.doc)

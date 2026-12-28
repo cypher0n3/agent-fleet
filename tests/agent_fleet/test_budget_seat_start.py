@@ -57,8 +57,8 @@ class SeatCase(BudgetCase):
 
     def check(self, key, override=False, env=None):
         """Run the check as a caller with the given environment."""
-        return seat_start.check(self.config, {**self.env, **(env or {})}, key, {"budget_override": override},
-                                self.clock)
+        return list(seat_start.check(self.config, {**self.env, **(env or {})}, key, {"budget_override": override},
+                                     self.clock).warnings)
 
 
 class MemberTests(SeatCase):
@@ -108,6 +108,13 @@ class CheckTests(SeatCase):
         self.assertEqual([item["event"] for item in log], ["budget_override", "budget_override"])
         self.assertEqual(log[0]["data"]["agent"], "worker2")
         self.assertEqual(START, self.now)
+
+    def test_a_dry_run_records_no_override_event(self):
+        self.hold(agent="worker1")
+        found = list(seat_start.check(self.config, self.env, "worker1", {"budget_override": True, "dry_run": True},
+                                      self.clock).warnings)
+        self.assertEqual(len(found), 1)
+        self.assertFalse((self.dir / "state" / "fleet-monitor" / "qm" / "event_log.yaml").exists())
 
     def test_a_pane_caller_may_not_override(self):
         with self.assertRaises(FleetError) as caught:

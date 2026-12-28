@@ -179,6 +179,31 @@ class Recording(StartCase):
         rows = read_yaml(backend_seats.seats_path(self.env))["seats"]
         self.assertEqual([(row["agent"], row["backend"]) for row in rows], [("new", "gpu-a")])
 
+    def test_seven_agents_on_a_list_of_backends_fill_three_and_two_and_the_sixth_is_refused(self):
+        self.registry_path.write_text(REGISTRY.replace("        agents: 3\n", "        agents: 2\n"), encoding="utf-8")
+        names = [f"s{number}" for number in range(1, 8)]
+        agents = {name: {"tui": "claude", "backend": ["gpu-a", "example-cloud"]} for name in names}
+        chosen, refused = [], []
+        for name in names:
+            try:
+                start = backend_start.check(self.config(agents), self.env, name, {},
+                                            lambda: [seat(item) for item in chosen], self.clock)
+            except FleetError as error:
+                refused.append((name, error.code))
+                continue
+            backend_start.record(self.env, "alpha", name, start, START)
+            chosen.append(name)
+        self.assertEqual(refused, [("s6", "allocation_refused"), ("s7", "allocation_refused")])
+        rows = read_yaml(backend_seats.seats_path(self.env))["seats"]
+        self.assertEqual(sorted(row["backend"] for row in rows), ["example-cloud"] * 2 + ["gpu-a"] * 3)
+
+    def test_a_dry_run_records_no_over_allocation_event(self):
+        self.live = [seat("g1"), seat("g2"), seat("g3")]
+        start = backend_start.check(self.config(), self.env, "new", {"over_allocation": True, "dry_run": True},
+                                    lambda: self.live, self.clock)
+        self.assertTrue(start.over_allocation)
+        self.assertFalse(state_paths.event_log_file(self.env, "alpha").exists())
+
     def test_a_recorded_backend_is_what_a_later_count_uses(self):
         backend_start.record(self.env, "alpha", "pick", backend_start.Start("example-cloud"), START)
         self.live = [seat("pick")]
@@ -192,10 +217,11 @@ class SeatStartWiring(StartCase):
     def seat_start(self, key, live="self", over=False):
         """Run the seat start the way a launch does."""
         listing = None if live is None else (lambda: self.live if live == "self" else live)
-        return budget_seat_start.check(self.config(), self.env, key, {"over_allocation": over}, self.clock, listing)
+        return budget_seat_start.check(self.config(), self.env, key, {"over_allocation": over}, self.clock,
+                                       listing).warnings
 
     def test_a_start_with_room_passes_with_no_warnings(self):
-        self.assertEqual(self.seat_start("new"), [])
+        self.assertEqual(self.seat_start("new"), ())
 
     def test_a_start_with_no_room_is_refused_by_the_allocation_check(self):
         self.live = [seat(f"g{n}", status="working") for n in (1, 2, 3)]
@@ -209,5 +235,5 @@ class SeatStartWiring(StartCase):
 
     def test_the_herdr_skill_reads_the_listing_when_none_is_given(self):
         with mock.patch.object(budget_seat_start.backend_live, "seats", return_value=[]) as seats:
-            self.assertEqual(self.seat_start("new", live=None), [])
+            self.assertEqual(self.seat_start("new", live=None), ())
         seats.assert_called_once_with(self.env)

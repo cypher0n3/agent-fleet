@@ -67,15 +67,17 @@ def _problems(budget: budget_policy.Budget, records_list: list[dict], fleet: str
 
 
 def check(config: FleetConfig, environ: Mapping[str, str], key: str, overrides: Mapping[str, bool],
-          clock: Clock = time_forms.now_datetime, live: backend_start.Live | None = None) -> list[dict]:
-    """Refuse a start that breaks the budget rules or the backend allocation; return the warnings of overrides.
+          clock: Clock = time_forms.now_datetime, live: backend_start.Live | None = None) -> backend_start.Start:
+    """Refuse a start that breaks the budget rules or the backend allocation; return where it starts.
+
+    The result holds the chosen backend and the warnings of the overrides; a dry run records no event.
 
     The budget check runs first, then the allocation and backend check of docs/specs/backend-capacity.md
     (`backend_start.check`), whose warnings follow. `live` reads the herdr listing, by default through the herdr skill.
     """
     warnings = _budget(config, environ, key, overrides, clock)
     start = backend_start.check(config, environ, key, overrides, live or (lambda: backend_live.seats(environ)), clock)
-    return [*warnings, *start.warnings]
+    return backend_start.Start(start.backend, (*warnings, *start.warnings), start.over_allocation)
 
 
 def _budget(config: FleetConfig, environ: Mapping[str, str], key: str, overrides: Mapping[str, bool],
@@ -112,6 +114,6 @@ def _budget(config: FleetConfig, environ: Mapping[str, str], key: str, overrides
         raise FleetError("budget_refused", "budget decisions belong to the operator: a pane caller may not override",
                          subject=key, problems=problems)
     audit = event_audit.writer(environ, fleet, clock)
-    for item in problems:
+    for item in problems if not overrides.get("dry_run") else ():
         audit("budget_override", {"fleet": fleet, "agent": key, "pool": item["pool"], "reason": item["reason"]})
     return [{"pool": item["pool"], "reason": item["reason"]} for item in problems]

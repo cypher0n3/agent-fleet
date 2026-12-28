@@ -25,7 +25,7 @@ from agent_fleet_lib import identity
 from agent_fleet_lib.errors import FleetError, UsageError, remedy
 from agent_fleet_lib.fleet_config import FleetConfig
 
-from . import agent_auth, agent_options, event_writer, seat_session, trust_grant, trust_records, tuis
+from . import agent_auth, agent_options, backend_start, event_writer, seat_session, trust_grant, trust_records, tuis
 
 START_TIMEOUT_MS = 60000
 NEW_TAB = "<new tab>"
@@ -85,15 +85,18 @@ def _check_workspaces(definition: dict, home: Path, environ: object, switched: b
 
 
 def plan_start(config: FleetConfig, process: object, key: str, pane: str, session: str | None,
-               options: agent_options.Options) -> dict:
-    """Return what the start would do: the commands, the trust result, and the home; refuse an unproven `--trust`."""
+               options: agent_options.Options, backend: str | None = None) -> dict:
+    """Return what the start would do: the commands, the trust result, and the home; refuse an unproven `--trust`.
+
+    `backend` is the one the allocation chose; the kind's `backend` template gets it in place of the entry's own.
+    """
     entry = config.agents[key]
     definition = tuis.merged(config)[entry["tui"]]
     home = home_of(config, key)
     if not home.is_dir():
         raise FleetError("target_missing", f"the home {home} of {key} does not exist", subject=str(home),
                          remedies=[remedy("create the agent's home, then run the command again")])
-    args = tuis.arguments(definition, entry, session, key)
+    args = tuis.arguments(definition, {**entry, **({"backend": backend} if backend else {})}, session, key)
     naming = _naming(definition, key)
     grant = trust_grant.decide(definition, home, process.environ) if options.trust else None
     _check_workspaces(definition, home, process.environ, bool(grant))
@@ -102,7 +105,8 @@ def plan_start(config: FleetConfig, process: object, key: str, pane: str, sessio
     plan = {"agent": key, "pane": pane, "tui": entry["tui"], "home": str(home),
             "trusted": trusted(definition, home, process.environ), "commands": [{"argv": argv} for argv in commands]}
     return {**plan, **({"trust_grant": grant} if grant else {}), "_args": args, "_session": session, "_naming": naming,
-            "_definition": definition, "_remaining": [{"argv": commands[1]}], "_known": plan["trusted"]}
+            "_definition": definition, "_backend": backend, "_remaining": [{"argv": commands[1]}],
+            "_known": plan["trusted"]}
 
 
 def begin(config: FleetConfig, process: object, action: str, plan: dict) -> None:
@@ -204,16 +208,18 @@ def launch(config: FleetConfig, process: object, name: str, options: agent_optio
     if running(herdr, key) is not None:
         raise FleetError("agent_already_running", f"{key} is already running", subject=key,
                          remedies=[remedy("relaunch it", ["fleet_agents.py", "agent", "relaunch", key])])
-    extra = warned(process.tools.seat_start(config, process.environ, key, options.overrides()))
-    plan_start(config, process, key, options.pane or NEW_TAB, None, options)
+    checked = process.tools.seat_start(config, process.environ, key, options.overrides())
+    extra = warned(list(checked.warnings))
+    plan_start(config, process, key, options.pane or NEW_TAB, None, options, checked.backend)
     pane, tab = _pane(config, process, key, options)
     try:
-        plan = plan_start(config, process, key, pane, None, options)
+        plan = plan_start(config, process, key, pane, None, options, checked.backend)
         if options.dry_run:
             return {"result": {**{k: v for k, v in plan.items() if not k.startswith("_")}, "outcome": "unchanged"},
                     **extra}
         begin(config, process, "launch", plan)
         done = start(config, process, "launch", plan)
+        backend_start.record(process.environ, config.fleet, key, checked, process.clock())
     except FleetError as error:
         if tab is not None:
             error.details["tab"] = tab

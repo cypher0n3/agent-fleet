@@ -11,6 +11,8 @@ live agents and the quartermaster to ask; a relaunch does not count the agent's 
 herdr, may pass `--over-allocation`, which records an `over_allocation` event; an unreadable registry or herdr
 listing refuses a start that would be checked and leaves the seat records unchanged.
 
+A dry run (`dry_run` among the overrides) records no event.
+
 `check` has the shape of the `SeatStart` protocol of `seat_start.py` and returns the chosen backend, with the
 warnings of an override, for the launch command to pass through the kind's `backend` template.
 """
@@ -143,7 +145,7 @@ def check(config: FleetConfig, environ: Mapping[str, str], key: str, overrides: 
         if error.code != "allocation_refused" or not wanted or error.details.get("backends") is None:
             raise
         start = choose(snapshot, fleet, key, entry, holder, True)
-    if start.over_allocation:
+    if start.over_allocation and not overrides.get("dry_run"):
         event_audit.writer(environ, fleet, clock)("over_allocation", {"fleet": fleet, "agent": key,
                                                                       "backend": start.backend})
     return start
