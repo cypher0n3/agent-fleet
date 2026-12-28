@@ -26,6 +26,8 @@ notional_gate = load("notional_gate")
 notify_notes = load("notify_notes")
 pool_tasks = load("pool_tasks")
 
+GOOD_METER = ("used_percent: 61\nwindow_start: 2026-12-26T12:00:00-05:00\n"
+              "resets_at: 2027-01-02T12:00:00-05:00\n")
 ZONE = timezone(timedelta(hours=-5))
 START = datetime(2026, 12, 27, 10, 0, 0, tzinfo=ZONE)
 POLICY = """schema: 1
