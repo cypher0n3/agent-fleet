@@ -10,6 +10,7 @@ schemas:
   agent-fleet-message: 1
   agent-fleet-backend-registry: 1
   agent-fleet-budget-watch: 1
+  agent-fleet-hygiene: 1
   agent-fleet-todo: 1
   agent-fleet-todo-settings: 1
   agent-fleet-decision-log: 1

@@ -61,7 +61,7 @@ class LogCase(unittest.TestCase):
     def install_agents(self, fleet_line="fleet: alpha\n"):
         """Make a work root here with agents `coder` and `ada`, both of type coder; return the home of `ada`."""
         (self.dir / "defs").mkdir(exist_ok=True)
-        (self.dir / "defs" / "coder.md").write_text("x", encoding="utf-8")
+        (self.dir / "defs" / "coder.md").write_text("---\nname: coder\n---\n", encoding="utf-8")
         home = self.dir / "agents" / "ada"
         home.mkdir(parents=True, exist_ok=True)
         (self.dir / "agents" / "fleet-config.yaml").write_text(

@@ -54,7 +54,7 @@ class BoardCase(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.root)
         (self.root / "agent_sources").mkdir()
         for name in ("coder", "reviewer"):
-            (self.root / "agent_sources" / f"{name}.md").write_text("x", encoding="utf-8")
+            (self.root / "agent_sources" / f"{name}.md").write_text(f"---\nname: {name}\n---\n", encoding="utf-8")
         (self.root / "skills").mkdir()
         self.board = self.root / "todos.yaml"
         self.clock = Clock()

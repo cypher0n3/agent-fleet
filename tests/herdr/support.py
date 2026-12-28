@@ -151,7 +151,7 @@ def write_fleet(case: HerdrCase, home: str = "Worker") -> None:
     types = case.root / "agent_sources"
     types.mkdir(exist_ok=True)
     for name in ("builder", "leader"):
-        (types / f"{name}.md").write_text(f"# {name}\n", encoding="utf-8")
+        (types / f"{name}.md").write_text(f"---\nname: {name}\n---\n", encoding="utf-8")
     (agents / "fleet-config.yaml").write_text(FLEET_CONFIG.format(types=types), encoding="utf-8")
     case.ctx = case.make_context(cwd=agents / home)
 
