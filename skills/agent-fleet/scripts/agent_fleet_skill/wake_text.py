@@ -16,6 +16,8 @@ from types import MappingProxyType
 
 from agent_fleet_lib.single_line import one_line
 
+from .daemon_health import COMPONENT
+
 POINTER = 'Standing instructions: your AGENTS.md, "Handling a WAKE".'
 PREFIX = " | "
 EVIDENCE_LINES = 12
@@ -53,6 +55,20 @@ def _pointers(reasons: Sequence[Mapping], has_evidence: bool, has_backend: bool)
     codes = {item["code"] for item in reasons}
     return {"evidence_pointer": has_evidence, "duties_pointer": "routine_duties" in codes or "duty_flagged" in codes,
             "backend_pointer": has_backend, "review_pointer": "routine_duties" in codes}
+
+
+def backends(capacity: object, reasons: Sequence[Mapping]) -> tuple[list[str], list[dict]]:
+    """Return the `Backends:` lines for a wake that encourages dispatching, and the warnings that go with them.
+
+    Only a wake with a `work_pending` or `routine_duties` reason has the section. A section that cannot be read puts
+    the degraded warning in its place (backend-capacity.md#wake-section).
+    """
+    if capacity is None or not {item["code"] for item in reasons} & {"work_pending", "routine_duties"}:
+        return [], []
+    lines = capacity.section()
+    if lines is None:
+        return [], [{"code": "degraded", "subject": COMPONENT, "message": "backend registry unreadable"}]
+    return lines, []
 
 
 def draft(reasons: Sequence[Mapping], tails: Mapping[str, str], warnings: Sequence[Mapping] = (),

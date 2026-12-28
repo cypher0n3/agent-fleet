@@ -555,14 +555,10 @@ class Daemon:
 
         A section that cannot be read puts the degraded warning in its place (backend-capacity.md#wake-section).
         """
-        capacity = self.ports.upkeep.capacity
-        if capacity is None or not {item["code"] for item in reasons} & {"work_pending", "routine_duties"}:
-            return []
-        lines = capacity.section()
-        if lines is None:
-            work.entry.setdefault("warnings", []).append(
-                {"code": "degraded", "subject": daemon_health.COMPONENT, "message": "backend registry unreadable"})
-        return lines or []
+        lines, warnings = wake_text.backends(self.ports.upkeep.capacity, reasons)
+        if warnings:
+            work.entry.setdefault("warnings", []).extend(warnings)
+        return lines
 
     def _send(self, work: Assessment, captain: str, policy: Policy, now: datetime, body: dict) -> None:
         reasons = work.entry["reasons"]

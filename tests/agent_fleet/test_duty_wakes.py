@@ -143,6 +143,20 @@ class TextTests(DutyCase):
         self.go(sent("w1", "routine_duties"))
         self.assertEqual(self.sender.bodies[0].text.splitlines()[1:], ["SEE BACKENDS", "Backends:", "  gpu-a: 2 of 3"])
 
+    def test_the_backends_section_rides_only_a_wake_with_a_dispatching_reason(self):
+        self.capacity = FakeCapacity(False, lines=["Backends:", "  gpu-a: 2 of 3"])
+        self.go(sent("w1", "routine_duties"))
+        self.go(sent("v1", "no_idle_violation"), minutes=11)
+        self.assertEqual([item["code"] for item in self.sender.sent[1][1]], ["no_idle_violation"])
+        self.assertNotIn("Backends:", self.sender.bodies[1].text)
+
+    def test_an_unreadable_backend_registry_is_a_degraded_warning_of_the_duty_wake(self):
+        self.capacity = FakeCapacity(False, lines=None)
+        self.go(sent("w1", "routine_duties"))
+        self.assertIn("degraded subject=fleet-monitor message=backend registry unreadable",
+                      self.sender.bodies[0].text)
+        self.assertEqual(self.last_entry().get("warnings", [])[-1]["message"], "backend registry unreadable")
+
     def test_a_duty_wake_without_prompt_texts_points_to_the_standing_instructions(self):
         self.go(sent("w1", "routine_duties"))
         self.assertEqual(self.sender.bodies[0].text, wake_text.POINTER + "\n")

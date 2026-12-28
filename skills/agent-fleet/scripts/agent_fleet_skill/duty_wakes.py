@@ -143,11 +143,14 @@ class DutyWakes:
         return [duty for duty in group.duties if duty_schedule.due(
             duty, time_forms.parse(last[duty.name]["last_wake_at"]) if duty.name in last else None, since, now)]
 
-    def _wording(self, reasons: list[dict], warnings: list[dict], policy: Policy) -> Body:
+    def _wording(self, entry: dict, reasons: list[dict], warnings: list[dict], policy: Policy) -> Body:
         """Return the words of a duty wake: the policy's pointers and header, and the Backends section."""
-        capacity = self.ports.upkeep.capacity
         prompts = policy.pacing.prompts
-        text = wake_text.draft(reasons, {}, warnings, prompts, (capacity.section() or []) if capacity else ())
+        lines, found = wake_text.backends(self.ports.upkeep.capacity, reasons)
+        if found:
+            warnings.extend(found)
+            entry["warnings"] = warnings
+        text = wake_text.draft(reasons, {}, warnings, prompts, lines)
         return Body(text, policy.pacing.wake_file_ttl_seconds, prompts.get("header", ""))
 
     def _wake(self, group: Group, policy: Policy, observed: Observation | None, now: datetime,
@@ -175,7 +178,7 @@ class DutyWakes:
             return
         prompts = policy.pacing.prompts
         reminder = prompts.get("no_idle_violation", noidle.REMINDER) if owed else ""
-        wording = self._wording(reasons, warnings, policy)
+        wording = self._wording(entry, reasons, warnings, policy)
         report = self.ports.sender.send(group.name, reasons, now, None, reminder, wording)
         entry["send"] = {"outcome": report.outcome, "retryable": report.retryable, "stop": report.stop,
                          "exit_code": report.exit_code}
