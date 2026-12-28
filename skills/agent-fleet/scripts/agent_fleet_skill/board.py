@@ -44,7 +44,8 @@ def parse(text: str, path: Path) -> dict:
     return data
 
 
-def _walk(tasks: list, path: Path) -> Iterator[dict]:
+def walk(tasks: list, path: Path) -> Iterator[dict]:
+    """Yield each task of `tasks` and then its subtasks, depth first; a malformed task is `file_invalid`."""
     for task in tasks:
         if not isinstance(task, dict) or not isinstance(task.get("id"), str):
             raise _invalid(path, "every task is a mapping with an `id`")
@@ -52,12 +53,12 @@ def _walk(tasks: list, path: Path) -> Iterator[dict]:
         subtasks = task.get("subtasks", [])
         if not isinstance(subtasks, list):
             raise _invalid(path, f"`subtasks` of {task['id']} must be a list")
-        yield from _walk(subtasks, path)
+        yield from walk(subtasks, path)
 
 
 def load(path: Path) -> list[dict]:
     """Return every task of the board, subtasks included, flat and in file order."""
-    return list(_walk(parse(read_text(path), path).get("todos", []), path))
+    return list(walk(parse(read_text(path), path).get("todos", []), path))
 
 
 def assignee_name(task: dict) -> str:

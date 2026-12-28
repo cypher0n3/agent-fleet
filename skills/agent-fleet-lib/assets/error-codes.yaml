@@ -32,6 +32,12 @@ codes:
   - code: caller_unknown
     retryable: true
     exit: refused_retryable
+  - code: child_not_landed
+    retryable: true
+    exit: refused_retryable
+  - code: child_uninitialized
+    retryable: true
+    exit: general_error
   - code: claimed_elsewhere
     retryable: true
     exit: refused_retryable
@@ -47,6 +53,12 @@ codes:
   - code: event_stream_error
     retryable: true
     exit: general_error
+  - code: evidence_mismatch
+    retryable: true
+    exit: refused_retryable
+  - code: evidence_missing
+    retryable: true
+    exit: refused_retryable
   - code: exit_failed
     retryable: true
     exit: target_not_ready
@@ -68,6 +80,9 @@ codes:
   - code: force_required
     retryable: false
     exit: approval_required
+  - code: gate_missing
+    retryable: true
+    exit: general_error
   - code: git_failed
     retryable: true
     exit: general_error
@@ -116,6 +131,9 @@ codes:
   - code: message_unknown
     retryable: true
     exit: refused_retryable
+  - code: meta_not_clean
+    retryable: true
+    exit: refused_retryable
   - code: missing_field
     retryable: true
     exit: target_not_ready
@@ -155,6 +173,9 @@ codes:
   - code: not_offline
     retryable: true
     exit: target_not_ready
+  - code: not_pin_owner
+    retryable: true
+    exit: general_error
   - code: not_ready
     retryable: true
     exit: target_not_ready
@@ -236,6 +257,9 @@ codes:
   - code: typed_text
     retryable: true
     exit: refused_retryable
+  - code: unit_not_found
+    retryable: true
+    exit: general_error
   - code: unknown_state
     retryable: true
     exit: target_not_ready
@@ -269,6 +293,9 @@ codes:
   - code: working
     retryable: true
     exit: target_not_ready
+  - code: worktree_refused
+    retryable: true
+    exit: general_error
   - code: wrong_kind
     retryable: true
     exit: general_error

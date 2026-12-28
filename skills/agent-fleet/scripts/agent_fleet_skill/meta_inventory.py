@@ -132,3 +132,11 @@ def tip(item: Child) -> str:
                        f"refs/heads/{item.branch}:refs/remotes/origin/{item.branch}")
         return git_run.output(item.folder, "rev-parse", "--verify", f"refs/remotes/origin/{item.branch}^{{commit}}")
     return git_run.output(item.folder, "rev-parse", "--verify", f"refs/heads/{item.branch}^{{commit}}")
+
+
+def require_initialized(item: Child) -> Child:
+    """Return `item` when it is checked out; an uninitialized child is `child_uninitialized` with the sync recipe."""
+    if not item.initialized:
+        raise FleetError("child_uninitialized", f"the child {item.name!r} is not initialized", subject=item.name,
+                         remedies=[remedy("sync the submodules", ["just", "sync"])])
+    return item

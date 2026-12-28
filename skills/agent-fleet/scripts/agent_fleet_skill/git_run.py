@@ -30,6 +30,11 @@ def result(folder: Path, *args: str) -> tuple[int, str]:
     return done.returncode, done.stdout.rstrip("\n")
 
 
+def succeeds(folder: Path, *args: str) -> bool:
+    """Whether `git -C folder args` exits with status 0."""
+    return not result(folder, *args)[0]
+
+
 def output(folder: Path, *args: str) -> str:
     """Return the standard output of `git -C folder args`; a failure is `git_failed` with git's own words."""
     done = _run(folder, args)
