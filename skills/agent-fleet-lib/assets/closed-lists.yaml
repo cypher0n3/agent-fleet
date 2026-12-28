@@ -108,13 +108,14 @@ reading_types:
   - used_amount
   - used_percent
 
-# The outcome of one delivery of a budget alert to one recipient.
+# The named outcomes of one delivery of a message to one recipient; an error code is the other value
+# (docs/specs/fleet-budget.md#delivery-book).
 recipient_outcomes:
   - blocked
   - delivered
-  - error
   - missing
-  - queued
+  - refused
+  - unknown
 
 # The role of the caller that wrote a budget record.
 record_roles:

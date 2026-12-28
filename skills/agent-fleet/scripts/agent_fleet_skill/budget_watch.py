@@ -45,7 +45,7 @@ ALERT_RECORD = _object({
     "values": {"type": "object"}, "text": _STR, "recipients": _ADDRESSED, "workers": _ADDRESSED, "worker_text": _STR,
     "outcomes": {"type": "array", "items": _object({
         "recipient": {"type": "string", "x-format": "address"},
-        "outcome": {"$ref": "closed-lists#/recipient_outcomes"}, "exit_code": {"type": ["integer", "null"]}},
+        "outcome": {"type": "string"}, "exit_code": {"type": ["integer", "null"]}},
                                                     ("recipient", "outcome", "exit_code"))},
     "state": {"enum": list(ALERT.states)},
     "steps_done": {"type": "array", "items": {"$ref": "closed-lists#/alert_steps"}}},
