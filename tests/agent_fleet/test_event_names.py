@@ -121,7 +121,8 @@ class DataTests(unittest.TestCase):
             "agent_trust": {"agent": "a", "home": "/h", "record": "r"}, "note": {},
             "agent_relaunch": {"outcome": "ok", "pane": "w1:p2", "session_kind": "clean", "old_session": "a",
                                "new_session": None, "step": "checked"},
-            "meter_up": {"pool": "p"}, "seat_gone": {}, "watch_miss": {"agent": "a@demo", "misses": 1},
+            "meter_up": {"pool": "p"}, "seat_gone": {"reason": "closed"},
+            "watch_miss": {"agent": "a@demo", "misses": 1},
             "wake_read": {"wake_id": "w1", "reason": "superseded"},
         }
         for event, data in good.items():

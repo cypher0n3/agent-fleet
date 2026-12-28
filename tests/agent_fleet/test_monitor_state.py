@@ -177,7 +177,8 @@ class OwnerTests(unittest.TestCase):
             key = re.match(r"- `(\w+)`", block)
             if key is None:
                 continue
-            published[key.group(1)] = set(re.findall(r"`(\w+)\.py`", block.split("Owner:", 1)[1]))
+            owner_text = re.sub(r"[^,;.]*`\w+\.py`, never writes it", "", block.split("Owner:", 1)[1])
+            published[key.group(1)] = set(re.findall(r"`(\w+)\.py`", owner_text))
         expected = {key: {owner} for key, owner in monitor_state.WHOLE.items() if owner}
         expected.update(meta={"fleet_monitor"}, degraded=set(monitor_state.DEGRADED_PREFIX))
         for owner, key in monitor_state.FIELDS:

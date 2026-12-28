@@ -58,3 +58,15 @@ class ListTests(DaemonCase):
                                        "--fleet", "demo"])
         self.write(FILE)
         self.assertEqual(lists.read("captain"), ["worker1", "pane:w1:p4"])
+
+    def test_an_add_runs_the_policy_command_and_reports_its_failure(self):
+        calls, answers = [], [(0, ""), (2, "refused\n")]
+
+        def run(argv, text, environ):
+            calls.append((argv, text, environ))
+            return answers.pop(0)
+
+        lists = watch_list.FileLists(self.env, "demo", Path("/x/fleet_monitor_policy.py"), run)
+        self.assertEqual([lists.add("captain", "w1"), lists.add("captain", "pane:w1:p4")], [None, "refused"])
+        self.assertEqual(calls[1][0], [sys.executable, "/x/fleet_monitor_policy.py", "watch", "add", "captain",
+                                       "pane:w1:p4", "--fleet", "demo"])

@@ -121,7 +121,7 @@ codes:
     exit: general_error
   - code: identity_invalid
     retryable: true
-    exit: refused_retryable
+    exit: usage_error
   - code: input_invalid
     retryable: true
     exit: refused_retryable
