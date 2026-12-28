@@ -182,4 +182,4 @@ properties:
       registry: {type: string}
       holders: {$ref: "#/$defs/string_list"}
       timeout_seconds: {type: integer, minimum: 1, default: 3}
-  budget: {type: object}
+  budget: {type: object}  # replaced by `budget_policy.BUDGET_NODE` when the schema is read

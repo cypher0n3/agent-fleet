@@ -1,8 +1,8 @@
 """The fleet policy's schema, read from `references/policy-schema.yaml`, and the old key names it repairs.
 
 Satisfies docs/specs/agent-fleet.md#fleet-monitor-daemon (every policy key is in the schema, an unknown key or a bad
-value is refused at write time) and the key repair of docs/specs/file-repair.md. The `budget` key is only checked as a
-mapping here; its shape belongs to the budget policy module.
+value is refused at write time) and the key repair of docs/specs/file-repair.md. The `budget` key has the shape of
+`budget_policy.BUDGET_NODE`, the one description of it, and `backends` has the keys `backend_policy` reads.
 """
 
 from __future__ import annotations
@@ -15,9 +15,19 @@ from agent_fleet_lib.records import note
 from agent_fleet_lib.errors import FleetError
 from agent_fleet_lib.schema_lite import Schema, resolve, schema_for
 
+from . import budget_policy
+
 KIND = "agent-fleet-policy"
 PATH = Path(__file__).resolve().parents[2] / "references" / "policy-schema.yaml"
-SCHEMA: Schema = schema_for(KIND, yaml_subset.loads(read_text(PATH)))
+
+def _document() -> dict:
+    """Return the schema file's document with the budget policy module's shape in place of its `budget` key."""
+    document = yaml_subset.loads(read_text(PATH))
+    document["properties"]["budget"] = budget_policy.BUDGET_NODE
+    return document
+
+
+SCHEMA: Schema = schema_for(KIND, _document())
 SYNONYMS = {"work.assignee_kinds": "work.assignee_types"}
 
 
