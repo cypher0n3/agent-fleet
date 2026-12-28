@@ -14,18 +14,15 @@ from typing import TextIO
 
 from agent_fleet_lib import envelope, fleet_config, records, tolerant_cli
 from agent_fleet_lib.errors import UsageError
-from agent_fleet_lib.file_kinds import SCHEMA_VERSIONS
 from agent_fleet_lib.input_repair import CommandSpec, Field, fold
 from agent_fleet_lib.records import result_record
-from agent_fleet_lib.schema_lite import Schema
 from agent_fleet_lib.tolerant_cli import Command
 
-from . import backups, cli_run, event_writer, hang_watch_file, policy_check, policy_edit, state_paths
+from . import backups, cli_run, event_writer, hang_watch_file, policy_check, policy_edit, policy_schema, state_paths
 from .cli_run import Handled, Process
 
-KIND = "agent-fleet-policy"
-SCHEMA = Schema(KIND, SCHEMA_VERSIONS[KIND], {"type": "object", "required": ["schema", "kind"], "properties": {
-    "schema": {"const": SCHEMA_VERSIONS[KIND]}, "kind": {"const": KIND}}})
+KIND = policy_schema.KIND
+SCHEMA = policy_schema.SCHEMA
 WATCH_ACTIONS = ("add", "remove", "show")
 SYNONYMS = {"fleet_name": "fleet", "from_file": "file", "reasoning_effort": "effort", "budget_pool": "pool"}
 
@@ -63,11 +60,11 @@ def _set(given: dict, process: Process, fleet: str, notes: list[dict]) -> dict:
     if given.get("file") is not None:
         if len(given.get("items") or []) != 1:
             raise UsageError("set --file takes exactly one KEY", subject="file")
-        pairs = [(given["items"][0], Path(str(given["file"])).read_text(encoding="utf-8"))]
-        values = {pairs[0][0]: pairs[0][1]}
+        values = {policy_schema.canonical(given["items"][0], notes):
+                  Path(str(given["file"])).read_text(encoding="utf-8")}
     else:
         pairs = policy_edit.pairs(list(given.get("items") or []))
-        values = {key: policy_edit.value_of(text) for key, text in pairs}
+        values = {policy_schema.canonical(key, notes): policy_edit.value_of(text) for key, text in pairs}
     changes: list[dict] = []
     moment = process.clock()
 
@@ -89,7 +86,7 @@ def _set(given: dict, process: Process, fleet: str, notes: list[dict]) -> dict:
 
 
 def _unset(given: dict, process: Process, fleet: str, notes: list[dict]) -> dict:
-    keys = list(given.get("items") or [])
+    keys = [policy_schema.canonical(key, notes) for key in given.get("items") or []]
     if not keys:
         raise UsageError("unset needs one or more dotted KEYs", subject="items")
     file = _policy_file(process.environ, fleet)
@@ -98,6 +95,7 @@ def _unset(given: dict, process: Process, fleet: str, notes: list[dict]) -> dict
 
     def edit(body: dict) -> None:
         for key in keys:
+            policy_schema.require_known(key)
             found = policy_edit.unset_key(body, key)
             if found:
                 changes.append(found)

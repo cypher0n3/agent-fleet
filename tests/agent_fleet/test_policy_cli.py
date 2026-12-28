@@ -18,7 +18,7 @@ policy_cli, hang_watch_file, policy_edit, backups = (load(name) for name in (
     "policy_cli", "hang_watch_file", "policy_edit", "backups"))
 
 POLICY = {"schema": 1, "kind": "agent-fleet-policy", "tick_seconds": 30, "backups": {"keep": 2},
-          "captains": [{"name": "captain", "work_area": "agents"}]}
+          "captains": [{"name": "captain", "work_area": "agents", "inbox": "i"}]}
 
 
 class PolicyCase(FleetCase):
@@ -48,20 +48,24 @@ class SetTests(PolicyCase):
     """`set` and `show`."""
 
     def test_pairs_are_set_in_one_write_with_typed_values_and_a_backup(self):
-        run = self.tool("set", "tick_seconds", "45", "prompting.cooldown_seconds", "600", "flag", "true", "name",
-                        "two words", "list", "[a, b]", "text", "a: b")
+        run = self.tool("set", "tick_seconds", "45", "prompting.cooldown_seconds", "600", "notify.desktop", "true",
+                        "work.todos", "two words", "work.statuses", "[a, b]", "prompt.header", "a: b")
         self.assertEqual(run.status, 0, run.out)
         stored = self.stored()
-        self.assertEqual((stored["tick_seconds"], stored["prompting"], stored["flag"], stored["name"], stored["list"],
-                          stored["text"]), (45, {"cooldown_seconds": 600}, True, "two words", ["a", "b"], "a: b"))
+        self.assertEqual((stored["tick_seconds"], stored["prompting"], stored["notify"]["desktop"],
+                          stored["work"]["todos"], stored["work"]["statuses"], stored["prompt"]["header"]),
+                         (45, {"cooldown_seconds": 600}, True, "two words", ["a", "b"], "a: b"))
         self.assertEqual([item["field"] for item in run.doc["result"]["changes"]],
-                         ["tick_seconds", "prompting.cooldown_seconds", "flag", "name", "list", "text"])
+                         ["tick_seconds", "prompting.cooldown_seconds", "notify.desktop", "work.todos", "work.statuses",
+                          "prompt.header"])
         self.assertEqual(run.doc["result"]["changes"][0]["old"], 30)
         self.assertEqual(len(self.backups_of("policy.yaml")), 1)
 
     def test_a_list_item_is_set_by_index_and_the_next_free_index_adds_one(self):
-        self.assertEqual(self.tool("set", "captains.0.name", "boss", "captains.1.work_area", "w").status, 0)
-        self.assertEqual(self.stored()["captains"], [{"name": "boss", "work_area": "agents"}, {"work_area": "w"}])
+        self.assertEqual(self.tool("set", "captains.0.name", "boss", "captains.1.name", "x",
+                                   "captains.1.work_area", "w").status, 0)
+        self.assertEqual(self.stored()["captains"],
+                         [{"name": "boss", "work_area": "agents", "inbox": "i"}, {"name": "x", "work_area": "w"}])
 
     def test_nothing_is_written_when_one_pair_is_refused(self):
         for argv, code in ((("tick_seconds", "1", "tick_seconds.x", "2"), "invalid_input"),
@@ -87,14 +91,14 @@ class SetTests(PolicyCase):
     def test_a_value_may_come_from_a_file_for_one_key(self):
         text = self.dir / "prompt.txt"
         text.write_text("line one\nline two\n", encoding="utf-8")
-        self.assertEqual(self.tool("set", "prompt", "--file", str(text)).status, 0)
-        self.assertEqual(self.stored()["prompt"], "line one\nline two\n")
+        self.assertEqual(self.tool("set", "prompt.header", "--file", str(text)).status, 0)
+        self.assertEqual(self.stored()["prompt"]["header"], "line one\nline two\n")
         self.assertEqual(self.tool("set", "a", "b", "--file", str(text)).status, 2)
 
     def test_only_the_last_backups_keep_are_kept(self):
         for number in range(4):
             self.tick(seconds=1)
-            self.assertEqual(self.tool("set", "tick_seconds", str(number)).status, 0)
+            self.assertEqual(self.tool("set", "tick_seconds", str(number + 10)).status, 0)
         self.assertEqual(len(self.backups_of("policy.yaml")), 2)
 
     def test_show_prints_the_policy_or_one_key(self):
@@ -114,26 +118,39 @@ class UnsetTests(PolicyCase):
     """`unset` and `get`."""
 
     def test_keys_are_removed_in_one_write_and_a_missing_key_is_an_ignored_note(self):
-        run = self.tool("unset", "captains.0.work_area", "nothing.here")
+        run = self.tool("unset", "captains.0.inbox", "stall.seconds")
         self.assertEqual(run.status, 0, run.out)
         self.assertEqual(run.doc["result"]["outcome"], "updated")
-        self.assertEqual([item["field"] for item in run.doc["result"]["changes"]], ["captains.0.work_area"])
-        self.assertNotIn("work_area", self.stored()["captains"][0])
+        self.assertEqual([item["field"] for item in run.doc["result"]["changes"]], ["captains.0.inbox"])
+        self.assertNotIn("inbox", self.stored()["captains"][0])
         self.assertIn("ignored", [item["code"] for item in run.doc["notes"]])
         self.assertEqual(len(self.backups_of("policy.yaml")), 1)
 
     def test_a_list_item_goes_by_index_and_a_dry_run_or_a_miss_writes_nothing(self):
-        self.tool("set", "list", "[a, b]")
-        self.assertEqual(self.tool("unset", "list.0").status, 0)
-        self.assertEqual(self.stored()["list"], ["b"])
+        self.tool("set", "work.statuses", "[a, b]")
+        self.assertEqual(self.tool("unset", "work.statuses.0").status, 0)
+        self.assertEqual(self.stored()["work"]["statuses"], ["b"])
         before = self.policy.read_text(encoding="utf-8")
         self.assertEqual(self.tool("unset", "tick_seconds", "--dry-run").doc["result"]["outcome"], "unchanged")
-        self.assertEqual(self.tool("unset", "list.5").doc["result"]["outcome"], "unchanged")
+        self.assertEqual(self.tool("unset", "work.statuses.5").doc["result"]["outcome"], "unchanged")
         self.assertEqual(self.policy.read_text(encoding="utf-8"), before)
 
     def test_a_grant_key_and_a_call_without_keys_are_refused(self):
         self.assertNotEqual(self.tool("unset", "budget.grants.x").status, 0)
         self.assertNotEqual(self.tool("unset").status, 0)
+
+    def test_an_unknown_key_and_a_required_key_are_refused_and_an_old_key_is_repaired(self):
+        for key in ("nothing.here", "stall.seconds.x", "captains.x"):
+            self.assertEqual(self.tool("unset", key).error["code"], "invalid_input", key)
+        self.assertEqual(self.tool("unset", "prompt.header").doc["result"]["outcome"], "unchanged")
+        self.assertEqual(self.tool("unset", "captains").error["code"], "validation_failed")
+        run = self.tool("set", "work.assignee_kinds", "[agent]")
+        self.assertEqual(self.stored()["work"], {"assignee_types": ["agent"]})
+        self.assertIn("key_synonym", [item.get("step") for item in run.doc["notes"]])
+        self.assertEqual(self.tool("set", "budget.anything.deep", "1").status, 0)
+        self.assertEqual(self.tool("set", "prompt.x.y", "1").status, 10)
+        self.assertEqual(self.tool("set", "tick_seconds", "0").error["code"], "validation_failed")
+        self.assertEqual(self.tool("unset", "work.assignee_kinds").status, 0)
 
     def test_get_prints_one_key_and_wants_one(self):
         self.assertEqual(self.tool("get", "tick_seconds").doc["value"], 30)
@@ -207,14 +224,15 @@ class CheckTests(PolicyCase):
         self.policy.write_text(yaml_subset.dumps({**POLICY, **body}), encoding="utf-8")
 
     def test_a_name_with_an_entry_passes_in_any_case_and_a_missing_one_is_a_problem_with_the_fix(self):
-        self.policy_with(captains=[{"name": "CAPTAIN"}, {"name": "captain2", "work_area": str(self.dir)}])
+        self.policy_with(captains=[{"name": "CAPTAIN", "work_area": str(self.dir)},
+                                   {"name": "captain2", "work_area": str(self.dir)}])
         run = self.tool("check", "--fleet", "demo")
         self.assertEqual(run.status, 1)
         problem = run.doc["problems"][0]
         self.assertEqual((problem["subject"], problem["code"]), ("captains.1.name", "name_unmapped"))
         self.assertIn("seeded placeholder", problem["message"])
         self.assertEqual(problem["remedies"][0]["command"][-3:], ["set", "captains.1.name", "<seat>"])
-        self.policy_with(captains=[{"name": "captain"}])
+        self.policy_with(captains=[{"name": "captain", "work_area": str(self.dir)}])
         self.assertEqual(self.tool("check", "--fleet", "demo").status, 0)
 
     def test_no_map_means_a_warning_for_a_placeholder_and_a_pass_for_another_name(self):
