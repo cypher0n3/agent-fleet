@@ -301,6 +301,7 @@ The tool checks the caller by `HERDR_PANE_ID` against live herdr state, followin
 2. Otherwise, the tool resolves the host's quartermaster role holder (the admiral, or a configured quartermaster, under [Host-Scoped Coordination and Admiral Resource Duties](#host-scoped-coordination-and-admiral-resource-duties)).
    If the caller's `HERDR_PANE_ID` matches that live seat's pane, the caller is allowed.
 3. Any other caller is refused with a non-zero exit code and the message `backend registry changes belong to the admiral or configured quartermaster (<name>)`, naming the role holder (or `the operator` when there is none).
+   When no fleet has an admiral or a quartermaster, only the operator may change the registry, and the change carries an `event_not_logged` warning, because no fleet's event log holds a role holder's record of it.
 
 The quartermaster role changes `status`, `notes`, and `lane_limits` within `lanes` on its own call, with limit moves under R-FLEET-125.
 Adding or removing a backend and changing `lanes` follow the operator's word, so `add`, `remove`, and `set NAME lanes` require `--ruling LOG:N` when the caller is not the operator.

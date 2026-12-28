@@ -199,6 +199,7 @@ These are the keys of the rest.
 - `backend_set` and `backend_unset`: `backend`, `field`, `old`, and `new`.
 - `backend_limit_set`, `backend_limit_move`, and `backend_limit_remove`: `backend`, `fleet`, `old`, and `new` (the limits, null for none).
 - `agent_launch`, `agent_relaunch`, and `agent_stop`: the relaunch event record of [Agent Life Cycle](state-machines-agent-fleet.md#agent-life-cycle), that is `action`, `outcome`, `session_kind`, `old_session`, `new_session`, `pane`, and `step`.
+- The backend events `backend_add`, `backend_set`, `backend_unset`, `backend_remove`, `backend_limit_set`, `backend_limit_move`, and `backend_limit_remove` also take the optional key `ruling`, the `LOG:N` string of the ruling that a caller other than the operator cited.
 - `seat_new` and `seat_gone`: `agent` and `pane`.
 - `watch_miss` and `watch_drop`: `agent` and `misses`, and `watch_drop_failed` adds `error`.
 - `alert_opened`: `alert` (the alert id), `class`, and `subject`; `alert_closed`: `alert`, `class`, and `reason`.
@@ -334,6 +335,13 @@ Traces To: R-FMT-024, R-FMT-025, R-OUT-001
 The check-in result file, kind `agent-fleet-pace`, is the YAML document that `fleet-budget check-in` prints, with the header added, written to the quartermaster's state folder in place of a second form.
 It holds `generated_at`, `records`, `pools`, and `alerts_today`, as [Check-In](fleet-budget.md#check-in) shows, and it is replaced whole by each check-in.
 
+## Hygiene Result File
+
+Traces To: R-FMT-024, R-FMT-025
+
+The hygiene count's result file, kind `agent-fleet-hygiene`, is the YAML document that `repo-hygiene` prints, with the header added, written to the quartermaster's state folder and replaced whole by each run.
+It holds `generated_at` and `repositories`, a list of records with `repository`, `branches`, `worktrees`, `branch_cap`, `worktree_cap`, and `over_cap`.
+
 ## Hang Watch File
 
 Traces To: R-FMT-024, R-FMT-025, R-STATE-038
@@ -376,7 +384,7 @@ The host-wide backend registry, kind `agent-fleet-backend-registry`, keeps its k
 - `away_until`: a time, required when `status` is `away` and refused otherwise.
 - `suspect_since` and `last_check_at`: times, present when `status` is `suspect`.
 - `consecutive_failures`: an integer, present when `status` is `suspect`.
-- `set_by` and `set_at`: the address and the time of the last change of `status`, always present (R-STATE-068).
+- `set_by` and `set_at`: the address and the time of the last change of `status`, present once `status` has been changed and absent on an entry whose status was never changed (R-STATE-068).
 
 ## Policy and Fleet Configuration
 
