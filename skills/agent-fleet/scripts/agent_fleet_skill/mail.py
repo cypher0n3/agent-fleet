@@ -107,7 +107,8 @@ def _address(text: str) -> tuple[str, str]:
     return name, identity.check_name(fleet, "fleet")
 
 
-def _send(ctx: Context, recipient: str, sender: str, text: str, subject: str | None, daemon: bool) -> Path:
+def _send(ctx: Context, recipient: str, sender: str, text: str, subject: str | None, daemon: bool,
+          system: bool = False) -> Path:
     if not text.strip():
         raise UsageError("a message needs text", subject="text")
     to_name, to_fleet = _address(recipient)
@@ -116,7 +117,7 @@ def _send(ctx: Context, recipient: str, sender: str, text: str, subject: str | N
     if ctx.config.fleet and to_fleet != ctx.config.fleet:
         raise FleetError("agent_not_found", f"{recipient} belongs to the fleet {to_fleet}, not {ctx.config.fleet}",
                          subject=recipient)
-    sender_name = _sender_key(ctx, from_name, daemon).lower()
+    sender_name = (identity.check_agent_name(from_name) if system else _sender_key(ctx, from_name, daemon)).lower()
     paths = inbox.ensure(ctx.config, key, ctx.dry_run, ctx.notes)
     moment = ctx.clock()
     front = {"message_kind": "message", "id": "", "from": f"{sender_name}@{from_fleet}",
@@ -138,6 +139,15 @@ def deliver(config: FleetConfig, recipient: str, sender: str, text: str, subject
     """
     ctx = Context(config, {}, config.work_root, clock, dry_run)
     return _send(ctx, recipient, sender, text, subject, False)
+
+
+def deliver_from_tool(config: FleetConfig, recipient: str, sender: str, text: str, subject: str,
+                      clock: Callable[[], datetime] = time_forms.now_datetime) -> Path:
+    """Write `text` from a tool's own name, such as `skills-sync`, which is no agents map key; return its path.
+
+    A reserved sender name is still refused, as it is for `deliver`.
+    """
+    return _send(Context(config, {}, config.work_root, clock), recipient, sender, text, subject, False, True)
 
 
 def send(ctx: Context, agent: str, text: str, subject: str | None, given_from: str | None,

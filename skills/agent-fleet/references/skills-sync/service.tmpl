@@ -1,0 +1,7 @@
+[Unit]
+Description=Pull the skills checkout {{checkout}} and run its install
+
+[Service]
+Type=oneshot
+Environment={{path}}
+ExecStart={{python}} {{script}} pull --install

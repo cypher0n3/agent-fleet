@@ -203,6 +203,9 @@ codes:
   - code: state_unknown_value
     retryable: true
     exit: refused_retryable
+  - code: sync_refused
+    retryable: true
+    exit: general_error
   - code: target_error
     retryable: true
     exit: general_error

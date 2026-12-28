@@ -1,0 +1,9 @@
+[Unit]
+Description=Daily pull of the skills checkout {{checkout}}
+
+[Timer]
+OnCalendar=*-*-* {{time}}:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
