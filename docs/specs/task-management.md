@@ -507,12 +507,14 @@ A task is in scope when its status equals `--status`, or, without `--status`, wh
 A task matches when it is in scope and every filter given holds: the kind is `all` or equals the assignee kind, the priority equals `--priority`, `--tag` is an item of its `tags`, `--repo` is an item of its `repos`, and the `--ref` and `--search` filters of [Ref Queries](#ref-queries) hold.
 Subtasks are visited when a status filter is given, whatever their parent's status, or when the parent is in scope, so without `--status` the subtasks of a task in a final status are skipped.
 A match is printed flat, with no nesting.
+The `--ready` filter keeps only the tasks that are ready for dispatch: status `pending`, and every ID in `depends_on` names a task with status `done`, so a dependency that is `cancelled`, `superseded`, or missing leaves the task not ready.
+So `depends_on` counts for readiness, and the fleet's dispatch and no-idle checks use `list --ready` and never read the dependency lists themselves.
 
 The order is priority from critical to low, with an unknown value counted as medium, then `created` from oldest, with a missing or unreadable time last, then ID.
 Times are read from the forms of [Timestamps](cli-tolerance.md#timestamps), and a time with no offset is read as the form of R-FLEET-081 says, as UTC, and stored with the host's local offset.
 
 The output is one YAML document (R-OUT-001) with `filters`, a mapping of each filter given, `tasks`, a list of one record for each match, and `summary`.
-A task record holds `priority`, `status`, `id`, `title`, `assignee` as its identity record or null, and `blocked_reason` when set.
+A task record holds `priority`, `status`, `id`, `title`, `assignee` as its identity record or null, `depends_on` when set, and `blocked_reason` when set.
 No match gives an empty `tasks` list and the exit code 0.
 The list is cut as [Lists, Summaries, and Saved Output](output-contracts.md#lists-summaries-and-saved-output) defines, and a list of more than 200 lines is saved to a file.
 
