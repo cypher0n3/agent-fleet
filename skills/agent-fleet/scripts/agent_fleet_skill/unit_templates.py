@@ -1,10 +1,16 @@
-"""Render the launchd templates of the budget timers; the systemd units are static and take the fleet as `%i`.
+"""Render the launchd templates of the daemon, the watchdog, and the budget timers; systemd units name the fleet `%i`.
 
-Satisfies docs/specs/fleet-budget.md#timers-and-setup (templates for `watch` every five minutes and `check-in` every
-hour) and docs/specs/agent-fleet.md#outside-watchdog (launchd templates call Python through `/usr/bin/env`, declare a
-PATH with both Homebrew locations, put stdout and stderr under the fleet's state folder, run at load, never use
-`KeepAlive`, and hold placeholders that are rendered from the shell's HOME, the fleet, and the XDG state folder and
-never expanded by launchd; the systemd units pass `--fleet %i` and name no folder in the fleet's configuration).
+Satisfies docs/specs/agent-fleet.md#outside-watchdog (the renderer replaces the placeholders `__FLEET__`, `__HOME__`,
+and `__XDG_STATE_HOME__` and refuses a bad fleet name or an unknown tool; launchd templates call Python through
+`/usr/bin/env`, declare a PATH with both Homebrew locations, put stdout and stderr under the fleet's state folder, run
+at load, and use `KeepAlive` only for the daemon, whose template runs `--launchd` with `KeepAlive.SuccessfulExit=false`
+and `ThrottleInterval=30`; the placeholders are rendered from the shell's HOME, the fleet, and the XDG state folder and
+never expanded by launchd; the systemd units pass `--fleet %i` and name no folder in the fleet's configuration),
+docs/specs/fleet-notifications.md#policy-and-environment (the daemon and watchdog units set the session bus address),
+and docs/specs/fleet-budget.md#timers-and-setup (templates for `watch` every five minutes and `check-in` every hour).
+
+No tool installs or enables a unit: the agent renders a template, shows the operator the result, and installs it when
+the operator chooses.
 """
 
 from __future__ import annotations
@@ -15,24 +21,36 @@ from pathlib import Path
 from agent_fleet_lib.errors import UsageError
 
 UNITS = Path(__file__).resolve().parents[2] / "assets" / "units"
-TOOLS = ("watch", "check-in")
+TEMPLATES = {
+    "daemon": ("fleet-monitor@.service", "fleet-monitor.plist.template"),
+    "watchdog": ("fleet-monitor-watchdog@.service", "fleet-monitor-watchdog@.timer",
+                 "fleet-monitor-watchdog.plist.template"),
+    "watch": ("quartermaster-budget-watch@.service", "quartermaster-budget-watch@.timer",
+              "fleet-budget-watch.plist.template"),
+    "check-in": ("quartermaster-budget-check-in@.service", "quartermaster-budget-check-in@.timer",
+                 "fleet-budget-check-in.plist.template")}
+TOOLS = tuple(TEMPLATES)
 PLACEHOLDERS = ("__FLEET__", "__HOME__", "__XDG_STATE_HOME__")
 _FLEET = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 
 
-def systemd_files(tool: str) -> tuple[str, str]:
-    """Return the file names of the service and the timer of a tool."""
-    base = f"quartermaster-budget-{tool}@"
-    return f"{base}.service", f"{base}.timer"
+def _known(tool: str) -> tuple[str, ...]:
+    if tool not in TEMPLATES:
+        raise UsageError(f"{tool!r} is not a unit tool: use one of {', '.join(TOOLS)}", subject="tool")
+    return TEMPLATES[tool]
+
+
+def systemd_files(tool: str) -> tuple[str, ...]:
+    """Return the file names of the systemd units of a tool: its service, and its timer unless it has none."""
+    return _known(tool)[:-1]
 
 
 def render_plist(tool: str, fleet: str, home: str, state: str) -> str:
     """Return the launchd plist of a tool for a fleet, with every placeholder filled; a bad value is refused."""
-    if tool not in TOOLS:
-        raise UsageError(f"{tool!r} is not a budget timer: use one of {', '.join(TOOLS)}", subject="tool")
+    template = _known(tool)[-1]
     if not _FLEET.fullmatch(fleet):
         raise UsageError(f"{fleet!r} is not a fleet name", subject="fleet")
-    text = (UNITS / f"fleet-budget-{tool}.plist.template").read_text(encoding="utf-8")
+    text = (UNITS / template).read_text(encoding="utf-8")
     for placeholder, value in zip(PLACEHOLDERS, (fleet, home, state)):
         text = text.replace(placeholder, value)
     return text

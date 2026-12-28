@@ -20,6 +20,7 @@ from . import budget_policy
 KIND = "agent-fleet-policy"
 PATH = Path(__file__).resolve().parents[2] / "references" / "policy-schema.yaml"
 
+
 def _document() -> dict:
     """Return the schema file's document with the budget policy module's shape in place of its `budget` key."""
     document = yaml_subset.loads(read_text(PATH))

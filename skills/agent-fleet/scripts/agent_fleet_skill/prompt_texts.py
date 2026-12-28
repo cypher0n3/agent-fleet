@@ -15,5 +15,5 @@ BUILT_IN = {"verify_pointer": wake_text.POINTER, "no_idle_violation": noidle.REM
 
 
 def built_in(name: str) -> str:
-    """Return the text the daemon uses for the prompt key `name` when the policy holds none; empty when there is none."""
+    """Return the text the daemon uses for prompt key `name` when the policy holds none; empty when there is none."""
     return BUILT_IN.get(name, "")

@@ -5,6 +5,7 @@ import io
 import signal
 import threading
 
+from agent_fleet_lib.errors import FleetError
 from agent_fleet_lib.locked_file import lock_path
 
 from . import support
@@ -72,6 +73,28 @@ class RunTests(ToolCase):
     def test_an_invalid_policy_exits_16(self):
         (self.dir / "xdg" / "agent-fleet" / "fleets" / "demo" / "policy.yaml").write_text("x: 1\n", encoding="utf-8")
         self.assertEqual(self.tool("run", "--fleet", "demo").status, 16)
+
+    def test_launchd_mode_turns_the_errors_that_exit_11_or_16_into_exit_0_and_logs_the_cause(self):
+        (self.dir / "xdg" / "agent-fleet" / "fleets" / "demo" / "policy.yaml").write_text("x: 1\n", encoding="utf-8")
+        run = self.tool("run", "--fleet", "demo", "--launchd")
+        self.assertEqual((run.status, run.doc["error"]["code"]), (0, "config_invalid"))
+        self.sender.reports.append(daemon_ports.SendReport("usage_error"))
+        self.board.given = WORK
+        (self.dir / "xdg" / "agent-fleet" / "fleets" / "demo" / "policy.yaml").write_text(POLICY, encoding="utf-8")
+        fatal = self.tool("run", "--fleet", "demo", "--launchd")
+        self.assertEqual((fatal.status, fatal.doc["error"]["code"]), (0, "config_invalid"))
+
+    def test_launchd_mode_leaves_the_lock_and_every_other_failure_as_they_are(self):
+        self.folder.mkdir(parents=True)
+        with open(lock_path(self.folder / "daemon.lock"), "w", encoding="utf-8") as other:
+            fcntl.flock(other, fcntl.LOCK_EX)
+            self.assertEqual(self.tool("run", "--fleet", "demo", "--launchd", "--max-ticks", "1").status, 12)
+
+        def missing(*_given):
+            raise FleetError("file_missing", "the board does not exist")
+
+        other = self.tool("run", "--fleet", "demo", "--launchd", ports=missing)
+        self.assertEqual((other.status, other.doc["error"]["code"]), (10, "file_missing"))
 
     def test_a_term_signal_stops_the_loop_after_the_tick_and_restores_nothing_it_did_not_set(self):
         before = signal.getsignal(signal.SIGTERM)

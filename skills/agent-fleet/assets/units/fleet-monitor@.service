@@ -1,0 +1,14 @@
+[Unit]
+Description=Fleet monitor daemon, the wake loop of fleet %i
+After=herdr.service
+
+[Service]
+# The user manager's bus socket, so a desktop note can be shown (docs/specs/fleet-notifications.md).
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=%t/bus
+ExecStart=/usr/bin/env python3 %h/.agents/skills/agent-fleet/scripts/fleet_monitor.py run --fleet %i
+Restart=on-failure
+# Exit 11 (old format) and 16 (bad policy) need a person; a restart would only repeat them.
+RestartPreventExitStatus=11 16
+
+[Install]
+WantedBy=default.target

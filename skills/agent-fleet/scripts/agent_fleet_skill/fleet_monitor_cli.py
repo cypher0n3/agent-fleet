@@ -5,8 +5,12 @@ lock `daemon.lock`, exit `lock_held` (12) when another holds it, exit 16 for a c
 only ask the loop to stop so the send under way finishes), docs/specs/agent-fleet.md#daemon-liveness (`status` reads
 the state and prints `heartbeat`, `age_seconds`, `tick_seconds`, and `stale`), and docs/specs/cli-tolerance.md.
 
-The daemon's ports are made by `Process.ports`, so a test and a real run differ only in what that returns. The
-herdr fleet reader and the board source are not built yet, so the default `Process.ports` refuses to start.
+`run --launchd` is the mode of the launchd template (docs/specs/agent-fleet.md#outside-watchdog): an error that
+normally exits 11 or 16 is printed as the cause and exits 0, so launchd's `KeepAlive.SuccessfulExit=false` does not
+restart it in a loop; the status codes and every other failure stay as they are.
+
+The daemon's ports are made by `Process.ports`, so a test and a real run differ only in what that returns; the
+default, `real_ports.build`, reads herdr, the board, and the sender from the fleet's files.
 """
 
 from __future__ import annotations
@@ -20,6 +24,7 @@ from typing import TextIO
 
 from agent_fleet_lib import records, time_forms, tolerant_cli
 from agent_fleet_lib.errors import FleetError
+from agent_fleet_lib.exit_codes import CODES
 from agent_fleet_lib.input_repair import CommandSpec, Field
 from agent_fleet_lib.locked_file import locked
 from agent_fleet_lib.tolerant_cli import Cli, Command
@@ -29,15 +34,19 @@ from .daemon_loop import ConfigFatal, Daemon
 from .daemon_ports import Clock, Ports
 
 TABLE = {
-    "run": ("Run the fleet-monitor daemon for one fleet", "fleet config max_ticks"),
+    "run": ("Run the fleet-monitor daemon for one fleet", "fleet config max_ticks launchd"),
     "status": ("Print the daemon's heartbeat and whether it is stale", "fleet config"),
 }
+
+
+LAUNCHD_QUIET = (CODES["old_format"], CODES["integrity_failure"])
 
 
 def _command(name: str) -> Command:
     summary, names = TABLE[name]
     fields = tuple(Field(item) for item in names.split())
-    return Command(CommandSpec(name, fields, {"fleet_name": "fleet"}, changes=name == "run"), summary=summary)
+    flags = frozenset({"launchd"}) if name == "run" else frozenset()
+    return Command(CommandSpec(name, fields, {"fleet_name": "fleet"}, changes=name == "run"), flags, summary=summary)
 
 
 CLI = Cli(tuple(_command(name) for name in TABLE))
@@ -109,7 +118,12 @@ def handle(operation: tolerant_cli.Parsed, process: cli_run.Process, shared: lis
     notes = [*shared, *operation.notes]
     fleet = state_paths.resolve_fleet(operation.arguments.get("fleet"), process.environ, process.cwd,
                                       operation.arguments.get("config"), notes)
-    document = _run(operation, process, fleet) if operation.command == "run" else _status(process, fleet)
+    try:
+        document = _run(operation, process, fleet) if operation.command == "run" else _status(process, fleet)
+    except FleetError as error:
+        if not operation.arguments.get("launchd") or error.exit_code not in LAUNCHD_QUIET:
+            raise
+        document = {"error": error.record()}
     return {**document, **({"notes": notes} if notes else {})}, []
 
 

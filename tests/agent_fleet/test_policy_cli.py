@@ -174,14 +174,15 @@ class PromptAndGuardTests(PolicyCase):
         self.assertEqual(listed[0]["text"], "hello")
         self.assertEqual(self.tool("prompt", "no_idle_violation").doc["prompts"][0]["source"], "default")
         run = self.tool("prompt", "prompt.nope")
-        self.assertEqual((run.error["code"], run.error["valid"]), ("invalid_input", [f"prompt.{name}" for name in KEYS]))
+        self.assertEqual((run.error["code"], run.error["valid"]),
+                         ("invalid_input", [f"prompt.{name}" for name in KEYS]))
 
     def test_a_default_is_the_built_in_text_the_daemon_uses_and_an_override_replaces_it(self):
         texts = {item["key"]: item["text"] for item in self.tool("prompt").doc["prompts"]}
         self.assertEqual(texts["prompt.verify_pointer"], load("wake_text").POINTER)
         self.assertEqual(texts["prompt.no_idle_violation"], load("noidle").REMINDER)
-        self.assertEqual({texts[f"prompt.{name}"] for name in KEYS} - {texts["prompt.verify_pointer"],
-                                                                         texts["prompt.no_idle_violation"]}, {""})
+        plain = {texts[f"prompt.{name}"] for name in KEYS if name not in ("verify_pointer", "no_idle_violation")}
+        self.assertEqual(plain, {""})
         self.tool("set", "prompt.verify_pointer", "see the card")
         run = self.tool("prompt", "verify_pointer")
         self.assertEqual((run.doc["prompts"][0]["text"], run.doc["prompts"][0]["source"]), ("see the card", "override"))

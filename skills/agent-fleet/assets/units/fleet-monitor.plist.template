@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>fleet-monitor.__FLEET__</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/env</string>
+    <string>python3</string>
+    <string>__HOME__/.agents/skills/agent-fleet/scripts/fleet_monitor.py</string>
+    <string>run</string>
+    <string>--fleet</string>
+    <string>__FLEET__</string>
+    <string>--launchd</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+    <key>HOME</key>
+    <string>__HOME__</string>
+    <key>XDG_STATE_HOME</key>
+    <string>__XDG_STATE_HOME__</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+  <key>ThrottleInterval</key>
+  <integer>30</integer>
+  <key>StandardOutPath</key>
+  <string>__XDG_STATE_HOME__/fleet-monitor/__FLEET__/daemon.log</string>
+  <key>StandardErrorPath</key>
+  <string>__XDG_STATE_HOME__/fleet-monitor/__FLEET__/daemon.log</string>
+</dict>
+</plist>

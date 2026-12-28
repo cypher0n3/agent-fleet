@@ -1,6 +1,7 @@
-"""Tests that render the systemd and launchd templates of the budget watch and check-in timers.
+"""Tests that render the systemd and launchd templates of the daemon, the watchdog, and the budget timers.
 
-Cites docs/specs/fleet-budget.md#timers-and-setup and docs/specs/agent-fleet.md#outside-watchdog.
+Cites docs/specs/fleet-budget.md#timers-and-setup, docs/specs/agent-fleet.md#outside-watchdog, and
+docs/specs/fleet-notifications.md#policy-and-environment.
 """
 
 import configparser
@@ -39,11 +40,30 @@ class SystemdTests(unittest.TestCase):
         self.assertTrue(service["Service"]["ExecStart"].endswith("fleet_budget.py check-in --fleet %i"))
         self.assertEqual((timer["Timer"]["OnCalendar"], timer["Timer"]["Persistent"]), ("hourly", "true"))
 
-    def test_no_unit_names_a_folder_of_the_fleet_or_the_environment(self):
+    def test_the_daemon_unit_starts_after_herdr_restarts_on_failure_and_not_on_exit_11_or_16(self):
+        (service,) = (read_unit(name) for name in unit_templates.systemd_files("daemon"))
+        self.assertEqual(service["Unit"]["After"], "herdr.service")
+        self.assertTrue(service["Service"]["ExecStart"].endswith("fleet_monitor.py run --fleet %i"))
+        self.assertEqual((service["Service"]["Restart"], service["Service"]["RestartPreventExitStatus"]),
+                         ("on-failure", "11 16"))
+        self.assertNotIn("Before", service["Unit"])
+        self.assertEqual(service["Install"]["WantedBy"], "default.target")
+
+    def test_the_watchdog_runs_a_oneshot_every_five_minutes_and_exit_1_is_not_a_failure(self):
+        service, timer = (read_unit(name) for name in unit_templates.systemd_files("watchdog"))
+        self.assertEqual(service["Service"]["Type"], "oneshot")
+        self.assertTrue(service["Service"]["ExecStart"].endswith("fleet_monitor_watchdog.py --fleet %i"))
+        self.assertEqual(service["Service"]["SuccessExitStatus"], "1")
+        self.assertEqual((timer["Timer"]["OnBootSec"], timer["Timer"]["OnUnitActiveSec"]), ("1min", "5min"))
+
+    def test_the_daemon_and_watchdog_units_set_the_session_bus_and_no_unit_names_a_folder_of_the_fleet(self):
+        bus = "Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=%t/bus"
         for tool in unit_templates.TOOLS:
             for name in unit_templates.systemd_files(tool):
                 text = (unit_templates.UNITS / name).read_text(encoding="utf-8")
-                self.assertNotIn("Environment", text)
+                self.assertEqual(bus in text, tool in ("daemon", "watchdog") and name.endswith(".service"), name)
+                self.assertEqual(sum(line.startswith("Environment") for line in text.splitlines()),
+                                 int(bus in text), name)
                 self.assertNotIn("config/agent-fleet", text)
 
 
@@ -70,7 +90,21 @@ class LaunchdTests(unittest.TestCase):
         self.assertEqual(found["ProgramArguments"][3:], ["check-in", "--fleet", "demo"])
         self.assertTrue(found["RunAtLoad"])
 
-    def test_both_declare_the_homebrew_paths_log_under_the_state_folder_and_never_keep_alive(self):
+    def test_the_daemon_runs_in_launchd_mode_and_is_kept_alive_only_after_a_failure(self):
+        found = self.render("daemon")
+        self.assertEqual(found["Label"], "fleet-monitor.demo")
+        self.assertEqual(found["ProgramArguments"][3:], ["run", "--fleet", "demo", "--launchd"])
+        self.assertEqual((found["KeepAlive"], found["ThrottleInterval"], found["RunAtLoad"]),
+                         ({"SuccessfulExit": False}, 30, True))
+        self.assertEqual(found["StandardOutPath"], "/h/state/fleet-monitor/demo/daemon.log")
+
+    def test_the_watchdog_runs_at_load_and_every_300_seconds(self):
+        found = self.render("watchdog")
+        self.assertEqual(found["Label"], "fleet-monitor-watchdog.demo")
+        self.assertEqual(found["ProgramArguments"][3:], ["--fleet", "demo"])
+        self.assertEqual((found["StartInterval"], found["RunAtLoad"]), (300, True))
+
+    def test_every_job_declares_the_homebrew_paths_logs_under_the_state_folder_and_only_the_daemon_keeps_alive(self):
         for tool in unit_templates.TOOLS:
             found = self.render(tool)
             self.assertIn("/opt/homebrew/bin", found["EnvironmentVariables"]["PATH"])
@@ -78,10 +112,12 @@ class LaunchdTests(unittest.TestCase):
             self.assertEqual(found["EnvironmentVariables"]["HOME"], "/h")
             self.assertTrue(found["StandardOutPath"].startswith("/h/state/fleet-monitor/demo/"))
             self.assertEqual(found["StandardErrorPath"], found["StandardOutPath"])
-            self.assertNotIn("KeepAlive", found)
+            self.assertEqual("KeepAlive" in found, tool == "daemon")
 
     def test_an_unknown_tool_or_a_bad_fleet_name_is_refused(self):
         with self.assertRaises(UsageError):
-            unit_templates.render_plist("daemon", "demo", "/h", "/s")
+            unit_templates.render_plist("nothing", "demo", "/h", "/s")
+        with self.assertRaises(UsageError):
+            unit_templates.systemd_files("nothing")
         with self.assertRaises(UsageError):
             unit_templates.render_plist("watch", "../x", "/h", "/s")
