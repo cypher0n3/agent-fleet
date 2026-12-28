@@ -29,3 +29,4 @@ schemas:
 schema_files:
   agent-fleet-event-log: skills/agent-fleet/assets/event-log-schema.yaml
   agent-fleet-monitor-state: skills/agent-fleet/assets/monitor-state-schema.yaml
+  agent-fleet-wake-log: skills/agent-fleet/assets/wake-log-schema.yaml

@@ -1,0 +1,77 @@
+# The schema of the wake log, kind agent-fleet-wake-log (docs/specs/file-formats-agent-fleet.md#wake-log).
+# The record shapes are those of docs/specs/state-machines-agent-fleet.md#skip-codes and #wake-log-warnings-and-alarms.
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Agent fleet wake log
+type: object
+additionalProperties: false
+required: [schema, kind, entries]
+properties:
+  schema: {const: 1}
+  kind: {const: agent-fleet-wake-log}
+  entries:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [at, captain, decision, result]
+      properties:
+        at: {type: string, x-format: instant}
+        captain: {type: string}
+        decision: {enum: [wake, skip, error]}
+        result: {enum: [captain_missing, captain_missing_backoff, send_backoff, board_unreadable, skipped, delivered, not_delivered, error]}
+        reason:
+          type: object
+          additionalProperties: false
+          required: [code]
+          properties:
+            code: {$ref: "closed-lists#/skip_codes"}
+            subject: {type: string}
+            detail: {type: object}
+        remedy:
+          type: object
+          additionalProperties: false
+          required: [code, command]
+          properties:
+            code: {$ref: "closed-lists#/remedy_codes"}
+            command: {type: array, items: {type: string}}
+        reasons:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [code, subject]
+            properties:
+              code: {$ref: "closed-lists#/wake_reason_codes"}
+              subject: {type: string}
+        warnings:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [code]
+            properties:
+              code: {$ref: "closed-lists#/wake_warning_codes"}
+              subject: {type: string}
+              count: {type: integer, minimum: 0}
+              limit: {type: integer, minimum: 0}
+              age_seconds: {type: integer, minimum: 0}
+              message: {type: string}
+        alarm:
+          type: object
+          additionalProperties: false
+          required: [code, message]
+          properties:
+            code: {type: string}
+            message: {type: string}
+        send:
+          type: object
+          additionalProperties: false
+          required: [wake_id, outcome]
+          properties:
+            wake_id: {type: string}
+            outcome: {type: string}
+            reason: {type: string}
+            exit_code: {type: integer}
+            retryable: {type: boolean}
+            stop: {type: boolean}
+        focused: {type: boolean}

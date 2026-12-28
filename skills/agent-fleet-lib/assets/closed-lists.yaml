@@ -115,3 +115,52 @@ reset_outcomes:
   - minimum_working
   - motion
   - notional
+
+# The remedy codes of a wake log entry (docs/specs/state-machines-agent-fleet.md#skip-codes).
+remedy_codes:
+  - fix_policy
+  - rename_pane
+  - restart_agent
+  - trust_agent
+  - update_captain_name
+
+# The skip codes of a wake log entry (docs/specs/state-machines-agent-fleet.md#skip-codes).
+skip_codes:
+  - captain_missing
+  - captain_missing_backoff
+  - captain_not_wakeable
+  - compacting
+  - cooldown
+  - herdr_unreachable
+  - input_not_empty
+  - input_unverified
+  - no_idle_admiral_pinged
+  - no_idle_cleared
+  - no_idle_miss_written
+  - no_idle_operator_card_open
+  - no_reason
+  - rate_limit
+  - send_ambiguous
+  - send_missing_backoff
+  - send_refused
+  - stopping
+
+# The reason codes of a wake log entry (docs/specs/state-machines-agent-fleet.md#wake-log-warnings-and-alarms).
+wake_reason_codes:
+  - blocked
+  - delay_bound
+  - routine_duties
+  - stall_likely
+  - work_pending
+
+# The warning codes of a wake log entry (docs/specs/state-machines-agent-fleet.md#wake-log-warnings-and-alarms).
+wake_warning_codes:
+  - compacting_unverified
+  - heartbeat_stale
+  - hang_batched
+  - pool_low
+  - seat_fix
+  - seat_name_unrestored
+  - tail_unreadable
+  - watch_drop
+  - watch_miss
