@@ -388,6 +388,23 @@ class StaleTests(ToolCase):
         self.assertIn("400 seconds old", text)
         self.assertIn("never restarts", text)
 
+    def test_with_no_notify_seam_a_stale_fleet_sends_its_note_through_the_notifier(self):
+        self.beat(age=400)
+        sent = []
+        with mock.patch.object(cli.notifier, "real_host", return_value="host"), \
+                mock.patch.object(cli.notifier, "send", side_effect=lambda *given: sent.append(given)):
+            self.assertEqual(self.tool(notify=None).status, 1)
+        self.assertEqual([item[1:3] for item in sent], [("auto", "demo: stale heartbeat")])
+
+    def test_a_recovered_note_is_left_out_in_quiet_hours_and_an_alert_is_not(self):
+        self.set_policy(f"operator_inbox: {self.folder}\n{POLICY}notify:\n  quiet_hours:\n"
+                        "    start: '00:00'\n    end: '23:59'\n")
+        self.beat(age=400)
+        self.assertEqual(self.tool().status, 1)
+        self.beat()
+        self.assertEqual(self.tool().status, 0)
+        self.assertEqual([title.split(": ")[1] for title, _ in self.notices], ["stale heartbeat"])
+
     def test_a_fresh_heartbeat_closes_the_episode_with_one_event_and_one_notice(self):
         self.beat(age=400)
         self.tool()
@@ -534,8 +551,14 @@ class FallbackTests(ToolCase):
         with self.assertRaises(FleetError):
             cli.make_alerts(self.env, "demo", policy_module.Values(60, 120, 600, None, None, {}), tool)
 
-    def test_the_default_notice_sends_nothing(self):
-        self.assertIsNone(cli.no_notice("t", "b"))
+    def test_the_default_notice_shows_a_desktop_note_in_the_policys_mode_and_urgency(self):
+        values = policy_module.Values(60, 120, 600, None, None, {}, "on", "critical")
+        sent = []
+        with mock.patch.object(cli.notifier, "real_host", return_value="host") as made, \
+                mock.patch.object(cli.notifier, "send", side_effect=lambda *given: sent.append(given)):
+            cli.desktop_notice(self.env, values)("title", "body")
+        made.assert_called_once_with(self.env)
+        self.assertEqual(sent, [("host", "on", "title", "body", "critical")])
 
 
 class PolicyTests(ToolCase):
@@ -561,8 +584,16 @@ class PolicyTests(ToolCase):
                          (30, 0, 120, Path("/top")))
         self.assertEqual(self.read("quartermaster:\n  operator_inbox: /q\n").operator_inbox, Path("/q"))
 
+    def test_the_notify_keys_are_read_with_their_defaults(self):
+        values = self.read("{}\n")
+        self.assertEqual((values.desktop, values.urgency, values.quiet_hours), ("auto", None, None))
+        values = self.read("notify:\n  desktop: 'off'\n  urgency: low\n  quiet_hours: {start: '22:00', end: '07:00'}\n")
+        self.assertEqual((values.desktop, values.urgency, values.quiet_hours), ("off", "low", ("22:00", "07:00")))
+
     def test_a_value_out_of_range_or_of_the_wrong_type_is_config_invalid(self):
-        for text in ("tick_seconds: 0\n", "watchdog_startup_grace_seconds: -1\n",
+        for text in ("notify: 5\n", "notify:\n  desktop: sometimes\n", "notify:\n  urgency: loud\n",
+                     "notify:\n  quiet_hours: {start: '22:00'}\n", "tick_seconds: 0\n",
+                     "watchdog_startup_grace_seconds: -1\n",
                      "no_idle:\n  outcome_window_minutes: 0\n", "tick_seconds: true\n",
                      "operator_inbox: 5\n", "quartermaster:\n  operator_inbox: rel\n"):
             with self.subTest(text=text), self.assertRaises(FleetError):

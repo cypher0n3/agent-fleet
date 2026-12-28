@@ -14,8 +14,6 @@ the captain's open cards, and the event writer.
 
 from __future__ import annotations
 
-import platform
-import shutil
 import subprocess
 import sys
 from collections.abc import Callable, Mapping
@@ -47,15 +45,6 @@ def log_run(argv: list[str]) -> tuple[int, str]:
     """Run the decision log tool and return its status and its output."""
     done = subprocess.run(argv, check=False, capture_output=True, text=True, timeout=30)
     return done.returncode, done.stdout + done.stderr
-
-
-def real_host(environ: Mapping[str, str]) -> notifier.Host:
-    """Return the host this process runs on, read from the machine."""
-    try:
-        osrelease = Path("/proc/sys/kernel/osrelease").read_text(encoding="utf-8")
-    except OSError:
-        osrelease = ""
-    return notifier.Host(platform.system(), environ, osrelease, shutil.which, lambda path: Path(path).exists())
 
 
 @dataclass
@@ -230,7 +219,7 @@ def note(arguments: dict, process: Process, notes: list[dict]) -> dict:
 def _deliver(process: Process, who: tuple, content: dict, facts: Facts) -> tuple[dict, notifier.Outcome | None]:
     """Gate the note through the stored limits and show it; return the gate's answer and the send's outcome."""
     fleet, policy, config, sender = who
-    host = process.seams.host or real_host(process.environ)
+    host = process.seams.host or notifier.real_host(process.environ)
     desktop = str(policy.notify.get("desktop", "auto"))
     urgency = str(policy.notify.get("urgency") or ("critical" if facts.level == "urgent" else "normal"))
     sent: list[notifier.Outcome] = []

@@ -7,9 +7,10 @@ every opened or closed alert sends one notification; exit `0` when healthy, `1` 
 `usage_error` (2) on a bad fleet name, and `integrity_failure` (16) on a bad policy; it never starts, restarts, stops,
 or signals the daemon or herdr), docs/specs/fleet-notifications.md#triggers, and docs/specs/cli-tolerance.md.
 
-The notifier module is not built yet, so the default `Process.notify` sends nothing; a test or the notifier gives
-the real one. The herdr alert's recovery needs no event here, since the daemon writes its own `recovered` event for
-the condition `herdr_unreachable` when its herdr calls succeed again.
+The default `Process.notify` shows a desktop note through the notifier module with the policy's `notify.desktop` and
+`notify.urgency`; a test gives its own. A `recovered` note is left out in `notify.quiet_hours`, and an alert's note is
+not (docs/specs/fleet-notifications.md). The herdr alert's recovery needs no event here, since the daemon writes
+its own `recovered` event for the condition `herdr_unreachable` when its herdr calls succeed again.
 """
 
 from __future__ import annotations
@@ -27,8 +28,8 @@ from agent_fleet_lib.input_repair import CommandSpec, Field
 from agent_fleet_lib.skill_loader import require_skill
 from agent_fleet_lib.tolerant_cli import Cli, Command
 
-from . import (cli_run, daemon_health, event_writer, monitor_state, state_paths, watchdog_checks, watchdog_policy,
-               watchdog_scheduler)
+from . import (budget_policy, cli_run, daemon_health, event_writer, monitor_state, notifier, state_paths,
+               watchdog_checks, watchdog_policy, watchdog_scheduler)
 from .escalation_ports import DecisionCards
 from .real_ports import policy_document, work_areas
 from .watchdog_alerts import Alerts, CardAlerts, InboxAlerts
@@ -56,9 +57,14 @@ def make_alerts(environ: Mapping[str, str], fleet: str, values: watchdog_policy.
                       values.captain)
 
 
-def no_notice(title: str, body: str) -> None:
-    """Send nothing: the notifier module is not built yet."""
-    del title, body
+def desktop_notice(environ: Mapping[str, str], values: watchdog_policy.Values) -> Callable[[str, str], None]:
+    """Return the function that shows one note through the notifier module, in the policy's mode and urgency."""
+    host = notifier.real_host(environ)
+
+    def notice(title: str, body: str) -> None:
+        notifier.send(host, values.desktop, title, body, values.urgency)
+
+    return notice
 
 
 @dataclass
@@ -69,7 +75,7 @@ class Process(cli_run.Process):
     platform: str = sys.platform
     uid: int = os.getuid() if hasattr(os, "getuid") else 0
     alerts: Callable[[Mapping[str, str], str, watchdog_policy.Values], Alerts] = make_alerts
-    notify: Callable[[str, str], None] = no_notice
+    notify: Callable[[str, str], None] | None = None
 
 
 def observe(process: Process, fleet: str, values: watchdog_policy.Values, now: datetime) -> watchdog_checks.Facts:
@@ -108,6 +114,8 @@ def check(process: Process, fleet: str, values: watchdog_policy.Values, now: dat
     facts = observe(process, fleet, values, now)
     verdict = watchdog_checks.judge(facts)
     alerts, problems, open_alerts = process.alerts(process.environ, fleet, values), [], []
+    notify = process.notify or desktop_notice(process.environ, values)
+    quiet = budget_policy.in_quiet_hours(values.quiet_hours, now.astimezone().strftime("%H:%M"))
     keys = {"stale": f"{STALE_KEY}:{fleet}", "herdr": f"{HERDR_KEY}:{fleet}"}
     for name, episode in (("stale", verdict.stale), ("herdr", "herdr_unreachable" if verdict.herdr else None)):
         if episode is None:
@@ -117,12 +125,14 @@ def check(process: Process, fleet: str, values: watchdog_policy.Values, now: dat
         if error:
             problems.append({"key": keys[name], "error": error})
         elif created:
-            process.notify(f"{fleet}: {episode.replace('_', ' ')}", _text(fleet, episode, facts))
+            notify(f"{fleet}: {episode.replace('_', ' ')}", _text(fleet, episode, facts))
     if verdict.fresh and verdict.stale is None and alerts.close(keys["stale"], now):
         _recovered(process, fleet, now)
-        process.notify(f"{fleet}: daemon recovered", "The fleet-monitor daemon's heartbeat is fresh again.")
+        if not quiet:
+            notify(f"{fleet}: daemon recovered", "The fleet-monitor daemon's heartbeat is fresh again.")
     if facts.readable and facts.herdr_seconds is None and alerts.close(keys["herdr"], now):
-        process.notify(f"{fleet}: herdr reachable", "The daemon reaches the herdr server again.")
+        if not quiet:
+            notify(f"{fleet}: herdr reachable", "The daemon reaches the herdr server again.")
     report = {"fleet": fleet, "checked_at": time_forms.format_instant(now), "heartbeat_age_seconds": facts.age_seconds,
               "tick_seconds": values.tick_seconds, "platform": facts.unit.platform, "enabled": facts.unit.enabled,
               "running": facts.unit.running, "stale": verdict.stale is not None, "alerts": open_alerts}

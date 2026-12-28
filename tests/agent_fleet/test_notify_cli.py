@@ -8,7 +8,6 @@ import runpy
 import subprocess
 import sys
 import unittest
-from pathlib import Path
 from unittest import mock
 
 from agent_fleet_lib.errors import FleetError
@@ -294,14 +293,6 @@ class EdgeTests(unittest.TestCase):
         self.assertEqual((seams.workspace_of("p"), seams.open_keys("f")), (None, set()))
         self.assertFalse(seams.exists("/nonexistent-agent-fleet-test"))
         self.assertIs(cli.Process().seams.host, None)
-
-    def test_thereal_host_reads_the_machine_without_running_anything(self):
-        host = cli.real_host({"HOME": "/h"})
-        self.assertIsInstance(host.osrelease, str)
-        self.assertIsNone(host.which("agent-fleet-no-such-command"))
-        self.assertFalse(host.socket_exists("/nonexistent-agent-fleet-socket"))
-        with mock.patch.object(Path, "read_text", side_effect=OSError):
-            self.assertEqual(cli.real_host({}).osrelease, "")
 
     def test_thelog_runner_joins_the_output(self):
         done = mock.Mock(returncode=3, stdout="out", stderr="err")

@@ -6,6 +6,7 @@ Cites docs/specs/fleet-notifications.md#notifier-module, #policy-and-environment
 import base64
 import subprocess
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from .support import load
@@ -141,6 +142,18 @@ class RunCommandTests(unittest.TestCase):
         with mock.patch.object(subprocess, "run", side_effect=subprocess.TimeoutExpired("x", 5)):
             with self.assertRaises(TimeoutError):
                 notifier.run_command(["x"], 5)
+
+
+class RealHostTests(unittest.TestCase):
+    """The host read from the machine."""
+
+    def test_the_real_host_reads_the_machine_without_running_anything(self):
+        found = notifier.real_host({"HOME": "/h"})
+        self.assertIsInstance(found.osrelease, str)
+        self.assertIsNone(found.which("agent-fleet-no-such-command"))
+        self.assertFalse(found.socket_exists("/nonexistent-agent-fleet-socket"))
+        with mock.patch.object(Path, "read_text", side_effect=OSError):
+            self.assertEqual(notifier.real_host({}).osrelease, "")
 
 
 if __name__ == "__main__":

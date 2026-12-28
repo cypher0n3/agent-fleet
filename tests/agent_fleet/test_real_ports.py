@@ -16,6 +16,7 @@ from agent_fleet_lib.errors import FleetError
 from .daemon_support import DaemonCase, daemon_ports, load
 
 herdr_ports, board_source, real_ports = load("herdr_ports"), load("board_source"), load("real_ports")
+notifier = load("notifier")
 
 
 def agent(status="idle", ready=True):
@@ -298,9 +299,17 @@ class AssemblyTests(DaemonCase):
                          / "decision_log.py")
         self.assertEqual(ports.escalation.evidence.board, ports.board.board)
         self.assertEqual(ports.escalation.alerts.clock(), self.clock.now())
+        self.assertEqual(ports.upkeep.notifier().mode, "auto")
         self.assertIsInstance(ports.capacity, real_ports.LiveCapacity)
         self.assertIs(ports.escalation.evidence.capacity, ports.capacity)
         self.assertEqual(ports.capacity.config.fleet, "demo")
+
+    def test_the_notifier_facts_follow_the_policys_desktop_mode(self):
+        host = notifier.Host("Linux", {}, "", lambda name: None, lambda path: False)
+        with mock.patch.object(notifier, "real_host", return_value=host):
+            for document, mode in (({}, "auto"), ({"notify": {"desktop": "off"}}, "off"), ({"notify": 5}, "auto")):
+                self.assertEqual(real_ports.notifier_facts({}, document)().mode, mode)
+            self.assertEqual(real_ports.notifier_facts({}, {"notify": {"desktop": "on"}})().command_exists, False)
 
     def test_the_cards_know_each_captains_work_area(self):
         self.policy.write_text("captains:\n  - name: captain\n    work_area: /w\n  - name: other\n  - name: odd\n"

@@ -9,13 +9,14 @@ set). A skill that is not installed is a `skill_missing` error that names it; a 
 from __future__ import annotations
 
 import os
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 from agent_fleet_lib import fleet_config, yaml_subset
 from agent_fleet_lib.errors import FleetError
 from agent_fleet_lib.skill_loader import require_skill
 
+from . import notifier
 from .board_source import TodosBoard
 from .daemon_ports import Clock, Escalation, Ports, Upkeep
 from .duty_alerts import AlertFiles
@@ -24,6 +25,7 @@ from .fleet_capacity import LiveCapacity
 from .herdr_ports import HerdrFleetReader, HerdrSender, load_kit
 from .herdr_restore import HerdrSeatRestorer
 from .herdr_watch import HerdrWatcher
+from .notifier_health import Found
 from .pool_board import PENDING, TodosPool
 from .wake_files import WakeTidy
 from .watch_list import FileLists
@@ -67,6 +69,14 @@ def worker_workspaces(document: Mapping) -> dict[str, str]:
             if isinstance(item.get("worker_workspace_id"), str)}
 
 
+def notifier_facts(environ: Mapping[str, str], document: Mapping) -> Callable[[], Found]:
+    """Return what the daemon reads of the notifier each tick: how `notify.desktop` resolves on this host."""
+    node = document.get("notify")
+    desktop = node.get("desktop", "auto") if isinstance(node, dict) else "auto"
+    host = notifier.real_host(environ)
+    return lambda: notifier.resolve(str(desktop), host).found
+
+
 def assemble(environ: Mapping[str, str], fleet: str, clock: Clock, tool_file: str | Path | None) -> Ports:
     """Return the real ports of `fleet`, the sibling skills found from the tool at `tool_file`."""
     config, document = fleet_config.load(None, environ, Path.cwd(), fleet), policy_document(environ, fleet)
@@ -81,7 +91,8 @@ def assemble(environ: Mapping[str, str], fleet: str, clock: Clock, tool_file: st
     alerts = AlertFiles(fleet, clock.now)
     capacity = LiveCapacity(environ, config, clock.now)
     escalation = Escalation(TodosEvidence(todos, board.board, environ, capacity=capacity), cards, alerts)
-    upkeep = Upkeep(None, WakeTidy(config, fleet), HerdrSeatRestorer(kit, environ, names, config.agents),
+    upkeep = Upkeep(notifier_facts(environ, document), WakeTidy(config, fleet),
+                    HerdrSeatRestorer(kit, environ, names, config.agents),
                     TodosPool(TodosBoard(todos, board.board, environ, filters=PENDING)))
     return Ports(HerdrFleetReader(kit, environ), board, HerdrSender(herdr_scripts, environ, fleet, config), clock,
                  watcher=watcher, escalation=escalation, upkeep=upkeep, capacity=capacity)

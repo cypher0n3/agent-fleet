@@ -14,7 +14,9 @@ real notifier.
 from __future__ import annotations
 
 import base64
+import platform
 import re
+import shutil
 import subprocess
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -59,6 +61,15 @@ class Host:
     which: Callable[[str], str | None]
     socket_exists: Callable[[str], bool]
     run: Callable[[list[str], float], int] = run_command
+
+
+def real_host(environ: Mapping[str, str]) -> Host:
+    """Return the host this process runs on, read from the machine."""
+    try:
+        osrelease = Path("/proc/sys/kernel/osrelease").read_text(encoding="utf-8")
+    except OSError:
+        osrelease = ""
+    return Host(platform.system(), environ, osrelease, shutil.which, lambda path: Path(path).exists())
 
 
 def one_line(text: str) -> str:
