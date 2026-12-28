@@ -96,11 +96,19 @@ def main(argv: list[str], host: Host) -> int:
             if document.get("errors"):
                 status[0] = exit_codes.CODES["old_format"]
             if parsed.command == "export":  # its one document is Markdown
-                host.stdout.write(document["markdown"] + export.comment(document.get("notes", [])))
+                tail = export.comment(document.get("notes", []), document.get("errors"))
+                host.stdout.write(document["markdown"] + tail)
                 return None
             return document
-        document, status[0] = tolerant_cli.run_batch(
-            resolved.operations, lambda parsed: _run(parsed, list(parsed.notes), host))
+        refused: list[dict] = []
+
+        def one(parsed: Parsed) -> dict:
+            document = _run(parsed, list(parsed.notes), host)
+            refused.extend(document.get("errors", []))
+            return document
+
+        document, status[0] = tolerant_cli.run_batch(resolved.operations, one)
+        status[0] = status[0] or (exit_codes.CODES["old_format"] if refused else 0)
         return {**document, **({"notes": resolved.notes} if resolved.notes else {})}
 
     return records.run(command, host.stdout, host.stderr) or status[0]

@@ -242,6 +242,29 @@ class ListTest(CommandCase):
         self.assertEqual(self.run_text("show", "2026-05-05:1")[0], 11)
         self.assertEqual(self.run_text("list", "--date", "2026-05-04")[0], 0)
 
+    def test_a_valid_header_with_old_meta_keys_is_a_damaged_new_file_and_exit_16(self) -> None:
+        self.ok("add", "One", "--type", "note")
+        day = next(self.root.glob("*/2026-05-04.yaml"))
+        for path, key in ((day, "id: x\n"), (self.root / "work-log.yaml", "timezone: America/New_York\n")):
+            with self.subTest(path=path.name):
+                original = path.read_text(encoding="utf-8")
+                path.write_text(original.replace("meta:\n", f"meta:\n  {key}", 1), encoding="utf-8")
+                error = self.error("list", "--date", "2026-05-04", status=16)
+                self.assertEqual(error["code"], "file_invalid")
+                path.write_text(original, encoding="utf-8")
+
+    def test_a_batch_with_an_old_format_file_exits_11_and_export_lists_the_refused_files(self) -> None:
+        self.ok("add", "One", "--type", "note")
+        (self.root / "2026-05-usnyc" / "2026-05-05.yaml").write_text("entries: []\n", encoding="utf-8")
+        status, text = self.run_text("--input", "-", stdin="- list: {from: 2026-05-01, to: 2026-05-31}\n"
+                                     "- list: {date: 2026-05-04}\n")
+        self.assertEqual(status, 11, text)
+        self.assertEqual([item["status"] for item in yaml_subset.loads(text)["operations"]], ["done", "done"])
+        status, text = self.run_text("export", "--from", "2026-05-01", "--to", "2026-05-31")
+        self.assertEqual(status, 11, text)
+        self.assertIn("2026-05-05.yaml", text)
+        self.assertIn("old_format", text)
+
     def test_a_date_with_two_files_has_full_citations(self) -> None:
         self.ok("timezone", "Europe/Paris", "--force")
         self.now += timedelta(minutes=1)

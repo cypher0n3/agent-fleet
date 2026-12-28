@@ -45,8 +45,9 @@ def _sentences(text: str) -> list[str]:
     return [sentence for line in text.strip().split("\n") for sentence in _SENTENCE.split(line)]
 
 
-def comment(notes: list[dict]) -> str:
-    """Return the notes as a Markdown comment to end the document with, or nothing when there are none."""
-    if not notes:
+def comment(notes: list[dict], errors: list[dict] | None = None) -> str:
+    """Return the notes and the errors of refused files as a Markdown comment to end the document with, or nothing."""
+    found = {**({"notes": notes} if notes else {}), **({"errors": errors} if errors else {})}
+    if not found:
         return ""
-    return f"\n<!--\n{yaml_subset.dumps({'notes': notes}).replace('-->', '--&gt;')}-->\n"
+    return f"\n<!--\n{yaml_subset.dumps(found).replace('-->', '--&gt;')}-->\n"
