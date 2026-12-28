@@ -86,7 +86,7 @@ Two optional top-level configuration keys apply to every captain:
 - `relays`: `name@fleet` identities (safe names, unique ignoring case); unset or empty means only the owner hands the captain work.
 - `routine_work`: distinct items from `status-report`, `read-only-check`, `written-plan`, `skills-sync`; unset is all four; a set list replaces the default; any other item is a configuration error.
 `relays` and `routine_work` do not limit an admiral's task-force direction.
-A captain takes a routine item from a listed relay as from the owner and answers everything else from a relay, or any work from an unlisted sender, with "ask the owner".
+A captain takes a routine item from a listed relay as from the owner and answers everything else from a relay, or any work from an unlisted sender, with "ask the owner"; a relay message is never an approval, and a relay never grants one.
 The setup check's `names` area reports `relays` as `missing` while absent, asking who may relay and recommending only the owner (`relays: []`).
 Kickoff prints a `relays` section for the captain with both lists.
 An architect ruling made without an operator decision is recorded as a card's recommendation and silent default, never answered by the architect; work may proceed on it within budget pace; a draft spec written from it carries an interim note with the date and no log reference.

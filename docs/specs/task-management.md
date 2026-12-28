@@ -96,7 +96,7 @@ Field effects of a transition (Q-AUTOSTATE; each is applied in the same write an
 - To `blocked`: sets `blocked_reason` from `--blocked-reason` (refused when absent); out of `blocked`: clears `blocked_reason`, so `update --status in_progress` on a blocked task needs no earlier call.
 - Into `in_progress` in a fleet: sets `claim`; out of `in_progress` (to `in_review`, `done`, `pending`, `blocked`, or any final status): clears `claim`, which releases it.
 - To `done`: releases the claim and appends the history entry that holds the completion time.
-- To `cancelled`: needs `reason`; to `superseded`: needs `superseded_by`; to `duplicate`: needs `duplicate_of`.
+- To `cancelled`: sets `reason` from `--reason` (refused when absent); to `superseded`: needs `superseded_by`; to `duplicate`: needs `duplicate_of`.
 - Reopen to `pending`: clears `reason`, `superseded_by`, and `duplicate_of`, and appends a history entry marked `reopen: true`.
 - Any other change leaves the fields alone, and a request that sets contradictory values (a status that forbids the field it also sets) is refused with nothing written.
 
@@ -133,7 +133,7 @@ Traces To: R-TASK-013, R-TASK-014
 - Trackers `{type: github|gitlab|jira|other, url?}`: built in are `github` (`https://github.com/{repo}/issues/{number}`), `gitlab` (`https://gitlab.com/{repo}/-/issues/{number}`), `jira` (no URL); resolved with `correct_choice`; unknown is `unknown_tracker` (remedy `todos.py config --tracker NAME --type TYPE`).
   A ref without a tracker infers one among the trackers the board and user settings define (built-ins are not candidates): `OWNER/REPO#N` takes `github` or `gitlab` types, `KEY-N` takes `jira`; one candidate is stored with a `defaulted` note, none stores no tracker, two or more is an error naming them.
   A link is the ref's `url`, else the tracker template with `{id}`, `{repo}`, `{number}` replaced (an id of another form that leaves `{repo}` or `{number}` unreplaced, and a tracker with no template, give no link); links are computed when printed and never stored.
-  A ref kind or tracker is repaired only by the deterministic steps; close names appear only as candidates, never applied (R-TASK-014).
+  A ref kind or tracker is repaired only by the deterministic steps; a close name is applied only under the shared close-match rule ([agent-fleet-lib](agent-fleet-lib.md)), else it appears only as a candidate (R-TASK-014).
   Only the commands that resolve a ref, query refs, print refs, or run `config` read the user's settings file.
 - Settings layers, most specific first: the board's `config` (`ref_types`, `trackers`), the user's `${XDG_CONFIG_HOME:-~/.config}/agent-fleet/todos-config.yaml` (kind `agent-fleet-todo-settings`, schema `todos-settings-schema.yaml`; a missing file is no settings, an unreadable or invalid one is ignored with a `source_ignored` note), then the built-ins; a tracker takes the first layer that names it.
 - `config` prints the effective settings (`board`, `user_file`, `ref_types` as `board`, `user`, `built_in`, `trackers` with `from`) with a `summary`, or changes the board (or the user file with `--user`) in order: `--remove-ref-type`, `--ref-type`, `--remove-tracker`, `--tracker NAME --type TYPE [--url TEMPLATE]` (`--type` or `--url` without `--tracker`, or `--tracker` without `--type`, is a usage error).
@@ -163,5 +163,5 @@ Traces To: R-TASK-016
 `--dry-run` exists on `add`, `update`, `done`, `start`, `remove`, `move`, `clean`.
 It loads the repaired data, runs every real check and `check_data`, changes memory only, and prints the result with `would_create`, `would_update`, or `would_remove` and the `changes`; it fails as the real command does and reports repairs as `would_repair`; the lock is still taken; a retried `add` prints the match with `created: false`.
 Results: `init` creates the header, `meta`, and an empty `todos` (an existing path is `already_exists`, checked under the lock); `add` prints `id` and `created`; `update`, `done`, `start` list `changes` with old and new values; `remove` and `move` report `removed_subtasks` and `parent`; no-op commands (a no-op `move`, an `update` with no change, a `clean` with nothing, a `meta` with no action, a retried `add`, an empty `list`) exit 0.
-Synonyms (beyond the shared list): `--reason` is `--blocked-reason`; for `config`, `--ref-kind` and `--remove-ref-kind` are `--ref-type` and `--remove-ref-type`; singular list aliases such as `--add-tag` stay argparse aliases.
-Free-text switches: the title, `--title`, `--description`, `--blocked-reason`.
+Synonyms (beyond the shared list): `--reason TEXT` sets the reason field the target status needs (Q-ONECALL): `blocked_reason` for `blocked`, `reason` for `cancelled`, and is refused for any other target; for `config`, `--ref-kind` and `--remove-ref-kind` are `--ref-type` and `--remove-ref-type`; singular list aliases such as `--add-tag` stay argparse aliases.
+Free-text switches: the title, `--title`, `--description`, `--blocked-reason`, `--reason`.
