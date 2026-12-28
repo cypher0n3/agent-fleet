@@ -62,6 +62,7 @@ note_codes:
   - field_conflict
   - folded_breaks
   - ignored
+  - no_captains
   - normalized
   - output_not_saved
   - repaired

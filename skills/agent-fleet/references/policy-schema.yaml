@@ -1,0 +1,185 @@
+# The fleet policy: every key path, with its type and default (docs/specs/agent-fleet.md, the policy key index).
+# A key outside this list is refused.
+# `backends` and `budget` follow Backend Capacity and Fleet Budget: `budget` is checked by its own policy module.
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Fleet policy
+type: object
+additionalProperties: false
+required: [captains]
+$defs:
+  string_list: {type: array, items: {type: string}}
+  quiet_hours:
+    type: object
+    additionalProperties: false
+    properties:
+      start: {type: string}
+      end: {type: string}
+  command_line: {type: string, minLength: 1}
+  seat:
+    type: object
+    additionalProperties: false
+    required: [name, inbox, operator_inbox, urgent_push]
+    properties:
+      name: {type: string, minLength: 1}
+      inbox: {type: string}
+      operator_inbox: {type: string}
+      urgent_push: {$ref: "#/$defs/command_line"}
+      work_area: {type: string}
+      workspace_id: {type: string}
+      worker_workspace_id: {type: string}
+      workspace_label: {type: string}
+properties:
+  tick_seconds: {type: integer, minimum: 1}
+  watchdog_startup_grace_seconds: {type: integer, minimum: 0}  # default: two tick_seconds
+  captains:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [name, work_area]
+      properties:
+        name: {type: string, minLength: 1}
+        work_area: {type: string, minLength: 1}
+        inbox: {type: string}
+        workspace_id: {type: string}
+        worker_workspace_id: {type: string}
+        workspace_label: {type: string}
+        quartermaster: {type: string}
+        quartermaster_inbox: {type: string}
+        admiral: {type: string}
+        admiral_inbox: {type: string}
+  admiral: {$ref: "#/$defs/seat"}
+  quartermaster:
+    type: object
+    additionalProperties: false
+    required: [name, operator_inbox]
+    properties:
+      name: {type: string, minLength: 1}
+      operator_inbox: {type: string}
+      urgent_push: {$ref: "#/$defs/command_line"}
+      hygiene:
+        type: object
+        additionalProperties: false
+        properties:
+          branch_cap: {type: integer, minimum: 1, default: 20}
+          worktree_cap: {type: integer, minimum: 1, default: 20}
+      event_log:
+        type: object
+        additionalProperties: false
+        properties:
+          max_entries: {type: integer, minimum: 1, default: 2000}
+  work:
+    type: object
+    additionalProperties: false
+    properties:
+      todos: {type: string}
+      statuses: {$ref: "#/$defs/string_list", default: [pending, in_progress]}
+      assignee_types: {$ref: "#/$defs/string_list", default: [agent]}
+  gates:
+    type: object
+    additionalProperties: false
+    properties:
+      min_other_agents_working: {type: integer, minimum: 0, default: 1}
+  stall:
+    type: object
+    additionalProperties: false
+    properties:
+      seconds: {type: integer, minimum: 1, default: 1800}
+  hang_watch:
+    type: object
+    additionalProperties: false
+    properties:
+      min_minutes_between_wakes: {type: integer, minimum: 1, default: 30}
+      miss_ticks: {type: integer, minimum: 1, default: 3}
+  prompting:
+    type: object
+    additionalProperties: false
+    properties:
+      cooldown_seconds: {type: integer, minimum: 0}
+      max_prompts_per_hour: {type: integer, minimum: 1}
+      duty_seconds: {type: integer, minimum: 60, default: 14400}
+      check_in_delay_bound_seconds: {type: integer, minimum: 60}
+      stuck_input_ticks: {type: integer, minimum: 1, default: 5}
+      wake_file_ttl_seconds: {type: integer, minimum: 1, default: 86400}
+      wake_file_retention_days: {type: integer, minimum: 1, default: 7}
+  no_idle:
+    type: object
+    additionalProperties: false
+    properties:
+      outcome_window_minutes: {type: integer, minimum: 1, default: 10}
+      missing_captain_refire_hours: {type: integer, minimum: 1, default: 4}
+  evergreen:
+    type: object
+    additionalProperties: false
+    properties:
+      min_units: {type: integer, minimum: 0, default: 3}
+  schedule:
+    type: object
+    additionalProperties: false
+    properties:
+      quiet_hours: {$ref: "#/$defs/quiet_hours"}
+      duties:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [name, result_file, max_age_minutes]
+          oneOf:
+            - {required: [every_minutes]}
+            - {required: [at]}
+          properties:
+            name: {type: string, minLength: 1}
+            result_file: {type: string, minLength: 1}
+            every_minutes: {type: integer, minimum: 1}
+            at: {$ref: "#/$defs/string_list"}
+            max_age_minutes: {type: integer, minimum: 1}
+  backups:
+    type: object
+    additionalProperties: false
+    properties:
+      keep: {type: integer, minimum: 1, default: 10}
+  log:
+    type: object
+    additionalProperties: false
+    properties:
+      max_entries: {type: integer, minimum: 1}
+  notify:
+    type: object
+    additionalProperties: false
+    properties:
+      desktop: {enum: [auto, "on", "off"], default: auto}
+      urgency: {enum: [low, normal, critical]}
+      hung_excerpt: {type: boolean, default: true}
+      quiet_hours: {$ref: "#/$defs/quiet_hours"}
+      notes:
+        type: object
+        additionalProperties: false
+        properties:
+          title_max: {type: integer, minimum: 1, maximum: 200, default: 60}
+          body_max: {type: integer, minimum: 1, maximum: 400, default: 300}
+          urgent:
+            type: object
+            additionalProperties: false
+            properties:
+              per_sender_seconds: {type: integer, minimum: 0, default: 900}
+              quiet_hours: {enum: [send, hold], default: send}
+          fyi:
+            type: object
+            additionalProperties: false
+            properties:
+              per_fleet_seconds: {type: integer, minimum: 0, default: 3600}
+              quiet_hours: {enum: [hold, send, drop], default: hold}
+  prompt:
+    type: object
+    additionalProperties: false
+    properties:
+      header: {type: string, default: ""}
+      no_idle_violation: {type: string, default: ""}
+  backends:
+    type: object
+    additionalProperties: false
+    properties:
+      registry: {type: string}
+      holders: {$ref: "#/$defs/string_list"}
+      timeout_seconds: {type: integer, minimum: 1, default: 3}
+  budget: {type: object}

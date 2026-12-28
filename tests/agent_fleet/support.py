@@ -154,13 +154,17 @@ class FleetCase(unittest.TestCase):
         self.tool_calls.append((script.name, argv))
         return {}
 
-    def call(self, *argv, env=None, cwd=None, stdin=None, pane_name=lambda pane: None, tool=mail_cli, herdr=None,
-             seat_start=allow_start):
-        """Run a tool's command line, `agent_mail.py` unless `tool` says otherwise, with the fixed clock."""
+    def call(self, *argv, env=None, cwd=None, stdin=None, tool=mail_cli, herdr=None, **seams):
+        """Run a tool's command line, `agent_mail.py` unless `tool` says otherwise, with the fixed clock.
+
+        `seams` may give `pane_name`, `seat_start`, and `notional_gate`, each a stand-in for what the tool calls out to.
+        """
         out, err = io.StringIO(), io.StringIO()
         process = mail_cli.Process(self.env if env is None else env, cwd or self.dir, lambda: self.now,
-                                   stdin or io.StringIO(), pane_name, lambda _environ: herdr,
-                                   load("cli_run").Tools(seat_start, self.run_tool))
+                                   stdin or io.StringIO(), seams.get("pane_name", lambda pane: None),
+                                   lambda _environ: herdr,
+                                   load("cli_run").Tools(seams.get("seat_start", allow_start), self.run_tool,
+                                                         *[seams[key] for key in ("notional_gate",) if key in seams]))
         status = tool.main(list(argv), out, err, process)
         return Run(status, out.getvalue(), err.getvalue())
 
