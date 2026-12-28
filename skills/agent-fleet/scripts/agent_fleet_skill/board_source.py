@@ -34,6 +34,18 @@ def last_good(environ: Mapping[str, str], board: Path) -> Path:
     return state / GOOD_FOLDER / f"{digest}-{board.name}"
 
 
+def pending_items(script: Path, path: Path, environ: Mapping[str, str], run: Run = system_run) -> list[dict] | None:
+    """Return the `pending` tasks of a board file through the task tool; None when the board cannot be read."""
+    argv = [sys.executable, str(script), "list", "--file", str(path), "--status", "pending", "--all"]
+    status, out = run(argv, None, environ)
+    try:
+        document = yaml_subset.loads(out)
+    except yaml_subset.YamlError:
+        return None
+    items = document.get("items") if isinstance(document, dict) else None
+    return items if not status and isinstance(items, list) else None
+
+
 class TodosBoard:
     """Reads the ready work of a captain from the board file."""
 
@@ -42,14 +54,7 @@ class TodosBoard:
         self.environ, self.run = environ, run
 
     def _list(self, path: Path) -> list[dict] | None:
-        argv = [sys.executable, str(self.script), "list", "--file", str(path), "--status", "pending", "--all"]
-        status, out = self.run(argv, None, self.environ)
-        try:
-            document = yaml_subset.loads(out)
-        except yaml_subset.YamlError:
-            return None
-        items = document.get("items") if isinstance(document, dict) else None
-        return items if not status and isinstance(items, list) else None
+        return pending_items(self.script, path, self.environ, self.run)
 
     def reasons(self, captain: str, moment: datetime, working: bool) -> Reasons:
         """Return `work_pending` for a ready task; raise `BoardUnreadable` naming the board when none can be read."""

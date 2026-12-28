@@ -105,7 +105,8 @@ def place(fleets: tuple[FleetView, ...], live: list[Seat], temp_rows: list[dict]
 
 
 def _scope_owner(scopes: Mapping[str, set[str]], seat: Seat) -> str | None:
-    return next((fleet for fleet, scope in scopes.items() if seat.name in scope or seat.pane in scope), None)
+    return next((fleet for fleet, scope in scopes.items()
+                 if seat.name.casefold() in scope or f"pane:{seat.pane}" in scope), None)
 
 
 def _unnamed_owner(fleets: tuple[FleetView, ...], seat: Seat, live: list[Seat], temp_rows: list[dict],

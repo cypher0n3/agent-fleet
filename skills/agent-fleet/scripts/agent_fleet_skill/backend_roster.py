@@ -22,7 +22,7 @@ from agent_fleet_lib.errors import FleetError
 from agent_fleet_lib.fleet_config import FleetConfig
 
 from . import backend_capacity as capacity
-from . import backend_policy, backend_registry, backend_seats
+from . import backend_policy, backend_registry, backend_seats, watch_list
 from .backend_capacity import FleetView, Snapshot
 from .backend_policy import FleetPolicy
 from .backend_seats import Seat
@@ -92,9 +92,17 @@ def views(environ: Mapping[str, str], host: Host, names: list[str], current: Fle
     return tuple(found), tuple(warnings)
 
 
+def watched(environ: Mapping[str, str], fleets: tuple[FleetView, ...]) -> dict[str, set[str]]:
+    """Return what each captain watches: the lowercase herdr names and `pane:<id>` entries of its hang watch list."""
+    found: dict[str, set[str]] = {}
+    for view in fleets:
+        for captain in view.captains:
+            found.setdefault(view.name, set()).update(watch_list.read(environ, view.name, captain))
+    return found
+
+
 def snapshot(environ: Mapping[str, str], registry: backend_registry.Registry, fleets: tuple[FleetView, ...],
-             live: list[Seat] | None, now: datetime, write: bool = True,
-             scopes: Mapping[str, set[str]] | None = None) -> Snapshot:
+             live: list[Seat] | None, now: datetime, write: bool = True) -> Snapshot:
     """Build the one reading: read and prune the seat records, then place every live seat."""
     if live is None:
         return Snapshot(registry, fleets, None, now)
@@ -108,5 +116,5 @@ def snapshot(environ: Mapping[str, str], registry: backend_registry.Registry, fl
         temp: list[dict] | None = backend_seats.read_temp(environ, live, write)
     except FleetError:
         temp = None
-    placed = capacity.place(fleets, live, temp, scopes or {}, rows)
+    placed = capacity.place(fleets, live, temp, watched(environ, fleets), rows)
     return Snapshot(registry, fleets, live, now, rows, placed.owners, (*warnings, *placed.warnings))

@@ -98,6 +98,9 @@ codes:
   - code: pool_unknown
     retryable: true
     exit: usage_error
+  - code: registry_ambiguous
+    retryable: true
+    exit: refused_retryable
   - code: registry_change_refused
     retryable: true
     exit: refused_retryable

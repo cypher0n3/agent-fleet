@@ -113,7 +113,7 @@ class Placement(BackendCase):
         self.assertEqual(found.owners, {"p-temp1": "beta", "p-other": None})
 
     def test_a_captain_scope_holds_its_seat(self):
-        found = self.place([seat("scoped"), seat("by-pane", "p9")], scopes={"beta": {"scoped"}, "alpha": {"p9"}})
+        found = self.place([seat("scoped"), seat("by-pane", "p9")], scopes={"beta": {"scoped"}, "alpha": {"pane:p9"}})
         self.assertEqual(found.owners, {"p-scoped": "beta", "p9": "alpha"})
 
     def test_the_only_fleet_holds_every_other_seat_except_reserved_names(self):

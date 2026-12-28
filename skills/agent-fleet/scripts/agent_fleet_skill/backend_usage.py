@@ -56,9 +56,11 @@ def _unassigned(snapshot: Snapshot, fleets: list[str]) -> dict | None:
             "fleets": rows} if rows else None
 
 
-def view(snapshot: Snapshot, loads: Mapping[str, Load], ready: Mapping[str, object], only: str | None = None) -> dict:
-    """Return the capacity document: `backends`, and when present `unassigned`, `unattributed`, and `warnings`."""
-    fleets = [only] if only else [item.name for item in snapshot.fleets]
+def view(snapshot: Snapshot, loads: Mapping[str, Load], ready: Mapping[str, object],
+         only: list[str] | None = None) -> dict:
+    """Return the capacity document for the fleets in `only` (every fleet by default): `backends`, and when present
+    `unassigned`, `unattributed`, and `warnings`."""
+    fleets = only if only is not None else [item.name for item in snapshot.fleets]
     document: dict = {"backends": [_backend(snapshot, entry, fleets, loads, ready)
                                    for entry in snapshot.registry.entries]}
     unassigned = _unassigned(snapshot, fleets) if snapshot.live is not None else None

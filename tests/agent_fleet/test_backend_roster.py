@@ -138,3 +138,24 @@ class Snapshots(BackendCase):
         snap = self.build([seat("worker1"), seat("loose")])
         self.assertEqual(snap.owners, {"p-worker1": None, "p-loose": None})
         self.assertEqual(snap.warnings[0]["code"], "seats_not_placed")
+
+
+class Watched(BackendCase):
+    """A captain's hang watch list holds its seats in scope."""
+
+    def test_the_watched_names_and_panes_of_each_captain_are_its_scope(self):
+        self.policy("alpha")
+        (self.folder / "fleets" / "alpha" / "hang_watch.yaml").write_text(
+            "schema: 1\nkind: agent-fleet-hang-watch\ncaptains:\n  Captain:\n    - name: Scoped\n    - pane: p9\n",
+            encoding="utf-8")
+        fleets = (self.view(), self.view("beta", {}, captains=()))
+        found = backend_roster.watched(self.env, fleets)
+        self.assertEqual(found, {"alpha": {"scoped", "pane:p9"}})
+
+    def test_a_snapshot_places_a_seat_in_a_captains_scope(self):
+        self.policy("alpha")
+        (self.folder / "fleets" / "alpha" / "hang_watch.yaml").write_text(
+            "schema: 1\nkind: agent-fleet-hang-watch\ncaptains:\n  Captain:\n    - name: scoped\n", encoding="utf-8")
+        fleets = (self.view(), self.view("beta", {"y": {"tui": "claude"}}))
+        snap = backend_roster.snapshot(self.env, self.registry(), fleets, [seat("Scoped")], START)
+        self.assertEqual(snap.owners, {"p-Scoped": "alpha"})

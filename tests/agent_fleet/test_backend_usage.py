@@ -21,7 +21,8 @@ class View(BackendCase):
     def document(self, only=None, live="self", loads=None, ready=None):
         """Build the document."""
         snap = self.snapshot(self.live if live == "self" else live, self.fleets, self.owners)
-        return backend_usage.view(snap, loads or {}, ready if ready is not None else {"alpha": 3, "beta": 0}, only)
+        return backend_usage.view(snap, loads or {}, ready if ready is not None else {"alpha": 3, "beta": 0},
+                                  [only] if only else None)
 
     def backend(self, document, name):
         """Return one backend of the document."""

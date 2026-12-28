@@ -12,7 +12,7 @@ from datetime import datetime
 from . import event_writer
 
 Audit = Callable[..., None]
-SUBJECT_KEYS = ("pool", "id", "key", "recipient", "component")
+SUBJECT_KEYS = ("pool", "id", "key", "recipient", "component", "backend")
 
 
 def subject_of(event: str, data: Mapping) -> str:
