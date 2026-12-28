@@ -148,8 +148,9 @@ def detector(kit: Kit, environ: Mapping[str, str], fleet: str, cwd: Path, scope:
     return detect
 
 
-def policy_changes(environ: Mapping[str, str], fleet: str) -> Callable[[], bool]:
-    """Return a function that says whether the fleet's policy file changed since it was last asked."""
+def policy_changes(environ: Mapping[str, str], fleet: str) -> Callable[[], Callable[[], None] | None]:
+    """Return a function that gives None while the fleet's policy file is as it was last taken, and else the call that
+    takes the file as it is now. A change stays reported until that call is made, so a failed rebuild is tried again."""
     path = fleet_config.config_folder(environ) / "fleets" / fleet / "policy.yaml"
 
     def read() -> bytes | None:
@@ -160,10 +161,9 @@ def policy_changes(environ: Mapping[str, str], fleet: str) -> Callable[[], bool]
 
     last = [read()]
 
-    def changed() -> bool:
+    def changed() -> Callable[[], None] | None:
         found = read()
-        moved, last[0] = found != last[0], found
-        return moved
+        return None if found == last[0] else lambda: last.__setitem__(0, found)
 
     return changed
 

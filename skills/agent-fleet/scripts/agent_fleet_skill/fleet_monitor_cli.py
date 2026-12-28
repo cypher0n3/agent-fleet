@@ -108,10 +108,15 @@ def _run(operation: tolerant_cli.Parsed, process: Process, fleet: str) -> dict:
 
     def renew() -> Ports | None:
         """Return new ports when the policy changed, so new captains, workspaces, and `notify` settings take effect."""
+        take = changed()
+        if take is None:
+            return None
         try:
-            return make() if changed() else None
+            ports = make()
         except FleetError:
             return None
+        take()
+        return ports
 
     daemon = Daemon(folder, daemon_policy.reader(process.environ, fleet), make(), emit, stop.is_set)
     if process.signals:
