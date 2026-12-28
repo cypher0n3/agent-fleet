@@ -27,8 +27,8 @@ from types import SimpleNamespace
 
 from agent_fleet_lib import time_forms
 
-from . import duty_flags, duty_schedule, noidle
-from .daemon_ports import Observation, Policy, Ports
+from . import duty_flags, duty_schedule, noidle, wake_text
+from .daemon_ports import Body, Observation, Policy, Ports
 from .duty_schedule import Duty
 
 WAKEABLE = ("ready", "working")
@@ -143,6 +143,13 @@ class DutyWakes:
         return [duty for duty in group.duties if duty_schedule.due(
             duty, time_forms.parse(last[duty.name]["last_wake_at"]) if duty.name in last else None, since, now)]
 
+    def _wording(self, reasons: list[dict], warnings: list[dict], policy: Policy) -> Body:
+        """Return the words of a duty wake: the policy's pointers and header, and the Backends section."""
+        capacity = self.ports.upkeep.capacity
+        prompts = policy.pacing.prompts
+        text = wake_text.draft(reasons, {}, warnings, prompts, (capacity.section() or []) if capacity else ())
+        return Body(text, policy.pacing.wake_file_ttl_seconds, prompts.get("header", ""))
+
     def _wake(self, group: Group, policy: Policy, observed: Observation | None, now: datetime,
               window: timedelta) -> None:
         due, checks = self._due(group, now), self.body()["checks"]
@@ -166,7 +173,10 @@ class DutyWakes:
             entry["reason"] = {"code": code, "subject": group.name}
             self.log(entry)
             return
-        report = self.ports.sender.send(group.name, reasons, now, None, "")
+        prompts = policy.pacing.prompts
+        reminder = prompts.get("no_idle_violation", noidle.REMINDER) if owed else ""
+        wording = self._wording(reasons, warnings, policy)
+        report = self.ports.sender.send(group.name, reasons, now, None, reminder, wording)
         entry["send"] = {"outcome": report.outcome, "retryable": report.retryable, "stop": report.stop,
                          "exit_code": report.exit_code}
         if report.composed is not None:

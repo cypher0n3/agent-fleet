@@ -1,11 +1,14 @@
 """The duty wake instance: scheduled wakes to the quartermaster and the admiral, and their ladder."""
 
 import os
+from dataclasses import replace
 
 from agent_fleet_lib import time_forms
 
-from .daemon_support import READY, daemon_ports, sent
+from .daemon_support import READY, FakeCapacity, daemon_ports, load, sent
 from .test_daemon_ladder import LadderCase
+
+noidle, wake_text = load("noidle"), load("wake_text")
 
 DUTY = "hygiene-count"
 
@@ -117,6 +120,43 @@ class WakeTests(DutyCase):
         self.go(sent("w2"), minutes=60)
         check = self.duty_check()
         self.assertEqual((check["trigger_reason"], check["wake_ids"]), ("duty_flagged", ["w1", "w2"]))
+
+
+class TextTests(DutyCase):
+    """The words of a duty wake: the policy's prompt texts, and the reminder of a missed window."""
+
+    def with_prompts(self, prompts):
+        """Put the prompt texts into the policy."""
+        self.policy = replace(self.policy, pacing=daemon_ports.Pacing(prompts=prompts))
+
+    def test_a_duty_wake_carries_the_policys_header_and_pointers(self):
+        self.with_prompts({"header": "HEAD", "verify_pointer": "VERIFY", "duties_pointer": "DUTIES",
+                           "review_pointer": "REVIEW"})
+        self.go(sent("w1", "routine_duties"))
+        body = self.sender.bodies[0]
+        self.assertEqual((body.header, body.text.splitlines()), ("HEAD", ["VERIFY", "DUTIES", "REVIEW"]))
+        self.assertEqual(self.sender.reminders, [""])
+
+    def test_a_duty_wake_carries_the_backends_section_and_its_pointer(self):
+        self.capacity = FakeCapacity(False, lines=["Backends:", "  gpu-a: 2 of 3"])
+        self.with_prompts({"backend_pointer": "SEE BACKENDS"})
+        self.go(sent("w1", "routine_duties"))
+        self.assertEqual(self.sender.bodies[0].text.splitlines()[1:], ["SEE BACKENDS", "Backends:", "  gpu-a: 2 of 3"])
+
+    def test_a_duty_wake_without_prompt_texts_points_to_the_standing_instructions(self):
+        self.go(sent("w1", "routine_duties"))
+        self.assertEqual(self.sender.bodies[0].text, wake_text.POINTER + "\n")
+
+    def test_the_reminder_of_a_missed_window_is_the_built_in_wording_without_a_prompt_text(self):
+        self.go(sent("w1", "routine_duties"))
+        self.go(sent("v1", "no_idle_violation"), minutes=11)
+        self.assertEqual(self.sender.reminders[-1], noidle.REMINDER)
+
+    def test_the_reminder_of_a_missed_window_is_the_policys_wording_when_it_gives_one(self):
+        self.with_prompts({"no_idle_violation": "BE BUSY"})
+        self.go(sent("w1", "routine_duties"))
+        self.go(sent("v1", "no_idle_violation"), minutes=11)
+        self.assertEqual(self.sender.reminders[-1], "BE BUSY")
 
 
 class SkipTests(DutyCase):
