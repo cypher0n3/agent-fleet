@@ -37,6 +37,13 @@ class CardTests(unittest.TestCase):
         self.assertIsNone(text)
         self.assertEqual(environ, {"PATH": "/bin", "AGENT_WORK_ROOT": "/work"})
 
+    def test_a_card_with_its_own_options_passes_them_and_no_default(self):
+        self.cards.open("captain", "k", "q", ("Fix it", "Leave it"))
+        argv = self.calls[0][0]
+        options = [argv[index + 1] for index, part in enumerate(argv) if part == "--option"]
+        self.assertEqual(options, ["Fix it", "Leave it"])
+        self.assertNotIn("--default", argv)
+
     def test_a_card_is_closed_by_key_with_the_reason(self):
         self.assertIsNone(self.cards.close("captain", "no-idle:captain", "closed_by_outcome"))
         argv = self.calls[0][0]

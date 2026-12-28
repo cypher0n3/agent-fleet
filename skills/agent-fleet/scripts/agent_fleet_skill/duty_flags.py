@@ -6,8 +6,8 @@ quartermaster's claim, and fails open toward flagged) and docs/specs/agent-fleet
 file older than the duty's `max_age_minutes` is a missed run).
 
 Result shapes: a budget check-in has `pools`, a list whose entries carry a `flags` list and, when flagged, `flag`; a
-hygiene count has repository entries with `over_cap`. The spec names no container key for the repository entries, so
-every list of mappings at the top of the file is read for `over_cap`.
+hygiene count has `repositories`, a list of records with `repository` and a boolean `over_cap`. Only these fields
+and the file's age are read.
 
 The hang-watch evidence is the tick's wake-log entries: a `stall_likely` or `blocked` reason, or a `watch_miss` or
 `hang_batched` warning.
@@ -52,7 +52,7 @@ def _pool_flagged(pool: object) -> bool:
 
 
 def _repo_flagged(entry: object) -> bool:
-    return isinstance(entry, dict) and "over_cap" in entry and entry["over_cap"] is not False
+    return not isinstance(entry, dict) or entry.get("over_cap") is not False
 
 
 def result_flagged(path: Path) -> bool:
@@ -66,7 +66,8 @@ def result_flagged(path: Path) -> bool:
     pools = document.get("pools", [])
     if not isinstance(pools, list) or any(_pool_flagged(pool) for pool in pools):
         return True
-    return any(_repo_flagged(entry) for value in document.values() if isinstance(value, list) for entry in value)
+    repositories = document.get("repositories", [])
+    return not isinstance(repositories, list) or any(_repo_flagged(entry) for entry in repositories)
 
 
 def hang_flagged(entries: Iterable[dict]) -> bool:

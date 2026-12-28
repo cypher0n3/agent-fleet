@@ -312,8 +312,8 @@ class Daemon:
             if work.retired is not None:
                 wakes.retried(body["wakes"], work.retired[0], work.retired[1])
             if work.check is not None:
-                noidle.delivered(body["checks"], captain, *work.check[:2], now, timedelta(
-                    minutes=self.policy.no_idle.window_minutes), work.check[2])
+                noidle.delivered(body["checks"], captain, noidle.Delivery(*work.check), now,
+                                 timedelta(minutes=self.policy.no_idle.window_minutes))
 
         self._save(change, at)
         self._log(work.entry)

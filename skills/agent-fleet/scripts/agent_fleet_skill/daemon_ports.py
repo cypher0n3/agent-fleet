@@ -165,8 +165,8 @@ class Evidence(Protocol):
 class Cards(Protocol):
     """The operator decision log: open a card by key, close it by key. Each returns None, or the error text."""
 
-    def open(self, captain: str, key: str, question: str) -> str | None:
-        """Open the card, or find it open already."""
+    def open(self, captain: str, key: str, question: str, options: tuple[str, str] | tuple = ()) -> str | None:
+        """Open the card with its two options (the default pair when none), or find it open already."""
 
     def close(self, captain: str, key: str, reason: str) -> str | None:
         """Close the open card with this key."""

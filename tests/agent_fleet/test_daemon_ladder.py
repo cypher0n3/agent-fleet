@@ -210,13 +210,16 @@ class EpisodeTests(LadderCase):
         self.board.error = daemon_ports.BoardUnreadable("/b.yaml")
         self.go()
         self.assertEqual(self.cards.opened[0][1], "board-unparsable:captain")
+        self.assertIn("last good copy", self.cards.opened[0][2])
+        first, second = self.cards.options[0]
+        self.assertTrue(first.startswith("Inspect it") and second.startswith("Leave it"))
         self.go(minutes=1)
         self.assertEqual(len(self.cards.opened), 1)
         self.board.error = None
         self.board.given = {}
         self.go(minutes=1)
         self.assertEqual(self.cards.closed[-1][1], "board-unparsable:captain")
-        self.assertEqual(self.episode("hung_pane", "board:captain"), None)
+        self.assertEqual(self.episode("board_unparsable", "captain"), None)
 
     def test_the_stale_copy_counts_as_an_unparsable_board(self):
         self.board.given = {"captain": {"reasons": [], "stale": True}}
@@ -227,4 +230,4 @@ class EpisodeTests(LadderCase):
         self.escalation = None
         self.board.error = daemon_ports.BoardUnreadable("/b.yaml")
         self.go()
-        self.assertEqual(self.stored()["episodes"], {"hung_pane": {}, "missing_captain": {}})
+        self.assertEqual(self.stored()["episodes"], {"hung_pane": {}, "missing_captain": {}, "board_unparsable": {}})

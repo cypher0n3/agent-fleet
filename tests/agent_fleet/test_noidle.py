@@ -27,7 +27,7 @@ class LadderCase(unittest.TestCase):
 
     def open(self, wake_id="w1", at=0, reason="work_pending"):
         """Deliver a wake."""
-        noidle.delivered(self.checks, "captain", reason, wake_id, minutes(at), WINDOW, "digest")
+        noidle.delivered(self.checks, "captain", noidle.Delivery(reason, wake_id, "digest"), minutes(at), WINDOW)
 
     def settle(self, at, **sight):
         """Settle the check at a time and return the verdict."""
@@ -166,3 +166,32 @@ class HungTests(LadderCase):
         self.settle(10)
         question = noidle.card_question("captain", self.record())
         self.assertTrue("captain" in question and "work_pending" in question and "miss 1" in question)
+
+
+class DutyScopeTests(LadderCase):
+    """A duty check keeps its own key, alert key and hung reason."""
+
+    def test_the_keys_name_the_scope_and_a_duty_alert_ends_in_the_episode_start(self):
+        stamp = time_forms.compact_local(NOW)
+        self.assertEqual(noidle.card_key("captain", "c", NOW), "no-idle:c")
+        self.assertEqual(noidle.card_key("duty", "q", NOW), f"quartermaster-alert:q:{stamp}")
+        self.assertEqual(noidle.card_key("admiral_duty", "a", NOW), f"admiral-alert:a:{stamp}")
+
+    def test_a_duty_check_skips_the_admiral_rung_and_reaches_the_operator_at_miss_two(self):
+        noidle.delivered(self.checks, "q", noidle.Delivery("routine_duties", "w1"), NOW, WINDOW, "duty")
+        self.assertEqual(self.checks["duty:q"]["scope"], "duty")
+        verdict = noidle.settle(self.checks, "q", minutes(10), WINDOW, Sight(), "duty")
+        self.assertEqual(self.checks["duty:q"]["state"], "reprompt_owed")
+        noidle.delivered(self.checks, "q", noidle.Delivery("no_idle_violation", "w2"), minutes(11), WINDOW, "duty")
+        verdict = noidle.settle(self.checks, "q", minutes(21), WINDOW, Sight(), "duty")
+        record = self.checks["duty:q"]
+        self.assertEqual((verdict.card, record["state"], record["card"], record["wake_ids"]),
+                         ("open", "operator_card_open", "pending", ["w1", "w2"]))
+        self.assertTrue(record["card_key"].startswith("quartermaster-alert:q:"))
+
+    def test_a_duty_holder_hung_before_any_wake_misses_with_the_scope_as_the_reason(self):
+        verdict = noidle.open_hung(self.checks, "a", WINDOW, NOW, "admiral_duty")
+        self.assertEqual(verdict.events[0][2]["reason"], "admiral_duty")
+        self.assertEqual(self.checks["admiral_duty:a"]["state"], "hung_before_wake")
+        noidle.card_opened(self.checks["admiral_duty:a"], "a")
+        self.assertEqual(self.checks["admiral_duty:a"]["state"], "operator_card_open")

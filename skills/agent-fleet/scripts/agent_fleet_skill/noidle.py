@@ -28,9 +28,9 @@ REMINDER = ("No idleness (agent-fleet skill rule): refill the board from directe
             "Your last wake had no visible outcome within its window.")
 
 
-def key(captain: str) -> str:
-    """Return the `checks` key of a captain's check."""
-    return f"{SCOPE}:{captain}"
+def key(subject: str, scope: str = SCOPE) -> str:
+    """Return the `checks` key of a check: `captain:<captain>`, `duty:<holder>`, or `admiral_duty:<holder>`."""
+    return f"{scope}:{subject}"
 
 
 @dataclass
@@ -42,8 +42,21 @@ class Verdict:
     admiral: bool = False
 
 
-def _new(captain: str, reason: str) -> dict:
-    return {"scope": SCOPE, "subject": captain, "state": "no_check", "trigger_reason": reason, "wake_ids": [],
+ALERT_PREFIX = {"duty": "quartermaster-alert", "admiral_duty": "admiral-alert"}
+
+
+def card_key(scope: str, subject: str, now: datetime) -> str:
+    """Return the key of the operator card or alert of a check: `no-idle:<captain>`, or the holder's alert key.
+
+    A duty alert's key ends in the compact local time the episode began (`quartermaster-alert:<name>:<stamp>`).
+    """
+    if scope == SCOPE:
+        return f"no-idle:{subject}"
+    return f"{ALERT_PREFIX[scope]}:{subject}:{time_forms.compact_local(now)}"
+
+
+def _new(captain: str, reason: str, scope: str) -> dict:
+    return {"scope": scope, "subject": captain, "state": "no_check", "trigger_reason": reason, "wake_ids": [],
             "miss_count": 0, "rung": "none", "card": "none", "card_key": None}
 
 
@@ -51,20 +64,29 @@ def _window(record: dict, now: datetime, window: timedelta) -> None:
     record.update(wake_at=time_forms.format_instant(now), due_at=time_forms.format_instant(now + window))
 
 
-def delivered(checks: dict, captain: str, reason: str, wake_id: str, now: datetime, window: timedelta,
-              digest: str) -> None:
-    """Record a delivered, eligible captain wake: open the check, join it, or start the second window."""
-    record = checks.get(key(captain))
+@dataclass(frozen=True)
+class Delivery:
+    """A delivered wake as the check sees it: its reason, its id, and the board digest taken at the wake."""
+
+    reason: str
+    wake_id: str
+    digest: str = ""
+
+
+def delivered(checks: dict, captain: str, wake: Delivery, now: datetime, window: timedelta,
+              scope: str = SCOPE) -> None:
+    """Record a delivered, eligible wake: open the check, join it, or start the second window."""
+    record = checks.get(key(captain, scope))
     if record is None:
-        record = checks[key(captain)] = _new(captain, reason)
-        CHECK.transition(record, "window_open", subject=key(captain))
+        record = checks[key(captain, scope)] = _new(captain, wake.reason, scope)
+        CHECK.transition(record, "window_open", subject=key(captain, scope))
         _window(record, now, window)
-        record["digest"] = digest
+        record["digest"] = wake.digest
     elif record["state"] == "reprompt_owed":
-        CHECK.transition(record, "window_open", subject=key(captain))
+        CHECK.transition(record, "window_open", subject=key(captain, scope))
         _window(record, now, window)
-    if wake_id not in record["wake_ids"]:
-        record["wake_ids"].append(wake_id)
+    if wake.wake_id not in record["wake_ids"]:
+        record["wake_ids"].append(wake.wake_id)
 
 
 def reminder(checks: dict, captain: str) -> str:
@@ -88,16 +110,16 @@ def _miss(record: dict, captain: str, hung: bool, with_admiral: bool, window: ti
     count = record["miss_count"] = record["miss_count"] + 1
     if hung or count >= 3 or (count == 2 and not with_admiral) or record["rung"] == "operator":
         if record["state"] != "operator_card_open":
-            CHECK.transition(record, "operator_card_open", subject=key(captain))
+            CHECK.transition(record, "operator_card_open", subject=key(captain, record["scope"]))
         record["rung"] = "operator"
         if record["card"] == "none":
-            record.update(card="pending", card_key=f"no-idle:{captain}")
+            record.update(card="pending", card_key=card_key(record["scope"], captain, now))
             verdict.card = "open"
     elif count == 1:
-        CHECK.transition(record, "reprompt_owed", subject=key(captain))
+        CHECK.transition(record, "reprompt_owed", subject=key(captain, record["scope"]))
         record["rung"] = "reprompt"
     else:
-        CHECK.transition(record, "admiral_notified", subject=key(captain))
+        CHECK.transition(record, "admiral_notified", subject=key(captain, record["scope"]))
         record["rung"] = "admiral"
         verdict.admiral = True
     if record["state"] != "reprompt_owed":
@@ -116,14 +138,15 @@ class Sight:
     with_admiral: bool = False
 
 
-def settle(checks: dict, captain: str, now: datetime, window: timedelta, sight: Sight) -> Verdict:
-    """Decide the captain's check for this tick and change its record; the record goes once its reset is mirrored."""
-    verdict, record = Verdict(), checks.get(key(captain))
+def settle(checks: dict, captain: str, now: datetime, window: timedelta, sight: Sight,
+           scope: str = SCOPE) -> Verdict:
+    """Decide the check's work for this tick and change its record; the record goes once its reset is mirrored."""
+    verdict, record = Verdict(), checks.get(key(captain, scope))
     if record is None:
         return verdict
     if record["state"] == "reset":
         if record["card"] == "none":
-            checks.pop(key(captain))
+            checks.pop(key(captain, scope))
         else:
             verdict.card = "close"
         return verdict
@@ -138,20 +161,25 @@ def settle(checks: dict, captain: str, now: datetime, window: timedelta, sight: 
     return verdict
 
 
-def open_hung(checks: dict, captain: str, window: timedelta, now: datetime) -> Verdict:
-    """Open the check of a pane that was hung one window before any wake was delivered."""
-    record = checks[key(captain)] = _new(captain, HUNG)
-    CHECK.transition(record, "hung_before_wake", subject=key(captain))
-    record.update(miss_count=1, rung="operator", card="pending", card_key=f"no-idle:{captain}")
+def open_hung(checks: dict, captain: str, window: timedelta, now: datetime, scope: str = SCOPE) -> Verdict:
+    """Open the check of a pane that was hung one window before any wake was delivered.
+
+    The miss event's reason is `hung_unwoken` for a captain, and `duty` or `admiral_duty` for a duty holder.
+    """
+    reason = HUNG if scope == SCOPE else scope
+    record = checks[key(captain, scope)] = _new(captain, reason, scope)
+    CHECK.transition(record, "hung_before_wake", subject=key(captain, scope))
+    record.update(miss_count=1, rung="operator", card="pending", card_key=card_key(scope, captain, now))
     _window(record, now, window)
-    return Verdict([("miss", captain, {"count": 1, "captain": captain, "reason": HUNG, "rung": "operator"})], "open")
+    return Verdict([("miss", captain, {"count": 1, "captain": captain, "reason": reason, "rung": "operator"})],
+                   "open")
 
 
 def card_opened(record: dict, captain: str) -> None:
     """Mark the check's card open; a check that was hung before any wake moves on to `operator_card_open`."""
     record["card"] = "open"
     if record["state"] == "hung_before_wake":
-        CHECK.transition(record, "operator_card_open", subject=key(captain))
+        CHECK.transition(record, "operator_card_open", subject=key(captain, record["scope"]))
 
 
 def card_question(captain: str, record: dict) -> str:

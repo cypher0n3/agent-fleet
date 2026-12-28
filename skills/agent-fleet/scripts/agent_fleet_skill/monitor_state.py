@@ -31,7 +31,8 @@ SCHEMA = Schema(_BASE.kind, _BASE.version, {
     **_BASE.root, "properties": {**_BASE.root["properties"], **owned_state.STATE_PROPERTIES}})
 
 WHOLE = {
-    "heartbeat": "fleet_monitor", "daemon": "fleet_monitor", "seats": "seat_watch", "captains": "fleet_monitor",
+    "heartbeat": "fleet_monitor", "daemon": "fleet_monitor", "seats": "seat_watch", "seat_anchor": "fleet_monitor",
+    "captains": "fleet_monitor",
     "checks": "fleet_monitor", "wakes": "fleet_monitor", "episodes": "fleet_monitor", "degraded": None,
     "notifications": "fleet_notify", "readings": "meter_reader", "notional": "fleet_monitor_policy",
     "notes": "fleet_notify", "send_exceptions": "event_log", "grants": "fleet_backends",
@@ -52,7 +53,8 @@ def new_body(at: str) -> dict:
     """Return the body of a new state file: every map empty, `meta` set to `at`."""
     return {
         "meta": {"created": at, "updated": at}, "seats": {}, "captains": {}, "checks": {}, "wakes": {},
-        "episodes": {"hung_pane": {}, "missing_captain": {}}, "degraded": {}, "notifications": {}, "readings": {},
+        "episodes": {"hung_pane": {}, "missing_captain": {}, "board_unparsable": {}}, "degraded": {},
+        "notifications": {}, "readings": {},
         "notional": {}, "notes": {"last_shown": {}, "held": [], "recent": []}, "send_exceptions": {}, "grants": {},
     }
 

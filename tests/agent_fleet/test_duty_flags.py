@@ -38,10 +38,11 @@ class FlagTests(unittest.TestCase):
                 self.assertEqual(duty_flags.flagged([self.result(text)], NOW, []), expected)
 
     def test_an_over_cap_repository_is_flagged_and_a_non_boolean_over_cap_fails_open(self):
-        for text, expected in (("repos:\n  - name: r\n    over_cap: false\n", False),
-                               ("repos:\n  - name: r\n    over_cap: true\n", True),
-                               ("repos:\n  - name: r\n    over_cap: maybe\n", True),
-                               ("repos:\n  - name: r\n    branches: 3\n  - 5\nnote: x\n", False)):
+        for text, expected in (("repositories:\n  - repository: r\n    over_cap: false\n", False),
+                               ("repositories:\n  - repository: r\n    over_cap: true\n", True),
+                               ("repositories:\n  - repository: r\n    over_cap: maybe\n", True),
+                               ("repositories:\n  - repository: r\n", True), ("repositories:\n  - 5\n", True),
+                               ("repositories: 3\n", True), ("repositories: []\nnote: x\n", False)):
             with self.subTest(text=text):
                 self.assertEqual(duty_flags.flagged([self.result(text)], NOW, []), expected)
 

@@ -152,10 +152,12 @@ class FakeCards:
 
     def __init__(self):
         self.opened, self.closed, self.open_error, self.close_error = [], [], None, None
+        self.options = []
 
-    def open(self, captain, key, question):
+    def open(self, captain, key, question, options=()):
         """Record the card, or fail."""
         self.opened.append((captain, key, question))
+        self.options.append(options)
         return self.open_error
 
     def close(self, captain, key, reason):

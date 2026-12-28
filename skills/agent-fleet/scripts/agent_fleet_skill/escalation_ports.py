@@ -26,7 +26,7 @@ from agent_fleet_lib import yaml_subset
 
 from .herdr_ports import Run, system_run
 
-OPTIONS = ("Inspect it", "Leave it")
+OPTIONS = ("Inspect it", "Leave it")  # the pair every card has unless it words its own
 
 
 class DecisionCards:
@@ -47,9 +47,13 @@ class DecisionCards:
         status, out = self.run(argv, None, environ)
         return None if not status else (out.strip() or f"decision_log.py exited {status}")
 
-    def open(self, captain: str, key: str, question: str) -> str | None:
-        """Open the card of `key`, or find it open already; return None, or the error text."""
-        add = ["add", question, *(part for text in OPTIONS for part in ("--option", text)), "--recommend", "A",
+    def open(self, captain: str, key: str, question: str, options: tuple[str, str] | tuple = ()) -> str | None:
+        """Open the card of `key`, or find it open already; return None, or the error text.
+
+        Option A is the recommended one. No `--default` is passed: a card has no stored silent default (R-STATE-050).
+        """
+        add = ["add", question, *(part for text in options or OPTIONS for part in ("--option", text)),
+               "--recommend", "A",
                "--reason", "The daemon keeps checking and closes this card itself when the cause clears.",
                "--key", key, "--requester", self.sender]
         return self._call(captain, add)

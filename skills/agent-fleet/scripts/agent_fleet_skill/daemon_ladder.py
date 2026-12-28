@@ -22,7 +22,9 @@ from .daemon_ports import Observation, Policy, Ports
 Save = Callable[[Callable[[dict], None], str], None]
 Emit = Callable[[datetime, str, str, dict], None]
 MISSING = "missing_captain"
-BOARD = "hung_pane"
+BOARD = "board_unparsable"
+BOARD_OPTIONS = ("Inspect it: open the captain's board file and fix the part that does not parse.",
+                 "Leave it: the daemon keeps using the last good copy.")
 
 
 @dataclass(frozen=True)
@@ -34,6 +36,7 @@ class Episode:
     base: str
     question: str
     refire: bool
+    options: tuple[str, str] = ()
 
 
 class Ladder:
@@ -113,9 +116,10 @@ class Ladder:
 
     def board(self, captain: str, unparsable: bool, policy: Policy, now: datetime) -> None:
         """Keep the board-unparsable episode of a captain: one card while its board does not parse."""
-        question = f"The board of captain {captain} does not parse. Repair it; the daemon reads its last good copy."
-        self.episode(Episode(BOARD, f"board:{captain}", f"board-unparsable:{captain}", question, False), unparsable,
-                     policy, now)
+        question = (f"The board of captain {captain} does not parse, and the daemon is using the last good copy. "
+                    f"The daemon keeps checking the board each tick and closes this card itself when it parses.")
+        self.episode(Episode(BOARD, captain, f"board-unparsable:{captain}", question, False, BOARD_OPTIONS),
+                     unparsable, policy, now)
 
     def episode(self, spec: Episode, active: bool, policy: Policy, now: datetime) -> None:
         """Move one episode: open it and its card, re-fire the card, or close the card after the episode ends."""
@@ -148,7 +152,7 @@ class Ladder:
             return
         number = len(record["cards"])
         key = f"{spec.base}:{number}" if number else spec.base
-        if self.ports.escalation.cards.open(spec.name.removeprefix("board:"), key, spec.question) is None:
+        if self.ports.escalation.cards.open(spec.name, key, spec.question, spec.options) is None:
             at = time_forms.format_instant(now)
 
             def change(body: dict) -> None:
@@ -159,7 +163,7 @@ class Ladder:
             self.save(change, at)
 
     def _closing(self, spec: Episode, record: dict, at: str) -> None:
-        cards, captain = self.ports.escalation.cards, spec.name.removeprefix("board:")
+        cards, captain = self.ports.escalation.cards, spec.name
         if not [key for key in record["cards"] if cards.close(captain, key, "closed_by_outcome") is not None]:
             def done(body: dict) -> None:
                 EPISODE.transition(body["episodes"][spec.group][spec.name], "closed", subject=spec.name)
