@@ -63,6 +63,7 @@ note_codes:
   - normalized
   - output_not_saved
   - repaired
+  - saved_original
   - source_ignored
   - would_create
 
@@ -72,6 +73,7 @@ repair_steps:
   - case_fold
   - close_match
   - default_filled
+  - derived
   - key_synonym
   - null_stripped
   - punctuation_strip
@@ -101,7 +103,59 @@ degraded_conditions:
   - seat_watch_stream_dropped
   - state_file_unwritable
 
-# The meter error codes (docs/specs/file-formats.md#closed-lists).
+budget_record_types:
+  - cap
+  - ceiling
+  - cost_hint
+  - day_target
+  - grant
+  - hold
+  - target
+  - warn
+
+# The state of a pool window's drift; `early_reset` is its own field of the window, not a drift state.
+drift_states:
+  - mismatch
+  - moved
+  - none
+
+# The level of an agent note (docs/specs/fleet-notifications.md#levels).
+note_levels:
+  - fyi
+  - urgent
+
+# The type of a meter reading's value key (docs/specs/fleet-budget.md#windows-and-readings).
+reading_types:
+  - balance_amount
+  - used_amount
+  - used_percent
+
+# The named outcomes of one delivery of a message to one recipient; an error code is the other value
+# (docs/specs/fleet-budget.md#delivery-book).
+recipient_outcomes:
+  - blocked
+  - delivered
+  - missing
+  - refused
+  - unknown
+
+# The role of the caller that wrote a budget record.
+record_roles:
+  - admiral
+  - operator
+  - quartermaster
+
+# The delivery steps an alert has done besides reaching its recipients.
+alert_steps:
+  - inbox
+  - logged
+
+# The cause that holds a note (docs/specs/fleet-notifications.md#levels).
+held_causes:
+  - quiet_hours
+  - rate_limit
+
+# The error codes of a meter reading (docs/specs/file-formats.md#closed-lists).
 meter_error_codes:
   - command_failed
   - command_timeout
@@ -244,3 +298,8 @@ event_names:
   watch_miss: {optional: {agent: address, misses: integer}}
   window_drift: {required: {pool: string, drift: string, start: instant, resets: instant}}
   window_end: {required: {pool: string, used: number, target: number, short: number}}
+# The result of a notification, as the notify event records it.
+notify_results:
+  - failed
+  - sent
+  - skipped

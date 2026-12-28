@@ -280,6 +280,63 @@ WATCH = Machine(
              "released": "the pane vanishes"},
 )
 
+NOTIFICATION = Machine(
+    "notification",
+    ("sent", "failed", "held_quiet_hours", "held_rate_limit", "dropped"),
+    ("sent", "failed", "dropped"),
+    [
+        rule(ABSENT, ("sent", "failed", "held_quiet_hours", "held_rate_limit"), "notify"),
+        rule(("held_quiet_hours", "held_rate_limit"), "sent", "gate_opened"),
+        rule(("held_quiet_hours", "held_rate_limit"), "dropped", "hold_expired"),
+    ],
+    waiting={
+        "held_quiet_hours": "the quiet hours end, or the hold ends in dropped",
+        "held_rate_limit": "the rate limit window frees, or the hold ends in dropped",
+    },
+)
+
+POOL_UNIT = Machine(
+    "pool_unit",
+    ("unstarted", "assigned", "started", "paused", "closed"),
+    ("closed",),
+    [
+        rule("unstarted", "assigned", "captain_assigns"),
+        rule("assigned", "unstarted", "assignee_removed"),
+        rule("assigned", "started", "agent_starts"),
+        rule("started", "paused", "task_blocked"),
+        rule("paused", "started", "task_unblocked"),
+        rule(("started", "paused"), "closed", "task_finished"),
+        rule(("unstarted", "assigned"), "closed", "task_finished"),
+    ],
+)
+
+READING = Machine(
+    "reading",
+    ("ok", "stale", "unknown"),
+    (),
+    [
+        rule("ok", "stale", "age_exceeded"),
+        rule("stale", "ok", "fresh_reading"),
+        rule(("ok", "stale"), "unknown", "unreadable"),
+        rule("unknown", "ok", "fresh_reading"),
+    ],
+)
+
+ALERT = Machine(
+    "alert",
+    ("pending", "partly_delivered", "delivered", "abandoned"),
+    ("delivered", "abandoned"),
+    [
+        rule("pending", "partly_delivered", "some_delivered"),
+        rule(("pending", "partly_delivered"), "delivered", "all_delivered_and_logged"),
+        rule(("pending", "partly_delivered"), "abandoned", "age_limit_passed"),
+    ],
+    waiting={
+        "pending": "a delivery attempt, or abandoned after the alert's age limit",
+        "partly_delivered": "the remaining recipients are retried, or abandoned after the alert's age limit",
+    },
+)
+
 PUBLISHED = {
     "seat_state.SEAT_STATE": SEAT_STATE,
     "locked_file.LOCK": LOCK,
@@ -297,4 +354,8 @@ PUBLISHED = {
     "states.CARD": CARD,
     "mail.WAKE_FILE": WAKE_FILE,
     "mail.INBOX_MESSAGE": INBOX_MESSAGE,
+    "board.POOL_UNIT": POOL_UNIT,
+    "budget_watch_state.ALERT": ALERT,
+    "budget_watch_state.READING": READING,
+    "notify.NOTIFICATION": NOTIFICATION,
 }

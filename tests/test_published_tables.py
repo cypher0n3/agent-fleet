@@ -23,9 +23,7 @@ STATE = re.compile(r"^- `(\w+)`:")
 
 PENDING = {
     "alerts.ALERT": "agent-fleet",  # the spec marks `closed` final and also moves it to `damaged`
-    "agent_lifecycle.LIFECYCLE": "agent-fleet",
-    "notify.NOTIFICATION": "agent-fleet", "board.POOL_UNIT": "agent-fleet", "trust.TRUST": "agent-fleet",
-    "budget_watch_state.READING": "agent-fleet", "budget_watch_state.ALERT": "agent-fleet",
+    "agent_lifecycle.LIFECYCLE": "agent-fleet", "trust.TRUST": "agent-fleet",
     "outcomes.SEND_OUTCOME": "herdr", "pending.SAVED_MESSAGE": "herdr", "handoff.DELIVERER": "herdr",
     "claims.CLAIM": "task-management",
 }
