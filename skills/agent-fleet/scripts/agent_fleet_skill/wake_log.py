@@ -55,7 +55,7 @@ def append(folder: Path, entry: dict, max_entries: int = DEFAULT_MAX_ENTRIES, no
             try:
                 body = envelope.load(real, SCHEMA, found)
             except FleetError as error:
-                if error.code not in ("file_invalid", "input_unrecognized"):
+                if error.code not in ("file_invalid", "yaml_invalid"):
                     raise
                 _set_aside(real, entry["at"], found)
             else:

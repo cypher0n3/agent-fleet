@@ -1,0 +1,366 @@
+"""The fleet-monitor daemon's loop: one tick reads the fleet and gives each captain one wake cycle.
+
+Satisfies R-STATE-018 and docs/specs/state-machines-agent-fleet.md#wake-cycle (each captain's assessment ends in
+exactly one tick result, with the preconditions run in the fixed order captain state, input box, compacting, reasons
+present, cooldown, rate limit), docs/specs/agent-fleet.md#fleet-monitor-daemon (the herdr backoff from `tick_seconds`
+doubling to 3600, the send outcomes and what each does, a config-fatal error stops the daemon, a stop request
+finishes the send under way and wakes no more captains), R-STATE-030 (an uncertain send leaves an `ambiguous` wake
+record and a retry settles it), R-STATE-060 to R-STATE-063 (the routine-duties wake through `duties`), and the
+heartbeat of docs/specs/agent-fleet.md#daemon-liveness.
+
+The loop reaches herdr, the board, the sender and the clock only through `daemon_ports`. The state file is changed
+only as `fleet_monitor`, in one short update per captain, and never while a send is under way.
+"""
+
+from __future__ import annotations
+
+import copy
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from pathlib import Path
+
+from agent_fleet_lib import time_forms
+from agent_fleet_lib.errors import FleetError
+
+from . import daemon_health, duties, monitor_state, wake_log, wakes
+from .daemon_ports import Board, BoardUnreadable, Clock, FleetReader, HerdrDown, Observation, Policy, Sender
+
+OWNER = "fleet_monitor"
+WAKEABLE = ("ready", "working")
+CONFIG_FATAL = ("usage_error", "invalid_input", "not_in_herdr", "target_invalid")
+HOUR = timedelta(hours=1)
+RENAME = ["herdr", "agent", "rename", "<pane>"]
+Emit = Callable[[str, str, dict, str | None], None]
+
+
+class ConfigFatal(Exception):
+    """A configuration fault that only an operator can clear: the daemon logs it and stops (exit 16)."""
+
+
+class PolicyInvalid(Exception):
+    """The policy could not be read or is invalid."""
+
+
+@dataclass
+class Assessment:
+    """One captain's assessment: the log entry being built and the changes it makes to the state."""
+
+    entry: dict
+    record: dict
+    wake: tuple[str, dict] | None = None
+    retired: tuple[str, list[dict]] | None = None
+    events: list[tuple[str, str, dict, str | None]] = field(default_factory=list)
+
+
+def _leg(delay: int, until: datetime) -> dict:
+    return {"delay_seconds": delay, "until": time_forms.format_instant(until)}
+
+
+class Daemon:
+    """The daemon's tick loop over narrow ports."""
+
+    def __init__(self, folder: Path, policy: Callable[[], Policy], ports: tuple[FleetReader, Board, Sender],
+                 clock: Clock, emit: Emit, stopped: Callable[[], bool] = lambda: False) -> None:
+        self.folder, self.state = folder, folder / "state.yaml"
+        self.read_policy, (self.reader, self.board, self.sender) = policy, ports
+        self.clock, self.emit_event, self.stopped = clock, emit, stopped
+        self.policy: Policy | None = None
+
+    # -- state and log -----------------------------------------------------------------------------------------
+
+    def _body(self) -> dict:
+        if self.state.exists():
+            return monitor_state.plain(monitor_state.load(self.state))
+        return monitor_state.new_body(time_forms.format_instant(self.clock.now()))
+
+    def _save(self, change: Callable[[dict], None], at: str) -> None:
+        monitor_state.update(self.state, OWNER, change, at)
+
+    def _log(self, entry: dict) -> None:
+        limit = self.policy.max_log_entries if self.policy else wake_log.DEFAULT_MAX_ENTRIES
+        wake_log.append(self.folder, entry, limit)
+
+    def _emit(self, at: datetime, event: str, subject: str, data: dict, detail: str | None = None) -> None:
+        """Write one event; when the event log cannot be written, record an `error` entry and carry on."""
+        try:
+            self.emit_event(event, subject, data, detail)
+        except (FleetError, OSError) as error:
+            self._log({"at": time_forms.format_instant(at), "captain": subject, "decision": "error", "result": "error",
+                       "alarm": {"code": "event_log_unwritable", "message": str(error)}})
+
+    # -- policy and health -------------------------------------------------------------------------------------
+
+    def _policy(self, now: datetime) -> Policy:
+        try:
+            self.policy = self.read_policy()
+        except PolicyInvalid as error:
+            if self.policy is None:
+                raise ConfigFatal(str(error)) from error
+            self._condition("policy_invalid_reload", now, active=True, detail=str(error))
+        else:
+            self._condition("policy_invalid_reload", now, active=False)
+        return self.policy
+
+    def _condition(self, condition: str, now: datetime, *, active: bool, detail: str | None = None) -> None:
+        """Set or clear one condition and write its `degraded` or `recovered` event when that changed it."""
+        at, changed = time_forms.format_instant(now), []
+
+        def change(body: dict) -> None:
+            changed.append(daemon_health.set_condition(body, condition, at, detail) if active
+                           else daemon_health.clear_condition(body, condition))
+
+        if active or self.state.exists():
+            self._save(change, at)
+        if changed and changed[0]:
+            data = {"component": daemon_health.COMPONENT, "condition": condition}
+            self._emit(now, "degraded" if active else "recovered", daemon_health.COMPONENT, data, detail)
+
+    # -- the run -----------------------------------------------------------------------------------------------
+
+    def start(self) -> None:
+        """Begin: read the policy (an invalid one is config-fatal), enter `starting`, and sweep saved messages."""
+        now = self.clock.now()
+        policy = self._policy(now)
+        at = time_forms.format_instant(now)
+        self._save(lambda body: daemon_health.move(body, "starting", at), at)
+        for captain in policy.captains:
+            self.sender.sweep(captain)
+
+    def run(self, max_ticks: int | None = None) -> None:
+        """Tick until stopped (or `max_ticks`), sleeping between ticks, then stop cleanly."""
+        self.start()
+        ticks = 0
+        while not self.stopped() and (max_ticks is None or ticks < max_ticks):
+            sleep = self.tick()
+            ticks += 1
+            if not self.stopped() and (max_ticks is None or ticks < max_ticks):
+                self.clock.sleep(sleep)
+        self.stop()
+
+    def stop(self) -> None:
+        """Record the stop: the state becomes `stopped`."""
+        at = time_forms.format_instant(self.clock.now())
+        self._save(lambda body: daemon_health.move(body, "stopped", at), at)
+
+    def tick(self) -> int:
+        """Run one tick and return the seconds to sleep before the next."""
+        now = self.clock.now()
+        policy = self._policy(now)
+        body = self._body()
+        late = daemon_health.stale_age(body, now, policy.tick_seconds)
+        backoff = body["daemon"]["backoff_seconds"] if "daemon" in body else 0
+        try:
+            seen = self.reader.read(policy.captains)
+        except HerdrDown:
+            return self._herdr_down(policy, now, backoff)
+        if backoff:
+            self._condition("herdr_unreachable", now, active=False)
+            for captain in policy.captains:
+                self.sender.sweep(captain)
+        warnings = [] if late is None else [{"code": "heartbeat_stale", "age_seconds": late}]
+        for number, captain in enumerate(policy.captains):
+            if self.stopped():
+                self._stopping(policy.captains[number:], now)
+                break
+            self._cycle(captain, seen.get(captain), policy, now, warnings)
+        return self._finish(policy, now, 0)
+
+    def _finish(self, policy: Policy, now: datetime, backoff: int) -> int:
+        """Save the daemon's state and the heartbeat, which end every completed tick; return the sleep."""
+        sleep = daemon_health.sleep_seconds(policy.tick_seconds, backoff)
+        at = time_forms.format_instant(now)
+
+        def change(body: dict) -> None:
+            daemon_health.move(body, "backing_off" if backoff else "running", at, backoff)
+            daemon_health.beat(body, now, sleep)
+
+        self._save(change, at)
+        return sleep
+
+    def _herdr_down(self, policy: Policy, now: datetime, backoff: int) -> int:
+        delay = daemon_health.next_backoff(backoff, policy.tick_seconds)
+        at = time_forms.format_instant(now)
+        for captain in policy.captains:
+            self._log({"at": at, "captain": captain, "decision": "skip", "result": "skipped",
+                       "reason": {"code": "herdr_unreachable", "subject": captain}})
+        self._condition("herdr_unreachable", now, active=True)
+        return self._finish(policy, now, delay)
+
+    def _stopping(self, captains: tuple[str, ...], now: datetime) -> None:
+        for captain in captains:
+            self._log({"at": time_forms.format_instant(now), "captain": captain, "decision": "skip",
+                       "result": "skipped", "reason": {"code": "stopping", "detail": {"why": "signal"}}})
+
+    # -- one captain -------------------------------------------------------------------------------------------
+
+    def _cycle(self, captain: str, seen: Observation | None, policy: Policy, now: datetime,
+               warnings: list[dict]) -> None:
+        body = self._body()
+        work = Assessment({"at": time_forms.format_instant(now), "captain": captain, "decision": "skip",
+                           "result": "skipped"}, copy.deepcopy(body["captains"].get(captain, {"state": "skipped"})))
+        if warnings:
+            work.entry["warnings"] = list(warnings)
+        fatal: ConfigFatal | None = None
+        try:
+            self._assess(work, captain, seen, policy, now, body)
+        except ConfigFatal as error:
+            fatal = error
+            work.entry.update(decision="error", result="error", alarm={"code": "config_fatal", "message": str(error)})
+        self._commit(work, captain, now)
+        if fatal is not None:
+            raise fatal
+
+    def _commit(self, work: Assessment, captain: str, now: datetime) -> None:
+        at = time_forms.format_instant(now)
+        work.record["state"] = work.entry["result"]
+
+        def change(body: dict) -> None:
+            body["captains"][captain] = work.record
+            if work.wake is not None:
+                body["wakes"][work.wake[0]] = work.wake[1]
+            if work.retired is not None:
+                wakes.retried(body["wakes"], work.retired[0], work.retired[1])
+
+        self._save(change, at)
+        self._log(work.entry)
+        for event, subject, data, detail in work.events:
+            self._emit(now, event, subject, data, detail)
+
+    @staticmethod
+    def _skip(work: Assessment, result: str, code: str, subject: str, detail: dict | None = None) -> None:
+        work.entry["result"] = result
+        work.entry["reason"] = {"code": code, "subject": subject}
+        if detail is not None:
+            work.entry["reason"]["detail"] = detail
+
+    @staticmethod
+    def _waiting(work: Assessment, leg: str, now: datetime) -> bool:
+        until = work.record.get("backoff", {}).get(leg, {}).get("until")
+        return until is not None and time_forms.parse(until) > now
+
+    @staticmethod
+    def _back_off(work: Assessment, leg: str, policy: Policy, now: datetime) -> None:
+        previous = work.record.get("backoff", {}).get(leg, {}).get("delay_seconds", 0)
+        delay = daemon_health.next_backoff(previous, policy.tick_seconds)
+        work.record.setdefault("backoff", {})[leg] = _leg(delay, now + timedelta(seconds=delay))
+
+    def _missing(self, work: Assessment, leg: str, captain: str, policy: Policy, now: datetime) -> None:
+        """Back the next lookup or send off and log the captain as missing, with the rename remedy."""
+        self._back_off(work, leg, policy, now)
+        work.entry["remedy"] = {"code": "rename_pane", "command": [*RENAME, captain]}
+        self._skip(work, "captain_missing", "captain_missing", captain)
+
+    def _assess(self, work: Assessment, captain: str, seen: Observation | None, policy: Policy, now: datetime,
+                body: dict) -> None:
+        if self._waiting(work, "lookup", now):
+            return self._skip(work, "captain_missing_backoff", "captain_missing_backoff", captain)
+        if seen is None:
+            return self._missing(work, "lookup", captain, policy, now)
+        work.record.get("backoff", {}).pop("lookup", None)
+        if self._waiting(work, "send", now):
+            return self._skip(work, "send_backoff", "send_missing_backoff", captain)
+        if self._preconditions(work, captain, seen, policy, now, body):
+            return None
+        return self._send(work, captain, policy, now, body)
+
+    def _preconditions(self, work: Assessment, captain: str, seen: Observation, policy: Policy, now: datetime,
+                       body: dict) -> bool:
+        """Run the preconditions in their fixed order; return True when one stopped the cycle."""
+        if seen.state not in WAKEABLE:
+            self._skip(work, "skipped", "captain_not_wakeable", captain, {"state": seen.state})
+        elif seen.input == "draft":
+            self._skip(work, "skipped", "input_not_empty", captain)
+        elif seen.input == "unverified":
+            self._skip(work, "skipped", "input_unverified", captain, {"cause": seen.input_cause or "no_frame"})
+        elif seen.compacting:
+            self._skip(work, "skipped", "compacting", captain)
+        elif not self._reasons(work, captain, seen, policy, now, body):
+            return True
+        elif self._cooling(work, policy, now):
+            self._skip(work, "skipped", "cooldown", captain)
+        elif self._limited(work, policy, now):
+            self._skip(work, "skipped", "rate_limit", captain)
+        else:
+            return False
+        return True
+
+    def _reasons(self, work: Assessment, captain: str, seen: Observation, policy: Policy, now: datetime,
+                 body: dict) -> bool:
+        """Gather the reasons from the board and the duties; return False when none applies or the board fails."""
+        working = seen.state == "working"
+        try:
+            given = self.board.reasons(captain, now, working)
+        except BoardUnreadable:
+            work.entry["result"] = "board_unreadable"
+            return False
+        record = work.record.setdefault("routine_duties", {"state": "idle", "last_wake_at": None})
+        choice = duties.tick(record, now, time_forms.parse(body["meta"]["created"]), captain, working,
+                             policy.duty_seconds, policy.delay_bound_seconds)
+        cadence = work.record.setdefault("cadence", {})
+        if choice.action == "delay" and cadence.get("duty_at") != choice.delayed["due_at"]:
+            cadence["duty_at"] = choice.delayed["due_at"]
+            work.events.append(("wake_delayed", captain, choice.delayed, None))
+        reasons = [*given.reasons, *choice.reasons]
+        if given.warnings:
+            work.entry.setdefault("warnings", []).extend(given.warnings)
+        if not reasons:
+            self._skip(work, "skipped", "no_reason", captain)
+            return False
+        work.entry["reasons"] = reasons
+        return True
+
+    @staticmethod
+    def _cooling(work: Assessment, policy: Policy, now: datetime) -> bool:
+        last = work.record.get("pacing", {}).get("last_wake_at")
+        return last is not None and now - time_forms.parse(last) < timedelta(seconds=policy.cooldown_seconds)
+
+    @staticmethod
+    def _limited(work: Assessment, policy: Policy, now: datetime) -> bool:
+        if {item["code"] for item in work.entry["reasons"]} <= {"stall_likely", "blocked"}:
+            return False
+        recent = [item for item in work.record.get("pacing", {}).get("wakes", [])
+                  if now - time_forms.parse(item) < HOUR]
+        return len(recent) >= policy.max_prompts_per_hour
+
+    # -- the send ----------------------------------------------------------------------------------------------
+
+    def _send(self, work: Assessment, captain: str, policy: Policy, now: datetime, body: dict) -> None:
+        reasons = work.entry["reasons"]
+        pending = next((key for key, item in body["wakes"].items()
+                        if item["actor"] == captain and item["state"] == "ambiguous"), None)
+        retry = pending if pending and wakes.same_reasons(body["wakes"][pending]["reasons"], reasons) else None
+        report = self.sender.send(captain, reasons, now, retry)
+        work.entry["send"] = {"outcome": report.outcome, "retryable": report.retryable, "stop": report.stop,
+                              "exit_code": report.exit_code}
+        if report.composed is not None:
+            work.entry["send"]["wake_id"] = report.composed.id
+        if report.reason is not None:
+            work.entry["send"]["reason"] = report.reason
+        if report.kept:
+            self.sender.sweep(captain)
+        if report.outcome == "sent":
+            return self._delivered(work, captain, now, pending)
+        if report.outcome in CONFIG_FATAL or (report.outcome == "refused_retryable" and report.reason == "no_profile"):
+            raise ConfigFatal(f"the send to {captain} ended {report.outcome}: fix the daemon or policy configuration")
+        if report.outcome == "target_missing":
+            return self._missing(work, "send", captain, policy, now)
+        if report.outcome == "uncertain" and report.composed is not None and pending is None:
+            work.wake = (report.composed.id, wakes.open_wake({}, report.composed, captain, "captain", now))
+            return self._skip(work, "not_delivered", "send_ambiguous", captain)
+        detail = {"send_outcome": report.outcome, "exit_code": report.exit_code}
+        return self._skip(work, "not_delivered", "send_refused", captain, detail)
+
+    @staticmethod
+    def _delivered(work: Assessment, captain: str, now: datetime, pending: str | None) -> None:
+        at = time_forms.format_instant(now)
+        work.entry.update(decision="wake", result="delivered")
+        pacing = work.record.setdefault("pacing", {"last_wake_at": None, "wakes": []})
+        pacing["wakes"] = [item for item in pacing["wakes"] if now - time_forms.parse(item) < HOUR] + [at]
+        pacing["last_wake_at"] = at
+        work.record.get("backoff", {}).pop("send", None)
+        if any(item["code"] == "routine_duties" for item in work.entry["reasons"]):
+            duties.delivered(work.record["routine_duties"], now, captain)
+            work.record.setdefault("cadence", {})["duty_at"] = None
+        if pending is not None:
+            work.retired = (pending, work.entry["reasons"])

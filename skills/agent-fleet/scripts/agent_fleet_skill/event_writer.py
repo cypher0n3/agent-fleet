@@ -2,8 +2,8 @@
 
 Satisfies R-FMT-002 (each entry is `at`, `event`, `subject`, `actor`, `data`, and an optional `detail`, in that order),
 R-FMT-004 (an event name is accepted only from the closed list, and its `data` keys are checked against the entry
-of `assets/event-names.yaml`), R-FMT-030 (`note` events carry only their `detail`), R-STATE-026 (nothing here reads
-a value back to decide anything; the log is history), R-FLEET-031 (the file is checked after every append, and a
+of the `event_names` list of closed-lists.yaml), R-FMT-030 (`note` events carry only their `detail`), R-STATE-026
+(nothing here reads a value back to decide anything; the log is history), R-FLEET-031 (the file is checked after every append, and a
 failed check leaves the previous content), and docs/specs/agent-fleet.md#state (the log is renamed to a
 timestamped file when it holds `quartermaster.event_log.max_entries` entries, default 2000, and rotations beyond
 `backups.keep`, default 10, are deleted; no entry is carried forward).

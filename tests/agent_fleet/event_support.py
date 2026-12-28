@@ -75,9 +75,9 @@ class EventCase(unittest.TestCase):
         """Start the state file and apply `change` as the daemon, which owns the wake and check keys."""
         monitor_state.update(self.state, "fleet_monitor", change, self.stamp())
 
-    def wake(self, wake_id="w1", state="ambiguous"):
-        """Add an uncertain wake record."""
-        record = {"actor": "captain@demo", "role": "captain", "reasons": [{"code": "work_pending", "subject": "t1"}],
+    def wake(self, wake_id="w1", state="ambiguous", code="work_pending"):
+        """Add an uncertain wake record; a `routine_duties` code makes it a duty wake."""
+        record = {"actor": "captain@demo", "role": "captain", "reasons": [{"code": code, "subject": "t1"}],
                   "form": "inline", "file": None, "first_attempt_at": self.stamp(), "state": state}
         self.seed(lambda body: body["wakes"].update({wake_id: record}))
 

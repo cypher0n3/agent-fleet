@@ -1,4 +1,4 @@
-"""The closed list of event names and the typed `data` of each, read from `assets/event-names.yaml`.
+"""The closed list of event names and the typed `data` of each, read from the `event_names` list of closed-lists.yaml.
 
 Satisfies R-FMT-004 (an event name is accepted only when it is in the closed list), R-FMT-002 (the `data` of an event
 is a mapping of typed values), R-FMT-030 and R-FMT-031 (`note` and `ack` events), OQ-11 (no key named `kind` holds
@@ -8,16 +8,15 @@ anything but a file format). The list is the single home of the names; no other 
 from __future__ import annotations
 
 import difflib
-from pathlib import Path
 
-from agent_fleet_lib import time_forms, yaml_subset
+from agent_fleet_lib import time_forms
+from agent_fleet_lib.assets import load_asset
 from agent_fleet_lib.closed_lists import ALL
 from agent_fleet_lib.errors import FleetError
 from agent_fleet_lib.identity import parse_address
 from agent_fleet_lib.input_repair import MAX_CANDIDATES
 
-ASSET = Path(__file__).resolve().parents[2] / "assets" / "event-names.yaml"
-EVENTS: dict[str, dict] = yaml_subset.loads(ASSET.read_text(encoding="utf-8"))["events"]
+EVENTS: dict[str, dict] = load_asset("closed-lists.yaml")["event_names"]
 NAMES = tuple(EVENTS)
 
 

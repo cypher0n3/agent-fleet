@@ -1,5 +1,5 @@
 # The schema of the event log, kind agent-fleet-event-log (docs/specs/file-formats-agent-fleet.md#event-log).
-# The event name and the keys of `data` are checked against event-names.yaml by agent_fleet_skill.event_names.
+# The event name and the keys of `data` are checked against the `event_names` list of closed-lists.yaml by agent_fleet_skill.event_names.
 $schema: https://json-schema.org/draft/2020-12/schema
 title: Agent fleet event log
 type: object

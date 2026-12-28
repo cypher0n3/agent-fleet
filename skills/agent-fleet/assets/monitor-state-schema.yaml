@@ -270,7 +270,7 @@ $defs:
     additionalProperties: false
     required: [component, condition, since]
     properties:
-      component: {enum: [fleet-monitor, seat-watch]}
+      component: {enum: [fleet-monitor, notifier, seat-watch]}
       condition: {$ref: "closed-lists#/degraded_conditions"}
       since: {$ref: "#/$defs/instant"}
       subject: {type: string}

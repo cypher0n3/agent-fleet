@@ -84,8 +84,8 @@ class Board(Protocol):
 class Sender(Protocol):
     """Sends one wake to a captain and drops saved messages."""
 
-    def send(self, captain: str, reasons: list[dict], moment: datetime) -> SendReport:
-        """Compose the wake for these reasons and send it."""
+    def send(self, captain: str, reasons: list[dict], moment: datetime, retry_id: str | None = None) -> SendReport:
+        """Compose the wake for these reasons and send it, under `retry_id` when an uncertain send is retried."""
 
     def sweep(self, captain: str) -> None:
         """Drop the messages this daemon left saved for the captain."""

@@ -114,7 +114,7 @@ class SchemaTests(unittest.TestCase):
             ("episodes", {"hung_pane": {}}),
             ("episodes", {"hung_pane": {}, "missing_captain": {
                 "a": {"state": "gone", "since": AT, "cards": [], "end_condition": "lookup"}}}),
-            ("degraded", {"k": {"component": "notifier", "condition": "herdr_unreachable", "since": AT}}),
+            ("degraded", {"k": {"component": "other", "condition": "herdr_unreachable", "since": AT}}),
             ("degraded", {"k": {"component": "seat-watch", "condition": "slow", "since": AT}}),
             ("notifications", {"k": {"state": "queued", "at": AT}}),
             ("readings", {"p": {"latest": {"read_at": AT, "result": "unreadable", "dry_run": False,
@@ -178,9 +178,6 @@ class OwnerTests(unittest.TestCase):
         expected.update(meta={"fleet_monitor"}, degraded=set(monitor_state.DEGRADED_PREFIX))
         for owner, key in monitor_state.FIELDS:
             expected[key].add(owner)
-        # The specification gives `wakes` and `checks` to the daemon alone; `ack` writes their state fields (reported).
-        expected["wakes"].discard("event_log")
-        expected["checks"].discard("event_log")
         self.assertEqual(published, expected)
 
     def test_each_key_is_changeable_by_its_owner(self):

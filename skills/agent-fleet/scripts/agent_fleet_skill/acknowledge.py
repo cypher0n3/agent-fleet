@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from agent_fleet_lib import records, time_forms
+from agent_fleet_lib.errors import UsageError
 from agent_fleet_lib.machine_tables import CHECK
 
 from . import wakes
@@ -47,6 +48,25 @@ def _counts(check: dict, outcome: str | None, at: str) -> bool:
             and not (outcome == "none_needed" and check.get("flagged", False)))
 
 
+def _is_duty_wake(body: dict, wake_id: str) -> bool | None:
+    """Return whether the wake is a duty wake, from its record or else its checks, or None when neither is known."""
+    stored = body["wakes"].get(wake_id)
+    if stored is not None:
+        return any(item["code"] == "routine_duties" for item in stored["reasons"])
+    checks = _checks(body, wake_id)
+    return any(check["scope"] != "captain" for check in checks.values()) if checks else None
+
+
+def _check_kind(body: dict, wake_id: str, outcome: str | None) -> None:
+    """Refuse an outcome of the other kind of wake with a usage error that lists the valid ones."""
+    duty_wake = _is_duty_wake(body, wake_id)
+    if outcome is None or duty_wake is None or (outcome in DUTY_OUTCOMES) == duty_wake:
+        return
+    valid = DUTY_OUTCOMES if duty_wake else wakes.OUTCOMES
+    raise UsageError(f"{outcome!r} is not an outcome of a {'duty' if duty_wake else 'captain'} wake; "
+                     f"use one of {', '.join(valid)}", "outcome")
+
+
 def apply(body: dict, wake_id: str, outcome: str | None, actor: str | None, moment: datetime) -> Acked:
     """Store the ack in the wake record (through `wakes.acknowledge`) and in the checks that cover the wake.
 
@@ -54,6 +74,7 @@ def apply(body: dict, wake_id: str, outcome: str | None, actor: str | None, mome
     """
     duty = outcome is not None and outcome not in wakes.OUTCOMES
     stored = body["wakes"].get(wake_id)
+    _check_kind(body, wake_id, outcome)
     if duty and stored is not None and stored.get("outcome") == outcome:
         done = wakes.Acknowledged(None, [records.note("ignored", "outcome", old=outcome, new=outcome)], stored["state"])
     else:
