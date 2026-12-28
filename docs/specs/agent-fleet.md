@@ -125,7 +125,7 @@ The skill covers:
 - Multi-repo fleets (declared checkouts, per-repo checks, lands-together tasks) and the quartermaster role (rules, routine duties, and the seat watcher and hygiene counter tools).
 
 The skill's SKILL.md follows repository skill authoring standards: imperatives, one H1, no bold lead-ins, no fragments, no embedded examples.
-Supporting material (policy schema, agent-tuis data, example AGENTS.md, decision-log card reference, kickoff usage, fleet and fleet-monitor setup, quartermaster interfaces, and systemd unit templates) lives in `skills/agent-fleet/references/`.
+Supporting material (policy schema, agent-tuis data, example AGENTS.md, decision-log card reference, kickoff usage, fleet and fleet-monitor setup, and quartermaster interfaces) lives in `skills/agent-fleet/references/`, and the unit templates live in `skills/agent-fleet/assets/units/`.
 
 The kickoff entry point is `skills/agent-fleet/scripts/kickoff.py`, a thin script with its logic in a package beside it, matching the herdr skill's `herdr_send.py` and its package.
 Agents run it from their home directory as `python3 <skills root>/agent-fleet/scripts/kickoff.py`, so one installed copy serves every project, no stale per-project copy exists, and no `PYTHONPATH` setup is needed.
@@ -1373,7 +1373,9 @@ The watchdog is `skills/agent-fleet/scripts/fleet_monitor_watchdog.py` (called `
   Not built: no Task Scheduler template ships, and on Windows the watchdog is heartbeat-only and says so.
 
 No tool installs or enables the daemon's unit, the watchdog's service and timer, or the launchd agents.
-The agent-fleet skill ships them only as templates in its `references/` folder (the supporting material above), and the setup guide in the same folder gives the steps: the agent renders a template for the fleet, shows the operator the result and the commands, and installs and enables it only when the operator chooses, the same rule as for the daemon's unit.
+The agent-fleet skill ships them only as templates in `skills/agent-fleet/assets/units/`, and the setup guide in its `references/` folder gives the steps.
+The renderer is `agent_fleet_skill/unit_templates.py`: it replaces the placeholders `__FLEET__`, `__HOME__`, and `__XDG_STATE_HOME__` in a template and refuses a bad fleet name or an unknown tool, and the launchd plists are checked with `plutil -lint` before loading.
+The agent renders a template for the fleet, shows the operator the result and the commands, and installs and enables it only when the operator chooses, the same rule as for the daemon's unit.
 The setup check only reports a missing job, as [Fleet Setup Check](fleet-setup-check.md#areas) says.
 
 Each run reads `state.yaml` and `tick_seconds` read-only and asks the platform whether the daemon is enabled or active (`systemctl --user is-enabled` and `is-active` on Linux; `schtasks` on Windows, not built).
