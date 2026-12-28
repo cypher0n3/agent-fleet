@@ -28,7 +28,7 @@ It sends only after reading the box as empty, except through the last-resort tie
 - A framed box is empty only when it holds exactly one line, the prompt row.
   A TUI without a framed box finds the last prompt row by the profile's pattern, and refuses `no_prompt_row` when there is none.
 - An unknown line below an empty prompt row is refused: `typed_text` when it directly follows the prompt row, `unrecognized_chrome` after a blank line or known chrome.
-- A framed-box TUI that shows queued follow-ups or a send-now footer is refused `unsafe_submit` on every tier, even with an empty prompt row; the tool never presses send-now, clears queued input, or changes the TUI's configuration.
+- A framed-box TUI that shows queued follow-ups or a send-now footer is refused `unsafe_submit` on every tier, even with an empty prompt row; the tool never presses send-now, clears queued input, or changes the TUI's configuration; the caller waits for the TUI to drain them.
 
 ## Tiers
 
@@ -69,7 +69,7 @@ Traces To: R-SEND-008, R-SEND-009
   A caller that a check refuses for an idle agent reports it and never bypasses the gate.
 - An identical `prompt` within 60 seconds returns the existing `message_id`; `--again` sends a new copy.
   Saved messages change only through `herdr_send.py`.
-- `pending list` shows saved and dead messages and sweeps old ones; `pending drop ID` and `pending drop --target T --all` cancel them (a bulk drop skips a message another caller is sending); `--from NAME` filters both to one sender, which is a different party from the caller (a bare name matches in the target's fleet).
+- `pending list` shows saved and dead messages (summary text `W waiting, D dead, S sent`, the counts before the cap) and sweeps old ones; `pending drop ID` and `pending drop --target T --all` cancel them (a bulk drop skips a message another caller is sending); `--from NAME` filters both to one sender, which is a different party from the caller (a bare name matches in the target's fleet).
 - Saved messages keep the options a later attempt needs (`tui`, `disable_working`, `raw_fallback`).
 
 The deliverer sends a pane's saved messages oldest first with every check and the steer method on every attempt, and keeps no queue of its own.
@@ -109,17 +109,17 @@ A refusal from bad input is `retryable: true` with a remedy even when `stop` is 
 - `attempt`: the checks are about to run.
 - `sent`, `queued`: final successes (`queued` means the wait ran out and the deliverer has it).
 - `refused_retryable`, `refused_permanent`, `target_missing`, `target_invalid`, `message_dead`, `usage_error`, `not_in_herdr`, `herdr_error`, `invalid_input`, `uncertain`: final.
-  `uncertain` means the send may have been typed and delivery cannot be known; the monitor keeps the wake `ambiguous` and a retry reuses the wake id.
+  `uncertain` means the send may have been typed and delivery cannot be known (the daemon's class `ambiguous` maps to it); the monitor keeps the wake `ambiguous` and a retry reuses the wake id.
 - `attempt` goes to each of these on its own event (`claim_send_mark_sent`, `wait_ran_out_with_handoff`, `check_refused_retryable`, `check_refused_permanent`, `no_agent_found`, `target_cannot_be_used`, `saved_message_died`, `bad_usage`, `not_in_herdr`, `herdr_command_failed`, `bad_input`, `send_failed_after_typing_began`).
   `refused_retryable` is the result under `--no-handoff` or `--wait 0`.
 
 Refusal reasons, outcome, and stop:
 
 - `refused_retryable`, retry can succeed: `typed_text`, `unrecognized_chrome`, `no_input_frame`, `no_prompt_row`, `state_changed`, `unsafe_submit`, `raw_unsafe`, `claimed_elsewhere`, `recheck`, `blocked` (once the dialog closes), `not_ready`, `working` (only with `--disable-working`), `not_interactive_ready`, `unknown_state`, `missing_field`.
-  An `unknown_state` that is a case or separator variant or alias is mapped with a note; a `missing_field` that can be derived is filled with a note (OQ-05).
+  An `unknown_state` that is a case or separator variant or alias is mapped with a note; a `missing_field` that can be derived is filled with a note (OQ-05); one that cannot is refused retryable once the kind's state field is defined.
 - `refused_permanent`, stop: `no_profile` (until a profile or `--tui` is given).
 - `target_missing`: `target_missing`, `no_agents_found` (retry later).
-- `target_invalid`, stop: `own_pane`, `wrong_kind`, `ambiguous_target`, `agent_owned_run_target`.
+- `target_invalid`, stop: `target_error` (no retry can succeed), `own_pane`, `wrong_kind`, `ambiguous_target`, `agent_owned_run_target`.
 - `uncertain`: `send_failed_after_typing` (a retry may duplicate the message).
 - `not_in_herdr`, stop; `herdr_error`, retry can succeed; `invalid_input`, stop: `invalid_input`, `missing_header_part`, `unreadable_file`.
 - `usage_error`, stop: `external_caller_misuse`, `reserved_sender`, `no_header_not_slash_command`, and `header_lookalike` (retryable).
@@ -145,13 +145,15 @@ The schema rejects a reason that does not belong to its state, and state and rea
 A `sent` or `dropped` record is deleted after 3600 seconds, a dead one after 7 days, by a sweep on every `pending list` and deliverer pass (one atomic rewrite).
 A line failing its schema is reported with its line number, never silently dropped.
 
-Store (OQ-17d): one NDJSON file `saved-messages.ndjson` in `$HERDR_SEND_STATE_DIR`, else `$XDG_STATE_HOME/herdr-send`, one object per line, each with a `pane`; no folders and no rename-claims; a new record is appended under the file lock, and a state change rewrites the file atomically under the same lock; the claim is a state check under the lock.
-Fields: `schema`, `kind` (`agent-fleet-saved-message`), `id` (compact local time, `-<n>` on a clash), `state`, `target` (`name@fleet`), `pane`, `from`, `from_pane`, `text`, `digest`, `created_at`, `expires_at` (one field), `claimed_at`, `sent_at`, `attempts`, `last_refusal` (`at`, `status`, `reason`, `detail`) or null, `dead_reason`, `refusal_reason` (only when `dead_reason` is `failed`), `reported_at`, `tier`, `tui`, `disable_working`, `raw_fallback`.
-`ended_at` (the time it reached `sent`, `dropped`, or a dead state; null before; equal to `sent_at` when sent).
+Store (OQ-17d): one NDJSON file `saved-messages.ndjson` in `$HERDR_SEND_STATE_DIR`, else `$XDG_STATE_HOME/herdr-send` (an unset or empty `XDG_STATE_HOME` takes the usual state-home fallback), a file ending in a newline with one JSON object per line (a line that is not exactly one object is refused with its line number), each with a `pane`.
+There are no folders and no rename-claims; a new record is appended under the file lock, and a state change rewrites the file atomically under the same lock; the claim is a state check under the lock.
+Fields: `schema`, `kind` (`agent-fleet-saved-message`), `id` (compact local time, `-<n>` on a clash), `state`, `target` (`name@fleet`), `pane`, `from`, `from_pane` (present only when the sender's pane is known), `text`, `digest`, `created_at`, `expires_at` (one field), `claimed_at` (the time of the current claim, else null), `sent_at` (null until sent), `attempts`, `last_refusal` (`at`, `status`, `reason`, `detail`) or null.
+The dead-message fields are `dead_reason` (present exactly when `state` is `dead_unsent` or `dead_possibly_delivered`), `refusal_reason` (only when `dead_reason` is `failed`), `reported_at` (null until the dead message is reported).
+The remaining fields are `tier`, `tui` (the `--tui` profile name, else null), `disable_working` (boolean, true when the send ignored a working status), `raw_fallback` (boolean, true when the caller allowed the raw send for a target with no profile), and `ended_at` (the time it reached `sent`, `dropped`, or a dead state; null before; equal to `sent_at` when sent).
 
-Deliverer (`handoff.DELIVERER`): one per pane, its only state an exclusive lock on `deliverer-<pane>.lock`; states `idle` and `running` (waits: no message is waiting), transitions `handoff_started` and `nothing_waiting`.
+Deliverer (`handoff.DELIVERER`): one per pane, its only state an exclusive lock on `deliverer-<pane>.lock` in the send state folder; states `idle` and `running` (waits: no message is waiting), transitions `handoff_started` and `nothing_waiting`.
 A prompt reports the deliverer `running` (it found the lock held), `started` (it launched one and saw it hold the lock within its start wait), or `start_failed` (with `handoff_error`) (OQ-17d).
-The log `deliverer.yaml` (kind `agent-fleet-deliverer-log`, one file for every pane, append-only `records` of `at`, `pane`, `event`, `detail`) is read by people only; events: `started`, `claimed`, `sent`, `retried`, `skipped_other_sender`, `expired`, `killed`, `target_gone`, `error`.
+The log `deliverer.yaml` in the send state folder (kind `agent-fleet-deliverer-log`, one file for every pane, append-only `records` of `at`, `pane`, `event`, `detail`, a mapping of typed values such as `message_id` and `reason`) is read by people only; events: `started`, `claimed`, `sent`, `retried`, `skipped_other_sender`, `expired`, `killed`, `target_gone`, `error`.
 
 ## Tolerant Input
 

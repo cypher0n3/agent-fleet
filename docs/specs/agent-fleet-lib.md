@@ -27,7 +27,7 @@ It does these steps in order.
 1. Derive the skills root from the tool's own path without resolving symbolic links, and look for `agent-fleet-lib/SKILL.md` there.
 2. If absent, derive the skills root from the path with links resolved and look again.
 3. If found, put `agent-fleet-lib/scripts` first on the module path.
-4. If still absent, print a hand-written YAML error and exit 13: `code: skill_missing`, a `message` that names `agent-fleet-lib` and says to install the agent-fleet skills with dotagents, `subject`, `retryable: false`.
+4. If still absent, print a hand-written YAML error and exit 13: `code: skill_missing`, a `message` that names `agent-fleet-lib` and says to install the agent-fleet skills with dotagents, `subject`, `retryable: false`; the record has no terminal `Error:` line.
 
 `skill_loader.require_skill(name)` applies the same two-root lookup to a sibling skill, puts its `scripts` on the module path, and returns it.
 The loader reports a missing sibling as the error `skill_missing` with exit 13, `subject` the skill, `remedy` to install the whole suite from the repository's git address, and `candidates` the roots searched.
@@ -76,6 +76,7 @@ A value is lowercase snake_case; a tool refuses a value outside its list and nev
 The lists are the file kinds, event names, skip codes, remedy codes, note codes, error codes, reset outcomes, meter error codes (`command_failed`, `command_timeout`, `invalid_output`), reference types, send outcomes and reasons, dead reasons, reserved sender names, address types, and agent types.
 
 Times.
+Instants compare as instants, so one file may hold times with different offsets.
 Every stored instant is ISO 8601 with the host's local offset (the work log uses its root's zone offset, Q-WLTZ) and whole seconds, such as `2026-12-27T15:04:05-05:00`; never `Z`, never a fraction.
 `time_forms.now()` makes it and `time_forms.parse()` reads input forms.
 A file holds an instant once; a required time is never null, and no record is exempt because it was migrated (OQ-16: a migrated record has every required field, with no gaps or placeholders).
@@ -117,6 +118,7 @@ Keys, each present only when it applies:
 - `items`: one shape only.
 - `truncated: {shown, total, rerun}`: what a capped list left out, with `rerun` an argument list.
 - `summary`: counts as separate values plus one `text` line.
+  A listing's text is `N <things> listed` or `no <things> match` (tasks, cards, entries, backends, items, records); `agent check` gives the number of rows that need a fix; `hidden` is added when fine rows are not listed.
 - `notes`, `warnings` (`code`, `subject`, `message`: a condition that does not fail the command), `error`, and keys the command's own contract names.
 
 A field always has one type; a status that explains a missing value is its own field (`behind: {status: unknown, commits: null}`); multi-part values are separate fields (`window: {start, resets}`).
@@ -136,7 +138,7 @@ Service logs: each line is one YAML flow mapping on one line with `component`, `
 No tool reads a value back from a log or finds a value by matching the wording of a message, file name, or id; a test guard fails when a reader applies a pattern match to message text.
 
 Long output.
-`emit(document, out, tool, env)` writes the document, or when it is over 200 lines saves it to `<tool>-<random>.txt` in `agent-tool-output-<uid>` under `$TMPDIR` (else the system temporary folder), mode 0700 (a folder the user owns with looser permissions is reset; a symlink, non-folder, or foreign-owned folder is refused), and prints `output: {saved_to, lines}` and `summary`.
+`emit(document, out, tool, env)` writes the document, or when it is over 200 lines saves it to `<tool>-<random>.txt` in `agent-tool-output-<uid>` under `$TMPDIR` (else the system temporary folder), mode 0700 (a folder the user owns with looser permissions is reset; a symlink, non-folder, or foreign-owned folder is refused, never followed, and the whole document is printed with an `output_not_saved` note), and prints `output: {saved_to, lines}` and `summary`.
 When the file cannot be written, `emit` prints the whole document with an `output_not_saved` note.
 Each save deletes saved files older than 30 days; `AGENT_TOOL_OUTPUT_DAYS` (integer at least 1) replaces the 30, and any other value gives a `source_ignored` note.
 A listing helper set provides `--all` (alias `--full`), `cap(items, show_all)` (the first 20 items in their original order, reporting `left_out`, a `remedies` record to rerun with `--all`, and an optional pointer in `source`), `triage` (problems first in their original order, fine items counted in first-appearance order whether or not `--all` is set, shown only with `--all`, never capped), and `summary(text, counts, hidden)` (`hidden` only when above zero).
@@ -172,6 +174,9 @@ Finer detail stays in the error record's `code`.
 - 16 `integrity_failure`: a file, state, or policy only the operator can clear (`file_invalid`, `registry_unreadable`, `config_fatal`); a service manager must not restart it.
 - 17 `approval_required`: the change needs the user's explicit approval; the error code is `force_required` (BR-01).
 - 130 `interrupted`, 143 `terminated`.
+
+No other number is used: 3, 4, 20, 21, 30 to 35, 50 to 52, 78, 80, 81, and 124 are retired, and no tool exits with them.
+A daemon's synthetic exit code 124 is never shown to a caller outside the suite.
 
 Error classification (OQ-05): an error from bad input is retryable and names the input and the remedy; permanent errors are integrity failures and conditions only the operator can clear (`old_format`, `unsupported_file`, `file_invalid`, `registry_unreadable`, `config_fatal`, `force_required`).
 A command that reads many files collects each refusal, reports what it read, and exits 11 when any file was old.
@@ -224,12 +229,13 @@ Two candidates one edit away refuse.
 Destructive fields never take it: ids, delete and remove targets, agent and fleet names, and `--force`.
 
 Argument rewrite.
-`TolerantParser` (an `argparse` subclass, `allow_abbrev=False`) rewrites the vector in order: (1) fold command names ignoring case and descend; (2) replace an alias or synonym switch (see Switch aliases below) by its canonical switch, leaving a canonical switch alone; (3) relocate a switch that exactly one level of the command path declares to that level's position.
-(4) when a switch moved and its occurrences differ, refuse naming both values, and when they are equal collapse them with a `dropped` note (collapse notes come before relocation notes).
+`TolerantParser` (an `argparse` subclass, `allow_abbrev=False`) rewrites the vector in order: (1) fold command names ignoring case and descend; (2) replace an alias or synonym switch (see Switch aliases below) by its canonical switch, leaving a canonical switch alone; (3) relocate a switch that exactly one level of the command path declares, with no value or one value, to that level's position (the start of the vector at root level, else right after that level's command token).
+A switch declared at more than one level, taking a variable number of values, or declared with differing arity stays where it was given.
+(4) when a switch moved and its occurrences differ, refuse naming both values (the corrected example keeps that switch once, at its level, as `<NAME>`), and when they are equal collapse them with a `dropped` note (collapse notes come before relocation notes).
 Every changed token gets its own `normalized` note, and a relocated switch's note names its new position.
 Scanning for the command path stops at a bare `--` and at the first non-command positional; `-` is a positional, and a negative number is never taken as a switch value during rewriting.
 A prefix of a switch is never expanded.
-Choice values and card letters fold ignoring case (`fold_choice`, `fold_letter`; `alpha:c` becomes `alpha:C`).
+Choice values and card letters fold ignoring case (`fold_choice`, `fold_letter`: a value of only ASCII letters, or the letters after the last colon of `<prefix>:<letters>`, is upper-cased and every other value is unchanged, so `alpha:c` becomes `alpha:C` and `alpha:12` stays).
 `correct_choice` resolves an open-ended value by exact, case, separator, alias, then `close_match`.
 
 Switch aliases (Q-ALIAS).
@@ -279,14 +285,18 @@ Traces To: R-LIB-035
 
 - `--input FILE`, `--input -` (waits for the whole stream), a document path as the first positional (only for a tool with subcommands, or with no positionals, and only when it names an existing file), or a document piped on standard input; a document is YAML or JSON.
   Standard input holding one line that names an existing file reads that file; one line naming no file is still parsed as a document.
+  For a message on standard input, that file is read only for the document test, and the line itself is the message when the file is not such a document.
   `--input` is a root switch of every tool, listed in its help and usage, removed before any bare `--`, and never a document key; a `--file`-style switch names the tool's own file and is never document input.
   A tool with no subcommands accepts a document holding its options alone.
-- Standard input is read without `--input` only when the command line names no operation and no document, and input is a pipe or a redirected file, never a terminal.
-  With no data within the wait, or only whitespace before the stream ends, (default wait 2 seconds; `stdin_wait_seconds` in `${XDG_CONFIG_HOME:-~/.config}/agent-fleet/cli.yaml`; env `AGENT_FLEET_CLI_STDIN_WAIT_SECONDS`; a negative, non-numeric, or unparsable value gives a `source_ignored` note with the source and the rejected value in `from`, and the next source is used) the tool goes on silently; once data arrives within the wait, the stream is read to its end.
+- Standard input is read without `--input` only when the command line names no operation and no document, and input is a pipe or a redirected file, never a terminal; a switch and its value are not an operation, so `todos.py --file t.yaml` still reads a piped document.
+  Piped input that is not a valid document is a usage error for every tool.
+  The wait watches the stream with `select`, so data already waiting is read even with a wait of 0 and no reader stays blocked on it.
+  With no data within the wait, or only whitespace before the stream ends, (default wait 2 seconds; `stdin_wait_seconds` in `${XDG_CONFIG_HOME:-~/.config}/agent-fleet/cli.yaml`; env `AGENT_FLEET_CLI_STDIN_WAIT_SECONDS`; a negative, non-numeric, or unparsable value, or a `cli.yaml` that does not parse, gives a `source_ignored` note with the source and the rejected value in `from`, and the next source is used) the tool goes on silently.
+  Once data arrives within the wait, the stream is read to its end.
   Whether the command line names an operation is decided from the command line before standard input is touched.
 - The document is a mapping of subcommand to options, nested for nested subcommands, or a list of one-key mappings for repeats; a subcommand given on the command line takes the options alone.
   An option key is a long name without dashes (underscore equals hyphen), any accepted spelling or synonym, or a positional's name (resolved through the operation's command and its parents, command synonyms before tool-wide ones, then positional metavar or destination names ignoring case).
-  Subcommand keys match ignoring case, and two keys naming the same option, a synonym and its canonical name included, are a batch problem; a list repeats the option (or fills `nargs`); `true`/`false` set a flag or its `--no-` form; `null`, a mapping, or a list holding a mapping is a wrong type except for `takes_mapping` options, which receive each mapping as JSON text.
+  Subcommand keys match ignoring case, and two keys naming the same option, a synonym and its canonical name included, are a batch problem; a list repeats the option (or fills `nargs`); `true`/`false` set a flag or its `--no-` form (`false` on a flag with no `--no-` form leaves the switch out); `null`, a mapping, or a list holding a mapping is a wrong type except for `takes_mapping` options, which receive each mapping as JSON text.
   Command-line switches override document keys, which follow flag, then document, then environment, then configuration file, then default.
 - Every operation is parsed by the tool's own parser before any runs; any problem fails the whole batch with exit 2, listing every problem by operation position, subcommand, key, and cause (error `subject` the position and command, none for a whole-document error; no notes recorded in the check pass).
   The named tools preflight their after-parse checks (kickoff is exempt, because its identity check needs configuration and the working directory), and a file-dependent check fails only its own operation.
@@ -325,7 +335,7 @@ Read commands never write, lock, or copy; they may normalize their view in memor
 Repairable drift, only where exactly one meaning is plausible:
 
 - What `yaml_lite` repairs (flow collections, a BOM, CRLF), and an event log `detail` re-quoted double.
-- Key order moved to the schema's order (`step: key_order`, one `repaired` note per file with `what` `put the keys in the schema's order`; a key the schema does not list keeps its relative order after the listed keys; the hang watch list and the event log have no key order; each tool writes a schema'd kind's keys in the schema's order, so a file the current tools wrote is never drift), enum case, and `close_match` of an enum (never for ids and names).
+- Key order moved to the schema's order (`step: key_order`, one `repaired` note per file on every load that finds it, including one that writes nothing, `what` `put the keys in the schema order`; a key the schema does not list keeps its relative order after the listed keys; the hang watch list and event log have none; each tool writes a schema'd kind's keys in the schema's order, so a file the current tools wrote is never drift), enum case, and `close_match` of an enum (never for ids and names).
 - A timestamp moved to the stored form (a `normalized` note), duplicate keys with equal values, and a duplicated hang-watch entry.
 - Old `kind` keys that did not name a file format are renamed, and in no other field:
   - `tui`: in an agent entry, a seat record, an identity record, and a notional seat.
@@ -362,10 +372,11 @@ Anything outside the subset is rejected with the line, never read differently fr
 YAML subset.
 
 - One block mapping or sequence at column zero; an empty or comment-only document loads `None`; a root `{}` or `[]` loads empty.
-  UTF-8; a BOM is dropped; CRLF is read as LF, remembered in `yaml_newline`, and written back as CRLF (a file mixing CRLF and LF is written with CRLF throughout, any other with LF); `dump` translates nothing.
+  UTF-8 (a file that is not UTF-8 text makes `load` raise `YamlLiteError`); a BOM is dropped; CRLF is read as LF, remembered in `yaml_newline`, and written back as CRLF (a file mixing CRLF and LF is written with CRLF throughout, any other with LF); `dump` translates nothing.
 - Spaces only; keys plain or quoted, unique, never resolving to a non-string (spaces between a plain key and its colon are not part of the key and are kept on write, and a quoted key is followed directly by its colon); a key with no value is `null`; a sequence under a key may sit at the key's column or deeper; a sequence item is a scalar or a mapping starting on the `-` line; a sequence directly in a sequence is rejected; an optional `---` opens.
 - Scalars follow the YAML 1.2 core schema (dates stay strings).
   A plain scalar may hold `:` not followed by a space; quoted scalars use the standard escapes; block scalars `|` and `>` take `-` or `+` chomping and no indentation indicator; a whitespace-only line in a block scalar holds at most the block indent, and one holding a tab, or any one before the first content line (the indentation is not yet known), is rejected; a whitespace-only line holding a tab outside a block scalar and a quoted scalar with text after its closing quote are rejected.
+  A quoted scalar ends on its own line, and the unclosed-quote error points to block scalars for multi-line text.
 - Flow collections on one line are repaired to block style (`yaml_repairs` lists their lines); `{}` and `[]` are kept, `[ ]` and `{ }` repaired.
   A flow collection holds scalars and nested flow collections, after `key:` or as a `- {...}` item; quoted scalars inside may hold commas, colons, brackets, braces, and `#`, and a plain scalar holds none of `:`, `,`, bracket, or brace.
   A flow mapping entry is `key: value` with a space after the colon, or `key:` for null, and a trailing comma is allowed; a sequence directly in a sequence, a `key: value` pair inside a flow sequence, an empty entry, and a duplicate or non-string key are rejected.
@@ -396,7 +407,7 @@ Traces To: R-LIB-053
 
 `locked_file.locked(path)` holds an exclusive lock on the sidecar `<path>.lock` (resolved path) from before the read until after the write.
 POSIX `flock` is used where available, and the kernel drops it when the holder dies.
-Without `flock` the sidecar is created exclusively with a writer token, stale after 60 seconds, removed only by its own writer or by a waiter holding an exclusively created `.lock.break` file after re-checking staleness; the holder must finish within the stale limit.
+Without `flock` the sidecar is created exclusively with a writer token, stale after 60 seconds, removed only by its own writer or by a waiter holding an exclusively created `.lock.break` file after re-checking staleness (a `.lock.break` file older than 60 seconds is removed as left by a dead waiter); the holder must finish within the stale limit.
 A waiter fails with `lock_timeout` (30 seconds by default), changing nothing; once held, a dead writer's temporary files beside the target are removed.
 `write_text_atomic(path, text, mode=None)` writes a temporary file beside the target (with `mode`, else the target's permissions), syncs it, renames it over the target, then syncs the directory.
 Readers take no lock.
