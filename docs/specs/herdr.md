@@ -38,7 +38,7 @@ Tiers are tried in order, and the next only when the one before refused for a pr
 A report's `tier` says which passed, and `raw_fallback_reason` names the refusal that allowed tier 3.
 
 1. `prompt TARGET`: the detected profile, through `herdr agent prompt`.
-   Short multi-line text is one bracketed paste for claude, pi, and codex; every other TUI and every raw tier folds line breaks to ` / ` (the one-line rule of the shared library), carriage returns become line feeds, and a later line that starts `[agent` or `[operator` is refused.
+   Short multi-line text is one bracketed paste for claude, pi, and codex; every other TUI and every raw tier folds line breaks to ` / ` (the one-line rule of the shared library), carriage returns become line feeds, and a later line that starts `[agent` or `[operator` takes the lookalike rule below.
 2. `prompt TARGET --tui TUI`: that profile, through `herdr pane run`, which types the text and presses Enter.
 3. `prompt TARGET --tui TUI --raw-fallback`: the caller opts in and the tool sends through `herdr pane run` without proving the box empty.
    It applies only after `no_profile`, `unrecognized_chrome`, or `target_missing` for a target given by exact pane id; every other refusal, `typed_text` included, still refuses.
@@ -89,7 +89,7 @@ Traces To: R-SEND-010, R-SEND-011, R-SEND-012
 - A caller outside any pane (a service) has no `HERDR_PANE_ID`, so the in-herdr check and the own-pane check do not apply to it, every other check and saved-message rule still does, and its header shows `<name>@<fleet> (<role>)@ext`.
   The service's unit sets `AGENT_FLEET_AGENT` and `FLEET_MONITOR_FLEET`.
   `fleet-monitor` is accepted only outside a pane; `operator` and names beginning `operator` are refused for every sender; names compare ignoring case.
-- A later message line that starts like the header is refused `header_lookalike` (usage error, exit 2, retryable: reword it or send one line).
+- A later message line that starts like the header would pass for a second header, so the message is delivered in the same call through the inbox route, whose file keeps the text verbatim, with a `normalized` note naming `header_lookalike`; it is refused `header_lookalike` (usage error, exit 2) only when the inbox route cannot be used and the lookalike line cannot be folded away by the one-line rule.
 - `--no-header` takes exactly one slash command line (one trailing newline removed) starting `/`, a letter, then letters, digits, `_`, `:`, `.`, or `-`; anything else is a usage error.
   The arguments arrive unlabelled, so skill instructions tell the sender to keep instructions out of them.
 - A caller pane with no name from any source fails `caller_unnamed` (exit 2) naming `AGENT_FLEET_AGENT` to set, with a second remedy `command: [herdr, agent, rename, <pane id>, <name>]` (the name left to the caller).
