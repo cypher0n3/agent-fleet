@@ -5,7 +5,8 @@ flag; the tool is read-only), docs/specs/agent-fleet.md#tooling-placement (caps 
 mode come from `quartermaster.hygiene.branch_cap` and `worktree_cap` of the fleet's policy; the status is `0`, `1` for
 an over-cap repository with the findings in the document or for a count that fails, and `16` for a configuration that
 cannot be loaded), docs/specs/cli-tolerance.md (`--fleet-name`, `--max-branches`, `--max-worktrees`, `--output`), and
-docs/specs/agent-fleet.md#fleet-monitor-daemon (`--result` writes the document the daemon reads as a duty result).
+docs/specs/file-formats-agent-fleet.md#hygiene-result-file (`--result` replaces the file, kind
+`agent-fleet-hygiene`, whole; the printed document adds a `summary`).
 """
 
 from __future__ import annotations
@@ -14,16 +15,18 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TextIO
 
-from agent_fleet_lib import fleet_config, time_forms, tolerant_cli, yaml_subset
+from agent_fleet_lib import envelope, file_kinds, fleet_config, time_forms, tolerant_cli, yaml_subset
 from agent_fleet_lib.errors import FleetError
-from agent_fleet_lib.fileio import write_text_atomic
 from agent_fleet_lib.input_repair import CommandSpec, Field
+from agent_fleet_lib.schema_lite import load_schema
 from agent_fleet_lib.tolerant_cli import Cli, Command
 
 from . import budget_policy, cli_run, hygiene_repos
 from .herdr_ports import Run, system_run
 
 DEFAULT_CAP = 20
+KIND = "agent-fleet-hygiene"
+SCHEMA = load_schema(file_kinds.schema_file(KIND))
 FIELDS = ("fleet", "config", "branch_cap", "worktree_cap", "result")
 SYNONYMS = {"fleet_name": "fleet", "max_branches": "branch_cap", "max_worktrees": "worktree_cap", "output": "result"}
 SPEC = CommandSpec("", tuple(Field(name) for name in FIELDS), SYNONYMS, changes=False)
@@ -84,11 +87,12 @@ def _count(operation: tolerant_cli.Parsed, process: Process) -> dict:
                      "branch_cap": branch_cap, "worktree_cap": worktree_cap,
                      "over_cap": branches > branch_cap or worktrees > worktree_cap})
     over = [row["repository"] for row in rows if row["over_cap"]]
-    document: dict = {"checked_at": time_forms.format_instant(process.clock()), "repositories": rows,
+    document: dict = {"generated_at": time_forms.format_instant(process.clock()), "repositories": rows,
                       "summary": {"text": f"{len(over)} of {len(rows)} repositories over cap",
                                   "counts": {"repositories": len(rows), "over_cap": len(over)}}}
     if arguments.get("result"):
-        write_text_atomic(Path(str(arguments["result"])), yaml_subset.dumps(document))
+        envelope.save(Path(str(arguments["result"])), SCHEMA,
+                      {"generated_at": document["generated_at"], "repositories": rows})
     return {**document, "exit": "general_error"} if over else document
 
 

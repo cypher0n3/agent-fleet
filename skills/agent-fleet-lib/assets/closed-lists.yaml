@@ -22,6 +22,7 @@ kinds:
   - agent-fleet-budget-records
   - agent-fleet-backend-seats
   - agent-fleet-pace
+  - agent-fleet-hygiene
   - agent-fleet-temp-agents
   - agent-fleet-hang-watch
   - agent-fleet-fleet-rename

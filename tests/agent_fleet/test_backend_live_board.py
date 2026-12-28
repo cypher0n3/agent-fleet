@@ -80,6 +80,8 @@ class Board(unittest.TestCase):
             try:
                 self.assertEqual(backend_board.ready_tasks(environ, "alpha", None, self.run_tool()), 2)
                 self.assertIn("/boards/a.yaml", self.calls[0])
+                self.assertIn("--ready", self.calls[0])
+                self.assertNotIn("pending", self.calls[0])
                 self.assertEqual(backend_board.ready_tasks(environ, "alpha", None, self.run_tool(status=1)), "unknown")
                 self.assertEqual(backend_board.ready_tasks(environ, "alpha", None, self.run_tool("{")), "unknown")
             finally:

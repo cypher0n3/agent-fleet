@@ -20,6 +20,7 @@ schemas:
   agent-fleet-budget-records: 1
   agent-fleet-backend-seats: 1
   agent-fleet-pace: 1
+  agent-fleet-hygiene: 1
   agent-fleet-temp-agents: 1
   agent-fleet-hang-watch: 1
   agent-fleet-fleet-rename: 1
@@ -28,5 +29,6 @@ schemas:
 # that owns a kind adds its line here when it writes the schema file; a kind with no line has no schema file yet.
 schema_files:
   agent-fleet-event-log: skills/agent-fleet/assets/event-log-schema.yaml
+  agent-fleet-hygiene: skills/agent-fleet/assets/hygiene-schema.yaml
   agent-fleet-monitor-state: skills/agent-fleet/assets/monitor-state-schema.yaml
   agent-fleet-wake-log: skills/agent-fleet/assets/wake-log-schema.yaml

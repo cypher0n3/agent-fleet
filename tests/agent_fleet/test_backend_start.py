@@ -3,6 +3,8 @@
 Cite docs/specs/backend-capacity.md#allocation-at-seat-start, R-FLEET-194, R-FLEET-195, R-FLEET-052.
 """
 
+from unittest import mock
+
 from agent_fleet_lib import fleet_config
 from agent_fleet_lib.errors import FleetError
 
@@ -10,6 +12,7 @@ from .budget_support import START
 from .backend_support import REGISTRY, BackendCase, backend_seats, backend_start, read_yaml, seat
 from .support import load
 
+budget_seat_start = load("budget_seat_start")
 state_paths = load("state_paths")
 
 AGENTS = {"new": {"tui": "claude", "backend": "gpu-a"},
@@ -147,10 +150,15 @@ class Unreadable(StartCase):
         self.registry_path.write_text("nonsense: [\n", encoding="utf-8")
         self.assertIn("registry cannot be read", self.refused("new").message)
 
-    def test_an_unreadable_registry_does_not_stop_an_entry_that_names_none(self):
-        self.registry_path.unlink()
+    def test_a_broken_registry_warns_and_does_not_stop_an_entry_that_names_none(self):
+        self.registry_path.write_text("nonsense: [\n", encoding="utf-8")
         start = self.start("plain")
         self.assertEqual((start.backend, start.warnings[0]["code"]), (None, "registry_unreadable"))
+
+    def test_no_registry_file_is_silent_for_an_entry_that_names_none(self):
+        self.registry_path.unlink()
+        start = self.start("plain")
+        self.assertEqual((start.backend, start.warnings), (None, ()))
 
     def test_an_unreadable_herdr_listing_refuses_a_start_that_would_be_checked(self):
         self.assertIn("herdr listing", self.refused("new", live=None).message)
@@ -176,3 +184,30 @@ class Recording(StartCase):
         self.live = [seat("pick")]
         rows = backend_seats.read_seats(self.env, self.live)
         self.assertEqual(backend_seats.recorded(rows, "alpha", "pick"), "example-cloud")
+
+
+class SeatStartWiring(StartCase):
+    """The seat start of the budget runs the allocation check after the budget check."""
+
+    def seat_start(self, key, live="self", over=False):
+        """Run the seat start the way a launch does."""
+        listing = None if live is None else (lambda: self.live if live == "self" else live)
+        return budget_seat_start.check(self.config(), self.env, key, {"over_allocation": over}, self.clock, listing)
+
+    def test_a_start_with_room_passes_with_no_warnings(self):
+        self.assertEqual(self.seat_start("new"), [])
+
+    def test_a_start_with_no_room_is_refused_by_the_allocation_check(self):
+        self.live = [seat(f"g{n}", status="working") for n in (1, 2, 3)]
+        with self.assertRaises(FleetError) as caught:
+            self.seat_start("new")
+        self.assertEqual(caught.exception.code, "allocation_refused")
+
+    def test_the_warnings_of_the_allocation_check_are_returned(self):
+        self.registry_path.write_text("nonsense: [\n", encoding="utf-8")
+        self.assertEqual(self.seat_start("plain")[0]["code"], "registry_unreadable")
+
+    def test_the_herdr_skill_reads_the_listing_when_none_is_given(self):
+        with mock.patch.object(budget_seat_start.backend_live, "seats", return_value=[]) as seats:
+            self.assertEqual(self.seat_start("new", live=None), [])
+        seats.assert_called_once_with(self.env)

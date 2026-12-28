@@ -112,7 +112,11 @@ class Counting(HygieneCase):
         rows = run.doc["repositories"]
         self.assertEqual([(row["branch_cap"], row["worktree_cap"], row["over_cap"]) for row in rows],
                          [(30, 1, False), (30, 1, True)])
-        self.assertEqual(yaml_subset.loads(result.read_text(encoding="utf-8"))["repositories"], rows)
+        stored = yaml_subset.loads(result.read_text(encoding="utf-8"))
+        self.assertEqual((stored["schema"], stored["kind"], stored["generated_at"]),
+                         (1, "agent-fleet-hygiene", run.doc["generated_at"]))
+        self.assertEqual(stored["repositories"], rows)
+        self.assertNotIn("summary", stored)
         self.assertTrue(all(call[:3] == ["git", "-C", call[2]] for call in self.git.calls))
 
     def test_a_failing_count_is_an_error_record_and_writes_no_result(self):

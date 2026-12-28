@@ -21,7 +21,7 @@ from agent_fleet_lib import fleet_config, time_forms
 from agent_fleet_lib.errors import FleetError, remedy
 from agent_fleet_lib.fleet_config import FleetConfig
 
-from . import budget_policy, budget_records, event_audit, notional_gate
+from . import backend_live, backend_start, budget_policy, budget_records, event_audit, notional_gate
 
 Clock = Callable[[], datetime]
 
@@ -67,7 +67,19 @@ def _problems(budget: budget_policy.Budget, records_list: list[dict], fleet: str
 
 
 def check(config: FleetConfig, environ: Mapping[str, str], key: str, overrides: Mapping[str, bool],
-          clock: Clock = time_forms.now_datetime) -> list[dict]:
+          clock: Clock = time_forms.now_datetime, live: backend_start.Live | None = None) -> list[dict]:
+    """Refuse a start that breaks the budget rules or the backend allocation; return the warnings of overrides.
+
+    The budget check runs first, then the allocation and backend check of docs/specs/backend-capacity.md
+    (`backend_start.check`), whose warnings follow. `live` reads the herdr listing, by default through the herdr skill.
+    """
+    warnings = _budget(config, environ, key, overrides, clock)
+    start = backend_start.check(config, environ, key, overrides, live or (lambda: backend_live.seats(environ)), clock)
+    return [*warnings, *start.warnings]
+
+
+def _budget(config: FleetConfig, environ: Mapping[str, str], key: str, overrides: Mapping[str, bool],
+            clock: Clock) -> list[dict]:
     """Refuse the start of agent `key` when a pool it spends holds it or does not allow its model.
 
     Return the warnings of an operator's `budget_override` (empty when nothing was broken or no override was

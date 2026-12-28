@@ -115,7 +115,7 @@ def check(config: FleetConfig, environ: Mapping[str, str], key: str, overrides: 
     """Run the allocation check of one start from the files and the live listing; the result or a refusal.
 
     The registry or herdr that cannot be read refuses a start that would be checked, and a start whose entry names
-    no backend and finds no registry is not checked at all.
+    no backend is not checked at all: with no registry file it is silent, with a broken one it warns.
     """
     fleet = config.fleet or ""
     entry = config.agents[key]
@@ -125,7 +125,8 @@ def check(config: FleetConfig, environ: Mapping[str, str], key: str, overrides: 
         registry = backend_registry.Registry.read(policy.registry)
     except FleetError as error:
         if not entry.get("backend"):
-            return Start(None, ({"code": "registry_unreadable", "reason": error.message},))
+            found = () if not policy.registry.exists() else ({"code": "registry_unreadable", "reason": error.message},)
+            return Start(None, found)
         raise _refusal(f"the backend registry cannot be read: {error.message}", [], holder, key) from error
     seats = live()
     if seats is None:
