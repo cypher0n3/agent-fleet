@@ -467,14 +467,14 @@ event_names:
   amount: {required: {pool: string, percent: number, spent: number}}
   amount_stop: {required: {pool: string}, optional: {cap: number?, spent: number}}
   amount_warn: {required: {pool: string, warn: number, spent: number}}
-  backend_add: {optional: {backend: string, type: string}}
+  backend_add: {optional: {backend: string, type: string, ruling: string}}
   backend_check: {required: {backend: string, result: "enum:passed,failed,skipped"}, optional: {cause: "enum:seat_working,no_slot"}}
-  backend_limit_move: {optional: {backend: string, fleet: string, old: any, new: any}}
-  backend_limit_remove: {optional: {backend: string, fleet: string, old: any, new: any}}
-  backend_limit_set: {optional: {backend: string, fleet: string, old: any, new: any}}
-  backend_remove: {optional: {backend: string, type: string}}
-  backend_set: {optional: {backend: string, field: string, old: any, new: any}}
-  backend_unset: {optional: {backend: string, field: string, old: any, new: any}}
+  backend_limit_move: {optional: {backend: string, fleet: string, old: any, new: any, ruling: string}}
+  backend_limit_remove: {optional: {backend: string, fleet: string, old: any, new: any, ruling: string}}
+  backend_limit_set: {optional: {backend: string, fleet: string, old: any, new: any, ruling: string}}
+  backend_remove: {optional: {backend: string, type: string, ruling: string}}
+  backend_set: {optional: {backend: string, field: string, old: any, new: any, ruling: string}}
+  backend_unset: {optional: {backend: string, field: string, old: any, new: any, ruling: string}}
   breach: {required: {pool: string}, optional: {used: number, day_target: number, cap: number?}}
   budget_add: {required: {id: string, type: string, pool: string, value: scalar, name: string}}
   budget_end: {required: {id: string, name: string}}

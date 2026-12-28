@@ -30,6 +30,7 @@ schemas:
 schema_files:
   agent-fleet-deliverer-log: skills/herdr/assets/deliverer-log-schema.yaml
   agent-fleet-event-log: skills/agent-fleet/assets/event-log-schema.yaml
+  agent-fleet-hygiene: skills/agent-fleet/assets/hygiene-schema.yaml
   agent-fleet-monitor-state: skills/agent-fleet/assets/monitor-state-schema.yaml
   agent-fleet-saved-message: skills/herdr/assets/saved-message-schema.yaml
   agent-fleet-todo: skills/task-management/assets/todos-schema.yaml

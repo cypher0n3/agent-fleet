@@ -17,6 +17,9 @@ codes:
   - code: agent_types_unavailable
     retryable: false
     exit: general_error
+  - code: allocation_refused
+    retryable: true
+    exit: target_not_ready
   - code: ambiguous_target
     retryable: true
     exit: general_error
@@ -59,6 +62,9 @@ codes:
   - code: config_missing
     retryable: true
     exit: refused_retryable
+  - code: count_failed
+    retryable: true
+    exit: general_error
   - code: date_in_future
     retryable: true
     exit: refused_retryable
@@ -263,6 +269,15 @@ codes:
   - code: ref_invalid
     retryable: true
     exit: refused_retryable
+  - code: registry_ambiguous
+    retryable: true
+    exit: refused_retryable
+  - code: registry_change_refused
+    retryable: true
+    exit: refused_retryable
+  - code: registry_unreadable
+    retryable: false
+    exit: integrity_failure
   - code: rename_refused
     retryable: true
     exit: refused_retryable
@@ -288,6 +303,9 @@ codes:
     retryable: true
     exit: refused_retryable
   - code: state_unknown_value
+    retryable: true
+    exit: refused_retryable
+  - code: status_not_allowed
     retryable: true
     exit: refused_retryable
   - code: subtasks_present
