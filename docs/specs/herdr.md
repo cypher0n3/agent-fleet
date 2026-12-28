@@ -70,7 +70,7 @@ Traces To: R-SEND-008, R-SEND-009, R-SEND-020
   A message that timed out is handed to the background deliverer, and the next `prompt` to that target delivers it first.
   A caller that a check refuses for an idle agent reports it and never bypasses the gate.
 - An identical `prompt` within 60 seconds returns the existing `message_id`; `--again` sends a new copy.
-- When the same `no_input_frame` or `unrecognized_chrome` refusal repeats for a pane herdr reports idle for `send.profile_drift_seconds` (default 300), the deliverer records a `profile_drift` degraded condition once for the pane, naming the TUI and the refusal, and the monitor notifies the captain or operator before the message expires; a later successful send to that pane clears it.
+- When the same `no_input_frame` or `unrecognized_chrome` refusal repeats for a pane herdr reports idle for `send.profile_drift_seconds` (default 300), the deliverer records a `profile_drift` condition once for the pane, naming the TUI and the refusal, as [Monitor State](fleet-monitor.md#monitor-state) states; the key is in the fleet's `policy.yaml`.
   Saved messages change only through `herdr_send.py`.
 - `pending list` shows saved and dead messages (summary text `W waiting, D dead, S sent`, the counts before the cap) and sweeps old ones; `pending drop ID` and `pending drop --target T --all` cancel them (a bulk drop skips a message another caller is sending); `--from NAME` filters both to one sender, which is a different party from the caller (a bare name matches in the target's fleet).
 - Saved messages keep the options a later attempt needs (`tui`, `disable_working`, `raw_fallback`).

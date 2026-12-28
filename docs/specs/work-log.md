@@ -63,13 +63,13 @@ Traces To: R-WL-005, R-WL-006
 
 Keys in order: `id` (positive integer, `meta.last_entry + 1`, restarting at 1 each day, cited `<date>:<number>`; a bare number means today), `key`, `type` (`done`, `progress`, `finding`, `handoff`, `note`; never `kind`), `title`, `body` (set once), `agent` (`name@fleet`, inferred from the agent home, else `--agent` or omitted), `task`, `repos`, `refs` (typed references), `created`, `historical`, `recorded_at` (present exactly when `historical` is), `appends`.
 An append is `{at, by (name@fleet), type? (result, landed, note), text}`.
-Nothing but `append` changes an existing entry; there is no edit or tombstone.
+Nothing but `append` and a forced `redact` changes an existing entry; there is no edit or tombstone.
 A wrong entry is corrected by an append or a new entry that cites it.
 Any agent may append, with `by` recording who.
 
 ## Commands
 
-Traces To: R-WL-007, R-WL-008
+Traces To: R-WL-007, R-WL-008, R-WL-010
 
 All commands take `--config`; there is no `init`.
 
@@ -85,6 +85,9 @@ All commands take `--config`; there is no `init`.
   Filters `--agent`, `--task`, `--repo`, `--type`, `--append-type`, `--search` (the shared matcher), `--limit N` (newest).
 - `show ID [--date]` prints the whole entry with its appends (`--date` places a bare number), and `export [--format markdown] [--date | --from --to] [filters]` (Markdown lists, one heading per entry, each sentence on its own line, a `Historical: recorded <recorded_at>` line when historical).
 - `delete ID [ID ...] --force` removes entries; `delete --log [--date] --force` removes one day's file (today's, under its lock, without `--date`) but keeps its lock file and month folder; it leaves `last_entry` unchanged; an unknown ID is an error and deletes nothing.
+- `redact --match PATTERN [--force]` (Q-REDACT) finds the entries, appends included, whose text matches the shared matcher's PATTERN.
+  Without `--force` it is a dry run: it writes nothing, lists what would change, says it is a dry run, and advises using `--force` only with the operator's explicit direction.
+  With `--force` each matching text becomes `[redacted]`; the entry, its citation, and its times stay, and this is the one in-place edit the append-only log allows.
   Without `--force` it refuses `force_required` (exit 17, `approval_required`) with the corrected command, to run only after the user approves; the tool never adds `--force` itself (the one exception to fixing clear intent).
 - `timezone [NAME --force]` as above.
 - Synonyms (beyond the shared list): for `add`, `add-history`, `append`, `--kind` is `--type` (and for `list` `--append-kind` is `--append-type`); for `append`, `--note` is `--text`; for `list` and `export`, `--since` is `--from` and `--until` is `--to`.

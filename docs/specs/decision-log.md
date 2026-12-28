@@ -63,7 +63,7 @@ Keys in order: `letter` (uppercase letters, tool-assigned `A` to `Z`, `AA`, ... 
   `--evidence-where` defaults to `pane:$HERDR_PANE_ID` (when unset, the missing switch is a usage error) and `--evidence-when` to now, each with a note; the quote is never derived, and the pane is derived before the time, so a missing pane is reported before any note.
   `recorded_by` is audit only: `pane` always (`HERDR_PANE_ID` or null) and `agent` (`name@fleet`) when the working directory is in an agent home; a name that starts with an underscore is never recorded.
 - `closed` is `{note, superseded_by | duplicate_of, at}` with the named card existing and different.
-- `archived_at` and `followed_up_at` are always present, null meaning not done (a value, not a gap) (R-DL-005).
+- `archived_at` and `followed_up_at` are always present, null meaning not done (a value, not a gap) (R-DL-004).
   There is no silent default, default deadline, applied-default time, or `silent_default` key (Q-P15); an old card with a default applied is migrated as `interim`.
 
 Option references (every `answer --option`, and `--recommend`) resolve in order: trim; strip one prefix (`(b)`, `b)`, `b.`, `b:`, `b-` followed by whitespace or the end, or `option b`; `B-tree` has none); a single ASCII letter, or a prefix that was all of it, is that letter upper-cased, otherwise the text; a letter the card holds names its option; a text equal to one option's text ignoring case and edge whitespace names it (several equal is an error naming them).

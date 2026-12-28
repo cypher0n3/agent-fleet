@@ -69,7 +69,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-SEND-017: Saved senders SHALL be stored as names, and the deliverer SHALL be a detached background process.
 - R-SEND-018: A `name@fleet` target and a caller's fleet SHALL be resolved by the herdr workspace `label`.
 - R-SEND-019: A profile MAY name a signal a pasted rule cannot fake, and a top rule without that signal SHALL be refused when the profile names one.
-- R-SEND-020: A repeated frame or chrome refusal on an idle pane SHALL raise a `profile_drift` warning that a later successful send clears.
+- R-SEND-020: A repeated frame or chrome refusal on an idle pane SHALL raise a `profile_drift` warning after `send.profile_drift_seconds`, SHALL notify the captain or operator before the message expires, and SHALL be cleared by a later successful send.
 
 ## Decision Log Requirements
 
@@ -94,6 +94,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-WL-007: The work log SHALL provide commands to add, append, list, show, export, and set the time zone.
 - R-WL-008: Search SHALL use the shared matcher.
 - R-WL-009: The skill SHALL instruct agents on what to log and how to add history (Q-WL-3).
+- R-WL-010: A redact command SHALL be a dry run unless forced, and a forced redaction SHALL replace only the matching text and keep the entry and its time.
 
 ## Task Management Requirements
 
@@ -197,7 +198,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-MON-025: The notional gate SHALL be the only authority that opens a notional cloud seat.
 - R-MON-026: A setup guide SHALL install the daemon, watchdog, hygiene, and seat-watch units by manual steps.
 - R-MON-027: The daemon SHALL apply policy and configuration changes at the next tick without a restart, SHALL keep the last good policy and report the error on an invalid edit, and SHALL report restart-only settings as pending.
-- R-MON-028: The working-agent count SHALL include each seat's running and waiting subagents, read read-only from the TUI's own records, and SHALL be `unknown`, never 0, when they cannot be read.
+- R-MON-028: The working-agent count SHALL include each seat's running and waiting subagents, read read-only from the TUI's own records, and SHALL be `unknown`, never 0, when they cannot be read; running subagents SHALL count for the gate, alarm, outcome check, lane use, and refusing a seat start at the lane limit, and waiting ones only for the gate, alarm, and outcome check until `subagents.waiting_seconds` (default 7200) passes.
 
 ## Budget Requirements
 

@@ -126,7 +126,7 @@ Free text stays free text only in message bodies, card questions and answers, qu
 A reason a thing was refused or skipped is a closed code, and the remedy is a separate field.
 A record that tells the reader to run something gives `command` as an argument list and any id as its own field.
 
-Error record: `code` (closed list in `assets/error-codes.yaml`, with default message and exit code), `message` (one sentence), `subject`, `candidates`, `remedies` (`label`, `command`), and `retryable`.
+Error record: `code` (closed list in `assets/error-codes.yaml`, with default message and exit code; its members include `session_pending`, `needs_trust`, `agent_not_ready`, `exit_not_confirmed`, and `no_input_frame`), `message` (one sentence), `subject`, `candidates`, `remedies` (`label`, `command`), and `retryable`.
 When standard error is a terminal, a failed command also prints `Error: <message>; exit <code> (<reason>)` there; otherwise nothing is written to standard error.
 A tool writes no banner, colour, or progress except to a terminal; the tools write none.
 
@@ -360,7 +360,7 @@ It never guesses from shape, key names, or file names; a file that fails to pars
 One exception (Q-COMPAT4, Q-ROLES): a fleet config whose `agents` map has entries and no `role` key in any of them is old despite its header.
 An old file fails with `old_format`, exit 11, `subject` the path, and a remedy naming `agent-fleet-migrate`; the file is unchanged, never repaired, locked, or copied.
 The monitor reports an old file as the degraded condition `old_format_file` and keeps running, exiting 11 only for its own policy or state file.
-The repository holds no code that converts or reads an old format and has no second reader; it publishes the schemas (above), which have no exemption for migrated records, so a migrated file with a gap fails like any file (R-LIB-042).
+The repository holds no code that converts or reads an old format and has no second reader; it publishes the schemas (above), which have no exemption for migrated records, so a migrated file with a gap fails like any file (R-LIB-041).
 
 ## YAML Lite and Schema Lite
 
