@@ -41,7 +41,9 @@ Keys in order: `letter` (uppercase letters, tool-assigned `A` to `Z`, `AA`, ... 
   A `note` is an agent's note to the operator, with no options, and its `note` record holds `level`, `link`, and `captain`.
   `type` is the only type field: no card-level `kind` (OQ-14).
   `blocking` (default false) marks a card that blocks work (the old kind `blocked` is `blocking: true`; the old kind `note` is type `note`).
+- Option ids are uppercase letters assigned in order (`A` for the first `--option`, `B` for the second).
 - Sessions: `add --session NAME` gives the next ask label (`Q1`, `Q2`, ...); `--parent LETTER` makes a sub-question labelled `Q7a`... (up to 26, no deeper nesting, same session); `--follows LETTER` records a follow-up, which takes the next top-level label inside a session.
+  A `--session` given with `--parent` must name the parent's session.
   A label never changes, and ask order sorts by number then letter.
 - A ruling number is `meta.last_ruling + 1`, stored in the same write, assigned only to operator rulings, never reused or changed; a superseded card keeps its answer and number.
   An optional `answer.record` cites an external record.
@@ -96,7 +98,8 @@ A request that sets contradictory values in one call (such as `--revisit-at` wit
   An `interim` card is listed as open.
 - `archive [LETTER ...]` sets `archived_at` on resolved cards (all resolved without it when no letters; an unresolved or already archived named card is refused); `followed-up LETTER ...` sets `followed_up_at` and refuses an unresolved card.
 - `is_open(card)` and `is_resolved(card)` read only `status`; resolved means `answered`, `withdrawn`, `superseded`, or `duplicate`; fleet tools reach them through `require_skill("decision-log")`; a missing status fails the schema.
-- `check LETTER` prints `status` and a `result`: `open` (open, a fresh `interim`, or a not-yet-due `deferred`; exit 0), `deferred_due` (exit 1), `interim_stale` (an `interim` older than the age limit since its last status change; exit 1), `answered` (0), `closed_without_answer` (0), `missing` (error `card_missing`, exit 1).
+- `check LETTER` prints `status` and a `result`; an exit 1 with an error record (a missing file, a wrong log, or no work root in strict mode) means the check itself failed, and the caller reports it and never reads it as "no blocker".
+  The results are `open` (open, a fresh `interim`, or a not-yet-due `deferred`; exit 0), `deferred_due` (exit 1), `interim_stale` (an `interim` older than the age limit since its last status change; exit 1), `answered` (0), `closed_without_answer` (0), `missing` (error `card_missing`, exit 1).
   Only `answered`, `closed_without_answer`, and `missing` mark a blocker stale; an interim or deferred card reads as open for a blocker ledger.
   The age limit is `--interim-max-age-seconds`, then `DECISION_LOG_INTERIM_MAX_AGE_SECONDS`, default 604800 (OQ-07).
 

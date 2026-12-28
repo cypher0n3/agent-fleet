@@ -39,7 +39,7 @@ Traces To: R-META-003
 The children are the `[submodule "<name>"]` entries of `<meta.path>/.gitmodules`; the name is the last component of the path, and two children ending the same are a configuration error naming both.
 The inventory is read live, never stored.
 `inventory` prints `items` of `name`, `path`, `initialized`, and `target_branch` (the entry's `branch`, else `main`); an uninitialized child stops the tools that need it with a pointer to the `sync` recipe.
-When the child has an `origin`, the tools fetch it and use `origin/<branch>` as the tip.
+When the child has an `origin`, the tools fetch it, naming an explicit refspec after `--` so a `.gitmodules` branch value can never become a git option, and use `origin/<branch>` as the tip.
 A `branch` starting with `-` or rejected by `git check-ref-format --branch` is refused with `invalid_branch` (exit 1) before any git call.
 A task's `repos` may name the meta repository; every other name must be a child.
 

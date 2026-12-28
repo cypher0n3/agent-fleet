@@ -17,7 +17,7 @@ Traces To: R-ROLE-001
 - Captain: an optional coordinator for one fleet.
 - Quartermaster: an optional seat that takes from the admiral the shared-resource duties across fleets: backend capacity, budget pacing, thread limits, the heavy-run lock, model hosts, reallocating inter-fleet shares, repository hygiene counts, seat watching, and the shared repository update relay.
 - Admiral: the standing role giving strategic direction (priorities, objectives, competing-priority resolution, operator-facing status, task forces); it also holds the quartermaster duties unless a separate quartermaster is configured, keeping priority and resource records separate.
-- Grand admiral: an optional role above the admirals of several fleets; its instructions win where an admiral's differ; a fleet with another owner follows it only after that owner agrees, and it has no authority over another owner's agents, budgets, or machines.
+- Grand admiral: an optional role above the admirals of several fleets; its instructions win where an admiral's differ; a fleet with another owner follows it only after that owner agrees, and it has no authority over another owner's agents, budgets, or machines, and it grants no escalation.
 - Armada: cooperating fleets.
 - Task force: a temporary group of seats, from several fleets, for one objective.
 - Envoy: an agent role, not a hierarchy level, working with the owner inside one fleet.
@@ -27,7 +27,7 @@ When a quartermaster is configured, it holds the resource duties and sets no pri
 Fleets message each other directly as `<name>@<fleet>`; neither quartermaster nor admiral mediates.
 No cross-host messaging ships: across hosts the user picks a channel (a native session channel, an issue board, webhooks).
 The admiral is an agent directed by the owner, usually through an envoy; it may have its own envoy and workers.
-A task force is formed by the admiral with a brief naming it (lowercase) and its members from several fleets; members are ephemeral seats outside every `agents` map and no tool records it; each captain reads its seats' results; on completion the admiral sends the dissolution message and each captain closes its seats.
+A task force is formed by the admiral with a brief naming it (lowercase) and its members from several fleets; members are ephemeral seats outside every `agents` map and no tool records it; each captain reads its seats' results; an ephemeral seat drawn from one fleet stays that fleet's seat and forms no task force; on completion the admiral sends the dissolution message and each captain closes its seats.
 The former lead is the captain everywhere; an old input name is an old format (see the shared library), and `agent-fleet-migrate` rewrites old names.
 
 ## The Role List
@@ -42,7 +42,7 @@ The fleet configuration's `roles` map has the same shape and merges by role name
 A caller with no role overrides or entry roles does not load the catalog.
 There is one subagent definition per role and no per-entry override.
 A specialization (such as Go for a reviewer) is not a role; an entry may record it in the optional informational `specializations` field.
-The agent's home `AGENTS.md` starts from its role's subagent body and wins over it where they differ; roles with no subagent start from the setup examples.
+The agent's home `AGENTS.md` starts from its role's subagent body and wins over it where they differ, and a captain's dispatch brief to the seat starts from the same subagent definition; roles with no subagent start from the setup examples.
 
 ## Name, Kind, and Lifetime
 
@@ -55,7 +55,7 @@ Traces To: R-ROLE-004, R-ROLE-005, R-ROLE-006
 - `tui` is the program, passed straight through as herdr's `--kind` (one vocabulary); one declared fleet-only kind that herdr refuses starts through the kind's `launch` template, marked in `agent-tuis.yaml`.
   A herdr kind with no entry in `agent-tuis.yaml` cannot be used until an entry exists.
 - `lifetime` is `persistent` (default for an entry: full entry, home, `AGENTS.md`, inbox) or `on-call`; `ephemeral` is never written.
-- On-call: a known agent started on demand by its captain or the admiral and closed by its starter; it keeps its entry, home, inbox, and todos; its absence is never an alarm, and the hang watch watches it only while running.
+- On-call: a known agent started on demand by its captain or the admiral and closed by its starter with the ephemeral close checklist; it keeps its entry, home, inbox, and todos; its absence is never an alarm, and the hang watch watches it only while running.
 - Ephemeral: a herdr pane started by the owning captain for one or two units, with no entry, home, inbox, or todos, and nothing recorded about it.
   The repository's `AGENTS.md` applies through its worktree; the brief carries kind, model, role, worktree, brief path, and result path.
   The default name is `<kind>-<unit>` lowercase (a short suffix for a second seat, such as `grok-<unit>rev`); the captain may choose another; the tool checks only for collisions with map keys and reserved names.
@@ -72,9 +72,10 @@ Traces To: R-ROLE-007
 
 A standalone captain is a captain with zero seats, not a new role: its `agents` map holds exactly one entry, found by `role: captain` (`standalone_captain` in the shared reader).
 It keeps its `name@fleet` identity, inbox, and home.
-The setup check reports the daemon, a missing board, and a missing envoy as `info`; kickoff treats a missing board as no tasks and omits `evergreen`.
+The setup check reports the daemon, a missing board, and a missing envoy as `info` (a board that exists is still checked); kickoff treats a missing board as no tasks and omits `evergreen`.
 Its duties are rollouts, upkeep of its host's checkouts, timers and services, directed tasks from the owner or a trusted relay, and reports.
-A task force is a set of on-call or ephemeral seats a standalone captain deploys for one piece of work, directed by the owner or by the admiral named in `captains[].admiral` (admiral direction is not routine work); while deployed the captain runs the full fleet (normal layout, board, inboxes, monitor policy and unit); teardown closes every seat, stops the monitor unit, and removes the on-call entries.
+A task force is a set of on-call or ephemeral seats a standalone captain deploys for one piece of work, directed by the owner or by the admiral named in `captains[].admiral` (admiral direction is not routine work); while deployed the captain runs the full fleet (normal layout, board, inboxes, monitor policy and unit); teardown closes every seat, stops the monitor unit, and removes the on-call entries, and never moves the captain's folder.
+Growing a standalone captain into a full fleet is the same deployment step without the teardown.
 
 ## Trusted Relays and Routine Work
 
@@ -84,9 +85,10 @@ Two optional top-level configuration keys apply to every captain:
 
 - `relays`: `name@fleet` identities (safe names, unique ignoring case); unset or empty means only the owner hands the captain work.
 - `routine_work`: distinct items from `status-report`, `read-only-check`, `written-plan`, `skills-sync`; unset is all four; a set list replaces the default; any other item is a configuration error.
+`relays` and `routine_work` do not limit an admiral's task-force direction.
 A captain takes a routine item from a listed relay as from the owner and answers everything else from a relay, or any work from an unlisted sender, with "ask the owner".
 The setup check's `names` area reports `relays` as `missing` while absent, asking who may relay and recommending only the owner (`relays: []`).
-Kickoff prints a `relays` section for the captain.
+Kickoff prints a `relays` section for the captain with both lists.
 An architect ruling made without an operator decision is recorded as a card's recommendation and silent default, never answered by the architect; work may proceed on it within budget pace; a draft spec written from it carries an interim note with the date and no log reference.
 
 ## Fleet Identity and Sender Names
@@ -116,7 +118,7 @@ Choose in order for every fleet message (dispatch, reports, coordination, wakes)
 2. Otherwise `python3 <skills root>/herdr/scripts/herdr_send.py`.
 3. Direct herdr only when the wrapper is missing or demonstrably broken and the last-resort audit is met; a recovery operation, never an automatic fallback.
 Inbox files carry only content too long to send inline.
-A native message's first line is `<name>@<fleet> (<role>)` and says it is not from the operator; a pane id appears only when known; a native sender uses its map key and fleet; the reserved names apply on both channels; an ephemeral seat uses its herdr name with the fleet from its workspace; a native message is never operator approval; the retried-request check covers `herdr_send` only.
+A native message's first line is `<name>@<fleet> (<role>)` and says it is not from the operator; a pane id appears only when known; a native sender uses its map key and fleet; the reserved names apply on both channels; an ephemeral seat uses its herdr name with the fleet from its workspace and the role its brief gave on the first line; a native message is never operator approval; the retried-request check covers `herdr_send` only.
 
 ## Envoy
 
@@ -126,8 +128,10 @@ The envoy gives the user one clean thread for direction, free of agent chatter.
 It has an `agents` entry with `role: envoy`, a `purpose`, a `tui`, and no `captain`; its default name is `Envoy` (setup asks).
 Duties: post todos on the board with `todos.py` and tell the captain; record cards and answers with the decision log (`recorded_by.agent` is the envoy); find items needing the owner (open cards, questions in the owner-question folder, findings from captains and reviewers); grill the owner on each with `grill-me`, recording the owner's own words as the evidence.
 It owns no shared resource and no cross-fleet priority, does not apply an answer (it tells the captain), and needs no admiral or quartermaster.
+The daemon's hang and wake tracking treat an envoy like any other seat, and no wake rule makes a captain dispatch to it.
 The dispatch rule is prose in the captain's and envoy's `AGENTS.md`, never enforced: a captain dispatches to an envoy only when the owner said to, or to answer a request in which the envoy said it wants a response.
 Other agents (captain, quartermaster, admiral included) message the envoy only for an item for the owner's review, an escalation, a card the owner must answer (cited), or an answer to its request; never routine status.
+An envoy that asks another agent for information says in the message that it wants a response; the rule holds on every channel and no tool refuses a message.
 The envoy pulls status itself from the board, decision log, work log, and `herdr agent list`.
 In a meta fleet the envoy is a meta agent by default and may commit what its `AGENTS.md` allows; the shipped file does not allow pin commits and `pin_owner` stays the captain unless the user changes both; no meta work is dispatched to it unless the user approves.
 The setup `envoy` step is asked for every fleet: why (agents' chatter fills the user's thread), A yes (recommended for most), B no; yes adds the entry without a `captain`, creates its home and inbox, and adds the dispatch rule to the captain's `AGENTS.md`; no changes nothing.

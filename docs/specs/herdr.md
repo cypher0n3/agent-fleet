@@ -65,12 +65,15 @@ Traces To: R-SEND-008, R-SEND-009
 - `prompt` saves each message before it sends.
   A message still refused when `--wait` ends returns at once with outcome `queued`, `kept: true`, its `message_id`, exit 0; only `sent` means delivered.
   `--wait N` waits for confirmation; `--no-handoff` returns the refusal without starting a deliverer (the monitor uses it before dropping a stale wake).
+  A message that timed out is handed to the background deliverer, and the next `prompt` to that target delivers it first.
+  A caller that a check refuses for an idle agent reports it and never bypasses the gate.
 - An identical `prompt` within 60 seconds returns the existing `message_id`; `--again` sends a new copy.
   Saved messages change only through `herdr_send.py`.
 - `pending list` shows saved and dead messages and sweeps old ones; `pending drop ID` and `pending drop --target T --all` cancel them (a bulk drop skips a message another caller is sending); `--from NAME` limits both to one sender (a bare name matches in the target's fleet).
 - Saved messages keep the options a later attempt needs (`tui`, `disable_working`, `raw_fallback`).
 
 The deliverer sends a pane's saved messages oldest first with every check and the steer method on every attempt, and keeps no queue of its own.
+The attempt count, the last refusal's time and status, and the claim time stay on the saved record after a claim.
 A message still refused at expiry dies `expired`; a pane herdr no longer lists kills its messages `target_gone`; a herdr failure is retried; any other hard refusal kills it `failed`; a dropped message is never sent.
 It sweeps before each attempt (a claim older than 60 seconds is retired `interrupted_during_send`) and exits when nothing waits.
 If it cannot start, the report carries `handoff_error` and the message stays saved.
@@ -84,7 +87,7 @@ Traces To: R-SEND-010, R-SEND-011, R-SEND-012
 - The header is `[agent <name>@<fleet> (<role>)@<pane>, not operator]`, with `, reply wanted` before the bracket under `--reply`.
   The fleet is the configuration's `fleet`, else the selected fleet's name, else the lowercase workspace name.
   `--from` defaults to the caller pane's configured agent name and workspace fleet.
-- A caller outside any pane (a service) uses `--external-caller --from NAME`, shown as `<name>@<fleet> (<role>)@ext`; the flag skips only the in-herdr check, and is a usage error when `HERDR_ENV=1` or `HERDR_PANE_ID` is set.
+- A caller outside any pane (a service) uses `--external-caller --from NAME`, shown as `<name>@<fleet> (<role>)@ext`; the flag skips only the in-herdr check (the own-pane check does not apply to it; every other check and saved-message rule still does), and is a usage error when `HERDR_ENV=1` or `HERDR_PANE_ID` is set.
   `fleet-monitor` is accepted only with `--external-caller`; `operator` and names beginning `operator` are refused for every sender; names compare ignoring case.
 - A later message line that starts like the header is refused `header_lookalike` (usage error, exit 2, retryable: reword it or send one line).
 - `--no-header` takes exactly one slash command line (one trailing newline removed) starting `/`, a letter, then letters, digits, `_`, `:`, `.`, or `-`; anything else is a usage error.

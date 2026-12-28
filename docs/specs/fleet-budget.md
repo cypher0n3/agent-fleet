@@ -325,11 +325,12 @@ An unreadable value is `unknown`, never 0.
 Every wake whose reasons include `work_pending` or `routine_duties` carries a `Backends:` section, built from one reading, with a line for each backend the fleet uses or has a limit on, one for `unassigned`, and `unattributed: agents <n> (<names>)` when seats are unattributed, the names comma-separated in herdr order.
 The heading says: do not dispatch past a limit, count your subagents, and with no spare thread leave ready work queued, which is not idleness.
 Each line shows status, `load x of y` (local), `agents n (m working)`, `limit`, and `spare` (limit minus working, at least 0; `unknown` when unreadable; omitted with no limit; `OVER LIMIT` replaces it; a non-`available` backend shows status and no spare).
-A wake with no backend line keeps only `Working agents: N, minimum M while ready work remains`.
+Every `Backends:` section starts with the line `Working agents: N, minimum M while ready work remains`, including a section that also has backend lines, and a wake with no backend line keeps only that line.
 An unreadable registry gives the degraded warning in place of the section.
-`gates.min_other_agents_working` defaults to 1; it is a floor, backend limits come first, and a full fleet below it is not at fault.
+`gates.min_other_agents_working` defaults to 1; it is a floor, backend limits come first, and a full fleet below it is not at fault, and the under-dispatch alarm and the captain's own alarm step use the same setting and count no full fleet.
 Wake text, the kickoff seed, and the example captain `AGENTS.md` say "within backend limits"; a captain at its limits with ready work asks the quartermaster or escalates and does not exceed the limit.
-A fleet is full when it has a limit or assigned worker and every backend it has a limit on or a worker names has no spare or a status other than `available`; the daemon then holds `work_pending` (logged `work-pending: fleet full`, consuming no cooldown), but not routine-duty or hang reasons.
+A fleet is full when it has a limit or assigned worker and every backend it has a limit on or a worker names has no spare or a status other than `available`; the daemon then holds `work_pending` (logged `work-pending: fleet full`, consuming no cooldown), but not routine-duty or hang reasons; the hourly wake still goes out and lists an empty board when applicable.
+A held reason fires on the first eligible tick after capacity frees if the captain is idle and the low-work state still holds, and a held backlog review fires once after release when the fleet stays below its minimum with no ready work; a wake delivered for another reason meanwhile does not delay the release.
 The low-work wake still goes out when fullness cannot be shown (a worker with no `backend`, an available backend with no limit, or an unreadable limit, count, or registry).
 No setting turns this off.
 
