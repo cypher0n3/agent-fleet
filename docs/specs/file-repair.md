@@ -75,7 +75,7 @@ Drift is repairable only when exactly one meaning is plausible, and the helper r
 - Key order: the keys of a mapping that the kind's schema lists with `properties` move to the schema's order, and a key it does not list keeps its relative order after them.
   The hang watch list and the event log have no key order.
   Each tool that writes a kind with a schema writes its keys in this same order, so a file the current tools wrote is never reported as drift.
-  Key-order drift is repaired on every load that finds it, and each is one `repaired` note whose `what` is `put the keys in the schema's order`.
+  Key-order drift is repaired on every load that finds it, and each is one `repaired` note whose `step` is `key_order` and whose `what` is `put the keys in the schema's order`.
   The [repair copy](#repair-copy) is taken by the write that follows the repair, so a load that does not write takes none.
 - Case of an enumerated value: a string equal, ignoring case, to exactly one `enum` value or `const` of its schema becomes that value.
   A string that equals two is an ambiguity.
