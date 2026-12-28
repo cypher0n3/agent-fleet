@@ -199,7 +199,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-MON-026: A setup guide SHALL install the daemon, watchdog, hygiene, and seat-watch units by manual steps.
 - R-MON-027: The daemon SHALL apply policy and configuration changes at the next tick without a restart, SHALL keep the last good policy and report the error on an invalid edit, and SHALL report restart-only settings as pending.
 - R-MON-028: The working-agent count SHALL include each seat's running and waiting subagents, read read-only from the TUI's own records, and SHALL be `unknown`, never 0, when they cannot be read; running subagents SHALL count for the gate, alarm, outcome check, lane use, and refusing a seat start at the lane limit, and waiting ones only for the gate, alarm, and outcome check until `subagents.waiting_seconds` (default 7200) passes.
-- R-MON-029: A captain wake SHALL list a seat that ends or idles past the hang limit while it holds an `in_progress` claim, with the task id.
+- R-MON-029: A captain wake SHALL list a seat that ends or idles past the stall limit (`stall.seconds`) while it holds an `in_progress` claim, with the task id.
 
 ## Budget Requirements
 

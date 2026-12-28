@@ -360,7 +360,7 @@ It never guesses from shape, key names, or file names; a file that fails to pars
 One exception (Q-COMPAT4, Q-ROLES): a fleet config whose `agents` map has entries and no `role` key in any of them is old despite its header.
 An old file fails with `old_format`, exit 11, `subject` the path, and a remedy naming `agent-fleet-migrate`; the file is unchanged, never repaired, locked, or copied.
 The monitor reports an old file as the degraded condition `old_format_file` and keeps running, exiting 11 only for its own policy or state file.
-The repository holds no code that converts or reads an old format and has no second reader; it publishes the schemas (above), which have no exemption for migrated records, so a migrated file with a gap fails like any file (R-LIB-041).
+The repository holds no code that converts or reads an old format and has no second reader; it publishes the schemas (above), which have no exemption for migrated records, so a migrated file with a gap is damage, not an old format, and fails like any file (R-LIB-041).
 
 ## YAML Lite and Schema Lite
 

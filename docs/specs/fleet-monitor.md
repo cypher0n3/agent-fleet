@@ -56,7 +56,7 @@ A reload that changes a captain's `work_area` or `name` resets that captain's st
 
 ## Hang Watch
 
-Traces To: R-MON-003, R-MON-004
+Traces To: R-MON-003, R-MON-004, R-MON-029
 
 The hang watch is part of the daemon.
 It tracks agents by name, keyed with the pane id: when a name vanishes but a tracked pane persists under a new name the state carries over; when both are gone it is dropped.
@@ -77,7 +77,7 @@ A seat that is gone from herdr is simply no longer watched; ephemeral seats are 
 
 ## Wake Preconditions and Reasons
 
-Traces To: R-MON-005, R-MON-006, R-MON-007, R-MON-029
+Traces To: R-MON-005, R-MON-006, R-MON-007
 
 The preconditions, in order, are these.
 
@@ -294,7 +294,7 @@ Traces To: R-MON-021, R-MON-022
   The `session` record is the only stored record of an agent's session, owned by `fleet_agents.py`, which may create a seat record of only `state: unknown` and `session`.
 - `seat_anchor` (`server_instance`, `pane_id`, `terminal_id`, `tui`, `cwd`, `session`, optional `unrestored`), `captains` (`state`, `backoff`, `pacing`, `hold`, `dispatch`, `routine_duties`, `cadence.hang_at`, `duty_wakes`, `stuck`), `episodes`, and the monitor's `degraded` conditions: `fleet_monitor.py`.
 - `checks` and `wakes` (uncertain wakes: `actor`, `role`, `reasons`, `form`, `file`, `first_attempt_at`, `state`, `outcome`): the daemon, except that `event_log.py` owns a check's `state`, `outcome`, `flagged`, `reset_outcome` and a wake's `state` and `outcome` because `ack` writes them.
-- `degraded` (`<component>.<condition>` to `component`, `condition`, `since`, `subject`, `detail`): the daemon for `fleet-monitor`, `seat_watch.py` for `seat-watch`, `fleet_notify.py` for `notifier`.
+- `degraded` (`<component>.<condition>` to `component`, `condition`, `since`, `subject`, `detail`): the daemon for `fleet-monitor`, `seat_watch.py` for `seat-watch`, `fleet_notify.py` for `notifier`, and `herdr_send.py` for `send`, which holds `profile_drift` only.
 - `notifications`, `notes` (`last_shown`, `held`, `recent`): `fleet_notify.py`; `readings` (per pool `latest`, `latest_ok`, `latest_live`, `latest_settled`, `last_no_drift`, `day_start`, `recent`; a reading holds `read_at`, `result`, `dry_run`, and for ok `type`, `used`, `start`, `resets`, `drift`, `early_reset`, the free-reset values; unreadable holds `error` from `command_failed`, `command_timeout`, `invalid_output`): `meter_reader.py`.
   `notional` (per pool `seats`, `burn_check`, `burn`, the last ten points per hour by model and effort): `fleet_monitor_policy.py`; `send_exceptions`: `event_log.py`; `grants` (`status`, `started_at`, `baseline`): `fleet_backends.py`.
 A reload changing a captain's work area or name removes that captain's record; the old wake file stays protected between removing the old record and writing the new one, and until its wake is abandoned.

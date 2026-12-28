@@ -88,7 +88,6 @@ All commands take `--config`; there is no `init`.
 - `redact --match PATTERN [--force]` (Q-REDACT) finds the entries, appends included, whose text matches the shared matcher's PATTERN.
   Without `--force` it is a dry run: it writes nothing, lists what would change, says it is a dry run, and advises using `--force` only with the operator's explicit direction.
   With `--force` each matching text becomes `[redacted]`; the entry, its citation, and its times stay, and this is the one in-place edit the append-only log allows.
-  Without `--force` it refuses `force_required` (exit 17, `approval_required`) with the corrected command, to run only after the user approves; the tool never adds `--force` itself (the one exception to fixing clear intent).
 - `timezone [NAME --force]` as above.
 - Synonyms (beyond the shared list): for `add`, `add-history`, `append`, `--kind` is `--type` (and for `list` `--append-kind` is `--append-type`); for `append`, `--note` is `--text`; for `list` and `export`, `--since` is `--from` and `--until` is `--to`.
   Free-text switches: the title, `--body`, `--text`.
