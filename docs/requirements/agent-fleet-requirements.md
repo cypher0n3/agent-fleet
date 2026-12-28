@@ -1382,19 +1382,28 @@ These requirements cover registration of named agents detected in the fleet's He
 
 ### R-FLEET-172: Detected Agent Registration
 
-Tools reading Herdr's agent list SHALL add named agents in the fleet's resolved workspaces to the selected agents map when no key matches case-insensitively, except names matching the ephemeral kind-and-unit pattern.
+Tools reading Herdr's agent list SHALL handle a named agent in the fleet's resolved workspaces that matches no key of the agents map case-insensitively as an ephemeral agent, recording it in the temporary agents record and never adding it to the agents map, except names matching the ephemeral kind-and-unit pattern.
+A recorded detected agent SHALL be removed when its seat is gone.
+
+Amended by: Q-REG.
 
 ### R-FLEET-173: Detected Entry Fields
 
-An automatically added entry SHALL contain the detected Herdr kind and `lifetime: persistent`, and omit `role`.
+A recorded detected agent SHALL hold the fleet, the agent name, the pane, and the start time of a temporary agent, and no role, so no entry without a role exists in the agents map.
+
+Amended by: Q-REG.
 
 ### R-FLEET-174: Registration Writes
 
-Automatic registration SHALL modify only the selected fleet mapping in an existing selected configuration.
+Automatic detection SHALL write only the temporary agents record and SHALL NOT modify any fleet configuration.
+
+Amended by: Q-REG.
 
 ### R-FLEET-175: Detected Agent Roles
 
-The setup check SHALL ask for the role of an automatically detected persistent agent whose entry has no role.
+The setup check SHALL list each detected agent that is not in the agents map as an informational ephemeral finding, not as a missing item, and SHALL name the `entry add` command with a role that makes it permanent.
+
+Amended by: Q-REG.
 
 ## Decision Provenance Requirements
 
