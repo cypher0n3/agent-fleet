@@ -35,16 +35,33 @@ class Duties:
 
 
 @dataclass(frozen=True)
+class Pacing:
+    """The wake pacing: the cooldown, the hourly cap, and the ticks an unchanged draft is held before a card."""
+
+    cooldown_seconds: int = 300
+    max_prompts_per_hour: int = 6
+    stuck_input_ticks: int = 5
+
+
+@dataclass(frozen=True)
+class NoIdle:
+    """The no-idle ladder's windows: the outcome window and the hours between missing-captain re-fires."""
+
+    window_minutes: int = 10
+    refire_hours: int = 4
+
+
+@dataclass(frozen=True)
 class Policy:
     """The policy values the loop reads: the tick, the pacing limits, the duties cadence, and the captains."""
 
     tick_seconds: int = 60
-    cooldown_seconds: int = 300
-    max_prompts_per_hour: int = 6
+    pacing: Pacing = Pacing()
     duties: Duties = Duties()
     max_log_entries: int = 2000
     captains: tuple[str, ...] = ()
     hang: hang_watch.Settings = hang_watch.Settings()
+    no_idle: NoIdle = NoIdle()
 
 
 @dataclass(frozen=True)

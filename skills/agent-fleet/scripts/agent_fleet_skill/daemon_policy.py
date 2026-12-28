@@ -14,7 +14,7 @@ from agent_fleet_lib import fleet_config, yaml_subset
 
 from . import hang_watch
 from .daemon_loop import PolicyInvalid
-from .daemon_ports import Duties, Policy
+from .daemon_ports import Duties, NoIdle, Pacing, Policy
 
 
 def _integer(source: object, keys: tuple[str, ...], default: int | None) -> int | None:
@@ -43,8 +43,12 @@ def read(environ: Mapping[str, str], fleet: str) -> Policy:
     defaults = Policy()
     return Policy(
         tick_seconds=_integer(document, ("tick_seconds",), defaults.tick_seconds),
-        cooldown_seconds=_integer(document, ("prompting", "cooldown_seconds"), defaults.cooldown_seconds),
-        max_prompts_per_hour=_integer(document, ("prompting", "max_prompts_per_hour"), defaults.max_prompts_per_hour),
+        pacing=Pacing(_integer(document, ("prompting", "cooldown_seconds"), defaults.pacing.cooldown_seconds),
+                      _integer(document, ("prompting", "max_prompts_per_hour"), defaults.pacing.max_prompts_per_hour),
+                      _integer(document, ("prompting", "stuck_input_ticks"), defaults.pacing.stuck_input_ticks)),
+        no_idle=NoIdle(
+            _integer(document, ("no_idle", "outcome_window_minutes"), defaults.no_idle.window_minutes),
+            _integer(document, ("no_idle", "missing_captain_refire_hours"), defaults.no_idle.refire_hours)),
         duties=Duties(_integer(document, ("prompting", "duty_seconds"), defaults.duties.seconds),
                       _integer(document, ("prompting", "check_in_delay_bound_seconds"), None)),
         max_log_entries=_integer(document, ("log", "max_entries"), defaults.max_log_entries),

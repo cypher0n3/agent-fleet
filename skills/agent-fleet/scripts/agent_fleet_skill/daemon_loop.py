@@ -405,7 +405,7 @@ class Daemon:
     @staticmethod
     def _cooling(work: Assessment, policy: Policy, now: datetime) -> bool:
         last = work.record.get("pacing", {}).get("last_wake_at")
-        return last is not None and now - time_forms.parse(last) < timedelta(seconds=policy.cooldown_seconds)
+        return last is not None and now - time_forms.parse(last) < timedelta(seconds=policy.pacing.cooldown_seconds)
 
     @staticmethod
     def _limited(work: Assessment, policy: Policy, now: datetime) -> bool:
@@ -413,7 +413,7 @@ class Daemon:
             return False
         recent = [item for item in work.record.get("pacing", {}).get("wakes", [])
                   if now - time_forms.parse(item) < HOUR]
-        return len(recent) >= policy.max_prompts_per_hour
+        return len(recent) >= policy.pacing.max_prompts_per_hour
 
     # -- the send ----------------------------------------------------------------------------------------------
 

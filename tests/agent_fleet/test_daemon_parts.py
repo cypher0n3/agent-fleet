@@ -113,9 +113,9 @@ class PolicyTests(DaemonCase):
         self.write("tick_seconds: 90\nprompting:\n  cooldown_seconds: 10\n  check_in_delay_bound_seconds: 7\n"
                    "log:\n  max_entries: 5\ncaptains:\n  - name: captain\n  - name: second\n")
         policy = daemon_policy.read(self.env, "demo")
-        self.assertEqual((policy.tick_seconds, policy.cooldown_seconds, policy.duties.delay_bound_seconds,
+        self.assertEqual((policy.tick_seconds, policy.pacing.cooldown_seconds, policy.duties.delay_bound_seconds,
                           policy.max_log_entries, policy.captains), (90, 10, 7, 5, ("captain", "second")))
-        self.assertEqual((policy.max_prompts_per_hour, policy.duties.seconds), (6, 14400))
+        self.assertEqual((policy.pacing.max_prompts_per_hour, policy.duties.seconds), (6, 14400))
         self.assertEqual(daemon_policy.reader(self.env, "demo")().tick_seconds, 90)
 
     def test_the_hang_watch_values_are_read_and_default(self):
