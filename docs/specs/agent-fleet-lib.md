@@ -139,8 +139,18 @@ Long output.
 `emit(document, out, tool, env)` writes the document, or when it is over 200 lines saves it to `<tool>-<random>.txt` in `agent-tool-output-<uid>` under `$TMPDIR` (else the system temporary folder), mode 0700 (a folder the user owns with looser permissions is reset; a symlink, non-folder, or foreign-owned folder is refused), and prints `output: {saved_to, lines}` and `summary`.
 When the file cannot be written, `emit` prints the whole document with an `output_not_saved` note.
 Each save deletes saved files older than 30 days; `AGENT_TOOL_OUTPUT_DAYS` (integer at least 1) replaces the 30, and any other value gives a `source_ignored` note.
-A listing helper set provides `--all` (alias `--full`), `cap(items, show_all)` (20 items, reporting `left_out` and a `remedies` record to rerun with `--all`), `triage` (problems first, fine items counted, shown only with `--all`, never capped), and `summary(text, counts, hidden)`.
-Adopting commands: kickoff, setup check, `agent check`, every `list`, `refs`, fleet search, and `pending list`.
+A listing helper set provides `--all` (alias `--full`), `cap(items, show_all)` (the first 20 items in their original order, reporting `left_out`, a `remedies` record to rerun with `--all`, and an optional pointer in `source`), `triage` (problems first in their original order, fine items counted in first-appearance order whether or not `--all` is set, shown only with `--all`, never capped), and `summary(text, counts, hidden)` (`hidden` only when above zero).
+The adopting commands are these.
+
+- kickoff (caps todo `items` and inbox `unread` with their paths as pointers).
+- setup check (`missing` and `wrong` are problems; `fine` counts follow `items`).
+- `agent check` (`unlisted`, `wrong_kind`, and `wrong_home` are problems; `fine` counts follow `differences`).
+- every `list` (task listing caps whole task blocks with the board path as pointer; decision listing caps cards with the log path as pointer, sub-questions staying inside their parent; work-log listing caps after `--limit` with no pointer; agent-mail listing wraps capped entries in `items` with the inbox path, and `--all` includes `read/`; budget listing wraps them in `records` with the records file, and `--all` includes ended, expired, and superseded records).
+- `refs`.
+- fleet search.
+- `pending list` (caps each pane's `waiting`, `dead`, and `sent` lists separately, summarizing counts first).
+`event_log.py` prints exactly one line per call.
+A cleanup of saved output deletes only matching regular files by modification time, and a listing or deletion failure gives a note without failing the command or losing the output.
 
 ## Exit Codes
 
@@ -169,7 +179,7 @@ A check command whose findings need attention exits 1 with the findings in the d
 
 ## Tolerant Input
 
-Traces To: R-LIB-030, R-LIB-031, R-LIB-032, R-LIB-033, R-LIB-034
+Traces To: R-LIB-030, R-LIB-031, R-LIB-032, R-LIB-033, R-LIB-034, R-LIB-036
 
 The golden rule: when intent is clear, fix the input and report each fix as a note; refuse only real ambiguity, and then with an error that names the candidates and a corrected example (OQ-05).
 Repair is deterministic and each step resolves to exactly one target.
@@ -178,36 +188,48 @@ Forbidden: fuzzy matching other than `close_match`, invented values, guessed def
 A refusal is retryable and carries `reason`, `steps_tried`, and `candidates`.
 
 Close match (Q-DYM, Q-DYM-2).
-Candidates are `difflib.get_close_matches(value, choices, n=5)`; a closed list of 12 or fewer entries lists whole.
+Candidates are `difflib.get_close_matches(value, choices, n=5)` (for an unknown switch, over the command's declared switches); a closed list of 12 or fewer entries lists whole.
+Case is folded first.
 A value is applied only when it is at least 5 characters and exactly one candidate is one edit away (insert, delete, substitute, or adjacent swap), on any command, as a `repaired` note with `step: close_match`.
 Two candidates one edit away refuse.
 Destructive fields never take it: ids, delete and remove targets, agent and fleet names, and `--force`.
 
 Argument rewrite.
-`TolerantParser` (an `argparse` subclass, `allow_abbrev=False`) rewrites the vector in order: (1) fold command names ignoring case and descend; (2) replace a synonym switch (tool-wide or command table) by its canonical switch, leaving a canonical switch alone; (3) relocate a switch that exactly one level of the command path declares to that level's position.
-(4) when a switch moved and its occurrences differ, refuse naming both values, and when they are equal collapse them with a `dropped` note.
-Each replacement is a `normalized` note.
+`TolerantParser` (an `argparse` subclass, `allow_abbrev=False`) rewrites the vector in order: (1) fold command names ignoring case and descend; (2) replace an alias or synonym switch (see Switch aliases below) by its canonical switch, leaving a canonical switch alone; (3) relocate a switch that exactly one level of the command path declares to that level's position.
+(4) when a switch moved and its occurrences differ, refuse naming both values, and when they are equal collapse them with a `dropped` note (collapse notes come before relocation notes).
+Every changed token gets its own `normalized` note, and a relocated switch's note names its new position.
+Scanning for the command path stops at a bare `--` and at the first non-command positional; `-` is a positional, and a negative number is never taken as a switch value during rewriting.
 A prefix of a switch is never expanded.
 Choice values and card letters fold ignoring case (`fold_choice`, `fold_letter`; `alpha:c` becomes `alpha:C`).
 `correct_choice` resolves an open-ended value by exact, case, separator, alias, then `close_match`.
 
-An unknown switch on a command that changes anything is refused, however close the name: error `unknown_switch`, exit 2, retryable, with close names as candidates only (BR-02); stripping a mistyped `--dry-run` would run the change.
-A command that changes nothing strips an unknown switch with an `unknown_key_stripped` note.
+Switch aliases (Q-ALIAS).
+The shared parser accepts, for every switch of every tool, a word-order swap (`--description-append` for `--append-description`), a singular or plural form (`--add-tag` for `--add-tags`), and a name from the shared synonym list (such as `--desc`, `--msg`, `--rm`, `--del`); the list is one shared asset, `assets/aliases.yaml`, and holds tool-wide and per-command tables, and a command table wins over the tool-wide one.
+Help and usage name only the canonical switch.
+An alias that matches two switches is refused as ambiguous, with both as candidates, and anything else unmatched gets the did-you-mean candidates of the close-match rule.
+Each accepted alias is a `normalized` note.
+
+An unknown switch on a command that changes anything is refused before anything else, however close the name: error `unknown_switch`, exit 2, retryable, `subject` the unknown token, with close names as candidates only (BR-02) and a corrected remedy when exactly one synonym or alias resolves it; stripping a mistyped `--dry-run` would run the change.
+A command that changes nothing strips an unknown switch together with its value and emits exactly one `unknown_key_stripped` note before the read.
 
 Usage errors go through the parser's `error` (including a missing derived default and a conflict) and print a record with `usage`, `message`, and a `remedies` command: the rewritten vector with each unrecognised switch removed, a rejected choice shown as `<a|b|c>`, a rejected value as `<NAME>`, each missing required switch appended as `--switch <NAME>`, shell-quoted for display.
+Invalid values and missing required arguments keep the parser's wording.
+In the corrected example an unrecognised switch's following value is dropped, `stray_switch` joins unrecognised positional words into one value at the first occurrence, a missing positional is `<NAME>` like a missing required switch, and a derivable switch counts as present unless its derivation produced no value; with no command path found the remedy is `<prog> <a|b|c>`, and an example holding placeholders is a template, not a runnable command.
 Every argument error is exit 2.
 
 Free text and times.
-In a free-text switch each `\n` (not preceded by a backslash) becomes a line feed with a `normalized` note, except values read from a file or standard input.
-Text that must stay on one line (event `detail`, raw-path `--text`) folds each run of line breaks to ` / ` with a `folded_breaks` note, and a non-printable character is refused; `one_line()` makes text from herdr, panes, or boards one inert line.
-`parse_timestamp` accepts `YYYY-MM-DD` then `T`, `t`, or a space, `HH:MM[:SS[.fraction]]`, and an optional zone (`Z`, `+HH:MM`, `+HHMM`, `+HH`), anything `datetime.fromisoformat` accepts with a time part, and reads a missing zone as UTC; a date alone or an impossible value is a usage error naming the accepted form.
+In a free-text switch each `\n` (not preceded by a backslash) becomes a line feed, before any other rule of the tool, with one `normalized` note per changed switch, except values read from a file or standard input; history stores the converted value.
+Text that must stay on one line (event `detail`, raw-path `--text`) folds each run of line breaks together with the spaces and tabs beside it to ` / ` with a `folded_breaks` note, drops a run at either end, and refuses a value left empty or holding another non-printable character; `one_line()` makes text from herdr, panes, or boards one inert line by replacing every control character and every maximal run of line breaks, spaces, and tabs with one space and trimming both ends.
+`parse_timestamp` strips surrounding whitespace and accepts `YYYY-MM-DD` then `T`, `t`, or a space, `HH:MM[:SS[.fraction]]` (one to nine fraction digits, dropped; a missing second is `00`), and an optional zone (`Z` or `z`, `+HH:MM`, `-HH:MM`, `+HHMM`, `+HH`), anything `datetime.fromisoformat` accepts with a time part, and reads a missing zone as UTC.
+A value whose UTC conversion falls outside years 1 through 9999 is a usage error; a date alone or an impossible value is a usage error naming the accepted form.
 It returns the host's local offset, written to the second; a non-canonical input gives a `defaulted` note.
-`--at` (backdating) takes a timestamp or a date (start of the UTC day) and must not be in the future.
+`--at` (backdating; metavar `TIMESTAMP`; on decision-log `add` and task `add`, `update`, `done`, and `start`) takes a timestamp or a date (start of the UTC day) and must not be in the future; a backdated value gets no clock-skew allowance.
 A derivable switch is declared not required and filled from the source its tool names, with a `defaulted` note; with no source, the usage error follows.
 
 Retried commands.
-A repeat that is exactly the first command changes nothing and reports a `dropped` note naming the item, decided under the lock, only when the caller gave no id or key:
-decision-log `add` with the same open card (type, question, options in order); task `add` with the same parent and trimmed title and a status that is not `done` or `cancelled`; herdr `prompt` (not from `fleet-monitor`) with the same `from_name` and `text` waiting or delivered in the last 60 seconds and at least 20 characters after the header (`--again` skips the match).
+A repeat that is exactly the first command changes nothing and reports a `dropped` note naming the item, decided under the lock after option cleaning, only when the caller gave no id or key:
+decision-log `add` with the same open card (type, question, options in order) returns `created: false`, the existing letter, and exit 0, and with `--at` matches only a historical card with the same `created`; task `add` with the same parent (the root when none) and trimmed title and a status that is not `done` or `cancelled` returns the existing `id` with `created: false`, and with `--at` matches only a historical task with the same `created`.
+Herdr `prompt` (not from `fleet-monitor`) with the same `from_name` and `text` waiting or delivered in the last 60 seconds and at least 20 characters after the header (`--again` skips the match) reports the existing `message_id`, waits for that message's delivery when it is waiting, and sends nothing, reports `sent`, and exits 0 when it was delivered (the delivered record stays until the one-hour delivered-record sweep).
 
 ## Command Input
 
@@ -215,20 +237,26 @@ Traces To: R-LIB-035
 
 `run_with_input(run, argv)` gives every tool document input once.
 
-- `--input FILE`, `--input -` (waits for the whole stream), a document path as the first positional (only for a tool with subcommands, or with no positionals, and only when it names an existing file), or a document piped on standard input.
-  Standard input holding one line that names an existing file reads that file.
-  `--input` is a root switch of every tool and never a document key.
-- Standard input is read without `--input` only when the command line names no operation and no document, and input is a pipe or a redirected file, never a terminal; with no data within the wait (default 2 seconds; `stdin_wait_seconds` in `${XDG_CONFIG_HOME:-~/.config}/agent-fleet/cli.yaml`; env `AGENT_FLEET_CLI_STDIN_WAIT_SECONDS`; a bad value gives a `source_ignored` note and the next source) the tool goes on silently.
+- `--input FILE`, `--input -` (waits for the whole stream), a document path as the first positional (only for a tool with subcommands, or with no positionals, and only when it names an existing file), or a document piped on standard input; a document is YAML or JSON.
+  Standard input holding one line that names an existing file reads that file; one line naming no file is still parsed as a document.
+  `--input` is a root switch of every tool, listed in its help and usage, removed before any bare `--`, and never a document key; a `--file`-style switch names the tool's own file and is never document input.
+  A tool with no subcommands accepts a document holding its options alone.
+- Standard input is read without `--input` only when the command line names no operation and no document, and input is a pipe or a redirected file, never a terminal.
+  With no data within the wait, or only whitespace before the stream ends, (default wait 2 seconds; `stdin_wait_seconds` in `${XDG_CONFIG_HOME:-~/.config}/agent-fleet/cli.yaml`; env `AGENT_FLEET_CLI_STDIN_WAIT_SECONDS`; a negative, non-numeric, or unparsable value gives a `source_ignored` note with the source and the rejected value in `from`, and the next source is used) the tool goes on silently; once data arrives within the wait, the stream is read to its end.
+  Whether the command line names an operation is decided from the command line before standard input is touched.
 - The document is a mapping of subcommand to options, nested for nested subcommands, or a list of one-key mappings for repeats; a subcommand given on the command line takes the options alone.
-  An option key is a long name without dashes (underscore equals hyphen), any accepted spelling or synonym, or a positional's name; a list repeats the option (or fills `nargs`); `true`/`false` set a flag or its `--no-` form; `null`, a mapping, or a list holding a mapping is a wrong type except for `takes_mapping` options.
+  An option key is a long name without dashes (underscore equals hyphen), any accepted spelling or synonym, or a positional's name (resolved through the operation's command and its parents, command synonyms before tool-wide ones, then positional metavar or destination names ignoring case).
+  Subcommand keys match ignoring case, and two keys naming the same option, a synonym and its canonical name included, are a batch problem; a list repeats the option (or fills `nargs`); `true`/`false` set a flag or its `--no-` form; `null`, a mapping, or a list holding a mapping is a wrong type except for `takes_mapping` options, which receive each mapping as JSON text.
   Command-line switches override document keys, which follow flag, then document, then environment, then configuration file, then default.
-- Every operation is parsed by the tool's own parser before any runs; any problem fails the whole batch with exit 2, listing every problem by operation position, key, and cause (no notes recorded in the check pass).
+- Every operation is parsed by the tool's own parser before any runs; any problem fails the whole batch with exit 2, listing every problem by operation position, subcommand, key, and cause (error `subject` the position and command, none for a whole-document error; no notes recorded in the check pass).
+  The named tools preflight their after-parse checks (kickoff is exempt, because its identity check needs configuration and the working directory), and a file-dependent check fails only its own operation.
   Operations run in order and the first failure skips the rest.
   A tool with after-parse checks sets `checks_after_parse=True` and calls `arguments_checked()`.
 - The result is `operations: [{op: "<n> <command>", status: done|failed|skipped, reason?, exit_code?, output?}]`; exit 0 when all are done, else the failing operation's code.
-  A failed operation's `reason` is its error record's `code`, or `<type>: <text>` with exit 1 for an unhandled built-in error family; `ToolError` is the base class of tool errors, and no catch-all handler exists.
+  A failed operation's `reason` is its error record's `code`, or `<type>: <text>` with exit 1 for an unhandled built-in error family; `ToolError` is the base class of tool errors, the handled families run from `ArithmeticError` through `ValueError`, a reason that cannot be determined is `reason: unknown` with the exit code, and no catch-all handler exists; the batch helper captures both output streams and carries each operation's notes and error record into the result.
 - A tool that takes a message on standard input declares its message switches (`herdr_send.py`: `--text`, `-`, `--file`; `fleet_notify.py note`: `--body`, `-`).
-  Without a message switch, piped input is a document only when it is a mapping whose keys are all known options and one names the message; anything else is the message itself with a `normalized` note.
+  A message switch or its synonym leaves standard input unread, and `-` reads it fully with no wait and no note.
+  Without a message switch, a message-taking command reads piped input under the normal wait even when the command line names an operation, and it is a document only when it is a mapping whose keys are all known options and one names the message; anything else is the message itself with a `normalized` note naming standard input as the source.
   A terminal is read only by `-`.
 - Not covered: undoing finished operations, and continuing after a failure.
 
@@ -320,9 +348,25 @@ A waiter fails with `lock_timeout` (30 seconds by default), changing nothing; on
 Readers take no lock.
 Lock states: `free`, `held`, `stale` (sidecar mode only), `breaking`; transitions `acquire`, `release`, `age_exceeds_limit`, `waiter_claims_breaker`, `sidecar_removed`, `breaker_acquires`.
 
+## Live Configuration
+
+Traces To: R-LIB-064
+
+A long-running tool picks up changes to its policy and configuration files without a restart.
+It watches the files with the platform's file watches and coalesces a burst of change events into one reload after a short fixed quiet period; where watches are unavailable it polls each file's modification time and size at a fixed short interval instead.
+A reload reads and validates the whole new content first and applies it as one generation, so no reader sees a half-applied change.
+A file that fails validation changes nothing: the last good generation keeps running and the error is reported (a `degraded` condition and a log entry naming the file and the cause) until a later valid edit clears it.
+A setting that only takes effect at start (the schema marks it `restart_only`) is not applied; the tool reports it as pending a restart, naming the key, until the restart.
+A fixed quiet period and polling interval are not policy keys.
+
 ## State Machines
 
-Traces To: R-LIB-060, R-LIB-061, R-LIB-062, R-LIB-063
+Traces To: R-LIB-060, R-LIB-061, R-LIB-062, R-LIB-063, R-LIB-065
+
+Automatic state effects (Q-AUTOSTATE).
+Every tool with a state machine applies a requested transition and also sets or clears the fields the transition implies, reporting each as a note (`step: derived`): leaving `blocked` clears `blocked_reason`, `done` releases the claim, reopening clears what `done` set.
+Each machine's own section lists, per transition, the fields it clears or sets.
+A call that sets contradictory values in one request (such as `--status in_progress --blocked-reason X`) is still refused as a usage error.
 
 Each machine is defined once in a module of its owning skill as `states`, `final`, `transitions` (state to allowed next states with an event name each; `absent` appears only as an entry source), and `waiting` (the limit or action that ends each non-final state with no ordinary exit).
 A state with no way out that is not final is a defect that the table test reports.

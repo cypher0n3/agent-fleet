@@ -86,6 +86,10 @@ It refuses the whole command (Q-DL-1), writing nothing, if any named card is not
 `show` shows both links.
 A refused change is `transition_refused` (retryable, 10).
 
+Field effects of a transition (Q-AUTOSTATE; each is applied in the same write and reported as a `normalized` note with `step: derived`): `deferred` sets `revisit_at`, and a move out of `deferred` clears it, so `revisit_at` is present exactly while `deferred`.
+`interim` sets `interim` (`option`, `reason`, `applied_by`, `at`), and an `answer` that closes it keeps it as audit with its `interim_result`; `answered` sets the answer, evidence, and ruling number; `withdrawn` sets `closed.note` and `closed.at`; `superseded` and `duplicate` set `closed.superseded_by` or `closed.duplicate_of`; every transition appends one history entry.
+A request that sets contradictory values in one call (such as `--revisit-at` with a state other than `deferred`) is refused as a usage error.
+
 - Interim ruling: an agent acting on its own ruling moves the card to `interim` with `interim: {option, reason, applied_by (identity record), at}`; only the owner's answer or `withdrawn`, `superseded`, or `duplicate` closes it, and an answer to a card holding an `interim` carries `interim_result` (`confirms` or `overrides`, else a usage error).
   The monitor never acts on a card's behalf.
 - Deferred: carries `revisit_at`; listing hides it until `revisit_at` passes, then lists it as open with `due: true` (computed, never stored); time never moves it.
@@ -105,16 +109,27 @@ Traces To: R-DL-008, R-DL-009
   Output names the letter, the ask label, and `created: true`, or `created: false` with the letter alone when an unresolved card already holds the key or an open card has the same type, question, and options (a retried add).
 - `promote LETTER [--option ...] [--recommend --reason]`: keeps letter, session, label, context, owner, options, and recommendation unless replaced (options without `--recommend` drop the old recommendation); the result must be a valid decision; refuses a card already a decision or not open.
 - `list`: `cards` of summaries (letter, type, session, ask, owner, status, question, `changed_at`, `revisit_at` and `due` for deferred, `archived`, and for an answered card `quote` and `ruling`).
-  Filters: `--status` (repeatable; `all`; default `open`, `interim`, and `deferred` once `revisit_at` has passed, or every status with `--ruling`, `--session`, or `--key`), `--due`, `--archived`, `--not-archived`, `--key`, `--search PATTERN` (the shared matcher: `-e -F -i -s -S -w -x -v -U`, smart case.
-Over question, context, option texts, key, answer note), `--ruling N`, `--type`, `--session` (ask order), `--since` and `--until` (inclusive bounds on `changed_at`, the last history entry's time, unchanged by archiving; each a timestamp, a UTC date, or a duration such as `24h` read as that long ago).
+  The list filters are these.
+  - `--status` (repeatable; `all`; default `open`, `interim`, and `deferred` once `revisit_at` has passed, or every status with `--ruling`, `--session`, or `--key`).
+  - `--due`.
+  - `--archived`.
+  - `--not-archived`.
+  - `--key`.
+  - `--search PATTERN` (the shared matcher: `-e -F -i -s -S -w -x -v -U`, smart case, over question, context, option texts, key, and answer note).
+  - `--ruling N`.
+  - `--type`.
+  - `--session` (ask order).
+  - `--since` and `--until` (inclusive bounds on `changed_at`, the last history entry's time, unchanged by archiving; each a timestamp, a UTC date, or a duration such as `24h` read as that long ago).
   File order otherwise; a sub-question whose parent is listed goes in the parent's `subquestions`.
   `list --status answered --search TEXT` is the lookup to run before asking the operator again.
 - `show CITATION` (a letter, `<log-id>:<letter>`, ruling citation, or `--ruling N`).
 - `answer LETTER --evidence QUOTE [--evidence-where] [--evidence-when] [--option] [--option-text] [--note] [--by] [--record] [--operator] [--interim-result]`: `answer A B` is read as `--option B`; refuses an answered card (`transition_refused`) and a withdrawn, superseded, or duplicate card.
 - `close LETTER --reason TEXT [--superseded-by LETTER | --duplicate-of LETTER]` withdraws an unresolved card; `close --key KEY --reason TEXT` closes all holders and cannot combine with the other two; a resolved card is refused.
 - `set-status LETTER STATUS [--note] [--option --reason] [--revisit-at]`: the only command for `interim` (needs `--option` and `--reason`, records the caller as `applied_by`), `deferred` (needs `--revisit-at`), and `deferred` back to `open`; finals go through `answer` and `close`.
-- `export --session NAME [--format markdown]` prints Markdown (no `file` or `log`) titled `Resolved Questions` with the intro ``The questions of session `<name>` in decision log `<log id>`, in the order they were asked.``, a `###` heading per card (`####` per sub-question) with its label, in ask order, and.
-  Under each a list of citation, type, status, follows, question, context, owner, options (recommended marked), the reason, the decision or answer with note, ruling citation, who answered, evidence with where and when, replacement links, and the closing note; lists only, one sentence per line; a session with no cards is an error.
+- `export --session NAME [--format markdown]` prints Markdown (no `file` or `log`) titled `Resolved Questions`.
+  The intro is ``The questions of session `<name>` in decision log `<log id>`, in the order they were asked.`` Each card has a `###` heading (`####` per sub-question) with its label, in ask order.
+  Under each is a list of citation, type, status, follows, question, context, owner, options (recommended marked), the reason, the decision or answer with note, ruling citation, who answered, evidence with where and when, replacement links, and the closing note.
+  The output holds lists only, one sentence per line, and a session with no cards is an error.
 - Exit codes follow the shared table; only `check` exits 1 for a result.
   Usage errors cover: a question missing `--owner` or `--context`; `--superseded-by` with `--key`; a bad or future timestamp; option-rule violations (two or more options for a decision, 2 to 26 on add, `--recommend` with `--reason`, a recommendation naming an option); an answer with neither `--option` nor `--note` or that would exceed 26 options; an invalid citation, a citation of another log, a ruling where a letter is needed or the reverse, and an invalid `--log-id`.
   An unknown letter or a status that does not allow the change is not a usage error.

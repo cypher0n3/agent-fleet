@@ -32,6 +32,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-LIB-033: A usage error SHALL show a corrected example, and an ambiguity SHALL stay an error.
 - R-LIB-034: A clear intent SHALL be fixed and reported, escaped line breaks SHALL be read as line breaks, and event text SHALL be folded to one line.
 - R-LIB-035: A tool SHALL accept a document as input, validate a whole batch first, run it in order, stop at the first failure, and give one result per batch, reading piped input only from a pipe or file.
+- R-LIB-036: The shared parser SHALL accept word-order swaps and singular or plural forms of every switch and a shared synonym list, SHALL name only the canonical switch in help, SHALL refuse an alias that matches two switches as ambiguous, and SHALL give did-you-mean candidates for anything else (Q-ALIAS).
 - R-LIB-040: A hand-edited tool-maintained file SHALL be repaired only by deterministic rules, with a copy made first, each repair naming its step, and ambiguous content SHALL never be guessed.
 - R-LIB-041: Old formats SHALL be refused with the fix named, told apart from damage by schema and kind, without hiding the rest of the file set or stopping a long-running tool.
 - R-LIB-050: The YAML subset reader and writer SHALL preserve comments and key order and SHALL reject anything outside the subset.
@@ -42,6 +43,8 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-LIB-061: A watched seat SHALL have one normalized state (`working`, `ready`, `blocked`, `unknown`) with the cause kept.
 - R-LIB-062: A grant SHALL have one stored status (`granted`, `started`, `expired`, `revoked`).
 - R-LIB-063: State SHALL NOT be rebuilt from a log, and counters and times SHALL NOT be states.
+- R-LIB-064: A long-running tool SHALL pick up changes to its policy and configuration files without a restart, SHALL validate the whole new content and apply it as one generation, SHALL keep the last good generation and report the error on an invalid file, and SHALL report restart-only settings as pending.
+- R-LIB-065: A tool with a state machine SHALL apply a requested transition together with the field changes it implies, SHALL report each as a note, and SHALL still refuse a request that sets contradictory values (Q-AUTOSTATE).
 
 ## Safe Send Requirements
 
@@ -104,6 +107,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-TASK-014: Trackers, board settings, user settings, and a config command SHALL be provided, with ref inheritance.
 - R-TASK-015: Listing SHALL show open tasks by default, with filters, order, ready filter, search, and refs rollup.
 - R-TASK-016: Dry run SHALL write nothing and report the change, and output SHALL follow the other tools.
+- R-TASK-017: `todos update` SHALL append or prepend text to a description with a blank line between the old and new text, SHALL set the description when none exists, and SHALL refuse the combination with `--description` (Q-DESC, Q-DESC-2).
 
 ## Agent Fleet Requirements
 
@@ -122,6 +126,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-SETUP-001: A read-only setup check SHALL report every area and drive one setup session.
 - R-SETUP-002: The check SHALL cover the listed areas, scope seats to the fleet, and report an error summary.
 - R-SETUP-003: Setup SHALL ask for agent names and roles, one question at a time, record answers in the configuration, and compare policy captain names with the agents map.
+- R-SETUP-004: The setup check SHALL ask whether to install the optional `agent-relaunch` command into `~/.local/bin` and SHALL remember a refusal (Q-RELAUNCH).
 
 ## Configuration Requirements
 
@@ -144,6 +149,9 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-CFG-017: A trust switch SHALL prove trust on the main checkout before granting trust for a new home.
 - R-CFG-018: A relaunch SHALL move the session to the configured home with checks before the exit, and SHALL copy memory where the kind keeps it.
 - R-CFG-019: An agent SHALL be renamed by one command that plans and checks everything first.
+- R-CFG-020: A user SHALL be able to type `! agent-relaunch`, with no arguments or prompts, in any named herdr agent pane, in a fleet or not, and get the same agent back with a clean context, its model and reasoning level kept, started detached, with one line printed before the quit and, on failure, a shell prompt and the reason (Q-RELAUNCH, Q-RELAUNCH-intent).
+- R-CFG-021: The agent tool SHALL let an agent relaunch itself, and no other action on itself (Q-RELAUNCH).
+- R-CFG-022: Each TUI definition SHALL record where to read the current model and reasoning level and whether `!` runs a shell command, confirmed by its live check (Q-RELAUNCH, Q-RELAUNCH-bang).
 
 ## Monitor Requirements
 
@@ -173,6 +181,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-MON-024: Operator cards, alerts, and agent notes SHALL send desktop notifications with real detail.
 - R-MON-025: The notional gate SHALL be the only authority that opens a notional cloud seat.
 - R-MON-026: A setup guide SHALL install the daemon, watchdog, hygiene, and seat-watch units by manual steps.
+- R-MON-027: The daemon SHALL apply policy and configuration changes at the next tick without a restart, SHALL keep the last good policy and report the error on an invalid edit, and SHALL report restart-only settings as pending.
 
 ## Budget Requirements
 
