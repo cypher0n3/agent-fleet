@@ -1,8 +1,11 @@
 """The daemon's tick loop: each captain's wake cycle, the send outcomes, backoff, health, and the stop."""
 
+from dataclasses import replace
+
 from agent_fleet_lib.errors import FleetError
 
-from .daemon_support import (READY, DaemonCase, FakeBoard, FakeCapacity, FakeReader, WORK, composed, daemon_loop,
+from .daemon_support import (READY, DaemonCase, FakeBoard, FakeCapacity, FakeReader, FakeSender, WORK, composed,
+                             daemon_loop,
                              daemon_ports,
                              notifier_health, sent, wake_log)
 
@@ -132,6 +135,19 @@ class CycleTests(DaemonCase):
         self.assertEqual(([item["code"] for item in entry["reasons"]], entry["result"]),
                          (["stall_likely"], "delivered"))
         self.assertEqual(self.capacity.asked, 1)
+
+    def test_new_ports_from_the_renewal_serve_the_next_tick_and_the_memory_of_the_ladder_is_kept(self):
+        daemon = self.run_tick(sent("w1"))
+        daemon.ladder.memory.hung["w1"] = 1
+        fresh_sender = FakeSender([sent("w2")])
+        fresh = daemon_ports.Ports(self.reader, self.board, fresh_sender, self.clock)
+        daemon.ports = replace(daemon.ports, upkeep=replace(daemon.ports.upkeep, renew=lambda: fresh))
+        self.tick(seconds=600)
+        daemon.tick()
+        self.assertEqual(len(fresh_sender.sent), 1)
+        self.assertEqual(len(self.sender.sent), 1)
+        self.assertEqual((daemon.ports, daemon.ladder.ports), (fresh, fresh))
+        self.assertEqual(daemon.ladder.memory.hung, {"w1": 1})
 
     def test_a_fleet_at_its_minimum_or_a_working_captain_holds_work_pending_and_names_why(self):
         self.capacity = FakeCapacity(False, "minimum")

@@ -52,6 +52,31 @@ class RunTests(ToolCase):
         self.assertEqual(self.stored()["daemon"]["state"], "stopped")
         self.assertEqual(self.entries()[0]["result"], "delivered")
 
+    def test_a_policy_that_changes_between_ticks_gets_new_ports_and_a_failing_rebuild_keeps_the_old(self):
+        path = self.dir / "xdg" / "agent-fleet" / "fleets" / "demo" / "policy.yaml"
+        built = []
+
+        def ports(environ, fleet, clock):
+            built.append(clock)
+            if len(built) == 3:
+                raise FleetError("config_invalid", "no board", subject="work.todos")
+            return self.ports(environ, fleet, clock)
+
+        self.sender.reports.extend(sent(f"w{number}") for number in range(8))
+        self.reader.on_read = lambda: path.write_text(POLICY + f"# {len(built)}{self.reader.calls}\n", encoding="utf-8")
+        run = self.tool("run", "--fleet", "demo", "--max-ticks", "4", ports=ports)
+        self.assertEqual(run.status, 0, run.out)
+        self.assertEqual(len(built), 4)
+
+    def test_the_policy_change_check_reports_each_change_once_and_a_vanished_file_as_one(self):
+        path = self.dir / "xdg" / "agent-fleet" / "fleets" / "demo" / "policy.yaml"
+        changed = real_ports.policy_changes(self.env, "demo")
+        self.assertFalse(changed())
+        path.write_text(POLICY + "# x\n", encoding="utf-8")
+        self.assertEqual((changed(), changed()), (True, False))
+        path.unlink()
+        self.assertEqual((changed(), changed()), (True, False))
+
     def test_an_event_goes_to_the_event_log_with_the_monitor_as_actor(self):
         self.reader.seen = daemon_ports.HerdrDown()
         self.tool("run", "--fleet", "demo", "--max-ticks", "1")

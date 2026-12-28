@@ -18,7 +18,7 @@ from __future__ import annotations
 import signal
 import threading
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import TextIO
 
@@ -99,8 +99,21 @@ def _run(operation: tolerant_cli.Parsed, process: Process, fleet: str) -> dict:
         event_writer.record(process.environ, fleet, process.clock(), (event, subject, f"fleet-monitor@{fleet}"),
                             data, detail)
 
-    ports = process.ports(process.environ, fleet, clock)
-    daemon = Daemon(folder, daemon_policy.reader(process.environ, fleet), ports, emit, stop.is_set)
+    changed = real_ports.policy_changes(process.environ, fleet)
+
+    def make() -> Ports:
+        """Return the ports of the policy as it is now, each carrying the renewal that makes the next ones."""
+        ports = process.ports(process.environ, fleet, clock)
+        return replace(ports, upkeep=replace(ports.upkeep, renew=renew))
+
+    def renew() -> Ports | None:
+        """Return new ports when the policy changed, so new captains, workspaces, and `notify` settings take effect."""
+        try:
+            return make() if changed() else None
+        except FleetError:
+            return None
+
+    daemon = Daemon(folder, daemon_policy.reader(process.environ, fleet), make(), emit, stop.is_set)
     if process.signals:
         for number in (signal.SIGTERM, signal.SIGINT):
             signal.signal(number, lambda _number, _frame: stop.set())

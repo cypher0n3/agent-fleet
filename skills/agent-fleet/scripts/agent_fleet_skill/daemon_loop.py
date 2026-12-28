@@ -83,6 +83,16 @@ class Daemon:
         self.policy: Policy | None = None
         self.ladder = Ladder(ports, self._body, self._save, self._emit, self._log)
 
+    def _renewed(self) -> None:
+        """Take the new ports when the policy changed under the daemon, keeping what the ladder remembers."""
+        fresh = self.ports.upkeep.renew()
+        if fresh is None:
+            return
+        memory = self.ladder.memory
+        self.ports = fresh
+        self.ladder = Ladder(fresh, self._body, self._save, self._emit, self._log)
+        vars(self.ladder.memory).update(vars(memory))
+
     @property
     def state(self) -> Path:
         """The monitor state file."""
@@ -185,6 +195,7 @@ class Daemon:
 
     def tick(self) -> int:
         """Run one tick and return the seconds to sleep before the next."""
+        self._renewed()
         now = self.ports.clock.now()
         policy = self._policy(now)
         body = self._body()

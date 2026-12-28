@@ -116,6 +116,26 @@ def assemble(environ: Mapping[str, str], fleet: str, clock: Clock, tool_file: st
                  watcher=watcher, escalation=escalation, upkeep=upkeep)
 
 
+def policy_changes(environ: Mapping[str, str], fleet: str) -> Callable[[], bool]:
+    """Return a function that says whether the fleet's policy file changed since it was last asked."""
+    path = fleet_config.config_folder(environ) / "fleets" / fleet / "policy.yaml"
+
+    def read() -> bytes | None:
+        try:
+            return path.read_bytes()
+        except OSError:
+            return None
+
+    last = [read()]
+
+    def changed() -> bool:
+        found = read()
+        moved, last[0] = found != last[0], found
+        return moved
+
+    return changed
+
+
 def build(environ: Mapping[str, str], fleet: str, clock: Clock) -> Ports:
     """Return the real ports of `fleet`, the sibling skills found from the running tool."""
     return assemble(environ, fleet, clock, None)

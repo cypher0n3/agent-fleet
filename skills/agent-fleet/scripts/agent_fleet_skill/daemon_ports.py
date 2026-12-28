@@ -295,6 +295,7 @@ class Upkeep:
     restorer: Restorer | None = None
     pool: Pool | None = None
     capacity: Capacity | None = None
+    renew: Callable[[], Ports | None] = lambda: None
 
 
 @dataclass(frozen=True)
