@@ -30,13 +30,13 @@ The top-level keys are these.
 - `captains`: a map from a captain's name to the captain record below.
   Owner: `fleet_monitor.py`.
 - `checks`: the no-idle checks, a map from `<scope>:<subject>` to the check record of [Captain No-Idle Check](state-machines-agent-fleet.md#captain-no-idle-check).
-  Owner: `fleet_monitor.py`.
+  Owner: `fleet_monitor.py`, except the three fields `outcome`, `flagged`, and `reset_outcome` of a check record, which `event_log.py` owns because its `ack` command writes them.
 - `wakes`: the uncertain wakes, a map from wake id to the record of [Uncertain Wake](state-machines-agent-fleet.md#uncertain-wake).
-  Owner: `fleet_monitor.py`.
+  Owner: `fleet_monitor.py`, except the record's `outcome` field, which `event_log.py` owns because its `ack` command writes it.
 - `episodes`: the groups `hung_pane` and `missing_captain`, each a map from a name to the episode record of [Episodes](state-machines-agent-fleet.md#episodes).
   Owner: `fleet_monitor.py`.
 - `degraded`: the active degraded conditions, a map from `<component>.<condition>` to its record.
-  Owner: `fleet_monitor.py` for the conditions of the component `fleet-monitor`, and `seat_watch.py` for those of the component `seat-watch`.
+  Owner: `fleet_monitor.py` for the conditions of the component `fleet-monitor`, `seat_watch.py` for those of the component `seat-watch`, and `fleet_notify.py` for those of the component `notifier`.
 - `notifications`: a map from a notification key to its record.
   Owner: `fleet_notify.py`.
 - `readings`: a map from a pool name to the pool's readings, as the reading record below.
@@ -146,7 +146,7 @@ Each entry is a record with these fields, in this order.
 - `detail`: optional free text for people.
 
 The writer accepts an event name only when it is in the closed list, and it checks the `data` keys of the event against the list's entry (R-FMT-004).
-The closed list is the data file `skills/agent-fleet/assets/event-names.yaml`, with each event's required and optional `data` keys and their types, and it is published here as the names below.
+The closed list is the key `event_names` of the data file `skills/agent-fleet-lib/assets/closed-lists.yaml`, the one file of every closed list, with each event's required and optional `data` keys and their types, and it is published here as the names below.
 
 The event names are these.
 
@@ -154,7 +154,7 @@ The event names are these.
 - Agents lane and rename changes: `agent_lane_move`, `agent_lane_map`, `agent_lane_board`, `agent_lane_watch`, `agent_rename_move`, `agent_rename_map`, `agent_rename_policy`, `agent_rename_watch`, `agent_trust`, and `agent_entry_change`.
 - Backends: `backend_add`, `backend_set`, `backend_unset`, `backend_remove`, `backend_limit_set`, `backend_limit_move`, `backend_limit_remove`, and `over_allocation`.
 - Agents and seats: `agent_launch`, `agent_relaunch`, `agent_stop`, `seat_new`, `seat_gone`, `watch_miss`, `watch_drop`, and `watch_drop_failed`.
-- Wakes and checks: `miss`, `checked`, `review_wake`, `review_retry`, `ack`, `wake_delayed`, and `backend_check`.
+- Wakes and checks: `miss`, `checked`, `review_wake`, `review_retry`, `ack`, `wake_read`, `wake_delayed`, and `backend_check`.
 - Health and notices: `degraded`, `recovered`, `notify`, `delivery`, `alert_opened`, `alert_closed`, `note`, and `send_exception`.
 
 The list is the initial closed list, and [Open Questions](open-questions.md) asks that it be checked against every line family that the code writes today.
@@ -163,7 +163,7 @@ The detail of an entry is free text and no tool reads a value from it.
 A reader that needs a value reads `data`.
 
 An agent may add a `note` event, whose only content is its `detail`, and no tool reads meaning from a note (R-FMT-030).
-A captain's acknowledgement of a wake is an `ack` event with `data.wake_id`, an optional `data.outcome` from the closed list `read`, `acting`, `deferred`, `declined`, `acted`, `escalated`, and `none_needed`, absent in an old ack that has only `data.wake_id`, and an optional `detail` (R-FMT-031).
+A captain's acknowledgement of a wake is an `ack` event with `data.wake_id`, an optional `data.outcome` from the closed list `read`, `acting`, `deferred`, `declined`, `acted`, `escalated`, and `none_needed`, of which the first four are the outcomes of a captain wake and the last three the outcomes of a duty wake, absent in an old ack that has only `data.wake_id`, and an optional `detail` (R-FMT-031).
 The one `ack` command of the event-log tool, `ack WAKE_ID [--outcome CODE]`, records receipt at once and adds the outcome with the ack or later, and it also sets the wake or check state in the monitor state file, so no tool reads these events back to learn a state (see [Uncertain Wake](state-machines-agent-fleet.md#uncertain-wake)).
 
 The log's rotation carries no line forward, because no ladder state lives in the log.
@@ -184,6 +184,27 @@ events:
       outcome: ok
     detail: cleared context on the owner's instruction
 ```
+
+### Event Data Keys
+
+The `data` keys of an event are named once, here or in the specification that writes the event, and the writer refuses an event whose `data` holds a key that is not named.
+The events that another specification already describes keep their keys there: the budget events in [Fleet Budget](fleet-budget.md), `notional_start`, `grant_start`, `miss`, `checked`, `review_wake`, `review_retry`, `wake_delayed`, `backend_check`, `degraded`, `recovered`, and `delivery` in [Agent Fleet](agent-fleet.md) and [Fleet Budget](fleet-budget.md), `agent_trust` in [Fleet Configuration and Agent File Layout](fleet-config.md), and `send_exception` in [Agent Fleet](agent-fleet.md).
+These are the keys of the rest.
+
+- `agent_lane_move`, `agent_lane_map`, `agent_lane_board`, and `agent_lane_watch`: `agent` (an address), `old` and `new` (the lane names, null for none).
+- `agent_rename_move`, `agent_rename_map`, `agent_rename_policy`, and `agent_rename_watch`: `old` and `new` (the names), and `count` (how many places that step changed).
+- `agent_entry_change`: `agent`, `key`, `old`, and `new`.
+- `backend_add` and `backend_remove`: `backend` (the registry name) and `type`.
+- `backend_set` and `backend_unset`: `backend`, `field`, `old`, and `new`.
+- `backend_limit_set`, `backend_limit_move`, and `backend_limit_remove`: `backend`, `fleet`, `old`, and `new` (the limits, null for none).
+- `agent_launch`, `agent_relaunch`, and `agent_stop`: the relaunch event record of [Agent Life Cycle](state-machines-agent-fleet.md#agent-life-cycle), that is `action`, `outcome`, `session_kind`, `old_session`, `new_session`, `pane`, and `step`.
+- `seat_new` and `seat_gone`: `agent` and `pane`.
+- `watch_miss` and `watch_drop`: `agent` and `misses`, and `watch_drop_failed` adds `error`.
+- `alert_opened`: `alert` (the alert id), `class`, and `subject`; `alert_closed`: `alert`, `class`, and `reason`.
+- `ack`: `wake_id` and optionally `outcome`, as below.
+- `wake_read`: `wake_id` and `reason`, one of `read`, `superseded`, and `expired`.
+  It is written for every move of a wake file to `read/`, by the mail tool for a `read`, a `drain`, or a `delete`, and by the daemon's tidy for `superseded` and `expired`.
+- `note`: none, since its only content is its `detail`.
 
 ## Wake Log
 

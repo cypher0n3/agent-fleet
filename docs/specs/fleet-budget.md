@@ -457,7 +457,8 @@ Both lines are log lines only, sent to nobody, and a dry run logs neither.
 Every message the watch sends goes through the daemon's sender, as every other herdr prompt does, and its outcome is recorded in `budget-watch.yaml` under the alert's key and the recipient: `delivered`, `blocked`, `missing`, or the error code.
 A `delivered` or `missing` outcome is settled and is not sent again.
 A `blocked` or other error outcome is sent again on the next tick until it is delivered or the local day ends.
-A change of outcome is recorded once, as a `delivery` event with `data.pool`, `data.alert`, `data.recipient` (an address), and `data.outcome`, and `missing` names a recipient herdr no longer knows.
+A change of outcome is recorded once, as a `delivery` event with `data.recipient` (an address) and `data.outcome`, and with `data.pool` and `data.alert` when a budget alert was sent, and `data.topic` when a native channel carried a message, and `missing` names a recipient herdr no longer knows.
+The `data.outcome` of a `delivery` event is one of `delivered`, `blocked`, `missing`, `refused`, `unknown`, or an error code, which is the one list for both the budget book and a native channel send.
 The state keeps the book and the markers of today and yesterday only.
 
 ### Dry Run

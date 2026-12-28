@@ -38,7 +38,7 @@ A card is a mapping with the fields of the carried card schema, in their order, 
 - `recorded_by.pane` and `answer.by`, `requester`, and `owner`: plain attribution, in the `name@fleet` form, and the pane in its own `pane` field.
 
 The fields `silent_default` and its `deadline` are removed (R-STATE-050).
-A change in applied-default time that proposed change P-15 names is not made, because the owner's answer removed defaults; [Open Questions](open-questions.md) records the difference.
+A change in applied-default time that proposed change P-15 names is not made, because the owner's answer removed defaults (Q-P15).
 A timestamp is in the stored time form, so `created`, `recorded_at`, `answer.at`, and every `history.at` are local-offset instants.
 
 ## Evidence
@@ -59,6 +59,7 @@ A card also carries the boolean `blocking`, false by default, which is true for 
 A `note` card is an agent's note to the operator, with `note` holding `level`, `link`, and `captain` as separate fields, so the context carries no `Level:`, `Link:`, or `Captain:` lines.
 A card's `blocks` is a list of typed references, records of `type`, `id`, and optionally `tracker` and `url` as [Typed References](file-formats.md#typed-references) shapes them, to the work that it blocks, with `type` from the closed list `card_ref_types` of [Card References](#card-references).
 The migration maps the old `kind: blocked` to `blocking: true` and the old `kind: note` to `type: note`.
+It maps an old card with a default applied to the interim ruling form: the status becomes `interim`, the applied answer becomes `interim.option`, the old actor becomes `interim.applied_by`, and the applied time becomes `interim.at` (Q-P15).
 
 ## Card References
 
