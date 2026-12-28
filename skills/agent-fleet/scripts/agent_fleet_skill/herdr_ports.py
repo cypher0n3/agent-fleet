@@ -68,7 +68,8 @@ def system_run(argv: list[str], text: str | None, environ: Mapping[str, str],
     """Run a command, feeding it `text` on standard input, and return its exit status and standard output.
 
     The command runs in its own process group. One that runs past `timeout` seconds is killed with every process it
-    started, so a child that holds the pipe open cannot delay the return, and its status is `TIMED_OUT` with no output.
+    started, and its pipes are closed without being read to the end, so a child that holds a pipe open from a session
+    of its own cannot delay the return. Its status is `TIMED_OUT` with no output.
     """
     with subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                           env=dict(environ), start_new_session=True) as process:
@@ -77,7 +78,6 @@ def system_run(argv: list[str], text: str | None, environ: Mapping[str, str],
         except subprocess.TimeoutExpired:
             with contextlib.suppress(ProcessLookupError):
                 os.killpg(process.pid, signal.SIGKILL)
-            process.communicate()
             return TIMED_OUT, ""
         return process.returncode, out
 

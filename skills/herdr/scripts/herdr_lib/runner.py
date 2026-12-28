@@ -67,7 +67,6 @@ class HerdrRunner:
             except subprocess.TimeoutExpired:
                 with contextlib.suppress(ProcessLookupError):
                     os.killpg(process.pid, signal.SIGKILL)
-                process.communicate()
                 return None, "", ""
             return process.returncode, out, err
 

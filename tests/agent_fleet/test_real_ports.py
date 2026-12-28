@@ -4,6 +4,7 @@ import hashlib
 import importlib
 import os
 import shutil
+import signal
 import sys
 import tempfile
 import time
@@ -207,6 +208,16 @@ class SystemRunTests(unittest.TestCase):
             self.assertEqual((status, out), (herdr_ports.TIMED_OUT, ""))
             self.assertLess(time.monotonic() - started, 10)
             self.assertTrue(gone(int(marker.read_text(encoding="utf-8"))))
+
+    def test_a_child_in_its_own_session_holding_the_pipe_does_not_delay_the_return(self):
+        with tempfile.TemporaryDirectory() as folder:
+            marker = Path(folder) / "child.pid"
+            script = f"{shutil.which('setsid')} {shutil.which('sleep')} 20 &\necho $! > {marker}\nwait"
+            started = time.monotonic()
+            status, _ = herdr_ports.system_run(["sh", "-c", script], None, {"PATH": os.environ["PATH"]}, timeout=1)
+            self.assertEqual(status, herdr_ports.TIMED_OUT)
+            self.assertLess(time.monotonic() - started, 8)
+            os.kill(int(marker.read_text(encoding="utf-8")), signal.SIGKILL)
 
     def test_the_limit_is_120_seconds(self):
         self.assertEqual(herdr_ports.RUN_SECONDS, 120)

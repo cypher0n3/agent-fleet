@@ -7,7 +7,9 @@ one selected configuration), R-FMT-014 (stored times are ISO 8601 with the local
 """
 
 import contextlib
+import os
 import shutil
+import signal
 import stat
 import sys
 import tempfile
@@ -77,6 +79,16 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual((caught.exception.code, caught.exception.message),
                          ("herdr_error", "herdr ran longer than 1 seconds and was killed"))
         self.assertTrue(gone(int(marker.read_text(encoding="utf-8"))))
+
+    def test_a_child_in_its_own_session_holding_the_pipe_does_not_delay_the_return(self):
+        marker = self.bin / "child.pid"
+        herdr = self.program(f"{shutil.which('setsid')} {shutil.which('sleep')} 20 &\necho $! > {marker}\nwait")
+        herdr.timeout = 1
+        started = time.monotonic()
+        with self.assertRaises(FleetError):
+            herdr.run(["agent", "list"])
+        self.assertLess(time.monotonic() - started, 8)
+        os.kill(int(marker.read_text(encoding="utf-8")), signal.SIGKILL)
 
     def test_a_call_with_its_own_timeout_runs_that_long_plus_thelimit_of(self):
         herdr = self.program(f"{shutil.which('sleep')} 2\necho '{{}}'")
