@@ -18,6 +18,7 @@ from pathlib import Path
 from agent_fleet_lib.errors import FleetError
 from herdr_lib import context, runner, stamps
 
+from ..run_support import gone
 from .support import EPOCH, HerdrCase, write_fleet
 
 
@@ -75,13 +76,7 @@ class RunnerTests(unittest.TestCase):
             herdr.run(["agent", "list"])
         self.assertEqual((caught.exception.code, caught.exception.message),
                          ("herdr_error", "herdr ran longer than 1 seconds and was killed"))
-        child = int(marker.read_text(encoding="utf-8"))
-        deadline = time.time() + 10
-        while time.time() < deadline and Path(f"/proc/{child}/stat").exists() and \
-                " Z " not in Path(f"/proc/{child}/stat").read_text(encoding="utf-8"):
-            time.sleep(0.05)
-        self.assertTrue(not Path(f"/proc/{child}/stat").exists()
-                        or " Z " in Path(f"/proc/{child}/stat").read_text(encoding="utf-8"))
+        self.assertTrue(gone(int(marker.read_text(encoding="utf-8"))))
 
     def test_a_call_with_its_own_timeout_runs_that_long_plus_thelimit_of(self):
         herdr = self.program(f"{shutil.which('sleep')} 2\necho '{{}}'")

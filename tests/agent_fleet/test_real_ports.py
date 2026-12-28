@@ -2,9 +2,11 @@
 
 import hashlib
 import importlib
+import os
 import shutil
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -13,6 +15,7 @@ from unittest import mock
 from agent_fleet_lib import yaml_subset
 from agent_fleet_lib.errors import FleetError
 
+from ..run_support import gone
 from .daemon_support import DaemonCase, daemon_ports, load
 
 herdr_ports, board_source, real_ports = load("herdr_ports"), load("board_source"), load("real_ports")
@@ -194,6 +197,19 @@ class SystemRunTests(unittest.TestCase):
         status, out = herdr_ports.system_run([sys.executable, "-c", "import sys; print(sys.stdin.read().upper()); "
                                               "raise SystemExit(4)"], "abc", {})
         self.assertEqual((status, out.strip()), (4, "ABC"))
+
+    def test_a_command_past_the_limit_is_killed_with_its_children_and_fails_at_once(self):
+        with tempfile.TemporaryDirectory() as folder:
+            marker = Path(folder) / "child.pid"
+            script = f"{shutil.which('sleep')} 60 &\necho $! > {marker}\nwait"
+            started = time.monotonic()
+            status, out = herdr_ports.system_run(["sh", "-c", script], None, {"PATH": os.environ["PATH"]}, timeout=1)
+            self.assertEqual((status, out), (herdr_ports.TIMED_OUT, ""))
+            self.assertLess(time.monotonic() - started, 10)
+            self.assertTrue(gone(int(marker.read_text(encoding="utf-8"))))
+
+    def test_the_limit_is_120_seconds(self):
+        self.assertEqual(herdr_ports.RUN_SECONDS, 120)
 
 
 class BoardTests(DaemonCase):

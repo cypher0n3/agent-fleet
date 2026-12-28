@@ -11,12 +11,18 @@ The herdr skill is found with `require_skill`. Its runner gives `agent list` row
 `cwd`, and `workspace_id`, and `agent get` gives `agent_status` and `interactive_ready`; the input box is read from the
 visible screen with the skill's profiles and `detect.classify`, which names a refusal in its error code. The herdr
 skill reads no compacting sign, so `Observation.compacting` stays False here.
+
+A command the daemon runs, such as `herdr_send.py` or a decision-log call, is killed with its process group after 120
+seconds and counts as failed (docs/specs/agent-fleet.md, the daemon's calls to other tools).
 """
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import importlib
+import os
+import signal
 import subprocess
 import sys
 from collections.abc import Callable, Mapping
@@ -37,6 +43,8 @@ STATUS = {"idle": "ready", "done": "ready", "working": "working", "blocked": "bl
 DRAFT = ("typed_text",)
 CLEAN_REFUSALS = ("refused_retryable", "target_not_ready", "target_missing", "target_invalid", "message_dead",
                   "usage_error", "invalid_input", "not_in_herdr")
+RUN_SECONDS = 120
+TIMED_OUT = 124
 Run = Callable[[list[str], str | None, Mapping[str, str]], tuple[int, str]]
 
 
@@ -55,10 +63,23 @@ def load_kit(tool_file: str | Path | None = None) -> tuple[Kit, Path]:
     return Kit(*(importlib.import_module(f"herdr_lib.{name}") for name in ("runner", "detect", "profiles"))), scripts
 
 
-def system_run(argv: list[str], text: str | None, environ: Mapping[str, str]) -> tuple[int, str]:
-    """Run a command, feeding it `text` on standard input, and return its exit status and standard output."""
-    done = subprocess.run(argv, input=text, capture_output=True, text=True, check=False, env=dict(environ))
-    return done.returncode, done.stdout
+def system_run(argv: list[str], text: str | None, environ: Mapping[str, str],
+               timeout: float = RUN_SECONDS) -> tuple[int, str]:
+    """Run a command, feeding it `text` on standard input, and return its exit status and standard output.
+
+    The command runs in its own process group. One that runs past `timeout` seconds is killed with every process it
+    started, so a child that holds the pipe open cannot delay the return, and its status is `TIMED_OUT` with no output.
+    """
+    with subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                          env=dict(environ), start_new_session=True) as process:
+        try:
+            out, _ = process.communicate(text, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(process.pid, signal.SIGKILL)
+            process.communicate()
+            return TIMED_OUT, ""
+        return process.returncode, out
 
 
 class HerdrFleetReader:

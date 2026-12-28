@@ -1,6 +1,22 @@
-"""What one command of a tool printed: shared by the test supports of the skills."""
+"""What one command of a tool printed, and whether a process is gone: shared by the test supports of the skills."""
+
+import time
+from pathlib import Path
 
 from agent_fleet_lib import yaml_subset
+
+
+def gone(pid, seconds=10):
+    """Whether the process is gone, or only a zombie, within `seconds`."""
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        try:
+            if " Z " in Path(f"/proc/{pid}/stat").read_text(encoding="utf-8"):
+                return True
+        except (FileNotFoundError, ProcessLookupError):
+            return True
+        time.sleep(0.05)
+    return False
 
 
 class Run:
