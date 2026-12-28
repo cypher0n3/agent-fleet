@@ -49,8 +49,10 @@ CONFIG = HEADER + """agents:
 class FakeHerdr:
     """A stand-in for the live herdr seam: a real one needs a server, so a test says what herdr answers."""
 
-    def __init__(self, rows=(), prompt=True, ready=True, sent="sent"):
-        self.rows, self.prompt, self.ready, self.sent, self.calls = list(rows), prompt, ready, sent, []
+    def __init__(self, rows=(), prompt=True, ready=True, sent="sent", check="ready", offline=True, renamed="renamed"):
+        self.rows, self.calls = list(rows), []
+        self.says = {"prompt": prompt, "ready": ready, "sent": sent, "check": check, "offline": offline,
+                     "renamed": renamed}
 
     def agents(self):
         """Return the rows herdr lists."""
@@ -59,17 +61,33 @@ class FakeHerdr:
     def at_prompt(self, pane):
         """Return whether the pane is at a shell prompt."""
         self.calls.append(("at_prompt", pane))
-        return self.prompt
+        return self.says["prompt"]
 
     def start(self, name, tui, pane, args, timeout_ms):
         """Record the start and return whether the agent got ready."""
         self.calls.append(("start", name, tui, pane, args, timeout_ms))
-        return self.ready
+        return self.says["ready"]
 
-    def send(self, name, text, external):
-        """Record the send and return its result."""
-        self.calls.append(("send", name, text, external))
-        return self.sent
+    def send(self, name, text, external, *, exit_line=False, again=True):
+        """Record the send and return its result; an exit send is recorded with its flags."""
+        self.calls.append(("send", name, text, external, *((exit_line, again) if exit_line else ())))
+        return self.says["sent"]
+
+    def ready_to_exit(self, name):
+        """Record the check and return what it found."""
+        self.calls.append(("ready_to_exit", name))
+        return self.says["check"]
+
+    def rename(self, name):
+        """Record the rename and return its result."""
+        self.calls.append(("rename", name))
+        return self.says["renamed"]
+
+    def offline(self, name, pane):
+        """Record the wait and return whether the pane went offline (a list answers one wait at a time)."""
+        self.calls.append(("offline", name, pane))
+        gone = self.says["offline"]
+        return gone.pop(0) if isinstance(gone, list) else gone
 
 
 def allow_start(*_given):

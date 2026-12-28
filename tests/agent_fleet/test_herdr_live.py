@@ -84,6 +84,41 @@ class LiveTests(unittest.TestCase):
             with mock.patch.object(subprocess, "run", return_value=types.SimpleNamespace(stdout=stdout)):
                 self.assertEqual(seam(FakeRunner()).send("ada", "x", False), "failed")
 
+    def test_an_exit_send_waits_zero_and_refuses_a_working_agent_and_a_repeat_is_optional(self):
+        done = types.SimpleNamespace(stdout="result: sent\n")
+        with mock.patch.object(subprocess, "run", return_value=done) as run:
+            seam(FakeRunner()).send("ada", "/quit", False, exit_line=True, again=False)
+        command = run.call_args.args[0]
+        self.assertEqual(command[command.index("--wait") + 1], "0")
+        self.assertIn("--disable-working", command)
+        self.assertNotIn("--again", command)
+
+    def test_the_exit_check_is_herdr_sends_check_and_only_ready_is_ready(self):
+        with mock.patch.object(subprocess, "run", return_value=types.SimpleNamespace(stdout="result: ready\n")) as run:
+            self.assertEqual(seam(FakeRunner()).ready_to_exit("ada"), "ready")
+        self.assertEqual(run.call_args.args[0][2:4], ["check", "ada"])
+        with mock.patch.object(subprocess, "run", return_value=types.SimpleNamespace(stdout="result: working\n")):
+            self.assertEqual(seam(FakeRunner()).ready_to_exit("ada"), "working")
+
+    def test_the_naming_fallback_is_herdr_agent_rename(self):
+        runner = FakeRunner()
+        self.assertEqual(seam(runner).rename("ada"), "renamed")
+        self.assertEqual(runner.commands, [["agent", "rename", "ada", "ada"]])
+        self.assertEqual(seam(FakeRunner(error=FleetError("herdr_error", "no"))).rename("ada"), "failed")
+
+    def test_offline_is_a_shell_prompt_and_a_released_name_within_the_bound(self):
+        shell = {"pane process-info": {"result": {"shell_pid": 1, "foreground_process_group_id": 1}}}
+        live = seam(FakeRunner(shell))
+        with mock.patch.object(herdr_live.time, "sleep") as sleep:
+            self.assertFalse(live.offline("ada", "w1:p1"))
+            self.assertEqual(sleep.call_count, herdr_live.EXIT_TRIES - 1)
+            live.agents = lambda: []
+            self.assertTrue(live.offline("ADA", "w1:p1"))
+            info = {"result": {"shell_pid": 1, "foreground_process_group_id": 2}}
+            busy = seam(FakeRunner({"pane process-info": info}))
+            busy.agents = lambda: []
+            self.assertFalse(busy.offline("ada", "w1:p1"))
+
 
 if __name__ == "__main__":
     unittest.main()

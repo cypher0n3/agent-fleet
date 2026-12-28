@@ -57,7 +57,7 @@ class AgentCheckTests(FleetCase):
         self.assertEqual(run.doc["unverified"], [{"agent": "worker1", "model": "unverified", "effort": "unverified"}])
 
     def test_an_unknown_action_is_a_usage_error(self):
-        self.assertEqual(self.agent("relaunch", "worker1").status, 2)
+        self.assertEqual(self.agent("frobnicate", "worker1").status, 2)
 
 
 if __name__ == "__main__":

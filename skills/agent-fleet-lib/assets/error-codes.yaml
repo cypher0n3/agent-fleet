@@ -47,6 +47,9 @@ codes:
   - code: event_stream_error
     retryable: true
     exit: general_error
+  - code: exit_failed
+    retryable: true
+    exit: target_not_ready
   - code: external_caller_misuse
     retryable: true
     exit: usage_error
@@ -143,6 +146,9 @@ codes:
   - code: not_interactive_ready
     retryable: true
     exit: target_not_ready
+  - code: not_offline
+    retryable: true
+    exit: target_not_ready
   - code: not_ready
     retryable: true
     exit: target_not_ready
@@ -161,6 +167,9 @@ codes:
   - code: pattern_invalid
     retryable: true
     exit: refused_retryable
+  - code: quit_unknown
+    retryable: true
+    exit: refused_retryable
   - code: raw_unsafe
     retryable: true
     exit: refused_retryable
@@ -168,6 +177,9 @@ codes:
     retryable: true
     exit: target_not_ready
   - code: recheck
+    retryable: true
+    exit: refused_retryable
+  - code: rename_refused
     retryable: true
     exit: refused_retryable
   - code: reserved_name
@@ -179,6 +191,9 @@ codes:
   - code: send_failed_after_typing
     retryable: true
     exit: general_error
+  - code: session_pending
+    retryable: true
+    exit: refused_retryable
   - code: skill_missing
     retryable: false
     exit: missing_skill
@@ -203,7 +218,13 @@ codes:
   - code: time_invalid
     retryable: true
     exit: refused_retryable
+  - code: tool_failed
+    retryable: true
+    exit: general_error
   - code: transition_refused
+    retryable: true
+    exit: refused_retryable
+  - code: trust_refused
     retryable: true
     exit: refused_retryable
   - code: typed_text

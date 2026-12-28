@@ -18,12 +18,13 @@ PILOT = {"command": "pilot", "start_args": ["--fixed"], "session_args": ["--resu
          "trust": {"step": "prompt_per_folder", "record": "~/.claude.json", "form": "claude_json"}, "verified": True}
 CONFIG = {
     "schema": 1, "kind": "agent-fleet-config", "fleet": "demo", "agent_types": {"source": "DEFS"},
-    "tuis": {"pilot": PILOT, "plain": {"command": "plain", "verified": True, "trust": {"step": "none"}}},
+    "tuis": {"pilot": PILOT, "plain": {"command": "plain", "verified": True, "trust": {"step": "none"}},
+             "calm": {"command": "calm", "verified": True, "quit": "/q", "trust": {"step": "none"}}},
     "agents": {name: {"purpose": "Works.", "tui": tui, "role": role, **extra} for name, tui, role, extra in (
         ("Captain", "pilot", "captain", {}),
         ("ada", "pilot", "builder", {"captain": "Captain", "model": "big", "args": ["--x"]}),
         ("bob", "plain", "builder", {"captain": "Captain"}),
-        ("cy", "claude", "builder", {"captain": "Captain"}))}}
+        ("cy", "claude", "builder", {"captain": "Captain"}), ("dee", "calm", "builder", {"captain": "Captain"}))}}
 
 
 class LaunchCase(FleetCase):
@@ -78,7 +79,10 @@ class LaunchTests(LaunchCase):
     def test_a_tui_with_no_trust_step_needs_no_record_and_no_naming_sends_nothing(self):
         run, fake = self.run_launch("bob", "w1:p1")
         self.assertEqual((run.status, run.doc["result"]["trusted"]), (0, True))
-        self.assertEqual([call[0] for call in fake.calls], ["at_prompt", "start"])
+        self.assertEqual([call[0] for call in fake.calls], ["at_prompt", "start", "rename"])
+        self.assertEqual(run.doc["result"]["commands"][1]["argv"], ["herdr", "agent", "rename", "bob", "bob"])
+        failed, _ = self.run_launch("bob", "w1:p1", herdr=FakeHerdr(renamed="failed"))
+        self.assertEqual((failed.status, failed.error["code"]), (14, "naming_failed"))
 
     def test_an_unverified_tui_is_refused_first_with_the_remedy(self):
         run, fake = self.run_launch("cy", "w1:p1")

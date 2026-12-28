@@ -21,7 +21,7 @@ OPERATOR = "operator"
 SENIOR = ("quartermaster", "admiral")
 
 
-def _caller(config: FleetConfig, environ: Mapping[str, str], cwd: Path) -> str:
+def caller_of(config: FleetConfig, environ: Mapping[str, str], cwd: Path) -> str:
     """Return the agents map key of the caller, or `operator` outside a pane when no agent folder holds the folder."""
     try:
         return caller.agent_name(config, cwd)
@@ -34,7 +34,7 @@ def _caller(config: FleetConfig, environ: Mapping[str, str], cwd: Path) -> str:
 
 def authorize(config: FleetConfig, environ: Mapping[str, str], cwd: Path, action: str, key: str) -> str:
     """Return the caller's name when it may `action` the agent `key`, else raise `caller_not_allowed`."""
-    who = _caller(config, environ, cwd)
+    who = caller_of(config, environ, cwd)
     if who == OPERATOR:
         return who
     target = config.agents[key]
