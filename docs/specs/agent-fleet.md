@@ -39,7 +39,7 @@ Stop and report if any check cannot be made (never overwrite a draft, answer a d
 Kickoff's audit lists `unexplained` and `documented_exceptions` (`path:line`, id, reason): a hit with a matching complete record in `send_exceptions` having a final result is documented; a failed log append leaves it unexplained; documented launch commands and wrapper internals are out of scope; the gate enforces per-send hygiene but cannot stop an agent that shells out to raw herdr.
 Task delivery: work dispatch uses the kind's goal-loop commands (new precise brief, new draft, redirect running goal, resume idle goal), command first (slash commands are the first characters of the send); plain prompts are for acknowledgments, coordination, and close-outs; a kind with `goal_loop: false` gets a plain prompt prefixed `TASK:` (the only exception, greppable in history).
 Every kind's behavior is data in `agent-tuis.yaml`; both captain and daemon apply the kind's delivery (tier 1 `prompt`, or tier 2 with a `tui` profile) on every send; every brief mandates report-back (artifact paths or commit hashes plus evidence), and briefs in spec-bound lanes carry a definition-of-done citation.
-Resume uses the kind's `session_source` (a `herdr agent get` field or a regex over the pane's resume text); a resume with no session value stops with an error and asks the operator rather than starting fresh.
+Resume takes its session from `--session`, herdr, the stored id, or the quit line, and falls back to a clean start with the `clean_fallback` note in the result when none is found, as [Agent Tool](fleet-config.md#agent-tool) defines.
 
 ## Kickoff
 
