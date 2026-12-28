@@ -639,8 +639,7 @@ The transitions are:
 - `unstarted` to `assigned` on `captain_assigns`.
 - `assigned` to `unstarted` on `assignee_removed`.
 - `assigned` to `started` on `agent_starts`.
-- `started` to `paused` on `task_blocked`.
-- `paused` to `started` on `task_unblocked`.
+- `started` to `paused` on `task_blocked`, and `paused` to `started` on `task_unblocked`.
 - `started` or `paused` to `closed` on `task_finished`.
 - `unstarted` or `assigned` to `closed` on `task_finished`.
 
