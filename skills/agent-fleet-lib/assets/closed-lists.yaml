@@ -55,6 +55,7 @@ outcomes:
 # Notes about a value the tool defaulted, corrected, repaired, or created (R-OUT-011).
 note_codes:
   - claim_skipped_no_fleet
+  - clean_fallback
   - created
   - defaulted
   - dropped

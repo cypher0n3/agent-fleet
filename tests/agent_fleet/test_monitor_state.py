@@ -166,7 +166,7 @@ class OwnerTests(unittest.TestCase):
         change(after)
         monitor_state.check_owner(owner, monitor_state.plain(before), monitor_state.plain(after))
 
-    def test_the_owners_equal_the_published_owners_apart_from_the_ack_writes(self):
+    def test_the_owners_equal_the_published_owners(self):
         text = SPEC.read_text(encoding="utf-8")
         listed = text[text.index("The top-level keys are these."):text.index("The seat record holds")]
         published = {}
@@ -217,6 +217,14 @@ class OwnerTests(unittest.TestCase):
         self.refuses("fleet_agents", lambda body: body["seats"]["worker1@demo"].update(state="ready"))
         self.refuses("fleet_agents", lambda body: body["seats"].pop("worker1@demo"))
         self.refuses("fleet_agents", lambda body: body["seats"].update({"w2@demo": {"state": "ready"}}))
+
+    def test_the_agent_commands_may_start_a_seat_only_as_unknown_with_a_session(self):
+        session = {"state": "known", "id": "S1"}
+        self.allows("fleet_agents", lambda body: body["seats"].update(
+            {"w2@demo": {"state": "unknown", "session": session}}))
+        for record in ({"state": "unknown", "session": session, "pane": "w1:p1"}, {"state": "working"}):
+            self.refuses("fleet_agents", lambda body, record=record: body["seats"].update({"w2@demo": record}))
+        self.refuses("event_log", lambda body: body["wakes"].update({"w1": {"state": "x"}}))
 
     def test_the_degraded_conditions_are_split_by_component(self):
         def enter(prefix):

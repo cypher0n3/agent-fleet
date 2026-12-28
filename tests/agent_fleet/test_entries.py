@@ -12,7 +12,9 @@ from unittest import mock
 from agent_fleet_lib import fleet_config, yaml_subset
 from agent_fleet_lib.errors import FleetError
 
-from .support import SCRIPTS_TOOL, FleetCase, entries
+from .support import HEADER, SCRIPTS_TOOL, FleetCase, entries, load
+
+state_paths = load("state_paths")
 
 
 def rules(found):
@@ -23,11 +25,13 @@ def rules(found):
 class ProblemTests(FleetCase):
     """What `entries.problems` reports."""
 
-    config_text = """schema: 1
-kind: agent-fleet-config
-fleet: demo
-agents:
-  Captain: {purpose: Leads., tui: claude}
+    @property
+    def types(self):
+        """The agent definitions folder of the scratch root, as configuration keys."""
+        return {"agent_types": {"source": str(self.defs)}}
+
+    config_text = HEADER + """agents:
+  Captain: {purpose: Leads., tui: claude, role: captain}
   a: {purpose: Builds., tui: claude, lane: crew, captain: Captain, role: builder}
   b: {purpose: Builds., tui: claude, lane: crew, captain: Other, role: reviewer}
   zed: {purpose: x, tui: nope}
@@ -40,20 +44,21 @@ agents:
             "role"]))
 
     def test_a_clean_map_has_no_problems(self):
-        clean = fleet_config.FleetConfig(self.dir, None, "demo", {"agents": {
-            "ada": {"purpose": "p", "tui": "claude", "model": "m"}}})
+        clean = fleet_config.FleetConfig(self.dir, None, "demo", {**self.types, "agents": {
+            "ada": {"purpose": "p", "tui": "claude", "model": "m", "role": "builder"}}})
         self.assertEqual(entries.problems(clean), [])
 
-    def test_a_long_purpose_a_bad_relay_and_a_bad_routine_item_are_problems(self):
-        body = {"agents": {"ada": {"purpose": "x" * 301, "tui": "claude"}}, "relays": ["bad"],
+    def test_a_bad_relay_and_a_bad_routine_item_are_problems(self):
+        agent = {"purpose": "p", "tui": "claude", "role": "builder"}
+        body = {**self.types, "agents": {"ada": agent}, "relays": ["bad"],
                 "routine_work": ["other"]}
         found = entries.problems(fleet_config.FleetConfig(self.dir, None, "demo", body))
-        self.assertEqual(rules(found), ["purpose_too_long", "relays", "routine_work"])
+        self.assertEqual(rules(found), ["relays", "routine_work"])
 
     def test_folders_are_compared_with_the_entries(self):
-        body = {"agents": {"ada": {"purpose": "p", "tui": "claude", "lane": "crew"},
-                           "bob": {"purpose": "p", "tui": "claude"},
-                           "cy": {"purpose": "p", "tui": "claude", "lane": "crew"}}}
+        entry = {"purpose": "p", "tui": "claude", "role": "builder"}
+        body = {**self.types, "agents": {"ada": {**entry, "lane": "crew"}, "bob": entry,
+                                         "cy": {**entry, "lane": "crew"}}}
         config = fleet_config.FleetConfig(self.dir, None, "demo", body)
         agents = self.dir / "agents"
         (agents / "ada").mkdir()
@@ -67,7 +72,7 @@ agents:
         self.assertEqual(rules(found), ["lane_folder", "lane_folder", "unlisted_folder", "unlisted_folder"])
 
     def test_a_missing_agent_root_has_no_folder_problems(self):
-        config = fleet_config.FleetConfig(self.dir / "missing", None, "demo", {})
+        config = fleet_config.FleetConfig(self.dir / "missing", None, "demo", self.types)
         self.assertEqual(entries.problems(config), [])
 
 
@@ -84,6 +89,25 @@ class EntryCommandTests(FleetCase):
         self.assertEqual(listing.doc["items"][0]["role"], "captain")
         self.assertEqual(self.ok_entry("show", "WORKER1").doc["entry"]["tui"], "claude")
         self.assertEqual(self.entry("show", "ghost").error["code"], "agent_not_found")
+
+    def test_list_is_capped_at_twenty_and_all_lists_every_entry(self):
+        path = self.dir / "agents" / "fleet-config.yaml"
+        extra = "".join(f"  extra{number:02d}: {{purpose: p, tui: claude}}\n" for number in range(20))
+        path.write_text(path.read_text(encoding="utf-8") + extra, encoding="utf-8")
+        capped = self.ok_entry("list").doc
+        self.assertEqual((len(capped["items"]), capped["left_out"]), (20, 4))
+        self.assertEqual(capped["summary"]["counts"], {"agents": 24})
+        self.assertIn("--all", capped["remedies"][0]["command"])
+        full = self.ok_entry("list", "--all").doc
+        self.assertEqual((len(full["items"]), "left_out" in full), (24, False))
+
+    def test_a_map_with_no_role_key_is_refused_as_old_format_with_the_migrate_remedy(self):
+        path = self.dir / "agents" / "fleet-config.yaml"
+        path.write_text("".join(line for line in path.read_text(encoding="utf-8").splitlines(keepends=True)
+                                if "role:" not in line), encoding="utf-8")
+        run = self.entry("list")
+        self.assertEqual((run.status, run.error["code"]), (11, "old_format"))
+        self.assertEqual(run.error["remedies"][0]["command"], ["agent-fleet-migrate"])
 
     def ok_entry(self, *argv, **kwargs):
         """Run an entry command that must succeed."""
@@ -104,7 +128,14 @@ class EntryCommandTests(FleetCase):
         entry = self.stored()["agents"]["Ada"]
         self.assertEqual((entry["args"], entry["backend"]), (["--x", "-y"], "b1"))
         self.assertTrue((self.dir / "agents" / "ada" / "_inbox" / "read").is_dir())
-        self.assertEqual([item["code"] for item in run.notes], ["created"] * 4)
+        self.assertEqual([item["code"] for item in run.notes], ["created"] * 5)
+        events = yaml_subset.loads(state_paths.event_log_file(self.env, "demo").read_text(encoding="utf-8"))["events"]
+        self.assertEqual({item["data"]["key"] for item in events},
+                         {"purpose", "tui", "model", "captain", "args", "backend"})
+        self.assertEqual({(item["event"], item["subject"], item["actor"]) for item in events},
+                         {("agent_entry_change", "ada@demo", None)})
+        self.assertEqual(next(item["data"] for item in events if item["data"]["key"] == "model"),
+                         {"agent": "ada@demo", "key": "model", "old": None, "new": "m"})
 
     def test_a_list_valued_field_with_several_values_stays_a_list(self):
         self.ok_entry("add", "Ada", "--purpose", "p", "--tui", "claude", "--backend", "b1", "--backend", "b2",
@@ -113,6 +144,11 @@ class EntryCommandTests(FleetCase):
         self.assertEqual((entry["backend"], entry["specializations"]), (["b1", "b2"], ["go", "launchd"]))
         self.ok_entry("add", "Bea", "--purpose", "p", "--tui", "claude", "--specializations", "go")
         self.assertEqual(self.stored()["agents"]["Bea"]["specializations"], "go")
+
+    def test_a_purpose_over_300_characters_is_refused_by_the_schema(self):
+        run = self.entry("add", "Ada", "--purpose", "x" * 301, "--tui", "claude")
+        self.assertNotEqual(run.status, 0)
+        self.assertNotIn("Ada", self.stored()["agents"])
 
     def test_add_is_refused_for_a_duplicate_a_missing_field_or_a_bad_map(self):
         self.assertEqual(self.entry("add", "WORKER1", "--purpose", "p", "--tui", "claude").error["code"],

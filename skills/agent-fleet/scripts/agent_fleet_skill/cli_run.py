@@ -17,22 +17,41 @@ from typing import TextIO
 
 from agent_fleet_lib import exit_codes, exit_help, fleet_config, records, time_forms, tolerant_cli
 
-from . import herdr_names
+from . import delegate, herdr_live, herdr_names
+from . import seat_start as seat_start_module
 
 After = Callable[[], None]
 Handled = tuple[dict, list[After]]
 Handler = Callable[[tolerant_cli.Parsed, "Process", list[dict]], Handled]
 
 
+@dataclass(frozen=True)
+class Tools:
+    """What a command calls out to besides herdr: the seat-start check and another tool's command line."""
+
+    seat_start: seat_start_module.SeatStart = seat_start_module.check
+    run_tool: Callable[[Path, list[str], Mapping[str, str]], dict] = delegate.run
+
+
 @dataclass
 class Process:
-    """What the run reads from the process: environment, working folder, clock, standard input, and herdr lookup."""
+    """What the run reads from the process: environment, working folder, clock, input, and the herdr lookups."""
 
     environ: Mapping[str, str] = field(default_factory=lambda: os.environ)
     cwd: Path = field(default_factory=Path.cwd)
     clock: Callable[[], datetime] = time_forms.now_datetime
     stdin: TextIO = field(default_factory=lambda: sys.stdin)
     pane_name: Callable[[str], str | None] = herdr_names.pane_name
+    herdr_factory: Callable[[Mapping[str, str]], object] = herdr_live.Live
+    tools: Tools = field(default_factory=Tools)
+
+    def herdr(self) -> object:
+        """Return the herdr seam: a live one, or the fake a test gave."""
+        return self.herdr_factory(self.environ)
+
+    def in_pane(self) -> bool:
+        """Whether the caller runs inside a herdr pane."""
+        return bool(self.environ.get("HERDR_PANE_ID")) or self.environ.get("HERDR_ENV") == "1"
 
 
 def run(cli: tolerant_cli.Cli, handle: Handler, argv: list[str], process: Process) -> tuple[dict, int, list[After]]:

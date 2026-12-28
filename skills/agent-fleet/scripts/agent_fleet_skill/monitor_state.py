@@ -44,6 +44,9 @@ FIELDS = {
     ("event_log", "checks"): frozenset({"state", "outcome", "flagged", "reset_outcome"}),
 }
 EXCLUDED = {"seats": frozenset({"session"})}
+# A second writer may start a record only with these exact values: `fleet_agents` records the session of a seat the
+# watch has not seen yet, with the seat's `state` unknown.
+CREATED = {("fleet_agents", "seats"): {"state": "unknown"}}
 DEGRADED_PREFIX = {"fleet_monitor": "fleet-monitor.", "fleet_notify": "notifier.", "seat_watch": "seat-watch."}
 OWNERS = frozenset(WHOLE.values()) - {None} | {owner for owner, _ in FIELDS} | set(DEGRADED_PREFIX)
 _UNOWNED = ("meta", "schema", "kind")
@@ -89,9 +92,16 @@ def _check_excluded(owner: str, key: str, before: dict, after: dict, excluded: f
 
 
 def _check_fields(owner: str, key: str, before: dict, after: dict, allowed: frozenset[str]) -> None:
-    """A second writer changes only the allowed fields of records that already exist."""
-    if set(before) != set(after):
-        raise _refuse(owner, key, "it may change fields of existing records only")
+    """A second writer changes only the allowed fields of records, and starts one only where `CREATED` says."""
+    if set(before) - set(after):
+        raise _refuse(owner, key, "it may not remove a record")
+    starting = CREATED.get((owner, key))
+    for name in set(after) - set(before):
+        if starting is None:
+            raise _refuse(owner, key, "it may change fields of existing records only")
+        if set(after[name]) - allowed - set(starting) or any(after[name].get(item) != value
+                                                             for item, value in starting.items()):
+            raise _refuse(owner, f"{key}.{name}", f"it may start a record only as {starting} with {sorted(allowed)}")
     for name, record in before.items():
         stray = _changed_fields(record, after[name]) - allowed
         if stray:

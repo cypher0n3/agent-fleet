@@ -1,6 +1,6 @@
 """The `agents` map: the checks of an entry and of the map, and the changes `entry add`, `set`, `unset`, `remove` make.
 
-Satisfies R-FLEET-126 to R-FLEET-129 (the entry fields, `purpose` at most 300 characters, `tui` in the merged TUIs, a
+Satisfies R-FLEET-126 to R-FLEET-129 (the entry fields, `tui` in the merged TUIs, a
 `model` or `effort` the TUI has no template for is an error), R-FLEET-020 and R-FLEET-138 (every change goes through
 the one validating writer: the whole map is checked after the change and a failed check changes nothing), R-PEER-008
 and R-PEER-009 (peers of a lane name one captain and one role, a lane value matches its folder, a lane is not an agent
@@ -12,14 +12,15 @@ The checks return problems, each a record of `agent`, `rule`, and `message`, so 
 
 from __future__ import annotations
 
-from agent_fleet_lib import identity
-from agent_fleet_lib.errors import FleetError, UsageError
+from pathlib import Path
+
+from agent_fleet_lib import envelope, fleet_config, identity
+from agent_fleet_lib.errors import FleetError, UsageError, remedy
 from agent_fleet_lib.fleet_config import FleetConfig
 from agent_fleet_lib.records import change
 
 from . import roles, tuis
 
-PURPOSE_LIMIT = 300
 SETTABLE = ("purpose", "tui", "model", "effort", "backend", "captain", "args", "lane", "lifetime", "role",
             "specializations", "seat_dir")
 REQUIRED = ("purpose", "tui")
@@ -31,8 +32,6 @@ def _problem(agent: str | None, rule: str, message: str) -> dict:
 
 def _entry_problems(config: FleetConfig, known: dict, key: str, entry: dict) -> list[dict]:
     found: list[tuple[str, str]] = []
-    if len(entry["purpose"]) > PURPOSE_LIMIT:
-        found.append(("purpose_too_long", f"purpose is {len(entry['purpose'])} characters, over {PURPOSE_LIMIT}"))
     if entry["tui"] not in known:
         found.append(("unknown_tui", f"the TUI {entry['tui']!r} is not defined; known: {sorted(known)}"))
     if "captain" in entry and config.entry_key(entry["captain"]) is None:
@@ -57,19 +56,24 @@ def _lane_problems(config: FleetConfig) -> list[dict]:
     return found
 
 
-def _folder_problems(config: FleetConfig) -> list[dict]:
-    """Compare each existing agent folder's lane with the entry's, and report a folder that has no entry."""
+def folder_map(config: FleetConfig) -> dict[str, tuple[str | None, Path]]:
+    """Return each existing agent folder by name, with its lane (or None) and its path."""
     root = config.work_root / config.root
     if not root.is_dir():
-        return []
-    folders: dict[str, str | None] = {}
+        return {}
+    folders: dict[str, tuple[str | None, Path]] = {}
     for path in sorted(root.iterdir()):
         if path.is_dir() and path.name.startswith("+"):
-            folders.update({child.name: path.name[1:] for child in sorted(path.iterdir()) if child.is_dir()})
+            folders.update({child.name: (path.name[1:], child) for child in sorted(path.iterdir()) if child.is_dir()})
         elif path.is_dir() and not path.name.startswith(("_", ".")):
-            folders[path.name] = None
+            folders[path.name] = (None, path)
+    return folders
+
+
+def _folder_problems(config: FleetConfig) -> list[dict]:
+    """Compare each existing agent folder's lane with the entry's, and report a folder that has no entry."""
     found = []
-    for name, lane in folders.items():
+    for name, (lane, _path) in folder_map(config).items():
         key = config.entry_key(name)
         if key is None:
             found.append(_problem(None, "unlisted_folder", f"the folder of {name!r} has no entry in the agents map"))
@@ -119,6 +123,26 @@ def _find(body: dict, name: str) -> str:
     return key
 
 
+def _rename(body: dict, old: str, new: str) -> list[dict]:
+    """Rename the key `old` to `new` in place, keep its place in the map, and move the `captain` values naming it."""
+    agents = body["agents"]
+    if new == old:
+        raise FleetError("invalid_input", f"{new!r} is already the name of the agent", subject=new)
+    if any(item.lower() == new.lower() and item != old for item in agents):
+        raise FleetError("config_conflict", f"{new!r} already has an entry", subject=new)
+    if any(entry.get("lane") == new for entry in agents.values()):
+        raise FleetError("config_conflict", f"{new!r} is the name of a lane", subject=new)
+    held = list(agents.items())
+    agents.clear()
+    changes = [change("name", old, new)]
+    for key, entry in held:
+        if str(entry.get("captain") or "").lower() == old.lower():
+            changes.append(change(f"{new if key == old else key}.captain", entry["captain"], new))
+            entry["captain"] = new
+        agents[new if key == old else key] = entry
+    return changes
+
+
 def apply(config: FleetConfig, body: dict, action: str, name: str, fields: dict, key: str | None) -> list[dict]:
     """Change `body` as `action` says, check the whole map, and return the changed fields (old and new).
 
@@ -139,6 +163,9 @@ def apply(config: FleetConfig, body: dict, action: str, name: str, fields: dict,
     elif action == "remove":
         old = agents.pop(_find(body, name))
         changes = [change(item, value, None) for item, value in old.items()]
+    elif action == "rename":
+        identity.check_agent_name(str(fields["new"]).lower())
+        changes = _rename(body, _find(body, name), str(fields["new"]))
     else:
         entry = agents[_find(body, name)]
         if action == "set":
@@ -149,4 +176,29 @@ def apply(config: FleetConfig, body: dict, action: str, name: str, fields: dict,
                 raise UsageError(f"{key} is required and cannot be unset", subject=key)
             changes = [change(key, entry.pop(key, None), None)]
     _checked(config, body, before)
+    return changes
+
+
+def _schema(path: Path):
+    """Return the schema of the selected file: the multi-fleet file or the single-fleet one."""
+    return fleet_config.FLEETS_SCHEMA if path.name == "fleets.yaml" else fleet_config.FLEET_SCHEMA
+
+
+def write(config: FleetConfig, action: str, name: str, fields: dict, key: str | None, dry_run: bool) -> list[dict]:
+    """Change the selected file with `apply`; a dry run checks the change and writes nothing."""
+    path = config.path
+    if path is None:
+        raise FleetError("config_missing", "no fleet configuration file is selected; create one in the agent root",
+                         subject="config", remedies=[remedy("create fleet-config.yaml in the agent root")])
+    schema = _schema(path)
+    changes: list[dict] = []
+
+    def edit(document: dict) -> None:
+        body = document["fleets"][config.fleet] if path.name == "fleets.yaml" else document
+        changes.extend(apply(config, body, action, name, fields, key))
+
+    if dry_run:
+        edit(envelope.load(path, schema))
+    else:
+        envelope.update(path, schema, edit)
     return changes

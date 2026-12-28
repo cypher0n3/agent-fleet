@@ -1,0 +1,232 @@
+"""Tests of `fleet_agents.py agent launch`.
+
+Cites R-FLEET-124, R-FLEET-133, R-FLEET-135, R-FLEET-241, and the launch order of docs/specs/fleet-config.md#agent-tool.
+"""
+
+import json
+import unittest
+
+from agent_fleet_lib import fleet_config, yaml_subset
+
+from .support import FakeHerdr, FleetCase, load
+
+state_paths, launch_module = load("state_paths"), load("agent_launch")
+
+PILOT = {"command": "pilot", "start_args": ["--fixed"], "session_args": ["--resume", "{session_uuid}"],
+         "setting_args": {"model": ["--model", "{model}"]}, "ready": "^>", "title": "{name}",
+         "naming": {"command": "/name {name}"}, "quit": "/quit",
+         "trust": {"step": "prompt_per_folder", "record": "~/.claude.json", "form": "claude_json"}, "verified": True}
+CONFIG = {
+    "schema": 1, "kind": "agent-fleet-config", "fleet": "demo", "agent_types": {"source": "DEFS"},
+    "tuis": {"pilot": PILOT, "plain": {"command": "plain", "verified": True, "trust": {"step": "none"}},
+             "calm": {"command": "calm", "verified": True, "quit": "/q", "trust": {"step": "none"}},
+             "keeper": {"command": "keeper", "verified": True, "trust": {"step": "none"},
+                        "session_scope": "start_folder", "session_files": {"transcripts": "~/.keeper/{folder}"}},
+             "loose": {"command": "loose", "verified": True, "trust": {"step": "none"},
+                       "session_scope": "start_folder"}},
+    "agents": {name: {"purpose": "Works.", "tui": tui, "role": role, **extra} for name, tui, role, extra in (
+        ("Captain", "pilot", "captain", {}),
+        ("ada", "pilot", "builder", {"captain": "Captain", "model": "big", "args": ["--x"]}),
+        ("bob", "plain", "builder", {"captain": "Captain"}),
+        ("cy", "claude", "builder", {"captain": "Captain"}), ("dee", "calm", "builder", {"captain": "Captain"}),
+        ("eve", "keeper", "builder", {"captain": "Captain"}), ("fay", "loose", "builder", {"captain": "Captain"}))}}
+
+
+class LaunchCase(FleetCase):
+    """A fleet with a verified project TUI `pilot` and an agent that runs it."""
+
+    config_text = yaml_subset.dumps(CONFIG)
+
+    def trust(self, folder):
+        """Write a claude record that trusts `folder`."""
+        record = {"projects": {str(folder): {"hasTrustDialogAccepted": True}}}
+        (self.dir / ".claude.json").write_text(json.dumps(record), encoding="utf-8")
+
+    def events(self):
+        """Return the (event, step, outcome) triples of the event log."""
+        path = state_paths.event_log_file(self.env, "demo")
+        events = yaml_subset.loads(path.read_text(encoding="utf-8"))["events"] if path.exists() else []
+        return [(item["event"], item["data"]["step"], item["data"]["outcome"]) for item in events]
+
+    def home(self, name="ada"):
+        """Return an agent's home folder."""
+        return self.dir / "agents" / name
+
+    def run_launch(self, *argv, herdr=None, **kwargs):
+        """Run `agent launch ada W1:P1` against a fake herdr and return the run and the fake."""
+        fake = herdr or FakeHerdr()
+        return self.agent("launch", *(argv or ("ada", "w1:p1")), herdr=fake, **kwargs), fake
+
+
+class LaunchTests(LaunchCase):
+    """The order of the launch."""
+
+    def test_a_trusted_home_starts_with_the_generated_arguments_and_names_the_session(self):
+        self.home().mkdir()
+        self.trust(self.home())
+        run, fake = self.run_launch()
+        self.assertEqual(run.status, 0, run.out)
+        result = run.doc["result"]
+        self.assertEqual((result["outcome"], result["trusted"]), ("started", True))
+        self.assertEqual(fake.calls, [("at_prompt", "w1:p1"),
+                                      ("start", "ada", "pilot", "w1:p1", ["--fixed", "--model", "big", "--x"], 60000),
+                                      ("send", "ada", "/name ada", True)])
+        self.assertEqual(self.events(), [("agent_launch", "checked", "pending"), ("agent_launch", "start", "ok")])
+
+    def test_a_trust_record_for_an_ancestor_counts_up_to_the_git_root_only(self):
+        self.home().mkdir()
+        (self.dir / ".git").mkdir()
+        self.trust(self.dir)
+        self.assertTrue(self.run_launch()[0].doc["result"]["trusted"])
+        (self.dir / "agents" / ".git").mkdir()
+        self.assertFalse(self.run_launch()[0].doc["result"]["trusted"])
+
+    def test_a_tui_with_no_trust_step_needs_no_record_and_no_naming_sends_nothing(self):
+        run, fake = self.run_launch("bob", "w1:p1")
+        self.assertEqual((run.status, run.doc["result"]["trusted"]), (0, True))
+        self.assertEqual([call[0] for call in fake.calls], ["at_prompt", "start", "rename"])
+        self.assertEqual(run.doc["result"]["commands"][1]["argv"], ["herdr", "agent", "rename", "bob", "bob"])
+        failed, _ = self.run_launch("bob", "w1:p1", herdr=FakeHerdr(renamed="failed"))
+        self.assertEqual((failed.status, failed.error["code"]), (14, "naming_failed"))
+
+    def test_an_unverified_tui_is_refused_first_with_the_remedy(self):
+        run, fake = self.run_launch("cy", "w1:p1")
+        self.assertEqual((run.status, run.error["code"], run.error["subject"]), (10, "template_unconfirmed", "claude"))
+        self.assertEqual(fake.calls, [])
+        self.assertEqual(self.events(), [])
+
+    def test_a_dry_run_shows_the_commands_and_the_refusals_and_changes_nothing(self):
+        run, fake = self.run_launch("ada", "w1:p1", "--dry-run")
+        result = run.doc["result"]
+        self.assertEqual((run.status, result["outcome"], result["trusted"]), (0, "unchanged", False))
+        self.assertEqual(result["commands"][0]["argv"][:8],
+                         ["herdr", "agent", "start", "ada", "--kind", "pilot", "--pane", "w1:p1"])
+        self.assertEqual(result["commands"][1]["argv"], ["herdr_send.py", "prompt", "ada", "--text", "/name ada"])
+        self.assertEqual([call[0] for call in fake.calls], ["at_prompt"])
+        self.assertEqual(self.events(), [])
+        self.assertEqual(self.run_launch("cy", "w1:p1", "--dry-run")[0].status, 10)
+
+    def test_refusals_before_the_start(self):
+        self.assertEqual(self.run_launch("ghost", "w1:p1")[0].error["code"], "agent_not_found")
+        self.assertEqual(self.run_launch("ada")[0].status, 2)
+        self.assertEqual(self.agent("launch").status, 2)
+        running, fake = self.run_launch(herdr=FakeHerdr([{"name": "ADA", "agent": "pilot"}]))
+        self.assertEqual((running.status, running.error["code"]), (1, "agent_already_running"))
+        away, _ = self.run_launch(herdr=FakeHerdr(prompt=False))
+        self.assertEqual((away.status, away.error["code"]), (14, "pane_not_at_prompt"))
+        busy, _ = self.run_launch(herdr=FakeHerdr(prompt=None))
+        self.assertEqual(busy.status, 14)
+        self.assertEqual(fake.calls, [])
+
+    def test_the_seat_start_checks_can_refuse_and_the_overrides_reach_them(self):
+        seen = []
+
+        def refuse(_config, _environ, key, overrides):
+            seen.append((key, overrides))
+            raise load("seat_start").FleetError("budget_refused", "no room", subject=key)
+
+        run, fake = self.run_launch("ada", "w1:p1", "--over-allocation", seat_start=refuse)
+        self.assertEqual((run.status, run.error["code"]), (15, "budget_refused"))
+        self.assertEqual(seen, [("ada", {"over_allocation": True, "budget_override": False})])
+        self.assertEqual(fake.calls, [])
+
+    def test_a_dialog_that_is_open_stops_at_needs_trust_and_leaves_the_agent_up(self):
+        self.home().mkdir()
+        run, fake = self.run_launch(herdr=FakeHerdr(ready=False))
+        self.assertEqual((run.status, run.error["code"]), (14, "needs_trust"))
+        self.assertEqual(run.error["remaining"], [{"argv": ["herdr_send.py", "prompt", "ada", "--text", "/name ada"]}])
+        self.assertEqual([call[0] for call in fake.calls], ["at_prompt", "start"])
+        self.assertEqual(self.events()[-1], ("agent_launch", "start", "failed"))
+
+    def test_a_trusted_home_that_never_shows_ready_is_a_ready_timeout(self):
+        self.home().mkdir()
+        self.trust(self.home())
+        run, _ = self.run_launch(herdr=FakeHerdr(ready=False))
+        self.assertEqual((run.status, run.error["code"]), (14, "ready_timeout"))
+
+    def test_a_naming_send_that_does_not_land_fails_the_step_and_prints_the_command(self):
+        self.home().mkdir()
+        self.trust(self.home())
+        run, _ = self.run_launch(herdr=FakeHerdr(sent="queued"))
+        self.assertEqual((run.status, run.error["code"]), (14, "naming_failed"))
+        self.assertEqual(run.error["remaining"][0]["argv"][0], "herdr_send.py")
+        self.assertEqual(self.events()[-1], ("agent_launch", "start", "failed"))
+
+    def test_an_unreadable_trust_record_is_no_proof(self):
+        self.home().mkdir()
+        (self.dir / ".claude.json").write_text("{", encoding="utf-8")
+        self.assertFalse(self.run_launch()[0].doc["result"]["trusted"])
+        (self.dir / ".claude.json").write_text("[]", encoding="utf-8")
+        self.assertFalse(self.run_launch()[0].doc["result"]["trusted"])
+        (self.dir / ".claude.json").unlink()
+        self.assertFalse(self.run_launch()[0].doc["result"]["trusted"])
+
+    def test_a_trust_form_that_is_not_read_is_no_proof(self):
+        codex = {"trust": {"step": "prompt_per_folder", "record": "~/x", "form": "codex_toml"}}
+        self.assertFalse(launch_module.trusted(codex, self.home(), self.env))
+        self.assertFalse(launch_module.trusted({"trust": {"step": "trusted_workspaces"}}, self.home(), self.env))
+
+
+class AuthorizationTests(LaunchCase):
+    """Who may launch (R-FLEET-135)."""
+
+    def as_agent(self, name, *argv):
+        """Run `agent launch ada W1:P1` from the folder of agent `name`, inside a pane."""
+        folder = self.dir / "agents" / name.lower()
+        folder.mkdir(exist_ok=True)
+        return self.agent("launch", "ada", "w1:p1", *argv, cwd=folder, env={**self.env, "HERDR_ENV": "1"})
+
+    def test_the_captain_of_the_agent_may_launch_it(self):
+        self.assertEqual(self.as_agent("Captain").status, 0)
+
+    def test_the_agent_itself_a_peer_and_an_unknown_caller_may_not(self):
+        for who in ("ada", "bob"):
+            run = self.as_agent(who)
+            self.assertEqual((run.status, run.error["code"]), (17, "caller_not_allowed"), who)
+        self.assertEqual(run.error["remedies"][0]["command"], ["fleet_agents.py", "agent", "launch", "ada"])
+
+    def test_a_pane_caller_outside_every_agent_folder_is_refused(self):
+        run = self.agent("launch", "ada", "w1:p1", env={**self.env, "HERDR_ENV": "1"})
+        self.assertEqual((run.status, run.error["code"]), (10, "caller_unknown"))
+
+    def test_only_senior_roles_may_launch_a_captain_and_they_may_launch_anyone(self):
+        path = self.dir / "agents" / "fleet-config.yaml"
+        extra = "  qm: {purpose: Budget., tui: pilot, role: quartermaster}\n"
+        path.write_text(path.read_text(encoding="utf-8") + extra, encoding="utf-8")
+        folder = self.dir / "agents" / "qm"
+        folder.mkdir()
+        env = {**self.env, "HERDR_ENV": "1"}
+        self.assertEqual(self.agent("launch", "Captain", "w1:p1", cwd=folder, env=env).status, 0)
+        self.assertEqual(self.agent("launch", "ada", "w1:p1", cwd=folder, env=env).status, 0)
+        (self.dir / "agents" / "captain").mkdir()
+        run = self.agent("launch", "Captain", "w1:p1", cwd=self.dir / "agents" / "captain", env=env)
+        self.assertEqual(run.error["code"], "caller_not_allowed")
+        run = self.agent("launch", "Captain", "w1:p1", cwd=self.dir / "agents" / "ada", env=env)
+        self.assertEqual(run.error["code"], "caller_not_allowed")
+
+
+class SeatStartTests(LaunchCase):
+    """The default seat-start check, until the budget and allocation modules are wired."""
+
+    def test_a_fleet_with_no_quartermaster_and_an_entry_with_no_backend_checks_nothing(self):
+        seat_start = load("seat_start")
+        seat_start.check(self.config, self.env, "ada", {})
+
+    def test_a_named_quartermaster_or_a_backend_is_refused_rather_than_allowed_unchecked(self):
+        seat_start = load("seat_start")
+        policy = self.dir / "xdg" / "agent-fleet" / "fleets" / "demo" / "policy.yaml"
+        policy.parent.mkdir(parents=True)
+        policy.write_text("quartermaster:\n  name: qm\n", encoding="utf-8")
+        with self.assertRaises(seat_start.FleetError) as caught:
+            seat_start.check(self.config, self.env, "ada", {"over_allocation": True})
+        self.assertEqual(caught.exception.code, "budget_refused")
+        policy.write_text("[]\n", encoding="utf-8")
+        seat_start.check(self.config, self.env, "ada", {})
+        path = self.dir / "agents" / "fleet-config.yaml"
+        path.write_text(path.read_text(encoding="utf-8").replace("model: big", "backend: b1"), encoding="utf-8")
+        with self.assertRaises(seat_start.FleetError):
+            seat_start.check(fleet_config.load(None, self.env, self.dir), self.env, "ada", {})
+
+
+if __name__ == "__main__":
+    unittest.main()

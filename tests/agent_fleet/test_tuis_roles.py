@@ -30,7 +30,8 @@ class TuiTests(FleetCase):
         built = tuis.merged(config_of(self.dir))
         self.assertEqual(set(built), {"agy", "claude", "codex", "cursor", "grok", "pi", "xorc"})
         self.assertEqual(set(built["claude"]["setting_args"]), {"model", "effort"})
-        self.assertEqual(built["codex"], {})
+        self.assertEqual((built["codex"], built["xorc"]), ({"verified": False}, {"verified": False}))
+        self.assertEqual([name for name, definition in built.items() if definition.get("verified")], [])
 
     def test_a_project_tui_replaces_the_built_in_of_the_same_name_and_adds_others(self):
         project = {"codex": {"setting_args": {"model": ["-m", "{model}"]}}, "mine": {}}
@@ -53,6 +54,29 @@ class TuiTests(FleetCase):
         self.assertEqual(tuis.check("x", {"launch": {"command": ["a"], "final_args": ["{home}"]}})["launch"]["command"],
                          ["a"])
 
+    def test_a_definition_is_checked_against_the_schema(self):
+        self.assertIn("schema", self.refused({"ready": ""}))
+        self.assertIn("schema", self.refused({"trust": {"step": "sometimes"}}))
+        self.assertIn("schema", self.refused({"naming": {"confirm": "x"}}))
+        full = {"command": "x", "ready": "^>", "title": "{name}", "naming": {"command": "/n {name}"}, "quit": "/q",
+                "trust": {"step": "none"}, "verified": True, "notes": "n", "session_scope": "global"}
+        self.assertEqual(tuis.check("x", full), full)
+
+    def test_an_unverified_tui_is_refused_before_anything_starts_and_a_verified_one_passes(self):
+        for definition in ({}, {"verified": False}, {"verified": "yes"}):
+            with self.assertRaises(FleetError) as caught:
+                tuis.require_verified("pi", definition)
+            self.assertEqual((caught.exception.code, caught.exception.subject), ("template_unconfirmed", "pi"))
+        tuis.require_verified("pi", {"verified": True})
+
+    def test_the_start_arguments_follow_the_templates_and_the_entry(self):
+        definition = tuis.builtin()["claude"]
+        entry = {"model": "opus", "effort": "high", "backend": "b", "args": ["--x"]}
+        self.assertEqual(tuis.arguments(definition, entry), ["--model", "opus", "--effort", "high", "--x"])
+        self.assertEqual(tuis.arguments(definition, {}, "0f3c"), ["--resume", "0f3c"])
+        self.assertEqual(tuis.arguments({"start_args": ["--t"], "setting_args": {"backend": ["--b", "{backend}"]}},
+                                        entry), ["--t", "--b", "b", "--x"])
+
     def test_a_setting_without_a_template_and_a_missing_seat_dir_are_problems(self):
         known = tuis.merged(config_of(self.dir, tuis={"seated": {"launch": {"env": {"A": "{seat_dir}/x"}}}}))
         self.assertEqual(tuis.check_settings(known, {"tui": "claude", "model": "m", "effort": "e"}, "a"), [])
@@ -68,11 +92,8 @@ class RoleTests(FleetCase):
 
     def setUp(self):
         super().setUp()
-        (self.dir / "defs").mkdir()
-        for name in ("coder", "reviewer", "test-runner", "docs-writer", "spec-author", "feature-author", "planner",
-                     "researcher", "architect", "investigator", "extra"):
-            (self.dir / "defs" / f"{name}.md").write_text(f"---\nname: {name}\n---\n", encoding="utf-8")
-        self.types = {"source": str(self.dir / "defs")}
+        (self.defs / "extra.md").write_text("---\nname: extra\n---\n", encoding="utf-8")
+        self.types = {"source": str(self.defs)}
 
     def of(self, **body):
         """Return a configuration whose agent definitions are in the scratch folder."""
@@ -103,14 +124,21 @@ class RoleTests(FleetCase):
         error = self.refused(self.of(roles={"x": {**good, "subagent": "ghost"}}))
         self.assertIn("ghost", error.message)
 
-    def test_the_role_of_an_entry_and_the_name_fallback(self):
+    def test_a_map_with_no_role_key_is_old_format_and_no_role_is_read_from_a_name(self):
         plain = self.of(agents={"Captain": {}, "Envoy": {}, "worker": {}})
-        self.assertEqual([roles.role_of(plain, key) for key in plain.agents], ["captain", "envoy", None])
+        for call in (lambda: roles.role_of(plain, "Captain"), lambda: roles.check_entry_roles(plain)):
+            with self.assertRaises(FleetError) as caught:
+                call()
+            self.assertEqual(caught.exception.code, "old_format")
+            self.assertEqual(caught.exception.remedies[0]["command"], ["agent-fleet-migrate"])
+        self.assertEqual(roles.check_entry_roles(self.of()), [])
+
+    def test_the_role_of_an_entry(self):
         keyed = self.of(agents={"Captain": {"role": "builder"}, "worker": {}})
         self.assertEqual([roles.role_of(keyed, key) for key in keyed.agents], ["builder", None])
 
     def test_entry_roles_are_checked_against_the_merged_list_and_lane_peers_must_agree(self):
-        self.assertEqual(roles.check_entry_roles(self.of(agents={"a": {}})), [])
+        self.assertEqual(roles.check_entry_roles(self.of(agents={"a": {"role": "builder"}})), [])
         found = roles.check_entry_roles(self.of(agents={
             "a": {"role": "builder", "lane": "l"}, "b": {"role": "reviewer", "lane": "l"}, "c": {"role": "nope"},
             "d": {}}))
@@ -119,10 +147,11 @@ class RoleTests(FleetCase):
         self.assertTrue(any("lane" in text for text in found))
 
     def test_the_standalone_captain(self):
-        self.assertEqual(roles.standalone_captain(self.of(agents={"Captain": {}})), "Captain")
+        self.assertEqual(roles.standalone_captain(self.of(agents={"Captain": {"role": "captain"}})), "Captain")
         self.assertEqual(roles.standalone_captain(self.of(agents={"lead": {"role": "captain"}})), "lead")
         self.assertIsNone(roles.standalone_captain(self.of(agents={"lead": {"role": "builder"}})))
-        self.assertIsNone(roles.standalone_captain(self.of(agents={"captain": {}, "b": {}})))
+        two = {"captain": {"role": "captain"}, "b": {"role": "builder"}}
+        self.assertIsNone(roles.standalone_captain(self.of(agents=two)))
         self.assertIsNone(roles.standalone_captain(self.of()))
 
     def test_relays(self):

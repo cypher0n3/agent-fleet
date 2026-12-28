@@ -23,7 +23,7 @@ sys.path.insert(0, str(_LIB_FOLDERS[0] / "scripts"))
 
 def main() -> int:
     """Run the command line once the shared skill is on the module search path."""
-    return importlib.import_module("agent_fleet_skill.entry_cli").main(sys.argv[1:])
+    return importlib.import_module("agent_fleet_skill.fleet_agents_cli").main(sys.argv[1:])
 
 
 if __name__ == "__main__":
