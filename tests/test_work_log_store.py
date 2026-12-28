@@ -200,13 +200,6 @@ class StoreTest(StoreCase):
         self.refused("timezone_unknown", self.add)
         self.assertFalse(self.root.exists())
 
-    def test_unrelated_files_are_ignored(self) -> None:
-        path, _, _ = self.add()
-        (path.parent / "2026-05-99.yaml").write_text("x")
-        (self.root / "notes").mkdir()
-        (self.root / "2026-06-usnyc").write_text("x")
-        self.assertEqual(len(list(self.store.read(date(2026, 1, 1), date(2026, 12, 31)))), 1)
-
     def test_damaged_day_files(self) -> None:
         path, _, _ = self.add()
         good = envelope.load(path, store_module.DAY_SCHEMA)
@@ -217,6 +210,29 @@ class StoreTest(StoreCase):
             with self.subTest(bad=bad):
                 envelope.save(path, store_module.DAY_SCHEMA, {**good, **bad})
                 self.refused("validation_failed", self.store.locate, Citation(Day(MONDAY), 1))
+
+
+class StrayFileTest(StoreCase):
+    """Files in the log folder that are not day files."""
+
+    def test_unrelated_files_are_ignored(self) -> None:
+        path, _, _ = self.add()
+        (path.parent / "2026-05-04.yaml.lock").write_text("x")
+        (self.root / "notes").mkdir()
+        (self.root / "2026-06-usnyc").write_text("x")
+        self.assertEqual(len(list(self.store.read(date(2026, 1, 1), date(2026, 12, 31)))), 1)
+
+    def test_a_day_file_whose_name_does_not_match_its_folders_month_is_a_validation_error(self) -> None:
+        path, _, _ = self.add()
+        for name in ("2026-06-04.yaml", "2026-05-99.yaml", "notes.yaml"):
+            with self.subTest(name=name):
+                stray = path.parent / name
+                stray.write_text("x")
+                with self.assertRaises(FleetError) as caught:
+                    list(self.store.read(date(2026, 1, 1), date(2026, 12, 31)))
+                self.assertEqual(caught.exception.code, "validation_failed")
+                self.assertIn(name, caught.exception.message)
+                stray.unlink()
 
 
 class RepairTest(StoreCase):

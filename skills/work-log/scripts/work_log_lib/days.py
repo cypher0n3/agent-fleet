@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
 
-from agent_fleet_lib.errors import UsageError
+from agent_fleet_lib.errors import FleetError, UsageError
 
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _FOLDER = re.compile(r"(?P<month>\d{4}-\d{2})-(?P<code>[a-z0-9]+)")
@@ -105,8 +105,14 @@ def _folders(root: Path) -> Iterator[tuple[str, str, Path]]:
 
 
 def _days(folder: Path, month: str) -> Iterator[date]:
-    for path in folder.glob(f"{month}-??.yaml"):
+    """Yield the dates of the day files in a month folder; a file whose name is not a date of that month is a
+    validation error (work-log.md#file-format)."""
+    for path in folder.glob("*.yaml"):
         try:
-            yield date.fromisoformat(path.stem)
+            day = date.fromisoformat(path.stem)
         except ValueError:
-            continue
+            day = None
+        if day is None or day.isoformat()[:7] != month:
+            raise FleetError("validation_failed", f"{path}: the name is not a date of the folder's month {month}.",
+                             str(path))
+        yield day
