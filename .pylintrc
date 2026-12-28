@@ -1,0 +1,29 @@
+[MASTER]
+ignore=.venv,.markdownlint-repo,__pycache__
+init-hook='import sys; sys.path.insert(0, "skills/agent-fleet-lib/scripts"); sys.path.insert(0, "tools")'
+# OQ-LINT-2: the duplicate-code check skips the marked generated entry bootstrap block of a tool, and nothing else.
+load-plugins=pylint_skip_bootstrap
+
+[MESSAGES CONTROL]
+enable=all
+disable=
+    locally-disabled,
+    suppressed-message,
+    file-ignored,
+    useless-suppression,
+    too-few-public-methods
+
+[FORMAT]
+max-line-length=120
+
+[BASIC]
+# Private helpers and test methods need no docstring.
+no-docstring-rgx=^(_|test_)
+
+[DESIGN]
+max-args=7
+max-positional-arguments=7
+max-returns=8
+max-branches=15
+max-statements=60
+max-locals=20
