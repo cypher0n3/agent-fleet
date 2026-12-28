@@ -1,0 +1,10 @@
+[Unit]
+Description=Fleet monitor watchdog, one check of the daemon of fleet %i
+
+[Service]
+Type=oneshot
+# The user manager's bus socket, so a desktop note can be shown (docs/specs/fleet-notifications.md).
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=%t/bus
+# Exit 1 means an alert is open; the alert file says which, so it is not a failure of the unit.
+SuccessExitStatus=1
+ExecStart=/usr/bin/env python3 %h/.agents/skills/agent-fleet/scripts/fleet_monitor_watchdog.py --fleet %i

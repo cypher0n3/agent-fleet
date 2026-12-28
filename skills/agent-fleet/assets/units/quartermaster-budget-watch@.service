@@ -1,0 +1,8 @@
+[Unit]
+Description=Quartermaster budget watch, one tick, for fleet %i
+
+[Service]
+Type=oneshot
+# Exit 1 means a pool is stale or unknown; the tick's result says which, so it is not a failure of the unit.
+SuccessExitStatus=1
+ExecStart=/usr/bin/env python3 %h/.agents/skills/agent-fleet/scripts/fleet_budget.py watch --fleet %i

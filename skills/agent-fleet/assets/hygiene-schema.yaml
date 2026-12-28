@@ -1,0 +1,25 @@
+# The schema of the hygiene count result file, kind agent-fleet-hygiene
+# (docs/specs/file-formats-agent-fleet.md#hygiene-result-file).
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Agent fleet hygiene result
+type: object
+additionalProperties: false
+required: [schema, kind, generated_at, repositories]
+properties:
+  schema: {const: 1}
+  kind: {const: agent-fleet-hygiene}
+  generated_at: {type: string, x-format: instant}
+  repositories:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [work_area, repository, branches, worktrees, branch_cap, worktree_cap, over_cap]
+      properties:
+        work_area: {type: string}
+        repository: {type: string}
+        branches: {type: integer, minimum: 0}
+        worktrees: {type: integer, minimum: 0}
+        branch_cap: {type: integer, minimum: 1}
+        worktree_cap: {type: integer, minimum: 1}
+        over_cap: {type: boolean}

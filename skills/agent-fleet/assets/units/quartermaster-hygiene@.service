@@ -1,0 +1,6 @@
+[Unit]
+Description=Quartermaster hygiene count, branches and worktrees per repository, for fleet %i
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/env python3 %h/.agents/skills/agent-fleet/scripts/repo_hygiene.py --fleet %i --result %S/quartermaster/hygiene.yaml

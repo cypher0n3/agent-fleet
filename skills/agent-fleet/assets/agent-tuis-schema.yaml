@@ -1,0 +1,67 @@
+# The schema of the TUI definition file `references/agent-tuis.yaml`, a mapping from a TUI name to its definition, and of
+# each definition in a project's `tuis` map (docs/specs/fleet-config.md#tui-definitions).
+# The keys another section defines (session fields, task delivery) are named here and left open.
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Agent TUI definitions
+type: object
+additionalProperties: {$ref: "#/$defs/definition"}
+$defs:
+  strings: {type: array, items: {type: string}}
+  definition:
+    type: object
+    additionalProperties: false
+    properties:
+      command: {type: string, minLength: 1}
+      launch:
+        type: object
+        additionalProperties: false
+        properties:
+          command: {$ref: "#/$defs/strings"}
+          env: {type: object, additionalProperties: {type: string}}
+          final_args: {$ref: "#/$defs/strings"}
+      start_args: {$ref: "#/$defs/strings"}
+      session_args: {$ref: "#/$defs/strings"}
+      setting_args:
+        type: object
+        additionalProperties: false
+        properties:
+          model: {$ref: "#/$defs/strings"}
+          effort: {$ref: "#/$defs/strings"}
+          backend: {$ref: "#/$defs/strings"}
+      ready: {type: string, minLength: 1}
+      title: {type: string, minLength: 1}
+      naming:
+        type: object
+        additionalProperties: false
+        required: [command]
+        properties:
+          command: {type: string, minLength: 1}
+          confirm: {type: string, minLength: 1}
+      quit: {type: string, minLength: 1}
+      quit_line:
+        type: object
+        additionalProperties: false
+        properties:
+          session: {type: string, minLength: 1}
+          herdr: {type: boolean}
+      exit_prompt: {type: string, minLength: 1}
+      trust:
+        type: object
+        additionalProperties: false
+        required: [step]
+        properties:
+          step: {enum: [none, prompt_per_folder, trusted_workspaces]}
+          record: {type: string, minLength: 1}
+          form: {enum: [claude_json, codex_toml, grok_toml, cursor_marker, trusted_list]}
+      verified: {type: boolean}
+      notes: {type: string}
+      session_scope: {enum: [start_folder, global]}
+      session_files: {}
+      session_source: {type: string}
+      compacting: {}
+      goal_loop: {type: boolean}
+      state_field: {type: string}
+      stall_ignore: {}
+      stall_ignore_reason: {type: string}
+      worker_only: {type: boolean}
+      meter_timeout_seconds: {type: integer, minimum: 1}
