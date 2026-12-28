@@ -129,13 +129,18 @@ class FakeWatcher:
 class FakeCapacity:
     """The fleet's capacity: full or not, counting the questions."""
 
-    def __init__(self, full):
-        self.full_now, self.asked = full, 0
+    def __init__(self, full, level=None, lines=None):
+        self.full_now, self.asked, self.lines, self.at = full, 0, lines, level
 
-    def full(self):
-        """Return whether the fleet is full."""
+    def level(self, captain):
+        """Return the fleet's level: `full` when full, else the one the test set, else `below`."""
+        del captain
         self.asked += 1
-        return self.full_now
+        return "full" if self.full_now else self.at or "below"
+
+    def section(self):
+        """Return the lines of the `Backends:` section the test set."""
+        return self.lines
 
 
 class FakeEvidence:

@@ -43,8 +43,9 @@ class TextTests(DaemonCase):
         text = wake_text.draft(REASONS, {"w1": "out\n"}, prompts=prompts)
         self.assertEqual(text.splitlines()[:3], ["Read X.", "About evidence.", "Evidence:"])
         routine = [{"code": "routine_duties", "subject": "captain"}]
-        self.assertEqual(wake_text.draft(routine, {}, prompts=prompts).splitlines(),
-                         ["Read X.", "Duties.", "Backend.", "Review."])
+        self.assertEqual(wake_text.draft(routine, {}, prompts=prompts).splitlines(), ["Read X.", "Duties.", "Review."])
+        text = wake_text.draft(routine, {}, prompts=prompts, backend=["Backends: x", "  gpu-a: 1"])
+        self.assertEqual(text.splitlines(), ["Read X.", "Duties.", "Backend.", "Review.", "Backends: x", "  gpu-a: 1"])
         flagged = [{"code": "duty_flagged", "subject": "captain"}]
         self.assertEqual(wake_text.draft(flagged, {}, prompts=prompts).splitlines(), ["Read X.", "Duties."])
         self.assertEqual(wake_text.draft(REASONS, {}, prompts={"header": "H"}), wake_text.POINTER + "\n")

@@ -26,6 +26,8 @@ from .backend_seats import Seat
 UNASSIGNED = "unassigned"
 UNKNOWN = "unknown"
 HELD_REASON = "work-pending: fleet full"
+HELD_MINIMUM = "work-pending: fleet at its minimum"
+HELD_BUSY = "work-pending: captain not idle"
 
 
 @dataclass(frozen=True)

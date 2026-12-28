@@ -44,6 +44,7 @@ properties:
           properties:
             code: {$ref: "closed-lists#/remedy_codes"}
             command: {type: array, items: {type: string}}
+        held: {type: string}
         reasons:
           type: array
           items:

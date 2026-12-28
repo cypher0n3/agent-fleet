@@ -18,7 +18,8 @@ from agent_fleet_lib import time_forms
 from agent_fleet_lib.errors import FleetError
 from agent_fleet_lib.fleet_config import FleetConfig
 
-from . import backend_capacity, backend_live, backend_policy, backend_registry, backend_start, backend_wake
+from . import (backend_capacity, backend_live, backend_load, backend_policy, backend_registry, backend_start,
+               backend_wake)
 from .backend_seats import Seat
 
 Live = Callable[[], list[Seat] | None]
@@ -32,14 +33,30 @@ class LiveCapacity:
         self.environ, self.config, self.clock = environ, config, clock
         self.live = live or (lambda: backend_live.seats(environ))
 
-    def _snapshot(self) -> backend_capacity.Snapshot | None:
-        """Return the one reading, or None when the registry, herdr, or the host's fleets cannot be read."""
-        fleet = self.config.fleet or ""
+    def _reading(self) -> tuple[backend_capacity.Snapshot, backend_registry.Registry, int] | None:
+        """Return the one reading, its registry, and the load timeout; None when something cannot be read."""
         try:
-            registry = backend_registry.Registry.read(backend_policy.read(self.environ, fleet).registry)
-            return backend_start.snapshot_of(self.environ, self.config, registry, self.live(), self.clock())
+            policy = backend_policy.read(self.environ, self.config.fleet or "")
+            registry = backend_registry.Registry.read(policy.registry)
+            return (backend_start.snapshot_of(self.environ, self.config, registry, self.live(), self.clock()),
+                    registry, policy.timeout_seconds)
         except FleetError:
             return None
+
+    def _snapshot(self) -> backend_capacity.Snapshot | None:
+        """Return the one reading, or None when the registry, herdr, or the host's fleets cannot be read."""
+        reading = self._reading()
+        return reading[0] if reading else None
+
+    def section(self) -> list[str] | None:
+        """Return the lines of the wake's `Backends:` section; None when the registry or herdr cannot be read."""
+        reading = self._reading()
+        if reading is None:
+            return None
+        snapshot, registry, timeout = reading
+        loads = {entry["name"]: backend_load.read(entry, timeout)
+                 for entry in registry.entries if entry["type"] == "local" and entry.get("load")}
+        return backend_wake.section(snapshot, self.config.fleet or "", loads)
 
     def full(self) -> bool:
         """Whether the fleet is full: every backend it has a limit on or a worker names has no spare thread."""

@@ -25,7 +25,7 @@ from agent_fleet_lib.errors import FleetError
 
 from . import (daemon_health, duties, hang_watch, monitor_state, noidle, notifier_health, seat_restore,
                wake_log, wake_text, wakes)
-from .backend_capacity import HELD_REASON
+from .backend_capacity import HELD_BUSY, HELD_MINIMUM, HELD_REASON
 from .daemon_ladder import Ladder
 from .daemon_ports import BoardUnreadable, Body, HerdrDown, Observation, Policy, Ports
 
@@ -452,22 +452,29 @@ class Daemon:
                              policy.duties.seconds, policy.duties.delay_bound_seconds)
         if choice.action == "delay" and not was_due:
             work.events.append(("wake_delayed", captain, choice.delayed, None))
-        ready, held = self._unheld(given.reasons)
+        ready, held = self._unheld(given.reasons, captain, seen.state)
         reasons = [*ready, *choice.reasons, *self._hang_reasons(work, policy, now)]
         if given.warnings:
             work.entry.setdefault("warnings", []).extend(given.warnings)
+        if held:
+            work.entry["held"] = held
         if not reasons:
-            self._skip(work, "skipped", "no_reason", captain, {"why": HELD_REASON} if held else None)
+            self._skip(work, "skipped", "no_reason", captain, {"why": held} if held else None)
             return False
         work.entry["reasons"] = reasons
         return True
 
-    def _unheld(self, reasons: list[dict]) -> tuple[list[dict], bool]:
-        """Return the reasons without `work_pending` when the fleet is full, and whether that reason was held."""
+    def _unheld(self, reasons: list[dict], captain: str, state: str) -> tuple[list[dict], str | None]:
+        """Return the reasons without `work_pending` unless the fleet is below its minimum and not full and the
+        captain is idle, and the text of the held reason, or None (docs/specs/backend-capacity.md#wake-triggers)."""
+        if not any(item["code"] == "work_pending" for item in reasons):
+            return reasons, None
         capacity = self.ports.upkeep.capacity
-        if capacity is None or not any(item["code"] == "work_pending" for item in reasons) or not capacity.full():
-            return reasons, False
-        return [item for item in reasons if item["code"] != "work_pending"], True
+        level = capacity.level(captain) if capacity is not None else "below"
+        held = {"full": HELD_REASON, "minimum": HELD_MINIMUM}.get(level) or (None if state == "ready" else HELD_BUSY)
+        if held is None:
+            return reasons, None
+        return [item for item in reasons if item["code"] != "work_pending"], held
 
     @staticmethod
     def _hang_reasons(work: Assessment, policy: Policy, now: datetime) -> list[dict]:
@@ -491,6 +498,20 @@ class Daemon:
 
     # -- the send ----------------------------------------------------------------------------------------------
 
+    def _backend_section(self, work: Assessment, reasons: list[dict]) -> list[str]:
+        """Return the `Backends:` lines for a wake that encourages dispatching, else none.
+
+        A section that cannot be read puts the degraded warning in its place (backend-capacity.md#wake-section).
+        """
+        capacity = self.ports.upkeep.capacity
+        if capacity is None or not {item["code"] for item in reasons} & {"work_pending", "routine_duties"}:
+            return []
+        lines = capacity.section()
+        if lines is None:
+            work.entry.setdefault("warnings", []).append(
+                {"code": "degraded", "subject": daemon_health.COMPONENT, "message": "backend registry unreadable"})
+        return lines or []
+
     def _send(self, work: Assessment, captain: str, policy: Policy, now: datetime, body: dict) -> None:
         reasons = work.entry["reasons"]
         prompts = policy.pacing.prompts
@@ -503,7 +524,8 @@ class Daemon:
         owed = restorer.owed(captain) if restorer else seat_restore.Restoration()
         if owed.warnings:
             work.entry.setdefault("warnings", []).extend(owed.warnings)
-        text = wake_text.draft(reasons, work.hang.evidence, work.entry.get("warnings", []), prompts)
+        backend = self._backend_section(work, reasons)
+        text = wake_text.draft(reasons, work.hang.evidence, work.entry.get("warnings", []), prompts, backend)
         wording = Body(text, policy.pacing.wake_file_ttl_seconds, prompts.get("header", ""))
         report = self.ports.sender.send(captain, reasons, now, retry, reminder, wording)
         work.entry["send"] = {"outcome": report.outcome, "retryable": report.retryable, "stop": report.stop,

@@ -133,6 +133,35 @@ class CycleTests(DaemonCase):
                          (["stall_likely"], "delivered"))
         self.assertEqual(self.capacity.asked, 1)
 
+    def test_a_fleet_at_its_minimum_or_a_working_captain_holds_work_pending_and_names_why(self):
+        self.capacity = FakeCapacity(False, "minimum")
+        daemon = self.run_tick()
+        self.assertEqual(self.entries()[0]["reason"]["detail"], {"why": "work-pending: fleet at its minimum"})
+        self.capacity.at = None
+        self.reader.seen = {"captain": daemon_ports.Observation("working")}
+        self.tick(seconds=60)
+        daemon.tick()
+        self.assertEqual(self.entries()[-1]["reason"]["detail"], {"why": "work-pending: captain not idle"})
+        self.assertEqual(self.sender.sent, [])
+
+    def test_the_held_reason_is_named_even_when_another_reason_goes_out(self):
+        self.capacity = FakeCapacity(True)
+        self.board.given = {"captain": {"reasons": [{"code": "work_pending", "subject": "t1"},
+                                                    {"code": "stall_likely", "subject": "w1"}]}}
+        self.run_tick(sent("w1", "stall_likely"))
+        self.assertEqual(self.entries()[0]["held"], "work-pending: fleet full")
+
+    def test_a_wake_for_work_pending_carries_the_backends_section_or_the_degraded_warning(self):
+        self.capacity = FakeCapacity(False, lines=["Backends: x", "  gpu-a: 1"])
+        daemon = self.run_tick(sent())
+        self.assertIn("Backends: x\n  gpu-a: 1", self.sender.bodies[0].text)
+        self.capacity.lines = None
+        self.tick(seconds=600)
+        self.sender.reports.append(sent("w2"))
+        daemon.tick()
+        self.assertNotIn("Backends", self.sender.bodies[1].text)
+        self.assertIn("backend registry unreadable", [item.get("message") for item in self.entries()[-1]["warnings"]])
+
     def test_a_fleet_that_is_not_full_and_a_board_with_no_ready_work_ask_nothing_more(self):
         self.capacity = FakeCapacity(False)
         self.run_tick(sent())

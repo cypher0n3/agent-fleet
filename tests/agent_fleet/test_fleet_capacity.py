@@ -84,6 +84,31 @@ class LevelTests(CapacityCase):
         self.assertEqual(self.capacity.level("Captain"), "below")
 
 
+class SectionTests(CapacityCase):
+    """The wake's `Backends:` section, from one reading."""
+
+    def test_the_section_lists_the_working_line_and_a_line_for_each_backend_with_a_limit(self):
+        self.live = working("a", "d")
+        lines = self.capacity.section()
+        self.assertTrue(lines[0].startswith("Working agents"))
+        self.assertTrue(any(line.lstrip().startswith("gpu-a:") for line in lines))
+        self.assertTrue(any(line.lstrip().startswith("example-cloud:") for line in lines))
+
+    def test_the_load_of_a_local_backend_is_read_with_the_policys_timeout(self):
+        self.live = []
+        with mock.patch.object(fleet_capacity.backend_load, "read", return_value=fleet_capacity.backend_load.Load(
+                in_flight=2)) as read:
+            lines = self.capacity.section()
+        self.assertEqual(read.call_args.args[0]["name"], "gpu-a")
+        self.assertTrue(any("load 2 of" in line for line in lines))
+
+    def test_a_registry_that_cannot_be_read_gives_no_section_and_a_listing_that_cannot_gives_unknowns(self):
+        self.live = None
+        self.assertIn("agents unknown", self.capacity.section()[2])
+        self.registry_path.unlink()
+        self.assertIsNone(self.capacity.section())
+
+
 class EvidenceLevelTests(CapacityCase):
     """The no-idle check reads the level through the daemon's evidence port."""
 

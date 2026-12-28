@@ -48,26 +48,27 @@ def _section(title: str, lines: list[str]) -> list[str]:
     return [title, *lines] if lines else []
 
 
-def _pointers(reasons: Sequence[Mapping], has_evidence: bool) -> dict[str, bool]:
-    """Return which section pointers of the policy apply to a wake: its evidence, the duties, and the review."""
+def _pointers(reasons: Sequence[Mapping], has_evidence: bool, has_backend: bool) -> dict[str, bool]:
+    """Return which section pointers of the policy apply to a wake: evidence, duties, backends, and review."""
     codes = {item["code"] for item in reasons}
-    routine = "routine_duties" in codes
-    return {"evidence_pointer": has_evidence, "duties_pointer": routine or "duty_flagged" in codes,
-            "backend_pointer": routine, "review_pointer": routine}
+    return {"evidence_pointer": has_evidence, "duties_pointer": "routine_duties" in codes or "duty_flagged" in codes,
+            "backend_pointer": has_backend, "review_pointer": "routine_duties" in codes}
 
 
 def draft(reasons: Sequence[Mapping], tails: Mapping[str, str], warnings: Sequence[Mapping] = (),
-          prompts: Mapping[str, str] = MappingProxyType({})) -> str:
+          prompts: Mapping[str, str] = MappingProxyType({}), backend: Sequence[str] = ()) -> str:
     """Return the wake text after the `WAKE:` and `Wake id:` lines, each line ending in a line feed.
 
     The policy's `prompts` replace the built-in pointer; a section pointer the policy sets is added when its section
-    applies, and a key the policy leaves empty adds nothing.
+    applies, and a key the policy leaves empty adds nothing. `backend` holds the lines of the `Backends:` section,
+    which go ahead of the warnings.
     """
     lines = [one_line(prompts.get("verify_pointer", POINTER))]
     found = evidence(reasons, tails)
-    for name, applies in _pointers(reasons, bool(found)).items():
+    for name, applies in _pointers(reasons, bool(found), bool(backend)).items():
         if applies and name in prompts:
             lines.append(one_line(prompts[name]))
     lines += _section("Evidence:", found)
+    lines += [line[:len(line) - len(line.lstrip())] + one_line(line) for line in backend]
     lines += _section("Warnings:", [_inert(_record(item)) for item in warnings])
     return "\n".join(lines) + "\n"

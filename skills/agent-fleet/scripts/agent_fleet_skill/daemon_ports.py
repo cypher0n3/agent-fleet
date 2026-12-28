@@ -276,11 +276,13 @@ class Clock(Protocol):
 
 
 class Capacity(Protocol):
-    """The fleet's capacity: whether it is full (every backend it uses has no spare thread), as the daemon holds
-    `work_pending` for a full fleet."""
+    """The fleet's capacity, as the daemon holds `work_pending` and builds the wake's `Backends:` section."""
 
-    def full(self) -> bool:
-        """Return whether the fleet is full; False whenever that cannot be shown."""
+    def level(self, captain: str) -> str:
+        """Return `full`, `minimum` (the floor of working agents is reached), or `below`; `below` when unreadable."""
+
+    def section(self) -> list[str] | None:
+        """Return the lines of the `Backends:` section; None when the registry or herdr cannot be read."""
 
 
 @dataclass(frozen=True)
