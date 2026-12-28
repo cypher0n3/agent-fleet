@@ -5,6 +5,8 @@ Cites R-TODOS-058 to R-TODOS-070, R-TODOS-088 to R-TODOS-109, R-OUT-004, R-OUT-0
 
 from pathlib import Path
 
+from task_management import queries
+
 from .todos_support import BoardCase
 
 
@@ -159,6 +161,34 @@ class QueryTests(BoardCase):
         self.assertEqual(self.ids("-e", "BETA", "-s"), [])
         self.assertNotEqual(self.ids("-e", "BETA", "-i"), [])
         self.assertEqual(self.ids("--ref", "Epic:e1"), [])
+
+    def test_ready_keeps_pending_tasks_whose_dependencies_are_all_done(self):
+        self.todos("add", "Base", "--id", "base", "--status", "done")
+        self.todos("add", "Dropped", "--id", "dropped", "--status", "cancelled", "--reason", "no")
+        self.todos("add", "Open dep", "--id", "open-dep")
+        self.todos("add", "Free", "--id", "free")
+        self.todos("add", "Ok", "--id", "ok", "--depends-on", "base")
+        self.todos("add", "Mixed", "--id", "mixed", "--depends-on", "base", "--depends-on", "open-dep")
+        self.todos("add", "On cancelled", "--id", "on-cancelled", "--depends-on", "dropped")
+        self.todos("add", "Sub", "--id", "sub", "--parent", "mixed", "--depends-on", "base")
+        ready = self.ids("--ready")
+        self.assertEqual(sorted(ready), ["alpha", "free", "ok", "open-dep", "sub"])
+        self.assertNotIn("beta", ready)
+        self.assertEqual(self.todos("list", "--ready").doc["filters"], {"ready": True})
+        self.assertNotIn("ready", self.todos("list").doc["filters"])
+
+    def test_a_dependency_that_names_no_task_is_not_done(self):
+        """The loader drops such a dependency from a file, so this checks the rule on the loaded form."""
+        pending = {"status": "pending", "depends_on": ["ghost"]}
+        self.assertFalse(queries.is_ready(pending, {"base": "done"}))
+        self.assertTrue(queries.is_ready({**pending, "depends_on": ["base"]}, {"base": "done"}))
+
+    def test_list_rows_show_depends_on_when_set(self):
+        self.todos("add", "Base", "--id", "base")
+        self.todos("add", "Next", "--id", "next", "--depends-on", "base")
+        rows = {row["id"]: row for row in self.todos("list").doc["items"]}
+        self.assertEqual(rows["next"]["depends_on"], ["base"])
+        self.assertNotIn("depends_on", rows["base"])
 
     def test_the_list_is_capped_unless_all_is_given(self):
         for number in range(25):

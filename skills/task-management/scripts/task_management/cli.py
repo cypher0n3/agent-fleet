@@ -82,7 +82,7 @@ def build_cli() -> tolerant_cli.Cli:
     by_id = ("task_id",)
     return tolerant_cli.Cli((
         _command("init", ("title",)),
-        _command("list", ("kind", "status", "priority"), ("any", "all", *MATCHER_FLAGS),
+        _command("list", ("kind", "status", "priority"), ("any", "all", "ready", *MATCHER_FLAGS),
                  ("tag", "repo", "ref", "search"), ("kind",),
                  {**LIST_SYNONYMS, "state": "status", "path": "file", "regexp": "search"}, MATCHER_SHORT),
         _command("show", (), (), (), by_id),

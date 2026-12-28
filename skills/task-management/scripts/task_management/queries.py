@@ -66,6 +66,11 @@ def matches(task: dict, ancestors: tuple, args: dict, specs: list, found: text_m
     return all(checks)
 
 
+def is_ready(task: dict, statuses: dict[str, str]) -> bool:
+    """Return whether the task is pending and every task in its `depends_on` is done (spec: Listing and Showing)."""
+    return task["status"] == "pending" and all(statuses.get(dep) == "done" for dep in task.get("depends_on", []))
+
+
 def sort_key(task: dict) -> tuple:
     """Order by priority from critical to low, then oldest created first (none last), then id."""
     created = task.get("created")
@@ -79,6 +84,8 @@ def item(task: dict, ancestors: tuple) -> dict:
     held = task.get("assignee")
     if held:
         row["assignee"] = f"{held['name']}@{held['fleet']}" if "fleet" in held else held["name"]
+    if task.get("depends_on"):
+        row["depends_on"] = task["depends_on"]
     if "blocked_reason" in task:
         row["blocked_reason"] = task["blocked_reason"]
     if ancestors:
@@ -92,13 +99,17 @@ def list_tasks(session: Session, args: dict) -> dict:
     config = settings.load(body, session) if args.get("ref") else None
     specs = [refs.parse_spec(text, config, session) for text in args.get("ref", [])]
     found = matcher(args)
+    statuses = {task["id"]: task["status"] for task, _ in models.walk(body["todos"])}
     chosen = [(task, ancestors) for task, ancestors in models.walk(body["todos"])
-              if in_scope(task, ancestors, args) and matches(task, ancestors, args, specs, found)]
+              if in_scope(task, ancestors, args) and matches(task, ancestors, args, specs, found)
+              and (not args.get("ready") or is_ready(task, statuses))]
     chosen.sort(key=lambda pair: sort_key(pair[0]))
     rows = [item(task, ancestors) for task, ancestors in chosen]
     shown = records.capped(rows, len(rows) if args.get("all") else LIMIT,
                            ["todos.py", "list", "--file", str(session.path), "--all"])
     filters = {key: args[key] for key in ("kind", "status", "priority", "tag", "repo", "ref", "search") if key in args}
+    if args.get("ready"):
+        filters["ready"] = True
     text = f"{len(rows)} tasks listed" if rows else "no tasks match"
     return session.attach({"filters": filters, **shown, "summary": {"count": len(rows), "text": text}})
 
