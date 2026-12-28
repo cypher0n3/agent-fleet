@@ -3,16 +3,9 @@
 Cites R-FLEET-132, R-FLEET-212, R-FLEET-005.
 """
 
-import sys
-import types
 import unittest
-from unittest import mock
 
-from agent_fleet_lib.errors import FleetError
-
-from .support import FleetCase, load
-
-herdr_names = load("herdr_names")
+from .support import FleetCase
 
 
 class AgentCheckTests(FleetCase):
@@ -64,22 +57,7 @@ class AgentCheckTests(FleetCase):
         self.assertEqual(run.doc["unverified"], [{"agent": "worker1", "model": "unverified", "effort": "unverified"}])
 
     def test_an_unknown_action_is_a_usage_error(self):
-        self.assertEqual(self.agent("launch", "worker1").status, 2)
-
-    def test_the_live_rows_come_from_the_herdr_skill_runner(self):
-        module = types.ModuleType("herdr_lib.runner")
-        module.HerdrRunner = object
-        module.list_agents = lambda _runner: [{"name": "a"}]
-        with mock.patch.object(herdr_names, "require_skill", lambda name: None), \
-                mock.patch.dict(sys.modules, {"herdr_lib.runner": module}):
-            self.assertEqual(herdr_names.live_agents(), [{"name": "a"}])
-
-    def test_a_missing_herdr_skill_is_reported(self):
-        def missing(name):
-            raise FleetError("skill_missing", f"{name} is not installed", subject=name)
-
-        with mock.patch.object(herdr_names, "require_skill", missing), self.assertRaises(FleetError):
-            herdr_names.live_agents()
+        self.assertEqual(self.agent("relaunch", "worker1").status, 2)
 
 
 if __name__ == "__main__":

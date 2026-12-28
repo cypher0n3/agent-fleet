@@ -46,6 +46,36 @@ CONFIG = HEADER + """agents:
 """
 
 
+class FakeHerdr:
+    """A stand-in for the live herdr seam: a real one needs a server, so a test says what herdr answers."""
+
+    def __init__(self, rows=(), prompt=True, ready=True, sent="sent"):
+        self.rows, self.prompt, self.ready, self.sent, self.calls = list(rows), prompt, ready, sent, []
+
+    def agents(self):
+        """Return the rows herdr lists."""
+        return self.rows
+
+    def at_prompt(self, pane):
+        """Return whether the pane is at a shell prompt."""
+        self.calls.append(("at_prompt", pane))
+        return self.prompt
+
+    def start(self, name, tui, pane, args, timeout_ms):
+        """Record the start and return whether the agent got ready."""
+        self.calls.append(("start", name, tui, pane, args, timeout_ms))
+        return self.ready
+
+    def send(self, name, text, external):
+        """Record the send and return its result."""
+        self.calls.append(("send", name, text, external))
+        return self.sent
+
+
+def allow_start(*_given):
+    """A seat-start check that allows every start, standing in for the budget and allocation modules."""
+
+
 class Run:
     """What one command printed and its exit status."""
 
@@ -96,15 +126,16 @@ class FleetCase(unittest.TestCase):
         """Run `fleet_agents.py` with the fixed clock and return the run."""
         return self.call("entry", *argv, tool=fleet_agents_cli, **kwargs)
 
-    def agent(self, *argv, rows=(), **kwargs):
-        """Run `fleet_agents.py agent` with these herdr agent list rows."""
-        return self.call("agent", *argv, tool=fleet_agents_cli, rows=rows, **kwargs)
+    def agent(self, *argv, rows=(), herdr=None, **kwargs):
+        """Run `fleet_agents.py agent` against these herdr rows, or the given fake herdr."""
+        return self.call("agent", *argv, tool=fleet_agents_cli, herdr=herdr or FakeHerdr(rows), **kwargs)
 
-    def call(self, *argv, env=None, cwd=None, stdin=None, pane_name=lambda pane: None, tool=mail_cli, rows=()):
+    def call(self, *argv, env=None, cwd=None, stdin=None, pane_name=lambda pane: None, tool=mail_cli, herdr=None,
+             seat_start=allow_start):
         """Run a tool's command line, `agent_mail.py` unless `tool` says otherwise, with the fixed clock."""
         out, err = io.StringIO(), io.StringIO()
         process = mail_cli.Process(self.env if env is None else env, cwd or self.dir, lambda: self.now,
-                                   stdin or io.StringIO(), pane_name, lambda: list(rows))
+                                   stdin or io.StringIO(), pane_name, lambda _environ: herdr, seat_start)
         status = tool.main(list(argv), out, err, process)
         return Run(status, out.getvalue(), err.getvalue())
 

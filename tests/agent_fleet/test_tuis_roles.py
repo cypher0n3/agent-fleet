@@ -30,7 +30,8 @@ class TuiTests(FleetCase):
         built = tuis.merged(config_of(self.dir))
         self.assertEqual(set(built), {"agy", "claude", "codex", "cursor", "grok", "pi", "xorc"})
         self.assertEqual(set(built["claude"]["setting_args"]), {"model", "effort"})
-        self.assertEqual((built["codex"], built["xorc"]), ({}, {}))
+        self.assertEqual((built["codex"], built["xorc"]), ({"verified": False}, {"verified": False}))
+        self.assertEqual([name for name, definition in built.items() if definition.get("verified")], [])
 
     def test_a_project_tui_replaces_the_built_in_of_the_same_name_and_adds_others(self):
         project = {"codex": {"setting_args": {"model": ["-m", "{model}"]}}, "mine": {}}
@@ -52,6 +53,29 @@ class TuiTests(FleetCase):
         self.assertIn("{bogus}", self.refused({"launch": {"env": {"A": "{bogus}"}}}))
         self.assertEqual(tuis.check("x", {"launch": {"command": ["a"], "final_args": ["{home}"]}})["launch"]["command"],
                          ["a"])
+
+    def test_a_definition_is_checked_against_the_schema(self):
+        self.assertIn("schema", self.refused({"ready": ""}))
+        self.assertIn("schema", self.refused({"trust": {"step": "sometimes"}}))
+        self.assertIn("schema", self.refused({"naming": {"confirm": "x"}}))
+        full = {"command": "x", "ready": "^>", "title": "{name}", "naming": {"command": "/n {name}"}, "quit": "/q",
+                "trust": {"step": "none"}, "verified": True, "notes": "n", "session_scope": "global"}
+        self.assertEqual(tuis.check("x", full), full)
+
+    def test_an_unverified_tui_is_refused_before_anything_starts_and_a_verified_one_passes(self):
+        for definition in ({}, {"verified": False}, {"verified": "yes"}):
+            with self.assertRaises(FleetError) as caught:
+                tuis.require_verified("pi", definition)
+            self.assertEqual((caught.exception.code, caught.exception.subject), ("template_unconfirmed", "pi"))
+        tuis.require_verified("pi", {"verified": True})
+
+    def test_the_start_arguments_follow_the_templates_and_the_entry(self):
+        definition = tuis.builtin()["claude"]
+        entry = {"model": "opus", "effort": "high", "backend": "b", "args": ["--x"]}
+        self.assertEqual(tuis.arguments(definition, entry), ["--model", "opus", "--effort", "high", "--x"])
+        self.assertEqual(tuis.arguments(definition, {}, "0f3c"), ["--resume", "0f3c"])
+        self.assertEqual(tuis.arguments({"start_args": ["--t"], "setting_args": {"backend": ["--b", "{backend}"]}},
+                                        entry), ["--t", "--b", "b", "--x"])
 
     def test_a_setting_without_a_template_and_a_missing_seat_dir_are_problems(self):
         known = tuis.merged(config_of(self.dir, tuis={"seated": {"launch": {"env": {"A": "{seat_dir}/x"}}}}))

@@ -12,14 +12,19 @@ import re
 from pathlib import Path
 
 from agent_fleet_lib import yaml_subset
-from agent_fleet_lib.errors import FleetError
+from agent_fleet_lib.errors import FleetError, remedy
 from agent_fleet_lib.fileio import read_text
 from agent_fleet_lib.fleet_config import FleetConfig
+from agent_fleet_lib.schema_lite import iter_errors
 
 REFERENCES = Path(__file__).resolve().parents[2] / "references"
-PLACEHOLDERS = frozenset({"session_uuid", "model", "effort", "backend", "seat_dir", "home"})
+SCHEMA = yaml_subset.loads(read_text(Path(__file__).resolve().parents[2] / "assets" / "agent-tuis-schema.yaml"))
+PLACEHOLDERS = frozenset({"session_uuid", "model", "effort", "backend", "seat_dir", "home", "name"})
 SETTINGS = ("model", "effort", "backend")
-KEYS = frozenset({"start_args", "session_args", "setting_args", "launch"})
+KEYS = frozenset({"command", "launch", "start_args", "session_args", "setting_args", "ready", "title", "naming", "quit",
+                  "trust", "verified", "notes", "session_scope", "session_files", "session_source", "compacting",
+                  "goal_loop", "state_field", "stall_ignore", "stall_ignore_reason", "worker_only",
+                  "meter_timeout_seconds"})
 LAUNCH_KEYS = frozenset({"env", "command", "final_args"})
 _TOKEN = re.compile(r"\{([^{}]*)\}")
 
@@ -61,6 +66,9 @@ def check(name: str, definition: object) -> dict:
     launch = definition.get("launch", {})
     if not isinstance(launch, dict) or set(launch) - LAUNCH_KEYS or not isinstance(launch.get("command", []), list):
         raise _bad(name, f"launch holds only {sorted(LAUNCH_KEYS)}, and `command` is a list")
+    found = iter_errors({name: definition}, SCHEMA)
+    if found:
+        raise _bad(name, f"it does not match the agent-tuis schema ({found[0]})", problems=found[:8])
     for key, value in definition.items():
         _check_templates(name, key, value)
     return definition
@@ -68,7 +76,27 @@ def check(name: str, definition: object) -> dict:
 
 def builtin() -> dict:
     """Return the built-in TUI definitions."""
-    return yaml_subset.loads(read_text(REFERENCES / "agent-tuis.yaml"))["tuis"]
+    return yaml_subset.loads(read_text(REFERENCES / "agent-tuis.yaml"))
+
+
+def require_verified(name: str, definition: dict) -> None:
+    """Refuse a TUI that is not `verified: true` before anything starts (`template_unconfirmed`, step 1 of launch)."""
+    if definition.get("verified") is not True:
+        raise FleetError("template_unconfirmed", f"the TUI {name!r} has no live-confirmed template", subject=name,
+                         remedies=[remedy("run the live check for the TUI, then set verified: true and a notes date"),
+                                   remedy("start the agent by hand")])
+
+
+def arguments(definition: dict, entry: dict, session: str | None = None) -> list[str]:
+    """Return the start arguments: the fixed ones, a resume of `session`, the settings the entry sets, its own args."""
+    values = {"session_uuid": session, "model": entry.get("model"), "effort": entry.get("effort"),
+              "backend": entry.get("backend"), "seat_dir": entry.get("seat_dir")}
+    templates = [*definition.get("start_args", []), *(definition.get("session_args", []) if session else [])]
+    for setting in SETTINGS:
+        if entry.get(setting) is not None and setting in definition.get("setting_args", {}):
+            templates += definition["setting_args"][setting]
+    return [_TOKEN.sub(lambda match: str(values.get(match.group(1), match.group(0))), text)
+            for text in templates] + [str(item) for item in entry.get("args", [])]
 
 
 def merged(config: FleetConfig) -> dict:

@@ -22,13 +22,3 @@ def pane_name(pane: str) -> str | None:
     except (FleetError, ImportError):
         return None
     return str(agent.get("name") or "") or None
-
-
-def live_agents() -> list[dict]:
-    """Return herdr's agent list rows, read through the herdr skill's runner (R-FLEET-005: never a cache).
-
-    A herdr skill that is not installed is `missing_skill` (exit 13); a herdr failure is the skill's own error.
-    """
-    require_skill("herdr")
-    runner = importlib.import_module("herdr_lib.runner")
-    return list(runner.list_agents(runner.HerdrRunner()))
