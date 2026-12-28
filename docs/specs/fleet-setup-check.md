@@ -89,11 +89,11 @@ The areas are checked in this order:
    Register detected persistent agents in the selected configuration through [Detected Agents](fleet-config.md#detected-agents), preserving workspace scope and the ephemeral exclusion.
    Dry runs report proposed additions without writing.
 2. `agent-clis`: for each agent in the `agents` map, the command its kind starts with, from the merged agent kinds, is on the path: the kind's `command` value when it has one, else the kind's name.
-3. `names`: the `agents` map has a captain and, when the user wants one, an envoy, each found by its `role` key, else by its default name: `captain` for the captain, matched without regard to case, and `Envoy` for the envoy.
+3. `names`: the `agents` map has a captain and, when the user wants one, an envoy, each found by its `role` key.
    With no captain, an entry with `role: admiral` acts as captain, as [Armada](armada.md) allows, and the item names the admiral as acting captain; with neither, the item is `missing` and names both a captain and an admiral acting as captain.
    When the fleet has a valid policy, one item per policy captain compares its name with the agents map, as [Policy Captains](#policy-captains) defines.
    A detected entry with `lifetime: persistent` but no `role` is missing its role; ask which role it should have.
-   Every other configured agent also needs one role, except the legacy captain and envoy name fallback.
+   Every other configured agent also needs one role.
    An entry with a `role` that is not in the merged role list of [Fleet Roles](fleet-roles.md) is `wrong`.
    When the map has no entries for the captain or the envoy, or the user has not yet chosen names, the step asks what to name each agent, as The Setup Flow describes.
    The `relays` item is `missing` while the configuration has no `relays` key, as [Trusted Relays and Routine Work](fleet-roles.md#trusted-relays-and-routine-work) defines.
@@ -224,7 +224,7 @@ Traces To: R-SETUP-005, R-SETUP-006, R-SETUP-007
 The integration homes are:
 
 - [Fleet Configuration](fleet-config.md#configuration-schema), its schema, and its shared reader.
-- [Fleet Roles](fleet-roles.md#project-roles) for the merged role list and legacy name fallback.
+- [Fleet Roles](fleet-roles.md#project-roles) for the merged role list and the refusal of a role-free map.
 - Agent Fleet skill and setup guide for first use.
 - The meta repository and envoy onboarding references use [The Setup Flow](#the-setup-flow).
 
