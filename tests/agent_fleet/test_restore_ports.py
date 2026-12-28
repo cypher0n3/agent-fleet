@@ -97,7 +97,7 @@ class RestorerTests(unittest.TestCase):
         self.rows = [{"pane_id": "p1", "terminal_id": "t1", "agent": "claude", "cwd": "/w"}]
         runner = SimpleNamespace(HerdrRunner=lambda environ: self.runner, list_agents=self.list_agents)
         self.kit = SimpleNamespace(runner=runner)
-        self.restorer = herdr_restore.HerdrSeatRestorer(self.kit, {}, ["cap", "two"], ["builder", "cap"])
+        self.restorer = herdr_restore.HerdrSeatRestorer(self.kit, {}, {"cap": ["builder", "cap"], "two": ["extra"]})
 
     def list_agents(self, _runner):
         """Return the rows, or fail the way herdr does."""
@@ -116,6 +116,13 @@ class RestorerTests(unittest.TestCase):
         self.assertEqual(self.runner.sent, [["agent", "rename", "p1", "cap"]])
         self.assertEqual([item["subject"] for item in found.warnings], ["cap", "builder"])
         self.assertNotIn("other", anchors)
+
+    def test_each_captain_restores_the_agents_of_its_own_work_root(self):
+        anchors = {"extra": {"server_instance": "gone:1", "tui": "claude", "cwd": "/w"}}
+        self.rows = [{"pane_id": "p1", "terminal_id": "t1", "agent": "claude", "cwd": "/w"}]
+        found = self.restorer.restore("two", [], anchors)
+        self.assertEqual([item["subject"] for item in found.warnings], ["extra"])
+        self.assertEqual(self.runner.sent, [["agent", "rename", "p1", "extra"]])
 
     def test_what_was_done_is_owed_to_the_captain_until_it_is_settled(self):
         self.restorer.restore("cap", [], self.anchors())
@@ -145,9 +152,10 @@ class RestorerTests(unittest.TestCase):
         with self.assertRaises(daemon_ports.HerdrDown):
             self.restorer.restore("cap", [], {})
 
-    def test_no_captains_leaves_every_name_to_nobody(self):
-        restorer = herdr_restore.HerdrSeatRestorer(self.kit, {}, [], ["builder"])
-        self.assertIsNone(restorer.first)
+    def test_a_captain_with_no_agents_of_its_own_restores_only_its_own_name_and_list(self):
+        restorer = herdr_restore.HerdrSeatRestorer(self.kit, {}, {})
+        self.assertEqual(restorer.restore("cap", [], self.anchors()).warnings[0]["subject"], "cap")
+        self.assertEqual(self.runner.sent, [["agent", "rename", "p1", "cap"]])
 
     def test_the_shell_check_asks_the_runner(self):
         self.assertTrue(self.restorer.herdr.at_shell("p1"))

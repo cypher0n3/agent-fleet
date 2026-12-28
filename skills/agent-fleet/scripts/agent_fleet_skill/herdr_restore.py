@@ -22,10 +22,10 @@ from .watch_list import PREFIX
 class HerdrSeatRestorer:
     """Restores the names of one fleet's seats through the herdr skill's runner."""
 
-    def __init__(self, kit: Kit, environ: Mapping[str, str], captains: Collection[str],
-                 agents: Collection[str]) -> None:
+    def __init__(self, kit: Kit, environ: Mapping[str, str], agents: Mapping[str, Collection[str]]) -> None:
+        """`agents` holds, for a captain, the agents of its work root that it restores besides its own names."""
         self.kit, self.runner = kit, kit.runner.HerdrRunner(environ)
-        self.first, self.agents = next(iter(captains), None), list(agents)
+        self.agents = {name: list(found) for name, found in agents.items()}
         self.ledger: dict[str, Restoration] = {}
         self.herdr = Herdr(self._rename, lambda pane: pane_at_shell(self.runner, pane))
 
@@ -45,7 +45,7 @@ class HerdrSeatRestorer:
         return server_instance.of_socket(socket) if isinstance(socket, str) else None
 
     def restore(self, captain: str, listed: list[str], anchors: dict) -> Restoration:
-        """Restore the lost names of the captain, its watch list, and, for the first captain, the fleet's agents.
+        """Restore the lost names of the captain, its watch list, and the agents its work root gives it.
 
         Raise `HerdrDown` when the listing cannot be read.
         """
@@ -54,8 +54,7 @@ class HerdrSeatRestorer:
         except FleetError as error:
             raise HerdrDown(error.message) from error
         names = [captain, *(name for name in listed if not name.startswith(PREFIX))]
-        if captain == self.first:
-            names += self.agents
+        names += self.agents.get(captain, [])
         found = restore(names, anchors, rows, self.instance(), self.herdr)
         self.ledger.setdefault(captain, Restoration()).extend(found)
         return found

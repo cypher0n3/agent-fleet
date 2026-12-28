@@ -13,7 +13,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from agent_fleet_lib import yaml_subset
+from agent_fleet_lib import fleet_config, yaml_subset
 from agent_fleet_lib.errors import FleetError
 
 from ..run_support import gone
@@ -374,11 +374,11 @@ class AssemblyTests(DaemonCase):
         kit = SimpleNamespace(runner=SimpleNamespace(HerdrRunner=lambda environ: None,
                                                      list_agents=lambda runner: rows))
         file = temp_agents.path(self.env)
-        detect = real_ports.detector(kit, self.env, "demo", self.dir, {"w1"}, self.clock)
+        detect = real_ports.detector(kit, self.env, "demo", [self.dir], {"w1"}, self.clock)
         refused = detect()
         self.assertEqual(list(refused), ["Odd Name"])
         self.assertEqual([row["agent"] for row in temp_agents.load(file)], ["Scout"])
-        self.assertEqual(real_ports.detector(kit, self.env, "demo", self.dir, set(), self.clock)(), {})
+        self.assertEqual(real_ports.detector(kit, self.env, "demo", [self.dir], set(), self.clock)(), {})
 
     def test_a_row_is_left_alone_when_nothing_changed_and_dropped_once_the_name_is_in_the_map(self):
         rows = [{"name": "Scout", "agent": "codex", "pane_id": "w1:p1", "workspace_id": "w1"},
@@ -386,7 +386,7 @@ class AssemblyTests(DaemonCase):
         kit = SimpleNamespace(runner=SimpleNamespace(HerdrRunner=lambda environ: None,
                                                      list_agents=lambda runner: rows))
         file = temp_agents.path(self.env)
-        detect = real_ports.detector(kit, self.env, "demo", self.dir, {"w1"}, self.clock)
+        detect = real_ports.detector(kit, self.env, "demo", [self.dir], {"w1"}, self.clock)
         detect()
         temp_agents.update(file, lambda found: found.append(
             {"fleet": "demo", "agent": "worker1", "pane": "w1:p2", "started_at": "2026-01-01T00:00:00-05:00"}))
@@ -403,6 +403,37 @@ class AssemblyTests(DaemonCase):
         self.policy.write_text("captains:\n  - name: one\n    work_area: /a\n  - name: two\n    work_area: /b\n",
                                encoding="utf-8")
         self.assertEqual(real_ports.work_start(self.env, "demo", self.dir / "x"), Path("/a"))
+
+    def test_an_agent_in_the_map_of_any_captains_work_root_is_known_to_the_detector(self):
+        other = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, other)
+        (other / "agents").mkdir()
+        (other / "agents" / "fleet-config.yaml").write_text(
+            "schema: 1\nkind: agent-fleet-config\nfleet: demo\nagents:\n  Scout: {purpose: x, tui: claude}\n",
+            encoding="utf-8")
+        env = {key: value for key, value in self.env.items() if key != "AGENT_WORK_ROOT"}
+        rows = [{"name": "Scout", "agent": "claude", "pane_id": "w1:p1", "workspace_id": "w1"},
+                {"name": "Stray", "agent": "claude", "pane_id": "w1:p2", "workspace_id": "w1"}]
+        kit = SimpleNamespace(runner=SimpleNamespace(HerdrRunner=lambda environ: None,
+                                                     list_agents=lambda runner: rows))
+        detect = real_ports.detector(kit, env, "demo", [self.dir, other], {"w1"}, self.clock)
+        self.assertEqual(detect(), {})
+        self.assertEqual([row["agent"] for row in temp_agents.load(temp_agents.path(env))], ["Stray"])
+
+    def test_the_fleet_view_adds_the_agents_and_tuis_of_the_other_roots_where_the_first_has_none(self):
+        first = fleet_config.FleetConfig(Path("/a"), None, "demo",
+                                         {"agents": {"one": {"x": 1}}, "tuis": {"t": {"a": 1}}})
+        second = fleet_config.FleetConfig(Path("/b"), None, "demo", {"agents": {"one": {"x": 2}, "two": {}},
+                                                                     "tuis": {"u": {}}})
+        view = real_ports.fleet_view(first, [second])
+        self.assertEqual((view.work_root, view.agents, sorted(view.tuis)), (Path("/a"), {"one": {"x": 1}, "two": {}},
+                                                                            ["t", "u"]))
+
+    def test_each_work_root_gives_its_agents_to_its_first_captain_only(self):
+        first = fleet_config.FleetConfig(Path("/a"), None, "demo", {"agents": {"one": {}}})
+        second = fleet_config.FleetConfig(Path("/b"), None, "demo", {"agents": {"two": {}}})
+        configs = {"c1": first, "c2": first, "c3": second}
+        self.assertEqual(real_ports.root_agents(["c1", "c2", "c3"], configs), {"c1": ["one"], "c3": ["two"]})
 
     def test_the_detector_scans_the_workspaces_the_captains_name(self):
         document = {"captains": [{"name": "one", "workspace_id": "w1", "worker_workspace_id": "w2"},

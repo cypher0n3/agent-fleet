@@ -9,7 +9,8 @@ set). A skill that is not installed is a `skill_missing` error that names it; a 
 from __future__ import annotations
 
 import os
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import replace
 from pathlib import Path
 
 from agent_fleet_lib import fleet_config, yaml_subset
@@ -101,7 +102,8 @@ def assemble(environ: Mapping[str, str], fleet: str, clock: Clock, tool_file: st
     document = policy_document(environ, fleet)
     root = work_start(environ, fleet, Path.cwd())
     config = fleet_config.load(None, environ, root, fleet)
-    boards, configs = boards_of(document), captain_configs(environ, fleet, document)
+    boards, configs = boards_of(document), captain_configs(environ, fleet, document, config)
+    config = fleet_view(config, configs.values())
     kit, herdr_scripts = load_kit(tool_file)
     todos = require_skill("task-management", tool_file) / "todos.py"
     board = TodosBoard(todos, board_path(document, config), environ, boards=boards)
@@ -113,15 +115,40 @@ def assemble(environ: Mapping[str, str], fleet: str, clock: Clock, tool_file: st
     escalation = Escalation(TodosEvidence(todos, board.board, environ, capacity=capacity, boards=boards), cards,
                             AlertFiles(fleet, clock.now))
     upkeep = Upkeep(desk.found, WakeTidy(config, fleet, configs),
-                    HerdrSeatRestorer(kit, environ, names, config.agents),
+                    HerdrSeatRestorer(kit, environ, root_agents(names, configs)),
                     TodosPool(TodosBoard(todos, board.board, environ, filters=PENDING),
                               [boards.get(name, board.board) for name in names]), capacity,
-                    detector=detector(kit, environ, fleet, root, captain_workspaces(document), clock))
+                    detector=detector(kit, environ, fleet, areas_of(document, root),
+                                      captain_workspaces(document), clock))
     sender = HerdrSender(herdr_scripts, environ, fleet, config, configs=configs)
     return Ports(HerdrFleetReader(kit, environ), board, sender, clock,
                  watcher=HerdrWatcher(kit, environ, worker_workspaces(document), config.tuis, names,
                                       FileLists(environ, fleet, MONITOR_POLICY)),
                  escalation=escalation, upkeep=upkeep)
+
+
+def root_agents(names: list[str], configs: Mapping[str, fleet_config.FleetConfig]) -> dict[str, list[str]]:
+    """Return, for the first captain of each work root, the agents of that root's map, so each is restored once."""
+    owners: dict[Path, str] = {}
+    for name in names:
+        owners.setdefault(configs[name].work_root, name)
+    return {name: list(configs[name].agents) for name in owners.values()}
+
+
+def fleet_view(first: fleet_config.FleetConfig, others: Iterable[fleet_config.FleetConfig]) -> fleet_config.FleetConfig:
+    """Return the first configuration with the agents and TUIs of the others added where it has none, for a port
+    that sees the whole fleet."""
+    agents: dict = {}
+    tuis: dict = {}
+    for config in (*others, first):
+        agents.update(config.agents)
+        tuis.update(config.tuis)
+    return replace(first, body={**first.body, "agents": agents, "tuis": tuis})
+
+
+def areas_of(document: Mapping, default: Path) -> list[Path]:
+    """Return the distinct `work_area` folders of the captains, in order, else `default`."""
+    return [Path(area) for area in dict.fromkeys(work_areas(document).values())] or [default]
 
 
 def captain_workspaces(document: Mapping) -> set[str]:
@@ -130,13 +157,16 @@ def captain_workspaces(document: Mapping) -> set[str]:
             if isinstance(item.get(key), str)}
 
 
-def captain_configs(environ: Mapping[str, str], fleet: str, document: Mapping) -> dict:
-    """Return each captain's own configuration, read from the work root of its `work_area`."""
-    return {name: fleet_config.load(None, environ, Path(area), fleet)
-            for name, area in work_areas(document).items()}
+def captain_configs(environ: Mapping[str, str], fleet: str, document: Mapping,
+                    default: fleet_config.FleetConfig) -> dict:
+    """Return each captain's own configuration, read from the work root of its `work_area`; a captain with none has
+    the default."""
+    areas = work_areas(document)
+    return {item["name"]: fleet_config.load(None, environ, Path(areas[item["name"]]), fleet)
+            if item["name"] in areas else default for item in captains_of(document)}
 
 
-def detector(kit: Kit, environ: Mapping[str, str], fleet: str, cwd: Path, scope: set[str],
+def detector(kit: Kit, environ: Mapping[str, str], fleet: str, areas: list[Path], scope: set[str],
              clock: Clock) -> Callable[[], dict[str, str]]:
     """Return what the daemon runs each tick to record the detected agents of `scope`, as temporary agents.
 
@@ -148,7 +178,8 @@ def detector(kit: Kit, environ: Mapping[str, str], fleet: str, cwd: Path, scope:
     def detect() -> dict[str, str]:
         if not scope:
             return {}
-        config = fleet_config.load(None, environ, cwd, fleet)
+        found = [fleet_config.load(None, environ, area, fleet) for area in areas]
+        config = fleet_view(found[0], found[1:])
         rows = kit.runner.list_agents(runner)
         keep, refused = detected_agents.candidates(config, rows, scope)
         detected_agents.record(config, environ, rows, keep, clock.now())
