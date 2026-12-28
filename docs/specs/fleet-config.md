@@ -407,7 +407,8 @@ Any other placeholder in a template is a configuration error that names the temp
 
 `entry` commands:
 
-- `entry list [--captain NAME]` and `entry show NAME` print the entries, each with its resolved home and inbox.
+- `entry list [--captain NAME] [--all]` and `entry show NAME` print the entries, each with its resolved home and inbox.
+  `entry list` shows at most 20 entries and reports the count left out and the remedy of rerunning with `--all`, as `cap` of [Agent-Friendly Output](cli-tolerance.md#agent-friendly-output) does (R-OUT-004).
 - `entry add NAME --purpose TEXT --tui TUI [--model M] [--effort E] [--backend B] [--captain NAME] [--seat-dir PATH] [--lane LANE] [--role ROLE] [--lifetime persistent|on-call] [--specializations TEXT-OR-LIST] [--arg VALUE ...]` adds an entry.
 - `entry set NAME KEY VALUE` sets one value, `entry set NAME args --arg VALUE [--arg VALUE ...]` replaces the args list, and `entry unset NAME KEY` removes a key.
 - `entry remove NAME` deletes the entry only.
