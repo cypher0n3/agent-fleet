@@ -243,11 +243,7 @@ The watch waits for each pool's meter for its `meter.timeout_seconds` ([Meter Re
 A pool that omits `meter.timeout_seconds` takes a default: when every entry of its `members` names the same `tui`, compared without regard to case, and that TUI in the built-in TUIs has `meter_timeout_seconds`, the default is that value; otherwise it is 10 (R-FLEET-219).
 A pool with no members, or with a member that names no kind, takes 10.
 Only the built-in agent kinds supply this default, since a pool can be shared by fleets whose configurations merge different kinds.
-<<<<<<< HEAD
-Alerts that need a current reading are skipped for a pool that has none, and the run exits `budget_refused` (15).
-=======
 Alerts that need a current reading are skipped for a pool that has none, and the run exits `1` (`general_error`) with the finding in the document.
->>>>>>> origin/docs/rebuild-requirements
 
 ## Lines and Projections
 
