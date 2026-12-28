@@ -24,8 +24,7 @@ These details are not decided anywhere, and each needs a decision before the cod
 These are places where two source documents disagree, and the specification chose a reading that the owner should confirm or reverse.
 
 1. Closed by Q-P15: P-15's applied-default time is dropped, since R-STATE-050 and the owner's answer 23 remove defaults, and `archived_at` and `followed_up_at` stay.
-2. R-FMT-034 asks for the source of the agent type list to be confirmed in the specification.
-   The specification reads the file stems of the host skills collection's agent definitions, from the folder named by `agent_types.source`, defaulting to the folder `agent_sources` beside the skills root, and adds the built-in types `captain`, `admiral`, `watcher`, `human`, and `lane`, which have no definition files (OQ-TYPES), as the other `type` values.
+2. Closed by Q-TYPESRC: the agent types are the file stems of the definitions in dotagents' `agent_sources` folder, plus the five built-in types, as [Addresses and Identities](file-formats.md#addresses-and-identities) says.
 
 ## Specification Choices Without a Requirement
 
