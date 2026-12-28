@@ -11,11 +11,20 @@ import sys
 import unittest
 from unittest import mock
 
-from .event_support import EventCase, acknowledge, event_cli, monitor_state
+from .event_support import EventCase, event_cli
 from .support import SCRIPTS_TOOL
 
 METER = '{pool: main, read_at: "2026-12-27T10:00:00-05:00", result: ok, used: 41, ' \
         'start: "2026-12-20T10:00:00-05:00", resets: "2026-12-27T10:00:00-05:00"}'
+
+
+class EntryChangeTests(EventCase):
+    """The entry commands' change event."""
+
+    def test_an_entry_change_event_takes_any_old_and_new_value(self):
+        self.ok("append", "agent_entry_change", "--fleet", "demo", "--subject", "worker1", "--data",
+                "agent: worker1\nfield: roles\nold: [a]\nnew: null")
+        self.assertEqual(self.events()[0]["data"], {"agent": "worker1", "field": "roles", "old": ["a"], "new": None})
 
 
 class AppendTests(EventCase):
@@ -189,7 +198,7 @@ class AckTests(AckBase):
         self.wake(state="superseded")
         self.ack()
         self.assertEqual(self.stored()["wakes"]["w1"]["state"], "acknowledged")
-        self.assertNotIn("outcome", self.stored()["wakes"]["w1"])
+        self.assertIsNone(self.stored()["wakes"]["w1"]["outcome"])
 
     def test_the_outcome_may_come_later_and_the_latest_wins_with_each_one_logged(self):
         self.wake()
@@ -206,17 +215,27 @@ class AckTests(AckBase):
         before = self.state.read_text(encoding="utf-8")
         run = self.ack("--outcome", "read")
         self.assertEqual(run.doc["result"]["outcome"], "unchanged")
-        self.assertIn({"code": "ignored", "switch": "outcome", "from": "read", "to": None}, run.notes)
+        self.assertIn({"code": "ignored", "switch": "outcome", "from": "read", "to": "read"}, run.notes)
         self.assertEqual(len(self.acks()), 1)
         self.assertEqual(self.state.read_text(encoding="utf-8"), before)
 
-    def test_an_abandoned_wake_keeps_its_state_and_takes_no_outcome(self):
+    def test_an_abandoned_wake_keeps_its_state_and_holds_the_outcome(self):
         self.wake(state="abandoned")
         run = self.ack("--outcome", "read")
         self.assertEqual(run.doc["matched"]["wake"], "abandoned")
-        self.assertNotIn("outcome", self.stored()["wakes"]["w1"])
+        self.assertEqual(self.stored()["wakes"]["w1"]["outcome"], "read")
         self.ack("--outcome", "read")
-        self.assertEqual(len(self.acks()), 2)
+        self.assertEqual(len(self.acks()), 1)
+
+    def test_a_duty_outcome_is_stored_on_the_wake_record_and_repeats_are_ignored(self):
+        self.wake()
+        self.ack("--outcome", "acted")
+        self.assertEqual((self.stored()["wakes"]["w1"]["state"], self.stored()["wakes"]["w1"]["outcome"]),
+                         ("acknowledged", "acted"))
+        self.assertEqual(self.acks(), [{"wake_id": "w1", "outcome": "acted"}])
+        run = self.ack("--outcome", "acted")
+        self.assertEqual(run.doc["result"]["outcome"], "unchanged")
+        self.assertEqual(len(self.acks()), 1)
 
 
 class AckCheckTests(AckBase):
@@ -252,6 +271,13 @@ class AckCheckTests(AckBase):
         run = self.ack()
         self.assertEqual(run.doc["matched"]["checks"], {"duty:quartermaster": "window_open"})
         self.assertNotIn("outcome", self.stored()["checks"]["duty:quartermaster"])
+
+    def test_a_repeated_outcome_on_a_check_alone_is_ignored(self):
+        self.check(flagged=True)
+        self.ack("--outcome", "none_needed")
+        run = self.ack("--outcome", "none_needed")
+        self.assertEqual(run.doc["result"]["outcome"], "unchanged")
+        self.assertEqual(len(self.acks()), 1)
 
     def test_a_captain_ack_is_never_an_outcome_of_its_own(self):
         self.check(key="captain:captain", scope="captain", subject="captain")
@@ -296,15 +322,6 @@ class AckCheckTests(AckBase):
 
     def test_a_wake_id_is_needed(self):
         self.assertEqual(self.call("ack", "--fleet", "demo").status, 10)
-
-
-class ApplyTests(unittest.TestCase):
-    """The pure part of an ack."""
-
-    def test_a_repeat_needs_a_stated_outcome_and_something_stored(self):
-        body = monitor_state.new_body("2026-12-27T10:00:00-05:00")
-        self.assertFalse(acknowledge.is_repeat(body, "w1", "read"))
-        self.assertFalse(acknowledge.is_repeat(body, "w1", None))
 
 
 class ToolTests(unittest.TestCase):

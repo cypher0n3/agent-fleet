@@ -3,12 +3,12 @@
 #
 # `required` and `optional` map a data key to its type. A type is `string`, `integer`, `number`, `boolean`,
 # `instant` (stored time form), `address` (name@fleet), `addresses` (a list of addresses), `scalar` (a string,
-# a number or a boolean), `enum:a,b,c`, or `closed:<name>` (a list of closed-lists.yaml); a trailing `?` also
+# a number or a boolean), `any` (any value, null and collections included), `enum:a,b,c`, or `closed:<name>` (a list of closed-lists.yaml); a trailing `?` also
 # allows null. `when` names a required key and, for each of its values, the keys that must then be present.
 # An event with no `required` keys is one whose specification names no data keys; its optional keys are the
 # typed ones the specification names beside it.
 events:
-  agent_entry_change: {optional: {agent: string, field: string, old: scalar?, new: scalar?}}
+  agent_entry_change: {optional: {agent: string, field: string, old: any, new: any}}
   agent_lane_board: {optional: {agent: string, lane: string, old: scalar?, new: scalar?}}
   agent_lane_map: {optional: {agent: string, lane: string, old: scalar?, new: scalar?}}
   agent_lane_move: {optional: {agent: string, lane: string, old: scalar?, new: scalar?}}

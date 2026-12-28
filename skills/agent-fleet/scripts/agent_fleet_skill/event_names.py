@@ -47,6 +47,7 @@ SCALARS = {
     "instant": _is_instant,
     "address": _is_address,
     "addresses": lambda value: isinstance(value, list) and all(_is_address(item) for item in value),
+    "any": lambda value: True,
     "scalar": lambda value: isinstance(value, (str, bool)) or _is_number(value),
 }
 

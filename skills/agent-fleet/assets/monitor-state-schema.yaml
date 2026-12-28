@@ -250,7 +250,11 @@ $defs:
       file: {type: ["string", "null"]}
       first_attempt_at: {$ref: "#/$defs/instant"}
       state: {enum: [ambiguous, acknowledged, superseded, abandoned]}
-      outcome: {$ref: "closed-lists#/ack_outcomes"}
+      outcome:
+        default: null
+        oneOf:
+          - {type: "null"}
+          - {$ref: "closed-lists#/ack_outcomes"}
   episode:
     type: object
     additionalProperties: false

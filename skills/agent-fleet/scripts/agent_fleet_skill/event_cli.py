@@ -60,10 +60,13 @@ class Process:
     clock: object = time_forms.now_datetime
     stdin: TextIO = field(default_factory=lambda: sys.stdin)
 
+    def moment(self) -> datetime:
+        """Return the current instant."""
+        return self.clock()
+
     def at(self) -> str:
         """Return the current instant in the stored form."""
-        moment: datetime = self.clock()
-        return time_forms.format_instant(moment)
+        return time_forms.format_instant(self.moment())
 
 
 def _text(arguments: dict, notes: list[dict]) -> str | None:
@@ -129,13 +132,13 @@ class Call:
 
     def write_event(self, event: str, subject: str, data: dict, detail: str | None) -> None:
         """Check one entry and, unless this is a dry run, append it to the log."""
-        entry = event_writer.make_entry(self.process.at(), event, subject, _actor(self.arguments, self.process,
-                                        self.fleet), data, detail)
+        actor = _actor(self.arguments, self.process, self.fleet)
         if self.dry_run:
+            event_writer.make_entry(self.process.at(), event, subject, actor, data, detail)
             self.notes.append(records.note("would_create", file=str(self.log())))
             return
-        limits = event_writer.limits_from_policy(self.process.environ, self.fleet, self.notes)
-        event_writer.append(self.log(), entry, limits, self.notes)
+        event_writer.record(self.process.environ, self.fleet, self.process.moment(), (event, subject, actor),
+                            data, detail, self.notes)
 
 
 def _append(call: Call) -> dict:
@@ -168,26 +171,27 @@ def _exception(call: Call) -> dict:
 def _ack(call: Call) -> dict:
     wake_id = event_writer.single_line(str(call.arguments["wake_id"]), "wake_id", call.notes)
     outcome = call.arguments.get("outcome")
-    state, at = call.state(), call.process.at()
-    matched: dict = {"wake": None, "checks": {}}
-    repeat = False
+    state, moment = call.state(), call.process.moment()
+    actor = _actor(call.arguments, call.process, call.fleet)
+
+    def trial(body: dict) -> acknowledge.Acked:
+        return acknowledge.apply(monitor_state.plain(body), wake_id, outcome, actor, moment)
+
     if state.exists():
         with locked(state):
-            body = monitor_state.load(state, call.notes)
-            repeat = acknowledge.is_repeat(body, wake_id, outcome)
-            if repeat:
-                call.notes.append(records.note("ignored", switch="outcome", old=outcome))
-            elif call.dry_run:
-                matched = acknowledge.apply(monitor_state.plain(body), wake_id, outcome, at)
-            else:
-                monitor_state.update(state, "event_log",
-                                     lambda changed: matched.update(acknowledge.apply(changed, wake_id, outcome, at)),
-                                     at, call.notes)
-    if not repeat:
-        data = {"wake_id": wake_id, **({"outcome": outcome} if outcome else {})}
-        call.write_event("ack", wake_id, data, _text(call.arguments, call.notes))
-    return {"result": records.result_record("unchanged" if repeat else "created", "ack", wake_id, str(state)),
-            "matched": matched}
+            done = trial(monitor_state.load(state, call.notes))
+            if done.event is not None and not call.dry_run:
+                kept: list[acknowledge.Acked] = []
+                monitor_state.update(state, "event_log", lambda body: kept.append(
+                    acknowledge.apply(body, wake_id, outcome, actor, moment)), call.process.at(), call.notes)
+                done = kept[0]
+    else:
+        done = trial({"wakes": {}, "checks": {}})
+    call.notes.extend(done.notes)
+    if done.event is not None:
+        call.write_event("ack", wake_id, done.event["data"], _text(call.arguments, call.notes))
+    return {"result": records.result_record("created" if done.event else "unchanged", "ack", wake_id, str(state)),
+            "matched": done.matched}
 
 
 HANDLERS = {"append": _append, "exception": _exception, "ack": _ack}

@@ -16,6 +16,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 from agent_fleet_lib import envelope, file_kinds, fleet_config, records, time_forms, yaml_subset
@@ -134,3 +135,17 @@ def append(path: Path, entry: dict, limits: Limits, notes: list[dict]) -> None:
             check_events(body["events"], real)
 
         envelope.update(real, SCHEMA, add, lambda: {"events": []}, notes)
+
+
+def record(environ: Mapping[str, str], fleet: str, moment: datetime, entry: tuple[str, str, str | None],
+           data: dict, detail: str | None = None, notes: list[dict] | None = None) -> dict:
+    """Append one event to the fleet's log, the one call every tool that writes history makes; return the entry.
+
+    `entry` is the event name, its subject, and the actor. The limits are the policy's, the file is
+    `event_log.yaml` in the fleet's state folder, and a refused entry changes nothing.
+    """
+    found = [] if notes is None else notes
+    event, subject, actor = entry
+    made = make_entry(time_forms.format_instant(moment), event, subject, actor, data, detail)
+    append(state_paths.event_log_file(environ, fleet), made, limits_from_policy(environ, fleet, found), found)
+    return made
