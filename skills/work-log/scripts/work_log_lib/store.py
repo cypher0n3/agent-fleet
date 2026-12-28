@@ -10,12 +10,11 @@ from pathlib import Path
 from typing import TypeVar
 from zoneinfo import ZoneInfo
 
-from agent_fleet_lib import envelope, fileio, locked_file, records, schema_lite, time_forms, yaml_subset
+from agent_fleet_lib import envelope, fileio, locked_file, records, repair_copy, schema_lite, time_forms, yaml_subset
 from agent_fleet_lib.errors import FleetError, remedy
 
 from . import days, entries, zones
 from .days import Citation, Day, DayFile
-from .repair import Files
 
 ASSETS = Path(__file__).resolve().parents[2] / "assets"
 ROOT_SCHEMA = schema_lite.load_schema(ASSETS / "work-log-root-schema.yaml")
@@ -40,10 +39,30 @@ class Store:
         """Return the path of the file that holds the root's zone."""
         return self.root / "work-log.yaml"
 
+    # The files, with every repair reported (R-FLEET-094 to R-FLEET-096)
+
     @property
-    def _files(self) -> Files:
+    def _copying(self) -> repair_copy.RepairCopy:
         local = zones.load_zone(zones.host_zone(self.env, self.localtime) or "UTC")
-        return Files(self.env, self.moment.astimezone(local), self.notes)
+        return repair_copy.RepairCopy("work_log", self.env, self.moment.astimezone(local))
+
+    def _load(self, path: Path, schema: schema_lite.Schema) -> dict:
+        """Return a file's body, repaired in memory only."""
+        found: list[dict] = []
+        body = envelope.load(path, schema, found)
+        self._report(path, found)
+        return body
+
+    def _update(self, path: Path, schema: schema_lite.Schema, change: Callable[[dict], None],
+                create: Callable[[], dict] | None) -> None:
+        """Change a file under its lock."""
+        found: list[dict] = []
+        envelope.update(path, schema, change, create=create, notes=found, copying=self._copying)
+        self._report(path, found)
+
+    def _report(self, path: Path, found: list[dict]) -> None:
+        """Take over the notes on a file, each naming the file unless it names another."""
+        self.notes.extend({"file": str(path), **note} for note in found)
 
     # The root's zone
 
@@ -68,7 +87,7 @@ class Store:
     def _find_zone(self) -> tuple[str | None, str | None]:
         """Return the root's zone; without a readable root file, the last day file's zone and that file's path."""
         if self.root_is_readable():
-            return self._files.load(self.root_file, ROOT_SCHEMA)["timezone"], None
+            return self._load(self.root_file, ROOT_SCHEMA)["timezone"], None
         if self.is_fresh():
             return None, None
         file = self._last_file()
@@ -155,10 +174,10 @@ class Store:
             body["timezone"] = name
 
         if self.root_file.exists() and not self.root_is_readable():
-            self._files.save_copy(self.root_file)
+            self.notes.append(repair_copy.save_original(self.root_file, self._copying))
             self.root_file.unlink()
-        self._files.update(self.root_file, ROOT_SCHEMA, change,
-                           create=lambda: {"meta": {"created": stamp, "updated": stamp}, "timezone": name})
+        self._update(self.root_file, ROOT_SCHEMA, change,
+                     create=lambda: {"meta": {"created": stamp, "updated": stamp}, "timezone": name})
 
     def stamp(self, zone: ZoneInfo) -> str:
         """Return the current time in the root's zone."""
@@ -172,7 +191,7 @@ class Store:
 
     def load(self, file: DayFile) -> dict:
         """Return a day file's content after every check."""
-        return self._checked(file, self._files.load(file.path, DAY_SCHEMA))
+        return self._checked(file, self._load(file.path, DAY_SCHEMA))
 
     def _checked(self, file: DayFile, body: dict) -> dict:
         if self.table.main_name(file.code) is None:
@@ -271,5 +290,5 @@ class Store:
             results.append(action(self._checked(file, body)))
             self._checked(file, body)
 
-        self._files.update(file.path, DAY_SCHEMA, change, create)
+        self._update(file.path, DAY_SCHEMA, change, create)
         return results[-1]

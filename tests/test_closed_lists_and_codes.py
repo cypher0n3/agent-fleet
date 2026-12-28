@@ -84,6 +84,11 @@ class ExitCodeTests(unittest.TestCase):
                 self.assertIsInstance(entry["retryable"], bool)
                 self.assertEqual(set(entry), {"code", "retryable", "exit"})
 
+    def test_every_schema_file_path_exists(self):
+        for kind, path in file_kinds.SCHEMA_FILES.items():
+            with self.subTest(kind=kind):
+                self.assertTrue((file_kinds.REPOSITORY_ROOT / path).is_file(), path)
+
     def test_a_field_conflict_is_retryable_and_a_note_and_dry_runs_have_outcomes(self):
         self.assertEqual(closed_lists.ERROR_TABLE["field_conflict"], {"code": "field_conflict", "retryable": True,
                                                                       "exit": "refused_retryable"})
