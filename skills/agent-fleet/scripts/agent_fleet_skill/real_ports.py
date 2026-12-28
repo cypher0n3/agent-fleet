@@ -31,6 +31,9 @@ from .wake_files import WakeTidy
 from .watch_list import FileLists
 
 
+MONITOR_POLICY = Path(__file__).parents[1] / "fleet_monitor_policy.py"
+
+
 def policy_document(environ: Mapping[str, str], fleet: str) -> dict:
     """Return the fleet's policy file as a mapping; an unreadable one is a `config_invalid` error."""
     path = fleet_config.config_folder(environ) / "fleets" / fleet / "policy.yaml"
@@ -98,7 +101,7 @@ def assemble(environ: Mapping[str, str], fleet: str, clock: Clock, tool_file: st
     document = policy_document(environ, fleet)
     root = work_start(environ, fleet, Path.cwd())
     config = fleet_config.load(None, environ, root, fleet)
-    boards = boards_of(document)
+    boards, configs = boards_of(document), captain_configs(environ, fleet, document)
     kit, herdr_scripts = load_kit(tool_file)
     todos = require_skill("task-management", tool_file) / "todos.py"
     board = TodosBoard(todos, board_path(document, config), environ, boards=boards)
@@ -109,15 +112,15 @@ def assemble(environ: Mapping[str, str], fleet: str, clock: Clock, tool_file: st
     capacity = LiveCapacity(environ, config, clock.now)
     escalation = Escalation(TodosEvidence(todos, board.board, environ, capacity=capacity, boards=boards), cards,
                             AlertFiles(fleet, clock.now))
-    upkeep = Upkeep(desk.found, WakeTidy(config, fleet),
+    upkeep = Upkeep(desk.found, WakeTidy(config, fleet, configs),
                     HerdrSeatRestorer(kit, environ, names, config.agents),
                     TodosPool(TodosBoard(todos, board.board, environ, filters=PENDING),
                               [boards.get(name, board.board) for name in names]), capacity,
                     detector=detector(kit, environ, fleet, root, captain_workspaces(document), clock))
-    lists = FileLists(environ, fleet, Path(__file__).parents[1] / "fleet_monitor_policy.py")
-    sender = HerdrSender(herdr_scripts, environ, fleet, config, configs=captain_configs(environ, fleet, document))
+    sender = HerdrSender(herdr_scripts, environ, fleet, config, configs=configs)
     return Ports(HerdrFleetReader(kit, environ), board, sender, clock,
-                 watcher=HerdrWatcher(kit, environ, worker_workspaces(document), config.tuis, names, lists),
+                 watcher=HerdrWatcher(kit, environ, worker_workspaces(document), config.tuis, names,
+                                      FileLists(environ, fleet, MONITOR_POLICY)),
                  escalation=escalation, upkeep=upkeep)
 
 

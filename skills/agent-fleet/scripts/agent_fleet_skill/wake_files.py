@@ -12,6 +12,7 @@ parse, or that another sender wrote, is not the daemon's to tidy and is left alo
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -26,8 +27,9 @@ from . import inbox, wakes
 class WakeTidy:
     """Tidies a captain's inbox of the wake files that `fleet-monitor@<fleet>` wrote."""
 
-    def __init__(self, config: FleetConfig, fleet: str) -> None:
-        self.config, self.sender = config, f"fleet-monitor@{fleet}"
+    def __init__(self, config: FleetConfig, fleet: str, configs: Mapping[str, FleetConfig] | None = None) -> None:
+        """`config` is the default; `configs` holds each captain's own, whose inbox the tidy works in."""
+        self.config, self.sender, self.configs = config, f"fleet-monitor@{fleet}", configs or {}
 
     def _mine(self, path: Path, unread: bool) -> inbox.Item | None:
         try:
@@ -53,7 +55,8 @@ class WakeTidy:
         A file is `superseded` when it was sent before `delivered_at`, the time of the captain's latest delivered
         wake. A read file older than `retention_days` is deleted.
         """
-        paths = inbox.locate(self.config, self.config.entry_key(captain) or captain)
+        config = self.configs.get(captain, self.config)
+        paths = inbox.locate(config, config.entry_key(captain) or captain)
         if not paths.inbox.is_dir():
             return []
         with inbox.lock(paths):

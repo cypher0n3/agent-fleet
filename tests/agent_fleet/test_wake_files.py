@@ -169,12 +169,26 @@ class SenderFileTests(DaemonCase):
         report = self.sender.send("captain", self.reasons, self.now, reminder="Do not idle.", body=self.body)
         self.assertEqual(report.composed.text.splitlines()[2:], ["Evidence:", "Do not idle."])
 
-    def test_a_long_wake_lands_in_the_inbox_of_the_captains_own_work_root_and_keeps_its_header(self):
+    def elsewhere(self):
+        """Return another work root and the configuration read from it."""
         other = Path(tempfile.mkdtemp()).resolve()
         self.addCleanup(shutil.rmtree, other)
         (other / "agents").mkdir()
         (other / "agents" / "fleet-config.yaml").write_text(support.CONFIG, encoding="utf-8")
-        mine = fleet_config.load(None, {**self.env, "AGENT_WORK_ROOT": str(other)}, other)
+        return other, fleet_config.load(None, {**self.env, "AGENT_WORK_ROOT": str(other)}, other)
+
+    def test_the_tidy_of_a_captain_works_in_the_inbox_of_its_own_work_root(self):
+        other, mine = self.elsewhere()
+        paths = inbox.ensure(mine, "Captain", False, [])
+        draft = wakes.Draft(wakes.reasons_of([("work_pending", "t1")]), "x" * 2100, 600)
+        composed = wakes.compose(paths, self.now, "fleet-monitor", "captain@demo", draft)
+        tidy = wake_files.WakeTidy(self.config, "demo", {"captain": mine})
+        moved = tidy.tidy("captain", self.now + timedelta(minutes=10), {}, None, 7)
+        self.assertEqual(moved, [(composed.id, "expired")])
+        self.assertTrue(composed.file.is_relative_to(other))
+
+    def test_a_long_wake_lands_in_the_inbox_of_the_captains_own_work_root_and_keeps_its_header(self):
+        other, mine = self.elsewhere()
         sender = herdr_ports.HerdrSender(Path("/skills/herdr/scripts"), self.env, "demo", self.config, self.execute,
                                          {"captain": mine})
         report = sender.send("captain", self.reasons, self.now, reminder="Go.",
