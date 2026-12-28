@@ -125,7 +125,7 @@ Traces To: R-META-011, R-META-012
 The meta repository has one checkout, `meta.path`, the captain's.
 Every meta change (pin, decision card, task edit, note) commits directly on `main` there, by a captain or a meta agent (the envoy is one by default and gets meta work only if the user adjusts its `AGENTS.md`); code does not enforce this beyond `pin_owner`.
 Writers push `main` after each commit or batch and never force-push.
-To build: `fleet_meta.py commit MESSAGE` (the `commit` recipe's helper) commits the staged meta changes on `main` under an exclusive lock on `<meta checkout>/.git/fleet-meta.lock` (the shared locked-file library).
+`fleet_meta.py commit MESSAGE` (the `commit` recipe's helper) commits the staged meta changes on `main` under an exclusive lock on `<meta checkout>/.git/fleet-meta.lock` (the shared locked-file library).
 It refuses another branch, an empty index, and an unclean worktree outside the staged paths; waits up to 30 seconds for the lock and then stops naming it; never commits without the lock; uses no trailer.
 `pin` takes the same lock.
 

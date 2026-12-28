@@ -308,7 +308,7 @@ Match it against live `herdr agent list` names ignoring case (several matches ar
 
 Traces To: R-MON-026
 
-To build: a short fleet-monitor setup guide in the skill's `references/` (Q-UNBUILT) that no tool performs and the agent follows with the operator's consent.
+The skill's `references/` holds a short fleet-monitor setup guide that no tool performs; the agent follows it with the operator's consent.
 
 - Install the daemon: render `fleet-monitor@<fleet>.service` from `skills/agent-fleet/assets/units/` (the renderer `unit_templates.py` replaces `__FLEET__`, `__HOME__`, and `__XDG_STATE_HOME__` and refuses an unknown or leftover placeholder), show the operator the result and the `systemctl --user` commands, and enable it only when the operator chooses.
 - Install the outside watchdog (service and timer), the hygiene count (hourly), the seat-watch timer (every 30 minutes, re-arming its lease), and the budget watch and check-in timers when a policy declares pools.
