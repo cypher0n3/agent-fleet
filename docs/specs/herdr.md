@@ -9,7 +9,7 @@ Each section starts with `Traces To:`, which cites ids from the [requirements](.
 
 ## Checks
 
-Traces To: R-SEND-001, R-SEND-002, R-SEND-003, R-SEND-004
+Traces To: R-SEND-001, R-SEND-002, R-SEND-003, R-SEND-004, R-SEND-019
 
 Each attempt refuses a target that is `blocked`, reports `interactive_ready` false, or changes state during the checks.
 A `working` target passes (each agent queues or steers what it receives while working); `--disable-working` refuses it.
@@ -25,6 +25,8 @@ It sends only after reading the box as empty, except through the last-resort tie
   Each profile is pinned by a fixture captured from the real harness, and a profile change comes with a new capture.
 - The input box is the lines between the last two frame rules, read only when the top rule is no wider than the bottom rule and at most 5 columns narrower (wide characters count two, trailing spaces none); otherwise the send is refused `no_input_frame`.
   A rule pasted at column one within 5 columns of the pane width still passes as the top rule; the width check is not a full guard, and the skill documentation says so.
+- A profile may name a signal a draft cannot fake, such as the rule's colour in the styled capture or the cursor row; when it does, a top rule without that signal is refused `no_input_frame`.
+  The signal tolerates minor release changes and is pinned by a captured fixture; a profile with none keeps the documented gap.
 - A framed box is empty only when it holds exactly one line, the prompt row.
   A TUI without a framed box finds the last prompt row by the profile's pattern, and refuses `no_prompt_row` when there is none.
 - An unknown line below an empty prompt row is refused: `typed_text` when it directly follows the prompt row, `unrecognized_chrome` after a blank line or known chrome.
@@ -58,7 +60,7 @@ The state of the queued row is `queued`, `steering`, `absent`, or `ambiguous`.
 
 ## Retries and Saved Messages
 
-Traces To: R-SEND-008, R-SEND-009
+Traces To: R-SEND-008, R-SEND-009, R-SEND-020
 
 - Retries back off from `--interval` (2 seconds, doubling to 30, with jitter) for `--wait` seconds (10 for `prompt`, 0 for `check`; 0 is one attempt).
   `target_missing`, `not_in_herdr`, `herdr_error`, `invalid_input`, and a missing profile without `--raw-fallback` stop at once and are never queued.
@@ -68,6 +70,7 @@ Traces To: R-SEND-008, R-SEND-009
   A message that timed out is handed to the background deliverer, and the next `prompt` to that target delivers it first.
   A caller that a check refuses for an idle agent reports it and never bypasses the gate.
 - An identical `prompt` within 60 seconds returns the existing `message_id`; `--again` sends a new copy.
+- When the same `no_input_frame` or `unrecognized_chrome` refusal repeats for a pane herdr reports idle for `send.profile_drift_seconds` (default 300), the deliverer records a `profile_drift` degraded condition once for the pane, naming the TUI and the refusal, and the monitor notifies the captain or operator before the message expires; a later successful send to that pane clears it.
   Saved messages change only through `herdr_send.py`.
 - `pending list` shows saved and dead messages (summary text `W waiting, D dead, S sent`, the counts before the cap) and sweeps old ones; `pending drop ID` and `pending drop --target T --all` cancel them (a bulk drop skips a message another caller is sending); `--from NAME` filters both to one sender, which is a different party from the caller (a bare name matches in the target's fleet).
 - Saved messages keep the options a later attempt needs (`tui`, `disable_working`, `raw_fallback`).
@@ -82,10 +85,11 @@ The pending commands never require the caller to be inside herdr; the caller che
 
 ## Sender and Header
 
-Traces To: R-SEND-010, R-SEND-011, R-SEND-012
+Traces To: R-SEND-010, R-SEND-011, R-SEND-012, R-SEND-018
 
 - The header is `[agent <name>@<fleet> (<role>)@<pane>, not operator]`, with `, reply wanted` before the bracket under `--reply`.
   The sender name and fleet are derived ([Derived Values](agent-fleet-lib.md#derived-values)); the tool has no switch for either.
+- A `name@fleet` target and a caller's fleet are resolved by the herdr workspace `label`, matched case-insensitively; herdr workspace rows carry `label`, never `name`, and a test is pinned by a captured `herdr workspace list` row.
 - A caller outside any pane (a service) has no `HERDR_PANE_ID`, so the in-herdr check and the own-pane check do not apply to it, every other check and saved-message rule still does, and its header shows `<name>@<fleet> (<role>)@ext`.
   The service's unit sets `AGENT_FLEET_AGENT` and `FLEET_MONITOR_FLEET`.
   `fleet-monitor` is accepted only outside a pane; `operator` and names beginning `operator` are refused for every sender; names compare ignoring case.

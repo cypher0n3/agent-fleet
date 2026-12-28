@@ -328,9 +328,11 @@ A seat with no entry uses the one cloud entry listing its TUI (else `unassigned`
 
 ## Counting and Wake Section
 
-Traces To: R-BND-007, R-BND-008
+Traces To: R-BND-007, R-BND-008, R-MON-028
 
-One `working` agent is one thread; idle uses none; subagents are counted by the captain.
+One `working` agent is one thread; idle uses none.
+The working-agent count is the seats plus their running and waiting subagents, read read-only from the TUI's own subagent records ([Generated Commands and TUI Definitions](fleet-config.md#generated-commands-and-tui-definitions)) for every seat in the captain's scope; a kind with no reader, or a record that cannot be read, gives `unknown`, never 0.
+Running subagents count for the gate, the alarm, the outcome check, lane use, and refusing a seat start at the lane limit; waiting ones count for the gate, the alarm, and the outcome check only, and stop counting after `subagents.waiting_seconds`; wakes show the split.
 A local backend's load is shown beside the count; Ollama's reading is `load unknown (<n> models loaded)`.
 An unreadable value is `unknown`, never 0.
 Every wake whose reasons include `work_pending` or `routine_duties` carries a `Backends:` section, built from one reading, with a line for each backend the fleet uses or has a limit on, one for `unassigned`, and `unattributed: agents <n> (<names>)` when seats are unattributed, the names comma-separated in herdr order.

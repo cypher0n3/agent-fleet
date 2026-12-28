@@ -67,6 +67,9 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-SEND-015: A saved message SHALL have a life cycle with a stored state.
 - R-SEND-016: The caller check SHALL prevent mistakes and SHALL NOT be a security boundary.
 - R-SEND-017: Saved senders SHALL be stored as names, and the deliverer SHALL be a detached background process.
+- R-SEND-018: A `name@fleet` target and a caller's fleet SHALL be resolved by the herdr workspace `label`.
+- R-SEND-019: A profile MAY name a signal a pasted rule cannot fake, and a top rule without that signal SHALL be refused when the profile names one.
+- R-SEND-020: A repeated frame or chrome refusal on an idle pane SHALL raise a `profile_drift` warning that a later successful send clears.
 
 ## Decision Log Requirements
 
@@ -162,6 +165,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-CFG-021: The agent tool SHALL let an agent relaunch itself, and no other action on itself (Q-RELAUNCH).
 - R-CFG-022: Each TUI definition SHALL record where to read the current model and reasoning level and whether `!` runs a shell command, confirmed by its live check (Q-RELAUNCH, Q-RELAUNCH-bang).
 - R-CFG-023: Converting an agent to a lane SHALL accept `--add N` to add peers, SHALL NOT write the lane's shared `AGENTS.md`, and SHALL change nothing on a repeat.
+- R-CFG-024: A TUI definition SHALL name a `subagents` reader, or its kind SHALL report subagents as `unknown`.
 
 ## Monitor Requirements
 
@@ -193,6 +197,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-MON-025: The notional gate SHALL be the only authority that opens a notional cloud seat.
 - R-MON-026: A setup guide SHALL install the daemon, watchdog, hygiene, and seat-watch units by manual steps.
 - R-MON-027: The daemon SHALL apply policy and configuration changes at the next tick without a restart, SHALL keep the last good policy and report the error on an invalid edit, and SHALL report restart-only settings as pending.
+- R-MON-028: The working-agent count SHALL include each seat's running and waiting subagents, read read-only from the TUI's own records, and SHALL be `unknown`, never 0, when they cannot be read.
 
 ## Budget Requirements
 
@@ -240,7 +245,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-ROLE-005: Peers SHALL share a role, and a role SHALL seed the seat.
 - R-ROLE-006: Lifetime SHALL be persistent, on-call, or ephemeral, and ephemeral agents SHALL never be written to the agents map; a detected one gets a temporary-agent row that lives as long as its seat (Q-REG-2).
 - R-ROLE-007: A standalone captain SHALL run with zero seats, and a task force SHALL deploy for one piece of work.
-- R-ROLE-008: Relays and routine work SHALL be configured lists, and an architect interim ruling SHALL be a silent default.
+- R-ROLE-008: Relays and routine work SHALL be configured lists, and an architect interim ruling SHALL be an `interim` decision-log card, not a silent default.
 - R-ROLE-009: A fleet SHALL have a name, and an agent identity SHALL include the fleet.
 - R-ROLE-010: Senders SHALL be names with fleets, reserved names SHALL be refused, and the cutover SHALL be one release.
 - R-ROLE-011: Channel choice SHALL have one home: native first, then the wrapper, then audited direct herdr.

@@ -94,7 +94,7 @@ Two optional top-level configuration keys apply to every captain:
 A captain takes a routine item from a listed relay as from the owner and answers everything else from a relay, or any work from an unlisted sender, with "ask the owner"; a relay message is never an approval, and a relay never grants one.
 The setup check's `names` area reports `relays` as `missing` while absent, asking who may relay and recommending only the owner (`relays: []`).
 Kickoff prints a `relays` section for the captain with both lists.
-An architect ruling made without an operator decision is recorded as a card's recommendation and silent default, never answered by the architect; work may proceed on it within budget pace; a draft spec written from it carries an interim note with the date and no log reference.
+An architect ruling made without an operator decision is recorded on its card as an `interim` ruling (option and reason), never a silent default and never answered by the architect; work may proceed on it within budget pace; a draft spec written from it carries an interim note with the date and no log reference.
 
 ## Fleet Identity and Sender Names
 
