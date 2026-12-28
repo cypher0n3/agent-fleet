@@ -175,14 +175,14 @@ class LaunchTests(LaunchCase):
         env = {**self.env, "HERDR_WORKSPACE_ID": "w3"}
         failed = FakeHerdr(home=False)
         run = self.agent("launch", "ada", herdr=failed, env=env)
-        self.assertEqual(run.error["code"], "target_error")
+        self.assertEqual(run.error["code"], "target_not_ready")
         self.assertEqual(failed.calls[-1], ("tab_close", "w1:t9"))
         up = FakeHerdr(ready=False)
         self.assertEqual(self.agent("launch", "ada", herdr=up, env=env).error["code"], "ready_timeout")
         self.assertNotIn("tab_close", [call[0] for call in up.calls])
         self.assertEqual(self.agent("launch", "ada", herdr=FakeHerdr()).status, 2)
         pane = self.agent("launch", "ada", "w1:p1", herdr=FakeHerdr(home=False))
-        self.assertEqual(pane.error["code"], "target_error")
+        self.assertEqual(pane.error["code"], "target_not_ready")
 
     def test_a_missing_home_is_refused_before_anything_starts_and_in_a_dry_run(self):
         for extra in ((), ("--dry-run",)):
@@ -195,7 +195,7 @@ class LaunchTests(LaunchCase):
     def test_a_pane_that_cannot_be_moved_into_the_home_refuses_with_the_remaining_commands(self):
         self.home().mkdir()
         run, fake = self.run_launch(herdr=FakeHerdr(home=False))
-        self.assertEqual((run.status, run.error["code"]), (1, "target_error"))
+        self.assertEqual((run.status, run.error["code"]), (14, "target_not_ready"))
         self.assertEqual(len(run.error["remaining"]), 2)
         self.assertEqual([call[0] for call in fake.calls], ["at_prompt", "enter_home"])
         self.assertEqual(self.events()[-1], ("agent_launch", "start", "failed"))

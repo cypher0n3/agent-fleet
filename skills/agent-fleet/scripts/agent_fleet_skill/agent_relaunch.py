@@ -15,6 +15,7 @@ as blocked, stops the relaunch as `blocked` and types nothing more.
 from __future__ import annotations
 
 import re
+import shlex
 from collections import Counter
 from collections.abc import Callable
 
@@ -71,12 +72,50 @@ def _prompt_watch(config: FleetConfig, process: object, action: str, plan: dict,
     return watch
 
 
-def _quit_session(definition: dict, before: list[str], after: list[str]) -> str | None:
-    """Return the session id of the last `quit_line.session` match among the lines the exit added, or None."""
-    pattern = (definition.get("quit_line") or {}).get("session")
-    added = Counter(after) - Counter(before)
-    found = [match for line in after if line in added and (match := re.search(pattern, line))]
-    return found[-1].group("id") if found else None
+SENTENCE = re.compile(r"[A-Za-z0-9_ ,.:;!?'\u2022*-]*")
+MARK = "SESSIONIDMARK"
+
+
+def _is_echo(line: str, echo: re.Pattern) -> bool:
+    """Return whether the line ends with the start command, behind a shell prompt or alone (R-FLEET-224).
+
+    Text before the command is a prompt, except a sentence (only letters, digits, spaces, and `,.:;!?'*-` marks)
+    and another command after a `$ ` prompt.
+    """
+    text = line.rstrip(" ")
+    found = echo.search(text)
+    if not found:
+        return False
+    before = text[:found.start()]
+    return not before or not (SENTENCE.fullmatch(before) or re.search(r"\$ \S", before))
+
+
+def _quit_session(config: FleetConfig, key: str, definition: dict, pane: str,
+                  seen: tuple[list[str], str | None]) -> str | None:
+    """Return the session the exit printed, read after the last echo of this tool's start command in the pane.
+
+    The echo is the start command with no session (a fresh start) or with the stored session's arguments, or with any
+    session when no id is stored. A quit line after the anchor, the anchor line included, names the session; else
+    the stored id when the anchor is its resume echo; else none. A line before the anchor does not count.
+    """
+    lines, stored = seen
+    entry = config.agents[key]
+
+    def text(session: str | None) -> str:
+        args = tuis.arguments(definition, entry, session, key)
+        return shlex.join(agent_launch.start_command(key, entry["tui"], pane, args))
+
+    resume = re.escape(text(stored)) if stored else re.escape(text(MARK)).replace(MARK, r"\S+")
+    echo = re.compile(f"(?:{re.escape(text(None))}|{resume})$")
+    anchors = [number for number, line in enumerate(lines) if _is_echo(line, echo)]
+    if not anchors:
+        return None
+    pattern = re.compile(definition["quit_line"]["session"])
+    named = [found for line in lines[anchors[-1]:] if (found := pattern.search(line))]
+    if named:
+        return named[-1].group("id")
+    own = re.compile(f"(?:{re.escape(text(stored))})$") if stored else None
+    return stored if own and _is_echo(lines[anchors[-1]], own) else None
 
 
 def _exit(config: FleetConfig, process: object, action: str, plan: dict, definition: dict, line: str) -> None:
@@ -132,10 +171,12 @@ def stop(config: FleetConfig, process: object, name: str, options: agent_options
         return {"result": {**plan, "outcome": "unchanged"}}
     agent_launch.event(config, process, "stop", key, "checked", "pending", pane)
     session = _live(definition, row)
-    before = herdr.screen(pane) if session is None and _has_quit_line(definition) else None
+    reads = session is None and _has_quit_line(definition)
     _exit(config, process, "stop", {**plan, "_session": None}, definition, line)
-    if before is not None:
-        session = _quit_session(definition, before, herdr.screen(pane))
+    if reads:
+        stored = seat_session.read(config, process.environ, key) or {}
+        known = stored.get("id") if stored.get("state") == "known" else None
+        session = _quit_session(config, key, definition, pane, (herdr.screen(pane), known))
     if session:
         seat_session.record(config, process, key, "known", session)
     return {"result": {**plan, "outcome": "stopped", "session": session}}
@@ -242,14 +283,13 @@ def _exit_up(config: FleetConfig, process: object, plan: dict, given: tuple, fou
     live = _live(definition, row)
     if live and not options.clean and not options.session:
         seat_session.record(config, process, key, "known", live)
-    before = herdr.screen(pane) if source == "exit_line" else []
     if source == "exit_line":
         seat_session.record(config, process, key, "pending", None)
     _exit(config, process, "relaunch", plan, definition, str(_quit(definition, key)))
     if source != "exit_line":
         return session, plan
     after = herdr.screen(pane)
-    session = _quit_session(definition, before, after)
+    session = _quit_session(config, key, definition, pane, (after, None))
     if session is None:
         notes.append(_fallback(key, pane, after))
         return None, plan

@@ -13,8 +13,8 @@ from agent_fleet_lib import time_forms, yaml_subset
 from .support import FakeHerdr, load
 from .test_agent_launch import LaunchCase
 
-state_paths, monitor_state, trust_grant, temp_agents = (load(name) for name in (
-    "state_paths", "monitor_state", "trust_grant", "temp_agents"))
+state_paths, monitor_state, trust_grant, temp_agents, tuis = (load(name) for name in (
+    "state_paths", "monitor_state", "trust_grant", "temp_agents", "tuis"))
 
 
 class RelaunchCase(LaunchCase):
@@ -297,6 +297,8 @@ class QuitLineTests(RelaunchCase):
     """A TUI whose exit prints its session (`quit_line`), the prompt an exit opens (`exit_prompt`), and `--wait`."""
 
     OLD = ["old output"]
+    ECHO = "herdr agent start hal --kind quitter --pane w1:p1 --timeout 60000"
+    RESUME = ECHO + " -- --resume ID1"
 
     def setUp(self):
         super().setUp()
@@ -304,12 +306,12 @@ class QuitLineTests(RelaunchCase):
             self.home(name).mkdir()
 
     def screens(self, *later, **says):
-        """Return a fake herdr with `hal` up and these screen reads: the first three show the old output."""
+        """Return a fake herdr with `hal` up and these screen reads: the first two show the old output."""
         row = self.row("hal", session=says.pop("session", None), **says)
-        return FakeHerdr([row], screen=[self.OLD, self.OLD, self.OLD, *later])
+        return FakeHerdr([row], screen=[self.OLD, self.OLD, *later])
 
     def test_the_session_is_read_from_the_lines_the_exit_added_and_resumed(self):
-        run, fake = self.go("relaunch", "hal", fake=self.screens([*self.OLD, "resume QID"]))
+        run, fake = self.go("relaunch", "hal", fake=self.screens([*self.OLD, self.ECHO, "resume QID"]))
         self.assertEqual(run.status, 0, run.out)
         result = run.doc["result"]
         self.assertEqual((result["session"], result["session_kind"]), ("QID", "resumed"))
@@ -321,16 +323,65 @@ class QuitLineTests(RelaunchCase):
         self.assertEqual(monitor_state.load(state_paths.state_file(self.env, "demo"))["seats"]["hal@demo"]["session"],
                          {"state": "known", "id": "QID"})
 
+    def read(self, lines, stored=None, name="hal"):
+        """Return the session `agent_relaunch._quit_session` reads from these pane lines."""
+        definition = tuis.merged(self.config)["quitter"]
+        return load("agent_relaunch")._quit_session(self.config, name, definition, "w1:p1", (lines, stored))
+
+    def test_the_anchor_is_the_last_echo_of_the_start_and_only_what_follows_it_counts(self):
+        quit_line = "resume QID"
+        self.assertEqual(self.read(["resume OLD", self.ECHO, quit_line]), "QID")
+        self.assertEqual(self.read([self.ECHO, "resume OLD", self.ECHO, quit_line, "resume LAST"]), "LAST")
+        self.assertEqual(self.read([quit_line]), None)
+        self.assertEqual(self.read([quit_line, self.ECHO, "bye"]), None)
+        self.assertEqual(self.read([self.ECHO + "  ", "resume SAME"]), "SAME")
+        self.assertEqual(self.read(["resume SAME on " + self.ECHO]), None)
+
+    def test_a_prompt_in_front_of_the_echo_is_allowed_a_sentence_and_a_second_command_are_not(self):
+        self.assertEqual(self.read(["\u279c  home git:(main) " + self.ECHO, "resume A"]), "A")
+        self.assertEqual(self.read(["$ " + self.ECHO, "resume A"]), "A")
+        self.assertEqual(self.read(["To continue, run " + self.ECHO, "resume A"]), None)
+        self.assertEqual(self.read(["$ man " + self.ECHO, "resume A"]), None)
+        self.assertEqual(self.read([self.ECHO + " --more", "resume A"]), None)
+
+    def test_a_stored_resume_is_the_session_unless_a_later_quit_line_names_another(self):
+        self.assertEqual(self.read([self.RESUME, "bye"], "ID1"), "ID1")
+        self.assertEqual(self.read([self.RESUME, "resume NEW"], "ID1"), "NEW")
+        self.assertEqual(self.read([self.ECHO, "bye"], "ID1"), None)
+        self.assertEqual(self.read([self.RESUME.replace("ID1", "ID2"), "bye"], "ID1"), None)
+        self.assertEqual(self.read([self.RESUME.replace("ID1", "ID2"), "bye"]), "ID2")
+        self.assertEqual(self.read(["bye"], "ID1"), None)
+
+    def test_a_stop_reads_the_stored_resume_when_the_exit_prints_nothing(self):
+        self.seat_of("hal", {"state": "known", "id": "ID1"})
+        fake = FakeHerdr([self.row("hal", session=None)], screen=[self.OLD, self.OLD, [self.RESUME, "bye"]])
+        run, _ = self.go("stop", "hal", fake=fake)
+        self.assertEqual(run.doc["result"]["session"], "ID1")
+
+    def seat_of(self, name, session):
+        """Write a seat record of `name` with this session record."""
+        path = state_paths.state_file(self.env, "demo")
+        at = time_forms.format_instant(self.now)
+
+        def create(body):
+            body["seats"].setdefault(f"{name}@demo", {"state": "ready"})
+
+        def record(body):
+            body["seats"][f"{name}@demo"]["session"] = session
+
+        monitor_state.update(path, "seat_watch", create, at)
+        monitor_state.update(path, "fleet_agents", record, at)
+
     def test_a_dry_run_shows_the_session_as_from_the_exit_line(self):
         run, _ = self.go("relaunch", "hal", "--dry-run", fake=self.screens())
         self.assertEqual(run.doc["result"]["session"], "from the exit line")
 
     def test_an_exit_with_no_session_line_starts_clean_and_the_note_names_the_pane_and_its_last_lines(self):
-        run, _ = self.go("relaunch", "hal", fake=self.screens([*self.OLD, "bye"]))
+        run, _ = self.go("relaunch", "hal", fake=self.screens([*self.OLD, self.ECHO, "bye"]))
         result = run.doc["result"]
         self.assertEqual((result["session"], result["session_kind"]), (None, "clean"))
         self.assertEqual((run.notes[0]["code"], run.notes[0]["pane"], run.notes[0]["lines"]),
-                         ("clean_fallback", "w1:p1", [*self.OLD, "bye"]))
+                         ("clean_fallback", "w1:p1", [*self.OLD, self.ECHO, "bye"]))
         self.assertIn("--session ID", run.notes[0]["detail"])
         self.assertEqual(self.stored_of("hal"), {"state": "unknown", "id": None})
 
@@ -340,7 +391,7 @@ class QuitLineTests(RelaunchCase):
 
     def test_herdr_false_ignores_herdrs_session_and_a_given_or_stored_one_still_wins(self):
         row = self.row("ivy", session="HERDR")
-        fake = FakeHerdr([row], screen=[self.OLD, self.OLD, self.OLD, [*self.OLD, "resume QID"]])
+        fake = FakeHerdr([row], screen=[self.OLD, self.OLD, [self.ECHO.replace("hal", "ivy").replace("quitter", "solo"), "resume QID"]])
         run, _ = self.go("relaunch", "ivy", fake=fake)
         self.assertEqual(run.doc["result"]["session"], "QID")
         given, _ = self.go("relaunch", "ivy", "--session", "G", fake=FakeHerdr([row]))
@@ -352,11 +403,11 @@ class QuitLineTests(RelaunchCase):
         self.assertNotIn(("screen", "w1:p1", "recent-unwrapped"), fake.calls)
 
     def test_a_stop_logs_the_session_the_exit_printed_when_herdr_has_none(self):
-        fake = self.screens([*self.OLD, "resume QID"])
+        fake = self.screens([*self.OLD, self.ECHO, "resume QID"])
         run, _ = self.go("stop", "hal", fake=fake)
         self.assertEqual((run.status, run.doc["result"]["session"]), (0, "QID"))
         self.assertEqual(self.stored_of("hal"), {"state": "known", "id": "QID"})
-        none, _ = self.go("stop", "hal", fake=self.screens([*self.OLD, "bye"]))
+        none, _ = self.go("stop", "hal", fake=self.screens([*self.OLD, self.ECHO, "bye"]))
         self.assertEqual(none.doc["result"]["session"], None)
 
     def test_a_new_line_that_matches_exit_prompt_stops_the_exit_and_types_nothing_more(self):
@@ -378,7 +429,7 @@ class QuitLineTests(RelaunchCase):
                          ("blocked", True))
 
     def test_the_prompt_is_also_looked_for_before_the_resend(self):
-        fake = FakeHerdr([self.row("hal", session="HS")], screen=[self.OLD, self.OLD, self.OLD], offline=[False, True])
+        fake = FakeHerdr([self.row("hal", session="HS")], screen=[self.OLD], offline=[False, True])
         self.assertEqual(self.go("stop", "hal", fake=fake)[0].status, 0)
         self.assertEqual([call[0] for call in fake.calls].count("screen"), 4)
 

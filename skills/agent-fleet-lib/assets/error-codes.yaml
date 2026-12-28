@@ -206,6 +206,9 @@ codes:
   - code: target_error
     retryable: true
     exit: general_error
+  - code: target_not_ready
+    retryable: true
+    exit: target_not_ready
   - code: target_missing
     retryable: true
     exit: general_error

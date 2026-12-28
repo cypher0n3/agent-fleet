@@ -67,6 +67,12 @@ def running(herdr: object, key: str) -> dict | None:
     return next((row for row in herdr.agents() if str(row.get("name") or "").lower() == key.lower()), None)
 
 
+def start_command(key: str, tui: str, pane: str, args: list[str]) -> list[str]:
+    """Return the `herdr agent start` command line that starts the agent in the pane."""
+    return ["herdr", "agent", "start", key, "--kind", tui, "--pane", pane, "--timeout", str(START_TIMEOUT_MS),
+            *(["--", *args] if args else [])]
+
+
 def _check_workspaces(definition: dict, home: Path, environ: object, switched: bool) -> None:
     """Refuse a `trusted_workspaces` TUI whose record does not list the home, naming the home, record, and step."""
     trust = definition.get("trust", {"step": "none"})
@@ -91,8 +97,7 @@ def plan_start(config: FleetConfig, process: object, key: str, pane: str, sessio
     naming = _naming(definition, key)
     grant = trust_grant.decide(definition, home, process.environ) if options.trust else None
     _check_workspaces(definition, home, process.environ, bool(grant))
-    commands = [["herdr", "agent", "start", key, "--kind", entry["tui"], "--pane", pane, "--timeout",
-                 str(START_TIMEOUT_MS), *(["--", *args] if args else [])],
+    commands = [start_command(key, entry["tui"], pane, args),
                 naming or ["herdr", "agent", "rename", key, key]]
     plan = {"agent": key, "pane": pane, "tui": entry["tui"], "home": str(home),
             "trusted": trusted(definition, home, process.environ), "commands": [{"argv": argv} for argv in commands]}
@@ -132,7 +137,7 @@ def start(config: FleetConfig, process: object, action: str, plan: dict) -> dict
         seat_session.record(config, process, key, "unknown", None)
     if not herdr.enter_home(pane, Path(plan["home"])):
         event(config, process, action, key, "start", "failed", pane)
-        raise FleetError("target_error", f"pane {pane} could not be moved into the home {plan['home']}", subject=pane,
+        raise FleetError("target_not_ready", f"pane {pane} could not be moved into the home {plan['home']}", subject=pane,
                          remaining=plan["commands"][-2:], session=plan["_session"],
                          remedies=[remedy(f"run cd {plan['home']} in the pane, then the remaining commands")])
     if not herdr.start(key, plan["tui"], pane, plan["_args"], START_TIMEOUT_MS):
