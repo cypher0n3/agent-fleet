@@ -298,6 +298,13 @@ class ResumeTests(RenameCase):
         self.assertEqual(self.rename("ada", "zed").status, 0)
         self.assertIn("zed", fleet_config.load(None, self.env, self.dir).agents)
 
+    def test_a_failed_later_step_keeps_the_plan_so_the_rename_can_be_finished(self):
+        self.fleet_file("policy.yaml", {"captains": [{"name": "ada"}]})
+        with mock.patch.object(self, "run_tool", side_effect=FleetError("tool_failed", "no", subject="x")):
+            self.assertEqual(self.rename().error["code"], "tool_failed")
+        self.assertEqual(len(list(state_paths.event_log_file(self.env, "demo").parent.glob("rename-*"))), 1)
+        self.assertEqual(self.rename().status, 0)
+
     def test_an_os_error_from_the_log_after_the_home_step_puts_the_home_back(self):
         with mock.patch.object(agent_rename.event_writer, "record", side_effect=OSError("disk full")):
             self.assertNotEqual(self.rename().status, 0)
