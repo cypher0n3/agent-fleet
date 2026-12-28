@@ -22,7 +22,7 @@ The skill follows the decision-log layout:
 
 The tool needs only the Python 3 standard library and the shared skill `agent-fleet-lib`.
 It reads and writes YAML through `yaml_lite` and `schema_lite`, takes its locks from `locked_file`, repairs hand-edit drift with `file_repair` as [Tool-Maintained File Repair](file-repair.md) defines, and reads its command line through `cli_tolerance`, with the tool's section in [Tolerant CLI](cli-tolerance.md#work_logpy).
-The tests live in `.ci_scripts/` and run offline.
+The tests live in `tests/` and run offline.
 
 ## What Goes Where
 
@@ -75,7 +75,8 @@ Each day's file has the header fields `schema` and `kind`, with the kind `agent-
 - `entries`: the list of that day's entries, oldest first.
 
 The root file has the kind `agent-fleet-work-log-root`.
-A work log file in the old format, with no header, a `meta.id`, or a `meta.timezone`, is refused as [Old-Format Refusal](old-format-refusal.md) says, and the `agent-fleet-migrate` skill rewrites it.
+A work log file with no header is in the old format, and is refused as [Old-Format Refusal](old-format-refusal.md) says, and the `agent-fleet-migrate` skill rewrites it.
+A file with a valid header that still holds `meta.id` or `meta.timezone` is not told apart by those keys, since the header check looks only at the header: it is a damaged new file, refused with the error code `file_invalid` and the exit reason `integrity_failure` (16).
 
 ## Time Zone
 
@@ -84,7 +85,7 @@ Traces To: R-WORKLOG-007, R-OUT-024
 The root has one time zone, so agents on hosts in other zones, or on a host whose zone changes, still write to the same day.
 
 - The zone is an IANA name such as `America/New_York`, never an offset, so daylight saving is applied by the zone data.
-- The root file `<root>/work-log.yaml` holds `timezone` and `created`.
+- The root file `<root>/work-log.yaml` holds `timezone` and `meta.created` and `meta.updated`.
   The tool creates it when the first work log under the root is created, with the host's default time zone: the `TZ` variable when it names a zone, else the zone that `/etc/localtime` points to.
   When the tool cannot find an IANA name, `add` refuses with the error code `timezone_unknown`, whose remedy names the `timezone` command below, and writes nothing.
 - Every day file and every month folder under the root is dated in the root's zone, whatever the host's current zone is.
@@ -93,7 +94,7 @@ The root has one time zone, so agents on hosts in other zones, or on a host whos
   A file written under an earlier zone keeps its folder, and so its zone, after the root changes, and an append to it carries the offset of the root's zone at the time of the append.
 - `timezone` with no name prints the root file's path, the root's zone as `timezone` (`null` before the first entry), and the host's current zone as `host_timezone`.
 - `timezone NAME --force` changes the root file's zone, and is the only change the tool ever makes to the zone.
-  It checks that `NAME` is a known IANA zone, writes the root file with the lock, keeps its `created`, and prints the old and new zones as `old_timezone` and `timezone`.
+  It checks that `NAME` is a known IANA zone, writes the root file with the lock, keeps its `meta.created`, sets `meta.updated`, and prints the old and new zones as `old_timezone` and `timezone`.
   A `NAME` that matches a table entry only when case is ignored is read as that entry, with a `normalized` note, and `NAME` equal to the current zone changes nothing and needs no `--force`.
   A root file whose zone is unknown can be set this way, with `--force`.
   When the root file is missing or unreadable but day files exist, the current zone is the one [Root File Repair](#root-file-repair) would find, `--force` is still needed, and an unreadable root file is copied to the temporary directory before it is replaced.
@@ -141,7 +142,7 @@ A range lists the root's month folders once and reads only those in its months, 
 Traces To: R-WORKLOG-007
 
 A root with day files but no root file, or a root file that does not parse, is a repair case, handled as [Tool-Maintained File Repair](file-repair.md) defines, with a copy in the temporary directory first.
-The tool finds the newest day file by its name, reads the code in its folder suffix, finds the zone that the table of [Zone Codes](#zone-codes) marks as canonical for that code, writes the root file with that zone and the current time as `created`, and reports a `created` note record with the root file in `file`, the zone in `to`, and the day file in `from`.
+The tool finds the newest day file by its name, reads the code in its folder suffix, finds the zone that the table of [Zone Codes](#zone-codes) marks as canonical for that code, writes the root file with that zone and the current time as `meta.created` and `meta.updated`, and reports a `created` note record with the root file in `file`, the zone in `to`, and the day file in `from`.
 When no day file's folder holds a code in the table, the tool refuses with the error code `timezone_unknown`, whose remedy names the `timezone` command, and changes nothing.
 A root file whose zone is not a known IANA name is an error, never repaired by guessing.
 A read-only command repairs only in memory: it reports a `would_create` note and writes nothing.
