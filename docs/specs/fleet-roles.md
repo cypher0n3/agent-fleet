@@ -59,7 +59,7 @@ Traces To: R-ROLE-004, R-ROLE-005, R-ROLE-006
   A herdr kind with no entry in `agent-tuis.yaml` cannot be used until an entry exists.
 - `lifetime` is `persistent` (default for an entry: full entry, home, `AGENTS.md`, inbox) or `on-call`; `ephemeral` is never written.
 - On-call: a known agent started on demand by its captain or the admiral and closed by its starter with the ephemeral close checklist; it keeps its entry, home, inbox, and todos; its absence is never an alarm, and the hang watch watches it only while running.
-- Ephemeral: one agent in one tab, a herdr pane started by the owning captain for one or two units, with no entry, home, inbox, or todos, and nothing recorded about it.
+- Ephemeral: one agent in one tab, a herdr pane started by the owning captain for one or two units, with no agents-map entry, home, inbox, or todos; its only record is a `temp-agents.yaml` row that lives as long as its seat.
   The repository's `AGENTS.md` applies through its worktree; the brief carries kind, model, role, worktree, brief path, and result path.
   The default name is `<kind>-<unit>` lowercase (a short suffix for a second seat, such as `grok-<unit>rev`); the captain may choose another; the tool checks only for collisions with map keys and reserved names.
   Its owner captain is the one whose `worker_workspace_id` matches the seat's workspace (a one-captain fleet needs no derivation), and its fleet comes from that workspace.
