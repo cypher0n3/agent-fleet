@@ -36,8 +36,9 @@ WHOLE = {
 }
 FIELDS = {
     ("fleet_agents", "seats"): frozenset({"session"}),
+    ("fleet_monitor", "seats"): frozenset({"output_hash", "since", "pane", "watch"}),
     ("event_log", "wakes"): frozenset({"state", "outcome"}),
-    ("event_log", "checks"): frozenset({"state", "outcome", "reset_outcome"}),
+    ("event_log", "checks"): frozenset({"state", "outcome", "flagged", "reset_outcome"}),
 }
 EXCLUDED = {"seats": frozenset({"session"})}
 # A second writer may start a record only with these exact values: `fleet_agents` records the session of a seat the
