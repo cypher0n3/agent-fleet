@@ -26,7 +26,7 @@ The top-level keys are these.
 - `daemon`: `state` (see [Daemon Health](state-machines-agent-fleet.md#daemon-health)), `backoff_seconds`, and `since`.
   Owner: `fleet_monitor.py`.
 - `seats`: a map from `name@fleet` to the seat record below.
-  Owner: `seat_watch.py`, except the seat record's `session`, which `fleet_agents.py` owns because the launch and relaunch commands write it.
+  Owner: `seat_watch.py`, except the seat record's `session`, which `fleet_agents.py` owns because the launch and relaunch commands write it, and the fields `output_hash`, `since`, `pane`, and `watch`, which `fleet_monitor.py` owns because the daemon's stall hash and watch counter write them.
 - `captains`: a map from a captain's name to the captain record below.
   Owner: `fleet_monitor.py`.
 - `checks`: the no-idle checks, a map from `<scope>:<subject>` to the check record of [Captain No-Idle Check](state-machines-agent-fleet.md#captain-no-idle-check).
@@ -56,6 +56,7 @@ The seat record holds the state of one watched seat (R-STATE-012) and the data t
 - `herdr_status`: the raw herdr status string, kept only when it was outside the known list.
 - `output_hash` and `since`: the hash of the seat's output and the time it was first seen.
 - `pane` and `tui`: the seat's herdr pane id and its TUI.
+  The stall hash fields `output_hash`, `since`, and `pane`, and the whole `watch` record, are written by the daemon.
 - `anchor`: `server_instance`, `pane_id`, `terminal_id`, `tui`, `cwd`, and `session`, the seat's identity for restoring its name.
 - `session`: `state` (`known`, `pending`, or `unknown`) and `id`, the agent's last session id.
   This is the only stored record of an agent's session (R-STATE-057).
@@ -339,7 +340,23 @@ Traces To: R-FMT-024, R-FMT-025, R-STATE-038
 
 The hang watch list, kind `agent-fleet-hang-watch`, is in the fleet's configuration folder and is written only by `fleet-monitor-policy watch`.
 It holds `captains`, a map from a captain's name to a list of watch records.
-A watch record holds `name`, a herdr name, or `pane`, a pane id for a seat that herdr cannot name, and the miss count of the name lives in the monitor state file (R-STATE-038).
+A watch record holds exactly one of `name`, a herdr name in lowercase, and `pane`, a pane id for a seat that herdr cannot name.
+The command line writes the second form as `pane:<id>`, and the file stores it as the `pane` field.
+The list holds only the name-to-captain mapping, never a status, a pane for a named seat, or a count, and the miss count of a name lives in the monitor state file (R-STATE-038).
+
+```yaml
+schema: 1
+kind: agent-fleet-hang-watch
+captains:
+  captain:
+    - name: worker1
+    - pane: "w1:p4"
+```
+
+The only writer is `fleet-monitor-policy watch add CAPTAIN NAME_OR_PANE`, `watch remove CAPTAIN NAME_OR_PANE`, and `watch show`, which take the shared lock, write a temporary file and rename it into place, copy the old file to `hang_watch.yaml.bak-<timestamp>-<tag>`, validate the result, and keep the last `backups.keep` backups, 10 by default.
+A `pane` entry has no herdr name, so the daemon looks it up in the live listing by its pane id, and its miss counter is in the seat record keyed `pane:<id>@<fleet>`.
+A missing pane is flagged and dropped like a missing name, with the subject `pane:<id>`.
+When the pane later has a herdr name, the daemon replaces the `pane` record with a `name` record through the writer.
 
 ## Fleet Rename Record
 
