@@ -23,7 +23,7 @@ from agent_fleet_lib import records
 from agent_fleet_lib.errors import FleetError, UsageError, remedy
 from agent_fleet_lib.fleet_config import FleetConfig
 
-from . import (agent_auth, agent_launch, agent_options, backend_start, seat_session, trust_grant, trust_records,
+from . import (agent_auth, agent_launch, agent_options, seat_session, trust_grant, trust_records,
                tuis)
 
 
@@ -252,6 +252,7 @@ def relaunch(config: FleetConfig, process: object, name: str, options: agent_opt
         raise FleetError("pane_not_at_prompt", f"pane {pane} is not at a shell prompt", subject=pane)
     plan = agent_launch.plan_start(config, process, key, pane, session, options, checked.backend)
     plan["commands"] = ([_exit_command(key, line)] if row else []) + plan["commands"]
+    plan["_started"] = agent_launch.on_started(config, process, key, checked)
     if trust:
         plan["trust"] = trust
     if options.dry_run:
@@ -269,7 +270,6 @@ def relaunch(config: FleetConfig, process: object, name: str, options: agent_opt
     if source == "none":
         notes.append(_fallback(key, pane))
     done = agent_launch.start(config, process, "relaunch", plan)
-    backend_start.record(process.environ, config.fleet, key, checked, process.clock())
     return {"result": {**done, "session": session, "session_kind": "resumed" if session else "clean",
                        "outcome": "relaunched"}, **agent_launch.warned(list(checked.warnings))}
 
@@ -304,4 +304,4 @@ def _exit_up(config: FleetConfig, process: object, plan: dict, given: tuple, fou
         return None, plan
     seat_session.record(config, process, key, "known", session)
     fresh = agent_launch.plan_start(config, process, key, pane, session, options, plan["_backend"])
-    return session, {**fresh, "commands": plan["commands"][:1] + fresh["commands"]}
+    return session, {**fresh, "commands": plan["commands"][:1] + fresh["commands"], "_started": plan["_started"]}

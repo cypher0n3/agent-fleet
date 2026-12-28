@@ -134,6 +134,13 @@ class RelaunchTests(RelaunchCase):
         self.assertEqual([row["backend"] for row in yaml_subset.loads(seats.read_text(encoding="utf-8"))["seats"]],
                          ["gpu-a"])
 
+    def test_the_backend_is_recorded_when_the_restarted_agent_does_not_show_ready(self):
+        seats = load("backend_seats").seats_path(self.env)
+        run, _ = self.go("relaunch", "ada", fake=FakeHerdr([self.row()], ready=False), seat_start=chooses("gpu-a"))
+        self.assertEqual(run.error["code"], "ready_timeout")
+        self.assertEqual([row["backend"] for row in yaml_subset.loads(seats.read_text(encoding="utf-8"))["seats"]],
+                         ["gpu-a"])
+
     def test_the_override_warnings_of_the_seat_start_are_in_the_document(self):
         warn = [{"code": "budget_override", "subject": "main", "message": "hold h1"}]
         for argv in (("relaunch", "ada"), ("relaunch", "ada", "--dry-run")):

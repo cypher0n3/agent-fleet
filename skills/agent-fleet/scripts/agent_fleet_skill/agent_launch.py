@@ -19,6 +19,7 @@ Not built: the `agent_not_ready` wait for a registered name.
 from __future__ import annotations
 
 import contextlib
+from collections.abc import Callable
 from pathlib import Path
 
 from agent_fleet_lib import identity
@@ -157,7 +158,10 @@ def _start(config: FleetConfig, process: object, action: str, plan: dict) -> dic
         raise FleetError("target_not_ready", f"pane {pane} could not be moved into the home {plan['home']}",
                          subject=pane, remaining=plan["commands"][-2:], session=plan["_session"],
                          remedies=[remedy(f"run cd {plan['home']} in the pane, then the remaining commands")])
-    if not herdr.start(key, plan["tui"], pane, plan["_args"], START_TIMEOUT_MS):
+    ready = herdr.start(key, plan["tui"], pane, plan["_args"], START_TIMEOUT_MS)
+    if "_started" in plan:
+        plan["_started"]()
+    if not ready:
         event(config, process, action, key, "start", "failed", pane)
         raise _unready(herdr, key, pane, plan)
     sent = herdr.send(key, naming[4], not process.in_pane()) if naming else herdr.rename(key)
@@ -193,6 +197,11 @@ def warned(found: list[dict] | None) -> dict:
     return {"warnings": found} if found else {}
 
 
+def on_started(config: FleetConfig, process: object, key: str, checked: backend_start.Start) -> Callable[[], None]:
+    """Return what `start` runs as soon as herdr has started the agent, ready or not: record the chosen backend."""
+    return lambda: backend_start.record(process.environ, config.fleet, key, checked, process.clock())
+
+
 def launch(config: FleetConfig, process: object, name: str, options: agent_options.Options) -> dict:
     """Run the launch, or with `dry_run` the same checks and the commands it would run; return the document.
 
@@ -217,9 +226,9 @@ def launch(config: FleetConfig, process: object, name: str, options: agent_optio
         if options.dry_run:
             return {"result": {**{k: v for k, v in plan.items() if not k.startswith("_")}, "outcome": "unchanged"},
                     **extra}
+        plan["_started"] = on_started(config, process, key, checked)
         begin(config, process, "launch", plan)
         done = start(config, process, "launch", plan)
-        backend_start.record(process.environ, config.fleet, key, checked, process.clock())
     except FleetError as error:
         if tab is not None:
             error.details["tab"] = tab

@@ -98,13 +98,24 @@ class LaunchTests(LaunchCase):
         rows = yaml_subset.loads(seats.read_text(encoding="utf-8"))["seats"]
         self.assertEqual([(row["agent"], row["backend"]) for row in rows], [("ada", "gpu-a")])
 
-    def test_a_start_that_fails_records_no_backend(self):
+    def test_the_backend_is_recorded_once_herdr_started_the_agent_whatever_happens_after(self):
+        self.home().mkdir()
+        seats = load("backend_seats").seats_path(self.env)
+        for says, code in (({"ready": False}, "ready_timeout"), ({"ready": False, "check": "blocked"}, "needs_trust"),
+                           ({"sent": "queued"}, "naming_failed")):
+            with self.subTest(code=code):
+                seats.unlink(missing_ok=True)
+                run, _ = self.run_launch(herdr=FakeHerdr(**says), seat_start=chooses("gpu-a"))
+                self.assertEqual(run.error["code"], code)
+                rows = yaml_subset.loads(seats.read_text(encoding="utf-8"))["seats"]
+                self.assertEqual([(row["agent"], row["backend"]) for row in rows], [("ada", "gpu-a")])
+
+    def test_a_start_herdr_refused_records_no_backend(self):
         self.home().mkdir()
         self.trust(self.home())
-        fake = FakeHerdr()
-        fake.says["ready"] = False
+        fake = FakeHerdr(start_error=FleetError("herdr_error", "herdr said no"))
         run, _ = self.run_launch(herdr=fake, seat_start=chooses("gpu-a"))
-        self.assertNotEqual(run.status, 0)
+        self.assertEqual(run.error["code"], "herdr_error")
         self.assertFalse(load("backend_seats").seats_path(self.env).exists())
 
     def test_a_trust_record_for_an_ancestor_counts_up_to_the_git_root_only(self):
