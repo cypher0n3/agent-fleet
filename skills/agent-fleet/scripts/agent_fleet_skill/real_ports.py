@@ -41,13 +41,27 @@ def policy_document(environ: Mapping[str, str], fleet: str) -> dict:
     return document if isinstance(document, dict) else {}
 
 
-def board_path(document: Mapping, config: fleet_config.FleetConfig) -> Path:
-    """Return the board file the policy names in `work.todos`, relative to the work root when not absolute."""
+def _todos(document: Mapping) -> Path:
+    """Return the board path the policy names in `work.todos`; a policy that names none is a `config_invalid` error."""
     work = document.get("work")
     named = work.get("todos") if isinstance(work, dict) else None
     if not isinstance(named, str) or not named:
         raise FleetError("config_invalid", "the policy must set work.todos, the fleet's board", subject="work.todos")
-    return config.work_root / os.path.expanduser(named)
+    return Path(os.path.expanduser(named))
+
+
+def board_path(document: Mapping, config: fleet_config.FleetConfig) -> Path:
+    """Return the board file the policy names in `work.todos`, relative to the work root when not absolute."""
+    return config.work_root / _todos(document)
+
+
+def boards_of(document: Mapping) -> dict[str, Path]:
+    """Return each captain's board: `work.todos` relative to the captain's `work_area`, for those that set one.
+
+    A captain with no `work_area` is not listed and reads the board of the work root (`board_path`).
+    """
+    named = _todos(document)
+    return {name: Path(area) / named for name, area in work_areas(document).items()}
 
 
 def captains_of(document: Mapping) -> list[dict]:
@@ -79,10 +93,13 @@ def notifier_facts(environ: Mapping[str, str], document: Mapping) -> Callable[[]
 
 def assemble(environ: Mapping[str, str], fleet: str, clock: Clock, tool_file: str | Path | None) -> Ports:
     """Return the real ports of `fleet`, the sibling skills found from the tool at `tool_file`."""
-    config, document = fleet_config.load(None, environ, Path.cwd(), fleet), policy_document(environ, fleet)
+    document = policy_document(environ, fleet)
+    areas = work_areas(document)
+    config = fleet_config.load(None, environ, Path(next(iter(areas.values()), Path.cwd())), fleet)
+    boards = boards_of(document)
     kit, herdr_scripts = load_kit(tool_file)
     todos = require_skill("task-management", tool_file) / "todos.py"
-    board = TodosBoard(todos, board_path(document, config), environ)
+    board = TodosBoard(todos, board_path(document, config), environ, boards=boards)
     lists = FileLists(environ, fleet, Path(__file__).parents[1] / "fleet_monitor_policy.py")
     names = [item["name"] for item in captains_of(document)]
     watcher = HerdrWatcher(kit, environ, worker_workspaces(document), config.tuis, names, lists)
@@ -90,10 +107,11 @@ def assemble(environ: Mapping[str, str], fleet: str, clock: Clock, tool_file: st
                           work_areas(document))
     alerts = AlertFiles(fleet, clock.now)
     capacity = LiveCapacity(environ, config, clock.now)
-    escalation = Escalation(TodosEvidence(todos, board.board, environ, capacity=capacity), cards, alerts)
+    escalation = Escalation(TodosEvidence(todos, board.board, environ, capacity=capacity, boards=boards), cards, alerts)
     upkeep = Upkeep(notifier_facts(environ, document), WakeTidy(config, fleet),
                     HerdrSeatRestorer(kit, environ, names, config.agents),
-                    TodosPool(TodosBoard(todos, board.board, environ, filters=PENDING)), capacity)
+                    TodosPool(TodosBoard(todos, board.board, environ, filters=PENDING),
+                              [boards.get(name, board.board) for name in names]), capacity)
     return Ports(HerdrFleetReader(kit, environ), board, HerdrSender(herdr_scripts, environ, fleet, config), clock,
                  watcher=watcher, escalation=escalation, upkeep=upkeep)
 

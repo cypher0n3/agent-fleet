@@ -64,6 +64,13 @@ class BoardTests(DaemonCase):
         argv = ["list", "--file", str(self.board_file), "--status", "pending", "--all"]
         self.assertEqual(self.calls[0][0][2:], argv)
 
+    def test_the_units_of_every_captains_board_are_counted_once_each(self):
+        source = board_source.TodosBoard(Path("/t.py"), self.board_file, self.env, self.execute, pool_board.PENDING)
+        pool = pool_board.TodosPool(source, [Path("/a/b.yaml"), Path("/c/b.yaml"), Path("/a/b.yaml")])
+        self.answers += [self.listing(unit()), self.listing(unit(), unit())]
+        self.assertEqual(pool.unstarted(), 3)
+        self.assertEqual([call[0][4] for call in self.calls], ["/a/b.yaml", "/c/b.yaml"])
+
     def test_a_board_that_does_not_read_is_counted_from_the_last_good_copy(self):
         self.pool.board.copy.parent.mkdir(parents=True)
         self.pool.board.copy.write_text("todos: []\n", encoding="utf-8")

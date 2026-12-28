@@ -224,6 +224,17 @@ class BoardTests(DaemonCase):
         self.assertEqual(reasons, daemon_ports.Reasons([{"code": "work_pending", "subject": "t1"}]))
         self.assertEqual(self.calls[0][0][2:], ["list", "--file", str(self.board_file), "--ready", "--all"])
 
+    def test_a_captain_with_its_own_board_reads_that_board_and_its_own_last_good_copy(self):
+        own = self.dir / "own" / "board.yaml"
+        self.source.boards = {"captain": own}
+        copy = board_source.last_good(self.env, own)
+        copy.parent.mkdir(parents=True)
+        copy.write_text("todos: []\n", encoding="utf-8")
+        self.answers += [(1, "error: {code: file_invalid}\n"), self.listing({"id": "t3"})]
+        reasons = self.source.reasons("captain", self.now, False)
+        self.assertEqual((reasons.reasons[0]["subject"], reasons.stale), ("t3", True))
+        self.assertEqual([call[0][4] for call in self.calls], [str(own), str(copy)])
+
     def test_an_unassigned_task_is_ready_for_any_captain(self):
         self.answers.append(self.listing({"id": "t2"}))
         self.assertEqual(self.source.reasons("captain", self.now, True).reasons[0]["subject"], "t2")
@@ -303,6 +314,20 @@ class AssemblyTests(DaemonCase):
         self.assertIsInstance(ports.upkeep.capacity, real_ports.LiveCapacity)
         self.assertIs(ports.escalation.evidence.capacity, ports.upkeep.capacity)
         self.assertEqual(ports.upkeep.capacity.config.fleet, "demo")
+
+    def test_each_captains_board_is_under_its_work_area_and_a_captain_with_none_reads_the_work_roots(self):
+        area, other = self.dir / "area", self.dir / "other"
+        for folder in (area, other):
+            folder.mkdir()
+        self.policy.write_text(f"captains:\n  - name: captain\n    work_area: {area}\n  - name: second\n"
+                               f"    work_area: {other}\n  - name: third\nwork:\n  todos: b.yaml\n",
+                               encoding="utf-8")
+        with mock.patch("pathlib.Path.cwd", return_value=self.dir / "elsewhere"):
+            ports = real_ports.assemble(self.env, "demo", self.clock, self.tool)
+        self.assertEqual(ports.board.boards, {"captain": area / "b.yaml", "second": other / "b.yaml"})
+        self.assertEqual(ports.board.board, self.dir / "b.yaml")
+        self.assertEqual(ports.escalation.evidence.boards, ports.board.boards)
+        self.assertEqual(ports.upkeep.pool.boards, (area / "b.yaml", other / "b.yaml", self.dir / "b.yaml"))
 
     def test_the_notifier_facts_follow_the_policys_desktop_mode(self):
         host = notifier.Host("Linux", {}, "", lambda name: None, lambda path: False)

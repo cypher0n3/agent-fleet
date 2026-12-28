@@ -83,6 +83,14 @@ class EvidenceTests(unittest.TestCase):
         self.evidence = escalation_ports.TodosEvidence(Path("/todos.py"), Path("/b.yaml"), {}, self.execute, levels)
         self.assertEqual(self.evidence.level("captain"), "captain-level")
 
+    def test_a_captain_with_its_own_board_has_the_digest_of_that_board(self):
+        self.evidence = escalation_ports.TodosEvidence(Path("/todos.py"), Path("/b.yaml"), {}, self.execute,
+                                                       boards={"other": Path("/o/b.yaml")})
+        self.listing()
+        self.evidence.digest("other")
+        self.evidence.digest("captain")
+        self.assertEqual([call[0][4] for call in self.calls], ["/o/b.yaml", "/b.yaml"])
+
     def test_the_digest_depends_on_ids_statuses_and_assignees_but_not_order_or_titles(self):
         self.listing({"id": "t1", "status": "pending", "assignee": "a", "title": "x"},
                      {"id": "t2", "status": "done", "assignee": None})

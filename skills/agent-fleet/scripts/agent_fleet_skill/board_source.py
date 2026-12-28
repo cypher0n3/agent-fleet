@@ -37,12 +37,12 @@ def last_good(environ: Mapping[str, str], board: Path) -> Path:
 
 
 class TodosBoard:
-    """Reads the ready work of a captain from the board file."""
+    """Reads the ready work of a captain from its board file: the captain's own in `boards`, else the default."""
 
     def __init__(self, script: Path, board: Path, environ: Mapping[str, str], run: Run = system_run,
-                 filters: tuple[str, ...] = READY) -> None:
+                 filters: tuple[str, ...] = READY, boards: Mapping[str, Path] | None = None) -> None:
         self.script, self.board, self.copy, self.filters = script, board, last_good(environ, board), filters
-        self.environ, self.run = environ, run
+        self.environ, self.run, self.boards = environ, run, dict(boards or {})
 
     def _list(self, path: Path) -> list[dict] | None:
         argv = [sys.executable, str(self.script), "list", "--file", str(path), *self.filters]
@@ -54,23 +54,26 @@ class TodosBoard:
         items = document.get("items") if isinstance(document, dict) else None
         return items if not status and isinstance(items, list) else None
 
-    def read(self) -> tuple[list[dict], bool]:
+    def read(self, board: Path | None = None) -> tuple[list[dict], bool]:
         """Return the tasks the filters select and whether they come from the last good copy.
 
-        Raise `BoardUnreadable` naming the board when neither the board nor its copy can be read.
+        `board` is the file to read, the default board when None. Raise `BoardUnreadable` naming the board when
+        neither the board nor its copy can be read.
         """
-        items = self._list(self.board)
-        stale = items is None and self.copy.is_file()
+        path = board or self.board
+        copy = self.copy if path == self.board else last_good(self.environ, path)
+        items = self._list(path)
+        stale = items is None and copy.is_file()
         if stale:
-            items = self._list(self.copy)
+            items = self._list(copy)
         if items is None:
-            raise BoardUnreadable(str(self.board))
+            raise BoardUnreadable(str(path))
         return items, stale
 
     def reasons(self, captain: str, moment: datetime, working: bool) -> Reasons:
         """Return `work_pending` for a ready task; raise `BoardUnreadable` naming the board when none can be read."""
         del moment, working
-        items, stale = self.read()
+        items, stale = self.read(self.boards.get(captain))
         ready = [item for item in items
                  if str(item.get("assignee", captain)).partition("@")[0].casefold() == captain.casefold()]
         return Reasons([{"code": "work_pending", "subject": str(ready[0]["id"])}] if ready else [], stale=stale)

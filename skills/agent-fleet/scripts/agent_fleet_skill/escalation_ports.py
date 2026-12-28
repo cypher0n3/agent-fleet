@@ -89,17 +89,18 @@ class TodosEvidence:
     """The board as evidence: its digest, and a board change as the visible outcome."""
 
     def __init__(self, script: Path, board: Path, environ: Mapping[str, str], run: Run = system_run,
-                 capacity: Levels | None = None) -> None:
+                 capacity: Levels | None = None, boards: Mapping[str, Path] | None = None) -> None:
         self.script, self.board, self.environ, self.run, self.capacity = script, board, environ, run, capacity
+        self.boards = dict(boards or {})
 
     def level(self, captain: str) -> str:
         """Return the fleet's level (`below`, `minimum`, or `full`) from its capacity; `below` with no capacity."""
         return self.capacity.level(captain) if self.capacity is not None else "below"
 
     def digest(self, captain: str) -> str:
-        """Return the digest of the board's task ids, statuses and assignees; empty when it cannot be read."""
-        del captain
-        argv = [sys.executable, str(self.script), "list", "--file", str(self.board), "--all"]
+        """Return the digest of the captain's board: its task ids, statuses and assignees; empty when unreadable."""
+        board = self.boards.get(captain, self.board)
+        argv = [sys.executable, str(self.script), "list", "--file", str(board), "--all"]
         status, out = self.run(argv, None, self.environ)
         try:
             items = yaml_subset.loads(out).get("items") if not status else None
