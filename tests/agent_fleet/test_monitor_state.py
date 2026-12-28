@@ -165,7 +165,7 @@ class OwnerTests(unittest.TestCase):
         change(after)
         monitor_state.check_owner(owner, monitor_state.plain(before), monitor_state.plain(after))
 
-    def test_the_owners_equal_the_published_owners_apart_from_the_ack_writes(self):
+    def test_the_owners_equal_the_published_owners(self):
         text = SPEC.read_text(encoding="utf-8")
         listed = text[text.index("The top-level keys are these."):text.index("The seat record holds")]
         published = {}
@@ -178,9 +178,6 @@ class OwnerTests(unittest.TestCase):
         expected.update(meta={"fleet_monitor"}, degraded=set(monitor_state.DEGRADED_PREFIX))
         for owner, key in monitor_state.FIELDS:
             expected[key].add(owner)
-        # The specification gives `wakes` and `checks` to the daemon alone; `ack` writes their state fields (reported).
-        expected["wakes"].discard("event_log")
-        expected["checks"].discard("event_log")
         self.assertEqual(published, expected)
 
     def test_each_key_is_changeable_by_its_owner(self):

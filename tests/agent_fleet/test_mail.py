@@ -14,7 +14,9 @@ from unittest import mock
 from agent_fleet_lib import yaml_subset
 from agent_fleet_lib.errors import FleetError
 
-from .support import SCRIPTS_TOOL, FleetCase, inbox, mail, mail_cli
+from .support import SCRIPTS_TOOL, FleetCase, inbox, load, mail, mail_cli
+
+state_paths = load("state_paths")
 
 
 class SendTests(FleetCase):
@@ -366,6 +368,40 @@ class DrainDeleteTests(Mailbox):
         self.assertEqual(read["message_kind"], "wake")
         stored = inbox.read_item(Path(read["path"]), False)
         self.assertEqual(("state" in stored.front, stored.unread), (False, False))
+
+    def wake_events(self):
+        """Return the `wake_read` events of the fleet's event log."""
+        path = state_paths.event_log_file(self.env, "demo")
+        events = yaml_subset.loads(path.read_text(encoding="utf-8"))["events"] if path.exists() else []
+        return [(item["event"], item["subject"], item["actor"], item["data"]["reason"]) for item in events]
+
+    def drop_wake(self):
+        """Write one wake file to the captain and return its id."""
+        paths = inbox.ensure(self.config, "Captain", False, [])
+        wake = {"message_kind": "wake", "id": "", "from": "fleet-monitor@demo", "to": "captain@demo",
+                "sent": "2026-12-27T10:00:00-05:00", "expires": "2026-12-27T12:00:00-05:00",
+                "reasons": [{"code": "routine_duties", "subject": "captain@demo"}]}
+        return inbox.write_new(paths, self.now, "fleet-monitor", None, wake, "Wake up.\n").stem
+
+    def test_every_move_of_a_wake_file_to_read_writes_a_wake_read_event(self):
+        for command in (("read",), ("delete",), ("drain",)):
+            with self.subTest(command=command):
+                wake_id = self.drop_wake()
+                self.tick(seconds=1)
+                self.ok(*command, *([wake_id] if command != ("drain",) else []), "--agent", "captain")
+                self.assertIn(("wake_read", wake_id, "captain@demo", "read"), self.wake_events())
+        self.assertEqual(len(self.wake_events()), 3)
+
+    def test_no_event_for_a_kept_wake_a_dry_run_a_plain_message_or_a_second_read(self):
+        wake_id = self.drop_wake()
+        self.ok("read", wake_id, "--agent", "captain", "--keep")
+        self.ok("read", wake_id, "--agent", "captain", "--dry-run")
+        self.assertEqual(self.wake_events(), [])
+        self.send(to="Captain")
+        self.ok("drain", "--agent", "captain")
+        self.assertEqual(self.wake_events(), [("wake_read", wake_id, "captain@demo", "read")])
+        self.ok("read", wake_id, "--agent", "captain")
+        self.assertEqual(len(self.wake_events()), 1)
 
     def test_an_old_format_file_is_refused_naming_the_file(self):
         paths = inbox.ensure(self.config, "worker1", False, [])

@@ -40,7 +40,7 @@ FIELDS = {
     ("event_log", "checks"): frozenset({"state", "outcome", "reset_outcome"}),
 }
 EXCLUDED = {"seats": frozenset({"session"})}
-DEGRADED_PREFIX = {"fleet_monitor": "fleet-monitor.", "seat_watch": "seat-watch."}
+DEGRADED_PREFIX = {"fleet_monitor": "fleet-monitor.", "seat_watch": "seat-watch.", "fleet_notify": "notifier."}
 OWNERS = frozenset(WHOLE.values()) - {None} | {owner for owner, _ in FIELDS} | set(DEGRADED_PREFIX)
 _UNOWNED = ("meta", "schema", "kind")
 

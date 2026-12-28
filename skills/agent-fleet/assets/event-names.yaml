@@ -68,6 +68,7 @@ events:
   send_exception: {required: {id: string, target: string, wrapper_error: string, result: string}}
   spill: {required: {pool: string, used: number, spills_to: string}}
   stop: {required: {pool: string, used: number, day_target: number, cap: number?, prompted: addresses, relays: address}}
+  wake_read: {required: {wake_id: string, reason: "enum:read,superseded,expired"}}
   wake_delayed: {required: {wake: "enum:routine_duties", reason: "enum:captain_working", due_at: instant}}
   watch_drop: {optional: {name: string, misses: integer}}
   watch_drop_failed: {optional: {name: string, misses: integer}}

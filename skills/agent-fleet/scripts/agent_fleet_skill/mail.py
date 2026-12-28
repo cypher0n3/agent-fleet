@@ -25,7 +25,7 @@ from agent_fleet_lib.input_repair import MAX_CANDIDATES, fold
 from agent_fleet_lib.machine_tables import INBOX_MESSAGE
 from agent_fleet_lib.records import note
 
-from . import inbox
+from . import event_writer, inbox
 
 LIST_CAP = 20
 DEFAULT_DRAIN_LIMIT = 10
@@ -209,6 +209,10 @@ def _after_move(ctx: Context, paths: inbox.Paths, item: inbox.Item) -> tuple[inb
     def move() -> None:
         with inbox.lock(paths):
             inbox.mark_read(item, target)
+            if item.front["message_kind"] == "wake":
+                event_writer.record(ctx.environ, ctx.config.fleet or "", ctx.clock(),
+                                    ("wake_read", item.id, item.front["to"]),
+                                    {"wake_id": item.id, "reason": "read"}, notes=ctx.notes)
 
     moved = inbox.Item(target, item.front, item.body, False)
     return (item, None) if ctx.dry_run else (moved, move)
