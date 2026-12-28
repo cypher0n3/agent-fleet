@@ -220,6 +220,7 @@ The wake log, `wake_log.yaml`, kind `agent-fleet-wake-log`, holds one entry for 
 An entry holds `at`, `captain`, `decision` (`wake`, `skip`, or `error`), and `result`, the tick result.
 For a skip or an error, it holds `reason`, a record of `code`, `subject`, and `detail`, and when a remedy exists it holds `remedy`, a separate record of `code` and `command`.
 It also holds `reasons`, `warnings`, and `alarm`, as records (P-01), `delivery_form` (`inline` or `file`) and `wake_file` (file delivery only) as entry fields, and a `send` record with `wake_id`, which is absent when the send was refused before the wake was composed, and `outcome`, `reason`, `exit_code`, `retryable`, and `stop`, and `focused` for information only.
+When a wake reason was held, the entry also holds `held`, a string naming the held reason and why, such as `work-pending: fleet full`.
 The codes and record shapes are in [Skip Codes](state-machines-agent-fleet.md#skip-codes) and [Wake Log Warnings and Alarms](state-machines-agent-fleet.md#wake-log-warnings-and-alarms).
 Every other field keeps its name and meaning.
 

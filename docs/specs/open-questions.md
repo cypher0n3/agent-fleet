@@ -90,6 +90,9 @@ These choices fill a gap that the requirements leave, and each can change withou
     A flagged duty is the reason `duty_flagged`, the alert classes are `duty_no_outcome` and `duty_pane_hung`, the skip code is `role_missing`, and a relative `result_file` is under `$XDG_STATE_HOME/quartermaster`.
 44. The meta tool exits by the shared table, its finding codes are a closed list, the landing output key is `landing`, a unit with no children lands as `ready_to_pin` and the pin refuses it, `gate_evidence` is a task field, and the kickoff has a `summary` mapping and no `Summary` string.
     The meaning of `meta_missing` and `instruction_file_missing`, and the three user-wide instruction paths, are my choices to confirm against the code.
+45. The wake log entry has `held`, the pointer keys ride the wakes named in the policy key index, a rerun of detected-agent recording returns `returned_existing`, an unrecordable name is a `note` event once per episode, `agent check` records only with a fleet selected, a quiet-hours card notice is a `notify` event with result `skipped`, and the notional gate reads the board from the captain's `work_area`.
+    The pointer mapping is from the spec's wake body, not from the code, so check it against `wake_text`.
+    The unbuilt setup guide file is not named by the spec, which says only the skill's setup guide.
 
 ## Carried Material
 
