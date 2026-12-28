@@ -482,7 +482,7 @@ The `breach`, `floor`, `jump`, `amount`, `amount_warn`, `amount_stop`, `early_re
 
 ### Timers and Setup
 
-The skill ships systemd and launchd templates for `watch`, every five minutes, and for `check-in`, every hour, beside the other duty timers, and `fleet-monitor-setup.md` says how to install them and how to switch over from another watcher.
+The skill ships systemd and launchd templates for `watch`, every five minutes, and for `check-in`, every hour, beside the other duty timers, and the skill's setup guide says how to install them and how to switch over from another watcher.
 The setup check reports a finding for a policy that declares pools when no budget watch timer is active for its fleet (R-FLEET-193).
 
 ## Notional Work Gate Changes

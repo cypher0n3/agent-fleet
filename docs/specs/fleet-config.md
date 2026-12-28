@@ -301,6 +301,9 @@ A detected name that matches no key is handled as ephemeral (Q-REG): it is never
 It is recorded as a row of `temp-agents.yaml` of [Seats With No Entry](backend-capacity.md#seats-with-no-entry), with the fleet, the Herdr spelling as the agent, the pane, and the start time, under that file's lock, and it is pruned when its seat is gone, as the temporary agents are.
 The setup check lists each as an informational ephemeral finding with the step `entry add NAME --role ROLE --purpose TEXT --tui TUI`, which makes it permanent.
 Nothing about a name that matches the ephemeral pattern is recorded.
+A rerun that finds a row for the same fleet, agent, and pane returns it with a note of code `returned_existing` and writes nothing.
+A name the daemon cannot record is a `note` event, written once per episode.
+`agent check` records detected agents only when a fleet is selected.
 
 Detection writes no configuration.
 The `entry add` that makes a detected agent permanent uses the shared helper, which writes only the existing selected configuration; with no selected file, it creates neither a configuration nor agent paths.
