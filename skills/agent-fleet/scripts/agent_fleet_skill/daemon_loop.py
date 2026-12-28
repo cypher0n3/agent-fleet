@@ -229,7 +229,8 @@ class Daemon:
         for captain in policy.captains:
             listed = watcher.listed(captain)
             seats = self._body()["seats"]
-            panes = sorted({item["pane"] for item in seats.values() if "pane" in item})
+            panes = sorted({item["pane"] for item in seats.values() if "pane" in item}
+                           | {name.removeprefix("pane:") for name in listed if name.startswith("pane:")})
             try:
                 scan = watcher.scan(captain, listed, panes)
             except HerdrDown as error:

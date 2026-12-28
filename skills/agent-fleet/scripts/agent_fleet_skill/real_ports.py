@@ -20,6 +20,7 @@ from .board_source import TodosBoard
 from .daemon_ports import Clock, Ports
 from .herdr_ports import HerdrFleetReader, HerdrSender, load_kit
 from .herdr_watch import HerdrWatcher
+from .watch_list import FileLists
 
 
 def policy_document(environ: Mapping[str, str], fleet: str) -> dict:
@@ -60,8 +61,9 @@ def assemble(environ: Mapping[str, str], fleet: str, clock: Clock, tool_file: st
     kit, herdr_scripts = load_kit(tool_file)
     todos = require_skill("task-management", tool_file) / "todos.py"
     board = TodosBoard(todos, board_path(document, config), environ)
+    lists = FileLists(environ, fleet, Path(__file__).parents[1] / "fleet_monitor_policy.py")
     watcher = HerdrWatcher(kit, environ, worker_workspaces(document), config.tuis,
-                           [item["name"] for item in captains_of(document)])
+                           [item["name"] for item in captains_of(document)], lists)
     return Ports(HerdrFleetReader(kit, environ), board, HerdrSender(herdr_scripts, environ, fleet, config), clock,
                  watcher=watcher)
 

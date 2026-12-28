@@ -9,23 +9,34 @@ Shapes checked against herdr 0.9.5: `agent list` rows hold `name`, `pane_id`, `a
 `pane process-info --pane ID` gives `result.process_info` with `foreground_process_group_id` and `shell_pid`; and
 `pane read ID --source recent-unwrapped --lines N` prints the tail.
 
-The hang watch list file (`hang_watch.yaml`) has no published format yet, so `listed` is empty and `drop` reports that
-there is no writer; the watch covers the worker workspace until the policy tool's list is built.
+The watch list is `watch_list`: `listed` reads the file and `drop` runs `fleet-monitor-policy watch remove`. A listed
+`pane:<id>` entry is looked up by its pane id and appears in the scan under that entry.
 """
 
 from __future__ import annotations
 
 import re
 from collections.abc import Collection, Mapping
+from typing import Protocol
 
 from agent_fleet_lib.errors import FleetError
 
 from .daemon_ports import HerdrDown
 from .hang_watch import Kind, Scan, Sighting
+from .watch_list import PREFIX
 from .herdr_ports import Kit
 
 TAIL_LINES = "50"
-NO_WRITER = "the hang watch list has no writer yet"
+
+
+class Lists(Protocol):
+    """The hang watch list: what a captain lists, and the writer that removes an entry."""
+
+    def read(self, captain: str) -> list[str]:
+        """Return the captain's entries."""
+
+    def remove(self, captain: str, entry: str) -> str | None:
+        """Remove an entry; return None when done, else the error text."""
 
 
 def kind_of(settings: Mapping | None) -> Kind:
@@ -43,20 +54,18 @@ class HerdrWatcher:
     """Scans a captain's worker workspace through the herdr skill's runner."""
 
     def __init__(self, kit: Kit, environ: Mapping[str, str], workspaces: Mapping[str, str],
-                 tuis: Mapping[str, Mapping], captains: Collection[str]) -> None:
+                 tuis: Mapping[str, Mapping], captains: Collection[str], lists: Lists) -> None:
         self.kit, self.runner = kit, kit.runner.HerdrRunner(environ)
-        self.workspaces, self.tuis = workspaces, tuis
+        self.workspaces, self.tuis, self.lists = workspaces, tuis, lists
         self.captains = {name.casefold() for name in captains}
 
     def listed(self, captain: str) -> list[str]:
-        """Return no names: the list file has no published format yet."""
-        del captain
-        return []
+        """Return the captain's entries of the hang watch list."""
+        return self.lists.read(captain)
 
     def drop(self, captain: str, name: str) -> str | None:
-        """Report that no writer exists for the list."""
-        del captain, name
-        return NO_WRITER
+        """Remove an entry through the list's writer."""
+        return self.lists.remove(captain, name)
 
     def kind(self, tui: str | None) -> Kind:
         """Return the stall settings of a kind."""
@@ -84,15 +93,16 @@ class HerdrWatcher:
             raise HerdrDown(error.message) from error
         workspace, agents, named = self.workspaces.get(captain), {}, set()
         for row in rows:
-            name = str(row.get("name", ""))
-            in_scope = name in listed or (workspace is not None and row.get("workspace_id") == workspace
-                                          and name.casefold() not in self.captains)
-            if not in_scope:
+            name = str(row.get("name", "")).lower()
+            entry = next((item for item in (name, PREFIX + row["pane_id"]) if item in listed), None)
+            if entry is None and not (workspace is not None and row.get("workspace_id") == workspace
+                                      and name not in self.captains):
                 continue
             named.add(row["pane_id"])
             tail = self._tail(row["pane_id"])
             if tail is not None:
-                agents[name] = Sighting(row["pane_id"], str(row.get("agent_status", "unknown")), row.get("agent"), tail)
+                agents[entry or name] = Sighting(row["pane_id"], str(row.get("agent_status", "unknown")),
+                                                 row.get("agent"), tail)
         shown = {row["pane_id"] for row in rows}
         elsewhere = frozenset(pane for pane in panes if pane in shown and pane not in named)
         bare = {}

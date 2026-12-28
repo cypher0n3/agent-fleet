@@ -173,3 +173,18 @@ class MissTests(WatchCase):
         self.assertEqual((found.warnings, "watch" in seats["w1@demo"]), ([], False))
         found = self.watch({"w1@demo": seat()}, ["w1"], Scan())
         self.assertEqual(found.warnings[0]["code"], "watch_miss")
+
+
+class PaneEntryTests(WatchCase):
+    """A seat herdr cannot name is listed as `pane:<id>`."""
+
+    def test_a_pane_entry_is_tracked_by_its_id_even_when_herdr_shows_no_agent(self):
+        seats = {"pane:p1@demo": seat()}
+        found = self.watch(seats, ["pane:p1"], Scan(bare={"p1": self.worker(at_shell=False)}))
+        self.assertEqual((found.warnings, seats["pane:p1@demo"]["pane"]), ([], "p1"))
+
+    def test_a_missing_pane_entry_is_flagged_and_dropped_with_its_pane_subject(self):
+        seats = {"pane:p1@demo": seat()}
+        for _ in range(3):
+            found = self.watch(seats, ["pane:p1"], Scan())
+        self.assertEqual((found.warnings[0]["subject"], found.drops), ("pane:p1", ["pane:p1@demo"]))
