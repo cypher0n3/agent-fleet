@@ -75,6 +75,8 @@ Drift is repairable only when exactly one meaning is plausible, and the helper r
 - Key order: the keys of a mapping that the kind's schema lists with `properties` move to the schema's order, and a key it does not list keeps its relative order after them.
   The hang watch list and the event log have no key order.
   Each tool that writes a kind with a schema writes its keys in this same order, so a file the current tools wrote is never reported as drift.
+  Key-order drift is repaired on every load that finds it, and each is one `repaired` note whose `step` is `key_order` and whose `what` is `put the keys in the schema's order`.
+  The [repair copy](#repair-copy) is taken by the write that follows the repair, so a load that does not write takes none.
 - Case of an enumerated value: a string equal, ignoring case, to exactly one `enum` value or `const` of its schema becomes that value.
   A string that equals two is an ambiguity.
 - Close match of an enumerated value: a string of at least five characters that is one edit away (Damerau distance 1, an adjacent swap counting as one) from exactly one `enum` value or `const` of its schema becomes that value, with a `repaired` note whose `step` is `close_match`, by the rules of [Close Match](cli-tolerance.md#close-match).
@@ -87,7 +89,9 @@ Drift is repairable only when exactly one meaning is plausible, and the helper r
   The old `tuis` map was the `kinds` map, and a configuration file that holds `kinds` is read as `tuis` with the same note.
   The header `kind` of a file is never renamed, and a file whose header lacks `schema` and `kind` is an old-format file instead.
 - Duplicate keys: a key given twice in a mapping with equal values becomes one key, at the first position.
-- A derivable missing field: the decision log's `meta.last_ruling`, when it is absent or lower than the highest ruling number any card holds, becomes that number.
+- A derivable missing field, the `derived` step: a field that is absent and that another field of the same record gives is filled from it, with a `repaired` note whose `step` is `derived`.
+  The decision log's `meta.last_ruling`, when it is absent or lower than the highest ruling number any card holds, becomes that number.
+  A herdr saved message of state `sent` with no `ended_at` takes its `sent_at` as `ended_at`.
   The other kinds list none.
 - A hang watch list entry given twice in one captain's list becomes one entry.
 

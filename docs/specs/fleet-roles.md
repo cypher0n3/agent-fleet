@@ -96,7 +96,7 @@ agents:
 - No tool derives the name from the role or the role from the name, except the defaults of Setup, which only suggest a name.
 - Several agents may hold one role, and one name belongs to one agent.
 - The peers of one lane, as [Lane Validation](fleet-config.md#lane-validation) defines, share one role, and the check reports peers whose roles differ.
-- A map with no `role` keys falls back to the default names `captain` and `Envoy` for those two roles (this fallback does not rename an agent), as [Fleet Setup Check](fleet-setup-check.md#decisions) answers, and every other agent has no role.
+- An `agents` map that has entries and no `role` key in any of them is an old format: the fleet configuration reader refuses it with the error `old_format`, exit `11`, and the remedy of running the `agent-fleet-migrate` skill, and no default name stands in for a role (Q-ROLES).
 
 ## Kind
 
@@ -209,7 +209,7 @@ The hang watch never flags a watcher's idleness as a hang, though it still flags
 Traces To: R-ROLE-023, R-ROLE-024, R-ROLE-025, R-ARMADA-010
 
 A standalone captain is a captain with zero seats, not a new role.
-Its fleet configuration's `agents` map holds exactly one entry, the captain, found by `role: captain` or, in a map with no `role` keys, by the name `captain` without regard to case; the shared reader's `standalone_captain` returns that name, else nothing.
+Its fleet configuration's `agents` map holds exactly one entry, the captain, found by `role: captain`; the shared reader's `standalone_captain` returns that name, else nothing.
 It keeps its `name@fleet` identity, inbox, and home, so coordinators relay to it as to any captain.
 
 What changes with no seats:
@@ -305,7 +305,7 @@ Choose the route in this order for every fleet message, including dispatch, repo
 
 1. Use native agent-to-agent messaging when the sender and recipient support the same reachable native channel, such as Claude Code's SendMessage between Claude sessions.
    A daemon with no native agent endpoint cannot use that route merely because the recipient supports it.
-   The sender records a `delivery` event with the target address, the topic, and the delivered, refused, or unknown outcome through its event log.
+   The sender records a `delivery` event with `data.recipient` (the target address), `data.topic`, and `data.outcome`, `delivered`, `refused`, or `unknown`, through its event log, as [Delivery Book](fleet-budget.md#delivery-book) shapes the one `delivery` event.
    A definite channel-unavailable result permits trying the wrapper; a refusal or ambiguous delivery does not permit duplicate delivery through another transport.
 2. Otherwise invoke `python3 <skills root>/herdr/scripts/herdr_send.py` for every send, with the kind's delivery settings and the checks below.
 3. A sending agent may use direct herdr only when the wrapper is missing or demonstrably broken and the [last-resort audit contract](agent-fleet.md#documented-direct-herdr-last-resort) is satisfied.
