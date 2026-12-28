@@ -52,10 +52,14 @@ class FakeStream:
 class FakeHerdr:
     """Serves the listings the test queued, the last one again and again; an exception in the queue is raised."""
 
-    def __init__(self, clock, listings, panes=(), streams=()):
-        self.clock, self.listings, self.pane_ids = clock, list(listings), set(panes)
+    def __init__(self, listings, panes=(), streams=()):
+        self.listings, self.pane_ids = list(listings), set(panes)
         self.streams, self.listed, self.subscribed = list(streams), 0, 0
-        self.pane_error = None
+        self.pane_error, self.screens = None, {}
+
+    def screen(self, pane):
+        """Return the screen the test set for the pane, or None."""
+        return self.screens.get(pane)
 
     def agents(self):
         """Return the next listing, or raise it."""
@@ -119,7 +123,7 @@ class SeatCase(EventCase):
         super().setUp()
         self.clock = FakeClock(self)
         self.lists = FakeLists()
-        self.herdr = FakeHerdr(self.clock, [[]])
+        self.herdr = FakeHerdr([[]])
         self.events_written, self.lines = [], []
 
     def emit(self, event, subject, data, detail):
@@ -128,9 +132,11 @@ class SeatCase(EventCase):
             raise self.event_error
         self.events_written.append((event, subject, data, detail))
 
+    kinds = staticmethod(seat_watch.no_kind)
+
     def watcher(self):
         """Return a watcher over the current fakes."""
-        ports = seat_watch.Ports(self.herdr, self.lists, self.clock)
+        ports = seat_watch.Ports(self.herdr, self.lists, self.clock, self.kinds)
         return seat_watch.SeatWatcher(FLEET, self.state, self.scope, ports, self.emit, self.lines.append, self.timing)
 
     def run_lease(self, **timing):

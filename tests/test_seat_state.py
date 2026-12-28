@@ -53,7 +53,8 @@ class OverrideTests(unittest.TestCase):
     def test_a_ready_seat_whose_screen_matches_the_kinds_pattern_is_blocked(self):
         self.assertEqual(seat_state.normalize(self.ready, self.kind, {"screen": "Allow?"}),
                          ("blocked", "screen_pattern", None))
-        for kind, screen in ((self.kind, "fine"), (self.kind, None), (SimpleNamespace(blocked=None), "Allow?"), (None, "x")):
+        none = SimpleNamespace(blocked=None)
+        for kind, screen in ((self.kind, "fine"), (self.kind, None), (none, "Allow?"), (None, "x")):
             with self.subTest(screen=screen):
                 self.assertEqual(seat_state.normalize(self.ready, kind, {"screen": screen})[0], "ready")
 

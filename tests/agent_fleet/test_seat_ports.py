@@ -38,11 +38,19 @@ class FakeKit:
     def __init__(self, rows=None, panes=None, stream=None):
         self.rows, self.panes, self.stream, self.asked = rows, panes, stream, []
         self.runner = SimpleNamespace(HerdrRunner=self.herdr_runner, list_agents=self.list_agents)
+        self.text = "screen"
         self.events = SimpleNamespace(socket_path=self.socket_path, subscribe=self.subscribe)
 
     def herdr_runner(self, environ):
         """Return the runner."""
-        return SimpleNamespace(environ=environ, run=self.run)
+        return SimpleNamespace(environ=environ, run=self.run, read_text=self.read_text)
+
+    def read_text(self, argv):
+        """Answer `pane read`, or fail."""
+        self.asked.append(argv)
+        if isinstance(self.text, Exception):
+            raise self.text
+        return self.text
 
     def run(self, argv):
         """Answer `pane list`."""
@@ -94,6 +102,13 @@ class PortTests(unittest.TestCase):
             with self.subTest(panes=panes):
                 with self.assertRaises(daemon_ports.HerdrDown):
                     self.seats(FakeKit(panes=panes)).panes()
+
+    def test_the_screen_is_the_visible_text_of_the_pane_and_none_when_unreadable(self):
+        kit = FakeKit()
+        self.assertEqual(self.seats(kit).screen("w1:p1"), "screen")
+        self.assertEqual(kit.asked, [["pane", "read", "w1:p1", "--source", "visible"]])
+        kit.text = fault()
+        self.assertIsNone(self.seats(kit).screen("w1:p1"))
 
     def test_a_subscription_goes_to_the_socket_under_the_home_folder(self):
         stream = FakeStream()

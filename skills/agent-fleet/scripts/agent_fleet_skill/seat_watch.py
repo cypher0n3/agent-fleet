@@ -69,9 +69,6 @@ class Herdr(Protocol):
     def subscribe(self) -> Stream:
         """Return an open subscription to the seat events; raise `StreamDown` when there is none."""
 
-    def process(self, pane: str) -> str | None:
-        """Return `shell` or `other` for the pane's foreground process, or None when it cannot be read."""
-
     def screen(self, pane: str) -> str | None:
         """Return the pane's visible screen text, or None when it cannot be read."""
 
@@ -426,9 +423,8 @@ class SeatWatcher:
                      if item.pane == pane and item.key not in self.memory.hidden), None)
         if seat is None:
             return
-        process = self.ports.herdr.process(seat.pane)
         fields = {**{name: value for name, value in seat.fields.items() if name == "tui"},
-                  **record_fields({}, None, {"pane_process": process} if process else {})}
+                  **record_fields({}, None, {"pane_process": "other"})}
         self._write(lambda body: self._set_fields(body, seat.key, fields))
         self.memory.known[seat.key] = Seat(seat.key, seat.pane, seat.workspace, seat.captain, fields)
         self.memory.hidden.add(seat.key)

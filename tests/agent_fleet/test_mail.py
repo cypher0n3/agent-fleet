@@ -96,7 +96,7 @@ class SendTests(FleetCase):
 
     def test_the_sender_fleet_comes_from_from_or_the_configuration(self):
         self.ok("send", "worker2", "--text", "x", "--from", "captain@demo")
-        self.assertEqual(self.call("send", "worker2", "--text", "x", "--from", "captain@Bad Fleet").status, 10)
+        self.assertEqual(self.call("send", "worker2", "--text", "x", "--from", "captain@Bad Fleet").status, 2)
 
     def test_no_fleet_anywhere_is_a_usage_error(self):
         (self.dir / "agents" / "fleet-config.yaml").write_text(self.config_text.replace("fleet: demo\n", ""),

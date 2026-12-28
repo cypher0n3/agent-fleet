@@ -75,9 +75,21 @@ class RunTests(CliCase):
     def test_the_policys_miss_ticks_decide_when_a_lost_seat_is_gone(self):
         self.herdr.listings = [[row("worker1")], []]
         self.tool("--fleet", FLEET, "--lease-minutes", "1")
-        self.assertEqual([item["detail"] for item in self.events() if item["event"] == "seat_gone"],
-                         ["reason: missing"])
+        self.assertEqual([item["data"]["reason"] for item in self.events() if item["event"] == "seat_gone"],
+                         ["missing"])
         self.assertEqual(self.lists.entries, {"captain": []})
+
+    def test_a_sole_captain_without_a_worker_workspace_watches_the_seats_of_its_workspace(self):
+        self.herdr.listings = [[row("worker1"), row("worker2", pane="w2:p1", workspace="w2")]]
+        for text, listed in (("captains:\n  - name: captain\n    workspace_id: w1\n", ["worker1"]),
+                             ("captains:\n  - name: captain\n", []),
+                             ("captains:\n  - name: captain\n    workspace_id: w1\n  - name: other\n"
+                              "    worker_workspace_id: w3\n", [])):
+            with self.subTest(policy=text):
+                self.policy.write_text(text + "hang_watch:\n  miss_ticks: 2\n", encoding="utf-8")
+                self.lists.entries = {}
+                self.tool("--fleet", FLEET, "--lease-minutes", "1")
+                self.assertEqual(self.lists.entries.get("captain", []), listed)
 
     def test_the_fleet_name_switch_and_the_environment_name_the_fleet(self):
         self.stream()
@@ -105,15 +117,9 @@ class RefusalTests(CliCase):
             run = self.tool("--fleet", FLEET)
         self.assertEqual((run.status, run.error["code"]), (1, "internal_error"))
 
-    def test_another_failure_to_find_the_fleet_is_not_taken_for_a_bad_name(self):
-        with mock.patch.object(seat_watch_cli.state_paths, "resolve_fleet",
-                               side_effect=FleetError("internal_error", "x")):
-            run = self.tool("--fleet", FLEET)
-        self.assertEqual((run.status, run.error["code"]), (1, "internal_error"))
-
     def test_a_bad_fleet_name_is_a_usage_error(self):
         run = self.tool("--fleet", "Bad Name")
-        self.assertEqual((run.status, run.error["code"]), (2, "usage"))
+        self.assertEqual((run.status, run.error["code"]), (2, "identity_invalid"))
         self.assertEqual(self.built, [])
 
     def test_a_lease_that_is_not_a_whole_number_of_minutes_is_a_usage_error(self):

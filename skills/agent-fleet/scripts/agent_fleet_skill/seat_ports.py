@@ -6,8 +6,7 @@ subscription or stream is a dropped stream, and neither stops the watcher) and d
 (the watcher's degraded states).
 
 Shapes checked against herdr 0.9.5: `agent list` rows hold `name`, `pane_id`, `workspace_id`, `agent`,
-`agent_status`, `interactive_ready`, `agent_session`, and `terminal_title`; `pane list` rows hold `pane_id`;
-`pane process-info --pane ID` gives `result.process_info` with `foreground_process_group_id` and `shell_pid`; an event
+`agent_status`, `interactive_ready`, `agent_session`, and `terminal_title`; `pane list` rows hold `pane_id`; an event
 is `{event: <kind with underscores>, data: {type, ...}}` whose data holds `pane_id` and `workspace_id`, and
 `pane_agent_detected` adds `released` and `final_status`.
 """
@@ -67,14 +66,6 @@ class HerdrSeats:
             return {row["pane_id"] for row in self.runner.run(["pane", "list"])["result"]["panes"]}
         except (FleetError, KeyError, TypeError) as error:
             raise HerdrDown(str(error)) from error
-
-    def process(self, pane: str) -> str | None:
-        """Return `shell` when the pane's foreground process group is its shell, else `other`; None when unreadable."""
-        try:
-            info = self.runner.run(["pane", "process-info", "--pane", pane])["result"]["process_info"]
-            return "shell" if info["foreground_process_group_id"] == info["shell_pid"] else "other"
-        except (FleetError, KeyError, TypeError):
-            return None
 
     def screen(self, pane: str) -> str | None:
         """Return the visible screen of the pane, or None when it cannot be read."""

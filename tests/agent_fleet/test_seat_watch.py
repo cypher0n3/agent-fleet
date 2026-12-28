@@ -3,6 +3,9 @@
 Cites R-FLEET-032, R-FLEET-041, R-FLEET-034, R-STATE-012, R-STATE-040, and docs/specs/agent-fleet.md#tooling-placement.
 """
 
+import re
+from types import SimpleNamespace
+
 from agent_fleet_lib import yaml_subset
 
 from .daemon_support import daemon_ports
@@ -58,9 +61,9 @@ class NewSeatTests(SeatCase):
         self.lists.add_error = "locked"
         self.run_lease(lease_seconds=60)
         self.assertEqual(self.seats(), {})
-        failures = [line for line in self.lines if "list_failed" in line]
+        failures = [line for line in self.lines if "list add failed" in line]
         self.assertEqual(len(failures), 1)
-        self.assertIn("{component: seat-watch, event: list_failed, seat: worker1, action: add, error: locked}",
+        self.assertIn("{component: seat-watch, event: seat_new, seat: worker1, message: 'list add failed: locked'}",
                       failures[0])
         self.assertGreater(len(self.lists.calls), 1)
         self.lists.add_error = None
@@ -129,7 +132,7 @@ class GoneByEventTests(SeatCase):
 
     def test_a_closed_pane_is_gone_with_the_reason_closed(self):
         self.lease_with(EVENT_PANE, after=[row("worker2", pane="w1:p3")])
-        self.assertEqual(self.gone(), [(KEY, {"agent": KEY, "pane": "w1:p2"}, "reason: closed")])
+        self.assertEqual(self.gone(), [(KEY, {"agent": KEY, "pane": "w1:p2", "reason": "closed"}, None)])
         self.assertEqual(self.lists.entries, {CAPTAIN: ["worker2"]})
         self.assertEqual(list(self.seats()), [f"worker2@{FLEET}"])
         self.assertIn("{component: seat-watch, event: seat_gone, seat: worker1, pane: 'w1:p2', reason: closed}",
@@ -137,12 +140,12 @@ class GoneByEventTests(SeatCase):
 
     def test_an_exited_pane_is_gone_with_the_reason_exited(self):
         self.lease_with(event("pane_exited", pane_id="w1:p3"), after=[row("worker1")])
-        self.assertEqual([item[2] for item in self.gone()], ["reason: exited"])
+        self.assertEqual([item[1]["reason"] for item in self.gone()], ["exited"])
         self.assertEqual(list(self.seats()), [KEY])
 
     def test_a_closed_workspace_takes_every_seat_in_it(self):
         self.lease_with({"event": "workspace_closed", "data": {"type": "workspace_closed", "workspace_id": "w1"}})
-        self.assertEqual([item[2] for item in self.gone()], ["reason: closed"] * 2)
+        self.assertEqual([item[1]["reason"] for item in self.gone()], ["closed"] * 2)
         self.assertEqual((self.seats(), self.lists.entries), ({}, {CAPTAIN: []}))
 
     def test_a_pane_that_is_not_a_seat_is_ignored(self):
@@ -181,8 +184,8 @@ class ReleasedTests(SeatCase):
     def test_a_released_seat_is_reported_gone_and_stays_on_its_list_and_in_its_record(self):
         self.herdr.pane_ids = {"w1:p2"}
         self.release(lease_seconds=200)
-        self.assertEqual(self.changes()[-1], ("seat_gone", KEY, {"agent": KEY, "pane": "w1:p2"},
-                                              "reason: released, final_status: idle"))
+        self.assertEqual(self.changes()[-1], ("seat_gone", KEY, {"agent": KEY, "pane": "w1:p2", "reason": "released"},
+                                              "final_status: idle"))
         self.assertEqual(self.seats()[KEY], {"state": "unknown", "unknown_cause": "pane_without_agent",
                                              "tui": "claude"})
         self.assertEqual(self.lists.entries, {CAPTAIN: ["worker1"]})
@@ -191,12 +194,12 @@ class ReleasedTests(SeatCase):
     def test_a_release_without_a_final_status_names_only_the_reason(self):
         self.herdr.pane_ids = {"w1:p2"}
         self.release(final=None, lease_seconds=100)
-        self.assertEqual(self.changes()[-1][3], "reason: released")
+        self.assertEqual(self.changes()[-1][2]["reason"], "released")
 
     def test_the_pane_vanishing_forgets_the_seat(self):
         self.release(lease_seconds=200)
         self.assertEqual(self.names(), ["seat_new", "seat_gone", "seat_gone"])
-        self.assertEqual(self.changes()[-1][3], "reason: pane_vanished")
+        self.assertEqual(self.changes()[-1][2]["reason"], "pane_vanished")
         self.assertEqual((self.seats(), self.lists.entries), ({}, {CAPTAIN: []}))
 
     def test_a_seat_that_herdr_lists_again_is_a_live_seat_again(self):
@@ -216,7 +219,7 @@ class ReleasedTests(SeatCase):
         self.release(lease_seconds=100)
         monitor_pane = {"pane": "w1:p2"}
         self.seed_seat(KEY, state="unknown", unknown_cause="pane_without_agent", **monitor_pane)
-        self.herdr = type(self.herdr)(self.clock, [[]], panes={"w1:p2"}, streams=[FakeStream(self.clock)])
+        self.herdr = type(self.herdr)([[]], panes={"w1:p2"}, streams=[FakeStream(self.clock)])
         self.events_written.clear()
         self.run_lease(lease_seconds=100)
         self.assertEqual(self.events_written, [])
@@ -239,8 +242,8 @@ class MissTests(SeatCase):
     def test_a_seat_missing_from_three_listings_in_a_row_is_gone(self):
         self.herdr.listings = [[row("worker1")], [], [], []]
         self.run_lease(lease_seconds=60)
-        self.assertEqual(self.changes()[-1], ("seat_gone", KEY, {"agent": KEY, "pane": "w1:p2"},
-                                              "reason: missing"))
+        self.assertEqual(self.changes()[-1], ("seat_gone", KEY, {"agent": KEY, "pane": "w1:p2", "reason": "missing"},
+                                              None))
         self.assertEqual((self.seats(), self.lists.entries), ({}, {CAPTAIN: []}))
 
     def test_two_misses_and_a_return_start_the_count_again(self):
@@ -259,7 +262,7 @@ class MissTests(SeatCase):
         self.seed_seat(KEY)
         self.lists.entries = {CAPTAIN: ["worker1"]}
         self.run_lease(lease_seconds=60)
-        self.assertEqual(self.changes()[-1], ("seat_gone", KEY, {"agent": KEY}, "reason: missing"))
+        self.assertEqual(self.changes()[-1], ("seat_gone", KEY, {"agent": KEY, "reason": "missing"}, None))
         self.assertEqual(self.lists.entries, {CAPTAIN: []})
 
     def test_a_gone_seat_that_is_on_no_list_is_removed_without_a_list_edit(self):
@@ -274,7 +277,7 @@ class MissTests(SeatCase):
         self.lists.remove_error = "locked"
         self.run_lease(lease_seconds=100)
         self.assertEqual(list(self.seats()), [KEY])
-        self.assertEqual(len([line for line in self.lines if "action: remove" in line]), 1)
+        self.assertEqual(len([line for line in self.lines if "list remove failed" in line]), 1)
         self.assertGreater(len(self.lists.calls), 1)
         self.lists.remove_error = None
         self.run_lease(lease_seconds=60)
@@ -357,12 +360,30 @@ class RecordTests(SeatCase):
         self.herdr.listings = [[row("worker1")]]
         self.run_lease(lease_seconds=20)
         self.assertEqual(list(self.seats()), [KEY])
-        self.assertTrue(any("event_log_failed" in line and "disk full" in line for line in self.lines))
+        self.assertTrue(any("event log not written" in line and "disk full" in line for line in self.lines))
 
     def test_each_start_and_end_of_a_condition_is_a_log_line(self):
         self.run_lease(lease_seconds=20)
-        self.assertEqual(self.lines[0], "{component: seat-watch, event: degraded, "
-                                        "condition: seat_watch_stream_dropped, error: no socket}")
+        self.assertEqual(self.lines[:3], [
+            "{component: seat-watch, event: lease_start, lease_seconds: '20'}",
+            "{component: seat-watch, event: stream_down, message: no socket}",
+            self.lines[2]])
+        self.assertIn("event: lease_end", self.lines[-1])
+
+    def test_a_ready_seat_whose_screen_shows_its_kinds_blocked_pattern_is_blocked(self):
+        self.kinds = lambda tui: SimpleNamespace(blocked=re.compile("Allow\\?") if tui == "claude" else None)
+        self.herdr.listings = [[row("worker1", status="idle"), row("worker2", pane="w1:p3", agent="other")]]
+        self.herdr.screens = {"w1:p2": "Allow?"}
+        self.run_lease(lease_seconds=20)
+        found = {key: item["state"] for key, item in self.seats().items()}
+        self.assertEqual(found, {KEY: "blocked", "worker2@demo": "ready"})
+        self.assertEqual(self.seats()[KEY]["blocked_cause"], "screen_pattern")
+
+    def test_a_screen_that_cannot_be_read_leaves_the_state_as_herdr_gave_it(self):
+        self.kinds = lambda tui: SimpleNamespace(blocked=re.compile("Allow"))
+        self.herdr.listings = [[row("worker1", status="idle")]]
+        self.run_lease(lease_seconds=20)
+        self.assertEqual(self.seats()[KEY]["state"], "ready")
 
     def test_only_closed_service_events_can_be_logged(self):
         with self.assertRaises(ValueError):
