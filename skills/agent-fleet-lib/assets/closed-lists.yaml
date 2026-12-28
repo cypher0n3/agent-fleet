@@ -12,6 +12,7 @@ kinds:
   - agent-fleet-message
   - agent-fleet-backend-registry
   - agent-fleet-budget-watch
+  - agent-fleet-hygiene
   - agent-fleet-todo
   - agent-fleet-todo-settings
   - agent-fleet-decision-log
