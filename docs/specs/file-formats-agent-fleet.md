@@ -353,7 +353,7 @@ captains:
     - pane: "w1:p4"
 ```
 
-The only writer is `fleet-monitor-policy watch add CAPTAIN NAME_OR_PANE`, `watch remove CAPTAIN NAME_OR_PANE`, and `watch show`, which take the shared lock, write a temporary file and rename it into place, copy the old file to `hang_watch.yaml.bak-<timestamp>-<tag>`, validate the result, and keep the last `backups.keep` backups, 10 by default.
+The only writer is `fleet-monitor-policy watch add CAPTAIN ENTRY`, `watch remove CAPTAIN ENTRY`, and `watch show`, each taking `--fleet FLEET`, where `ENTRY` is a herdr name or `pane:<id>`, and which take the shared lock, write a temporary file and rename it into place, copy the old file to `hang_watch.yaml.bak-<timestamp>-<tag>`, validate the result, and keep the last `backups.keep` backups, 10 by default.
 A `pane` entry has no herdr name, so the daemon looks it up in the live listing by its pane id, and its miss counter is in the seat record keyed `pane:<id>@<fleet>`.
 A missing pane is flagged and dropped like a missing name, with the subject `pane:<id>`.
 When the pane later has a herdr name, the daemon replaces the `pane` record with a `name` record through the writer.

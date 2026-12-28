@@ -428,7 +428,7 @@ The hang watch reuses the stall hash with each kind's `stall_ignore`, the name m
   Every tick the daemon checks each listed name against the live herdr listing, flags a missing name with a `watch_miss` warning whose subject is the name in that tick's `wake_log.yaml` entry, and drops it, with a `watch_drop` warning, through the writer after `hang_watch.miss_ticks` consecutive misses (default 3).
   The mapping rule: a captain's dispatch registers the agent's name with `fleet-monitor-policy watch add <captain> <name>`, and `seat-watch` maps a new seat to a captain by the seat's workspace, matching `captains[].worker_workspace_id`.
   A captain renames an entry when it relaunches an agent.
-  `fleet-monitor-policy watch add <captain> <name>`, `watch remove <captain> <name>`, and `watch show` are the one writer command for the list: each edit takes the shared lock, writes a temporary file and renames it into place, copies the old file to `hang_watch.yaml.bak-<timestamp>-<tag>`, validates the result, and keeps only the last `backups.keep` backups (default 10).
+  `fleet-monitor-policy watch add CAPTAIN ENTRY --fleet FLEET`, `watch remove CAPTAIN ENTRY --fleet FLEET`, and `watch show --fleet FLEET` are the one writer command for the list, where `ENTRY` is a herdr name or `pane:<id>`: each edit takes the shared lock, writes a temporary file and renames it into place, copies the old file to `hang_watch.yaml.bak-<timestamp>-<tag>`, validates the result, and keeps only the last `backups.keep` backups (default 10).
 - An instance serves every captain in its `captains` list, which is how the quartermaster watches every captain on a host; each captain's long wakes go to that captain's `inbox`.
 - Wakes are batched per captain: every stall and blocked reason for that captain's watched agents in a tick goes into one logical wake, and the daemon sends at most one wake per captain per `hang_watch.min_minutes_between_wakes` (default 30).
   A pane that looks idle is read before it is called idle, since a stalled agent can look finished.
@@ -588,7 +588,7 @@ The low-work reason is held while full, as [Full Fleets](backend-capacity.md#ful
 - `stall_likely`, with the agent as its subject: a working pane's output tail is unchanged for `stall.seconds` (default 1800), after removing its kind's `stall_ignore` patterns; evidence ships in the wake.
   Only verified kinds are evaluated, and hang wakes follow `hang_watch.min_minutes_between_wakes`.
 - `blocked`, with the agent as its subject: herdr reports `blocked`, or an idle or done pane matches its kind's `blocked_pattern`; this shares the hang cadence and reaches a working captain.
-- `stuck-input` is an operator-facing signal, never a delivered wake reason: an unchanged draft held for `prompting.stuck_input_ticks` opens one decision-log card, which closes when the input box is empty.
+- `stuck-input` is an operator-facing signal, never a delivered wake reason: an unchanged draft held for `prompting.stuck_input_ticks` ticks (integer, minimum 1, default 5) opens one decision-log card, which closes when the input box is empty.
   The CLI uses `--strict`, the captain's `AGENT_WORK_ROOT`, and no `DECISION_LOG_FILE` override.
   Unverified Cursor reflow is neither an empty input box nor a draft and opens no card.
 
@@ -887,6 +887,7 @@ The visible outcomes for a captain are read live, never from the captain's own c
 - Notional-work entry: a board task tagged `notional` was created after the wake.
 - Blocked card: a decision-log card in the captain's fleet log, with `blocking: true` and the captain as requester, was created after the wake.
 - Reaching `gates.min_other_agents_working` or becoming full clears the captain check without collecting a miss.
+  The `gates.min_other_agents_working` key is defined in the policy schema and its default is set in [Backend Capacity](backend-capacity.md), and a fleet is full as [Full Fleets](backend-capacity.md#full-fleets) defines, which the capacity module computes.
 
 The visible outcome for either duty recipient is given with the one acknowledgement command, `ack WAKE_ID --outcome CODE` of the event log tool, which the recipient runs itself (OQ-17f).
 The command records receipt at once, and the outcome can come with that call or be added later by the same command on the same wake.
@@ -911,6 +912,8 @@ The daemon reads the flags from the result files' own fields, and never from the
 - Hygiene count: a repository entry with `over_cap: true`.
 - Hang watch: a stalled or missing captain, shown by the captain entries the daemon writes to `wake_log.yaml` in the same tick as the duty wake, which carry a `stall_likely` or `blocked` reason for the captain's watched agents, or a `watch_miss` warning, or a `hang_batched` warning, which marks `stall_likely` or `blocked` reasons batched while the hang window is closed, so a stalled captain batched on that tick still flags the duty wake.
 - Missing or stale result: a `<duty>: missed` warning in the tick's `wake_log.yaml` entry.
+
+Each duty names its result file in `schedule.duties[].result_file`, and the daemon reads only these fields of it: for the budget pace check, `pools`, a list of records with `pool` and `flags`, and optionally `flag`; for the hygiene count, `repositories`, a list of records with `repository` and `over_cap` (a boolean); and the file's own age for the `max_age_minutes` rule.
 
 The check fails open toward flagged: an unknown `flag` value, an `over_cap` that is not a boolean, and a result file that is unreadable or malformed each count as a flag.
 
@@ -985,7 +988,7 @@ The captain ladder, by miss count `n`:
 
 2. `n = 2`: if the captain's `admiral` and `admiral_inbox` are set, send the captain, wake reason, and missed windows to that admiral under [Safe-Send Integration](#safe-send-integration).
    A failed notification stays visibly pending and is retried; the next missed window still reaches the operator rung.
-   If `admiral_inbox` is not set, take the operator rung instead (R-FLEET-051).
+   If either `admiral` or `admiral_inbox` is not set, the ladder skips the admiral rung and takes the operator rung instead (R-FLEET-051).
 3. `n >= 3`, or at any miss when the captain's pane is hung or unreadable: alert the operator.
 
 A captain or quartermaster pane is hung or unreadable when herdr reports it `blocked` or `unknown`, or a read of the pane fails, continuously for one outcome window.
@@ -1101,6 +1104,7 @@ Every tick, before that check, the daemon drops the `seat_anchor` entry of any n
 Traces To: R-FLEET-030, R-FLEET-031, R-FLEET-051, R-FLEET-098, R-FLEET-146
 
 A captain's policy entry may set `captains[].quartermaster` and `captains[].quartermaster_inbox` for resource requests, and `captains[].admiral` and `captains[].admiral_inbox` for priority and missed-outcome escalation.
+`captains[].admiral` is the admiral's agent name and `captains[].admiral_inbox` the path of its inbox, and both are optional: when either is unset, the no-idle ladder skips the admiral rung for the operator rung.
 Each name matches `[a-z][a-z0-9_-]{0,31}`; each inbox is an absolute path.
 The policy requires each name and inbox together or neither, and `fleet-monitor-policy set` writes a pair in one call.
 A partial pair is refused without changing the file, with an error naming both keys and the corrected command.
