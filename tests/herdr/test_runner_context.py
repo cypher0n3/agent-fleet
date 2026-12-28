@@ -83,6 +83,18 @@ class RunnerTests(unittest.TestCase):
         self.assertTrue(not Path(f"/proc/{child}/stat").exists()
                         or " Z " in Path(f"/proc/{child}/stat").read_text(encoding="utf-8"))
 
+    def test_a_call_with_its_own_timeout_runs_that_long_plus_thelimit_of(self):
+        herdr = self.program(f"{shutil.which('sleep')} 2\necho '{{}}'")
+        herdr.timeout = 1
+        with self.assertRaises(FleetError):
+            herdr.run(["agent", "list"])
+        self.assertEqual(herdr.run(["agent", "start", "x", "--timeout", "3000"]), {})
+
+    def test_a_timeout_that_is_not_a_whole_number_of_milliseconds_changes_nothing(self):
+        herdr = self.program("echo '{}'")
+        self.assertEqual(herdr.limit_of(["x", "--timeout", "soon"]), herdr.timeout)
+        self.assertEqual(herdr.limit_of(["x", "--timeout"]), herdr.timeout)
+
     def test_the_time_limit_is_thirty_seconds(self):
         self.assertEqual(runner.HerdrRunner().timeout, 30)
 

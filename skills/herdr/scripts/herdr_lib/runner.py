@@ -6,7 +6,8 @@ Control commands print JSON, which this module reads; it prints none.
 
 A herdr call that runs longer than 30 seconds is killed together with every process it started, and counts as herdr
 unreachable (`herdr_error`), for the daemon and the seat watcher alike (docs/specs/agent-fleet.md, the daemon's herdr
-reads).
+reads), except a call that carries its own `--timeout MS`, such as `agent start`, which may run that long plus the
+limit.
 """
 
 from __future__ import annotations
@@ -33,27 +34,36 @@ class HerdrRunner:
         self.environ = dict(environ) if environ is not None else None
         self.timeout = timeout
 
+    def limit_of(self, argv: list[str]) -> float:
+        """Return the seconds a call may run: the limit, or its own `--timeout` in milliseconds plus the limit."""
+        if "--timeout" in argv[:-1]:
+            waited = argv[argv.index("--timeout") + 1]
+            if waited.isdigit():
+                return int(waited) / 1000 + self.timeout
+        return self.timeout
+
     def _exec(self, argv: list[str]) -> str:
         path = (self.environ or {}).get("PATH")
         herdr = shutil.which("herdr", path=path)
         if not herdr:
             raise refuse("herdr_error", "herdr is not on the PATH")
         try:
-            status, out, err = self._run([herdr, *argv])
+            limit = self.limit_of(argv)
+            status, out, err = self._run([herdr, *argv], limit)
         except (OSError, subprocess.SubprocessError) as error:
             raise refuse("herdr_error", f"failed to run herdr: {error}") from error
         if status is None:
-            raise refuse("herdr_error", f"herdr ran longer than {self.timeout:g} seconds and was killed")
+            raise refuse("herdr_error", f"herdr ran longer than {limit:g} seconds and was killed")
         if status:
             raise refuse("herdr_error", err.strip() or out.strip() or "the herdr command failed")
         return out
 
-    def _run(self, argv: list[str]) -> tuple[int | None, str, str]:
+    def _run(self, argv: list[str], limit: float) -> tuple[int | None, str, str]:
         """Run argv in its own process group; return its status, output, and errors, or a None status when killed."""
         with subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=self.environ,
                               start_new_session=True) as process:
             try:
-                out, err = process.communicate(timeout=self.timeout)
+                out, err = process.communicate(timeout=limit)
             except subprocess.TimeoutExpired:
                 with contextlib.suppress(ProcessLookupError):
                     os.killpg(process.pid, signal.SIGKILL)
