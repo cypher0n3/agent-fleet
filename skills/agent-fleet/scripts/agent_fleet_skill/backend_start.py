@@ -104,7 +104,8 @@ def choose(snapshot: Snapshot, fleet: str, key: str, entry: Mapping, holder: str
 
 
 def snapshot_of(environ: Mapping[str, str], config: FleetConfig, registry: backend_registry.Registry,
-              seats: list[Seat], now: datetime) -> Snapshot:
+                seats: list[Seat] | None, now: datetime) -> Snapshot:
+    """Return the one reading of the host: its fleets, the registry, and the live seats (None when herdr is down)."""
     host = backend_roster.read_host(environ, config.fleet)
     fleets, warnings = backend_roster.views(environ, host, host.names(), config)
     return backend_roster.snapshot(environ, registry, fleets, seats, now).with_warnings(warnings)
