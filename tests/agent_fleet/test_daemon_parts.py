@@ -139,11 +139,6 @@ class PortsTests(DaemonCase):
         stop.set()
         clock.sleep(30)
 
-    def test_the_default_ports_refuse_to_start(self):
-        with self.assertRaises(FleetError) as caught:
-            fleet_monitor_cli.refuse_ports(self.env, "demo", self.clock)
-        self.assertEqual(caught.exception.code, "internal_error")
-
     def test_the_policy_defaults_are_those_of_the_specification(self):
         policy = daemon_ports.Policy()
         self.assertEqual((policy.tick_seconds, policy.duty_seconds), (60, 14400))

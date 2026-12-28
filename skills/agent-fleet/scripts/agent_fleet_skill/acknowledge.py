@@ -26,6 +26,7 @@ from agent_fleet_lib.machine_tables import CHECK
 from . import wakes
 
 DUTY_OUTCOMES = ("acted", "escalated", "none_needed")
+FLAG_REASONS = ("stall_likely", "blocked")
 
 
 @dataclass(frozen=True)
@@ -91,7 +92,10 @@ def apply(body: dict, wake_id: str, outcome: str | None, actor: str | None, mome
             check.get("outcome") == outcome for check in checks.values()):
         return Acked(None, [records.note("ignored", "outcome", old=outcome, new=outcome)], matched)
     at = time_forms.format_instant(moment)
+    flag = stored is not None and any(item["code"] in FLAG_REASONS for item in stored["reasons"])
     for key, check in checks.items():
+        if flag:
+            check["flagged"] = True
         if outcome is not None:
             check["outcome"] = outcome
         if _counts(check, outcome, at):

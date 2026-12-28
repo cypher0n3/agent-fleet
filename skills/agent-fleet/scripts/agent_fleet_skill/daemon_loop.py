@@ -86,7 +86,7 @@ class Daemon:
             self.emit_event(event, subject, data, detail)
         except (FleetError, OSError) as error:
             self._log({"at": time_forms.format_instant(at), "captain": subject, "decision": "error", "result": "error",
-                       "alarm": {"code": "event_log_unwritable", "message": str(error)}})
+                       "warnings": [{"code": "degraded", "subject": daemon_health.COMPONENT, "message": str(error)}]})
 
     # -- policy and health -------------------------------------------------------------------------------------
 
@@ -159,6 +159,8 @@ class Daemon:
                 self.ports.sender.sweep(captain)
         self._notifier(now)
         warnings = [] if late is None else [{"code": "heartbeat_stale", "age_seconds": late}]
+        warnings.extend({"code": "degraded", "subject": item["component"], "message": item["condition"]}
+                        for item in body["degraded"].values())
         for number, captain in enumerate(policy.captains):
             if self.stopped():
                 self._stopping(policy.captains[number:], now)
@@ -225,7 +227,9 @@ class Daemon:
             self._assess(work, captain, seen, policy, now, body)
         except ConfigFatal as error:
             fatal = error
-            work.entry.update(decision="error", result="error", alarm={"code": "config_fatal", "message": str(error)})
+            work.entry.update(decision="error", result="error")
+            self._skip(work, "error", "send_refused", captain, {
+                "send_outcome": work.entry["send"]["outcome"], "exit_code": work.entry["send"]["exit_code"]})
         self._commit(work, captain, now)
         if fatal is not None:
             raise fatal
@@ -310,8 +314,8 @@ class Daemon:
         working = seen.state == "working"
         try:
             given = self.ports.board.reasons(captain, now, working)
-        except BoardUnreadable:
-            work.entry["result"] = "board_unreadable"
+        except BoardUnreadable as error:
+            self._skip(work, "board_unreadable", "board_unreadable", captain, {"path": str(error)})
             return False
         record = work.record.setdefault("routine_duties", {"state": "idle", "last_wake_at": None})
         choice = duties.tick(record, now, time_forms.parse(body["meta"]["created"]), captain, working,

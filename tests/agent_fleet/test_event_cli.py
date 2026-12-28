@@ -277,6 +277,18 @@ class AckCheckTests(AckBase):
         self.assertIn("use one of read, acting, deferred, declined", run.doc["error"]["message"])
         self.assertEqual(self.acks(), [])
 
+    def test_a_wake_that_carried_a_hang_reason_flags_its_checks(self):
+        for code in ("stall_likely", "blocked"):
+            with self.subTest(code=code):
+                self.wake(code=code)
+                self.check(key="captain:captain", scope="captain", subject="captain")
+                self.ack("--outcome", "read")
+                self.assertTrue(self.stored()["checks"]["captain:captain"]["flagged"])
+        self.wake("w2")
+        self.check(key="captain:other", scope="captain", subject="other", wake_ids=["w2"])
+        self.ack("--outcome", "read", wake_id="w2")
+        self.assertNotIn("flagged", self.stored()["checks"]["captain:other"])
+
     def test_a_check_alone_decides_the_kind_of_wake(self):
         self.check(key="captain:captain", scope="captain", subject="captain")
         run = self.call("ack", "w1", "--fleet", "demo", "--actor", "captain", "--outcome", "acted")

@@ -26,7 +26,17 @@ properties:
           properties:
             code: {$ref: "closed-lists#/skip_codes"}
             subject: {type: string}
-            detail: {type: object}
+            detail:
+              type: object
+              additionalProperties: false
+              properties:
+                state: {type: string}
+                cause: {type: string}
+                why: {type: string}
+                path: {type: string}
+                exit_code: {type: integer}
+                send_outcome: {type: string}
+                workspace: {type: string}
         remedy:
           type: object
           additionalProperties: false
@@ -61,7 +71,7 @@ properties:
           additionalProperties: false
           required: [code, message]
           properties:
-            code: {type: string}
+            code: {enum: [under_dispatch]}
             message: {type: string}
         send:
           type: object

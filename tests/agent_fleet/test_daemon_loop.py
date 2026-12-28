@@ -162,8 +162,9 @@ class SendOutcomeTests(DaemonCase):
                 with self.assertRaises(daemon_loop.ConfigFatal):
                     daemon.tick()
                 entry = self.entries()[-1]
-                self.assertEqual((entry["decision"], entry["result"], entry["alarm"]["code"]),
-                                 ("error", "error", "config_fatal"))
+                self.assertEqual((entry["decision"], entry["result"], entry["reason"]["code"]),
+                                 ("error", "error", "send_refused"))
+                self.assertEqual(entry["reason"]["detail"]["send_outcome"], fault.outcome)
                 self.assertEqual(self.captain()["state"], "error")
 
     def test_an_uncertain_send_leaves_an_ambiguous_record_and_a_retry_settles_it(self):
@@ -343,7 +344,7 @@ class HealthTests(DaemonCase):
         daemon.start()
         daemon.tick()
         entry = [item for item in self.entries() if item["decision"] == "error"][0]
-        self.assertEqual(entry["alarm"]["code"], "event_log_unwritable")
+        self.assertEqual(entry["warnings"][0]["code"], "degraded")
 
     def test_the_wake_log_rotates_at_the_policy_limit(self):
         self.policy = daemon_ports.Policy(max_log_entries=2, captains=("captain",))

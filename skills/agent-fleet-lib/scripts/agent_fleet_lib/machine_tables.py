@@ -288,6 +288,9 @@ NOTIFICATION = Machine(
         rule(ABSENT, ("sent", "failed", "held_quiet_hours", "held_rate_limit"), "notify"),
         rule(("held_quiet_hours", "held_rate_limit"), "sent", "gate_opened"),
         rule(("held_quiet_hours", "held_rate_limit"), "dropped", "hold_expired"),
+        rule("held_quiet_hours", "held_rate_limit", "rate_limit_met"),
+        rule("held_quiet_hours", "dropped", "quiet_hours_drop"),
+        rule(("held_quiet_hours", "held_rate_limit"), "failed", "notifier_error"),
     ],
     waiting={
         "held_quiet_hours": "the quiet hours end, or the hold ends in dropped",
@@ -337,10 +340,26 @@ ALERT = Machine(
     },
 )
 
+OPERATOR_ALERT = Machine(
+    "operator_alert",
+    ("open", "closed", "damaged"),
+    ("closed",),
+    [
+        rule(ABSENT, "open", "finding_active"),
+        rule("open", "closed", "finding_inactive"),
+        rule("open", "closed", "operator_closes"),
+        rule("open", "damaged", "schema_failed"),
+        rule("damaged", "open", "repaired"),
+    ],
+    waiting={"open": "the finding goes inactive, or an operator closes it",
+             "damaged": "an operator repairs or removes the file"},
+)
+
 PUBLISHED = {
     "seat_state.SEAT_STATE": SEAT_STATE,
     "locked_file.LOCK": LOCK,
     "grants.GRANT": GRANT,
+    "alerts.ALERT": OPERATOR_ALERT,
     "backends.BACKEND": BACKEND,
     "captain_cards.STUCK_INPUT": STUCK_INPUT,
     "degraded.DAEMON": DAEMON,

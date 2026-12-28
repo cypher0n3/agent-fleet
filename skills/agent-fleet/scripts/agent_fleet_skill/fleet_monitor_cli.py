@@ -24,7 +24,7 @@ from agent_fleet_lib.input_repair import CommandSpec, Field
 from agent_fleet_lib.locked_file import locked
 from agent_fleet_lib.tolerant_cli import Cli, Command
 
-from . import cli_run, daemon_health, daemon_policy, event_writer, monitor_state, state_paths
+from . import cli_run, daemon_health, daemon_policy, event_writer, monitor_state, real_ports, state_paths
 from .daemon_loop import ConfigFatal, Daemon
 from .daemon_ports import Clock, Ports
 
@@ -58,17 +58,11 @@ class WaitingClock:
         self.stop.wait(seconds)
 
 
-def refuse_ports(_environ: Mapping[str, str], _fleet: str, _clock: Clock) -> Ports:
-    """Refuse to start: the herdr fleet reader and the board source are not built yet."""
-    raise FleetError("internal_error", "the fleet reader and the board source are not built yet, so the daemon "
-                     "cannot run against herdr", subject="ports")
-
-
 @dataclass
 class Process(cli_run.Process):
     """What the run reads from the process, and how the daemon's ports and its stop are made."""
 
-    ports: Callable[[Mapping[str, str], str, Clock], Ports] = refuse_ports
+    ports: Callable[[Mapping[str, str], str, Clock], Ports] = real_ports.build
     clock_for: Callable[[threading.Event, Callable[[], datetime]], Clock] = WaitingClock
     signals: bool = True
 

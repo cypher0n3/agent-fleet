@@ -184,6 +184,7 @@ remedy_codes:
 
 # The skip codes of a wake log entry (docs/specs/state-machines-agent-fleet.md#skip-codes).
 skip_codes:
+  - board_unreadable
   - captain_missing
   - captain_missing_backoff
   - captain_not_wakeable
@@ -214,6 +215,7 @@ wake_reason_codes:
 # The warning codes of a wake log entry (docs/specs/state-machines-agent-fleet.md#wake-log-warnings-and-alarms).
 wake_warning_codes:
   - compacting_unverified
+  - degraded
   - heartbeat_stale
   - hang_batched
   - pool_low

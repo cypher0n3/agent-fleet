@@ -8,9 +8,10 @@ import threading
 from agent_fleet_lib.locked_file import lock_path
 
 from . import support
-from .daemon_support import (READY, DaemonCase, FakeBoard, FakeReader, FakeSender, WORK, daemon_ports,
+from .daemon_support import (READY, DaemonCase, FakeBoard, FakeReader, FakeSender, WORK, daemon_ports, load,
                              fleet_monitor_cli, sent)
 
+real_ports = load("real_ports")
 POLICY = "tick_seconds: 60\ncaptains:\n  - name: captain\n"
 
 
@@ -72,10 +73,6 @@ class RunTests(ToolCase):
         (self.dir / "xdg" / "agent-fleet" / "fleets" / "demo" / "policy.yaml").write_text("x: 1\n", encoding="utf-8")
         self.assertEqual(self.tool("run", "--fleet", "demo").status, 16)
 
-    def test_without_real_ports_the_tool_refuses_to_start(self):
-        run = self.tool("run", "--fleet", "demo", ports=fleet_monitor_cli.refuse_ports)
-        self.assertEqual(run.status, 1, run.out)
-
     def test_a_term_signal_stops_the_loop_after_the_tick_and_restores_nothing_it_did_not_set(self):
         before = signal.getsignal(signal.SIGTERM)
         self.addCleanup(signal.signal, signal.SIGTERM, before)
@@ -96,11 +93,11 @@ class RunTests(ToolCase):
         self.assertEqual(self.stored()["daemon"]["state"], "stopped")
         self.assertEqual([item["reason"]["code"] for item in self.entries()], ["stopping"])
 
-    def test_the_default_process_uses_the_real_clock_and_refusing_ports(self):
+    def test_the_default_process_uses_the_real_clock_and_the_real_ports(self):
         process = fleet_monitor_cli.Process()
         self.assertTrue(process.signals)
         self.assertIsInstance(process.clock_for(threading.Event(), process.clock), fleet_monitor_cli.WaitingClock)
-        self.assertEqual(process.ports, fleet_monitor_cli.refuse_ports)
+        self.assertEqual(process.ports, real_ports.build)
 
 
 class StatusTests(ToolCase):

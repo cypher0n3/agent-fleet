@@ -39,7 +39,7 @@ WHOLE = {
 FIELDS = {
     ("fleet_agents", "seats"): frozenset({"session"}),
     ("event_log", "wakes"): frozenset({"state", "outcome"}),
-    ("event_log", "checks"): frozenset({"state", "outcome", "reset_outcome"}),
+    ("event_log", "checks"): frozenset({"state", "outcome", "flagged", "reset_outcome"}),
 }
 EXCLUDED = {"seats": frozenset({"session"})}
 DEGRADED_PREFIX = {"fleet_monitor": "fleet-monitor.", "fleet_notify": "notifier.", "seat_watch": "seat-watch."}

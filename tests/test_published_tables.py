@@ -22,7 +22,6 @@ STATE = re.compile(r"^- `(\w+)`:")
 
 
 PENDING = {
-    "alerts.ALERT": "agent-fleet",  # the spec marks `closed` final and also moves it to `damaged`
     "agent_lifecycle.LIFECYCLE": "agent-fleet", "trust.TRUST": "agent-fleet",
     "outcomes.SEND_OUTCOME": "herdr", "pending.SAVED_MESSAGE": "herdr", "handoff.DELIVERER": "herdr",
     "claims.CLAIM": "task-management",
@@ -60,7 +59,8 @@ def parse_machine(lines):
     """Return the published states, finals, waiting states, transitions, and entries of one section."""
     states, final, waiting, transitions, entries = [], set(), set(), set(), set()
     pending = []
-    for item in list_items(lines):
+    start = next((number for number, line in enumerate(lines) if line.startswith("The states are")), 0)
+    for item in list_items(lines[start:]):
         move = TRANSITION.match(item)
         if move:
             pending.append(tuple(NAME.findall(part) for part in move.groups()))
