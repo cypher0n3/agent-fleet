@@ -446,11 +446,10 @@ class Daemon:
                 {"code": "degraded", "subject": daemon_health.COMPONENT,
                  "message": "board unparsable, using last good copy"})
         record = work.record.setdefault("routine_duties", {"state": "idle", "last_wake_at": None})
+        was_due = record.get("state") == "due"
         choice = duties.tick(record, now, time_forms.parse(body["meta"]["created"]), captain, working,
                              policy.duties.seconds, policy.duties.delay_bound_seconds)
-        cadence = work.record.setdefault("cadence", {})
-        if choice.action == "delay" and cadence.get("duty_at") != choice.delayed["due_at"]:
-            cadence["duty_at"] = choice.delayed["due_at"]
+        if choice.action == "delay" and not was_due:
             work.events.append(("wake_delayed", captain, choice.delayed, None))
         reasons = [*given.reasons, *choice.reasons, *self._hang_reasons(work, policy, now)]
         if given.warnings:
@@ -539,6 +538,5 @@ class Daemon:
             work.record.setdefault("cadence", {})["hang_at"] = at
         if any(item["code"] == "routine_duties" for item in work.entry["reasons"]):
             duties.delivered(work.record["routine_duties"], now, captain)
-            work.record.setdefault("cadence", {})["duty_at"] = None
         if pending is not None:
             work.retired = (pending, work.entry["reasons"])

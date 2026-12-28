@@ -172,7 +172,6 @@ $defs:
         type: object
         additionalProperties: false
         properties:
-          duty_at: {$ref: "#/$defs/nullable_instant"}
           hang_at: {$ref: "#/$defs/nullable_instant"}
       duty_wakes:
         type: object

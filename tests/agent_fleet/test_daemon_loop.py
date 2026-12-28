@@ -237,7 +237,6 @@ class DutiesTests(DaemonCase):
                          ("delivered", "routine_duties"))
         duties = self.captain()["routine_duties"]
         self.assertEqual((duties["state"], duties["last_wake_at"]), ("idle", self.stamp()))
-        self.assertIsNone(self.captain()["cadence"]["duty_at"])
         self.tick(seconds=10)
         daemon.tick()
         self.assertEqual(self.entries()[-1]["reason"]["code"], "no_reason")

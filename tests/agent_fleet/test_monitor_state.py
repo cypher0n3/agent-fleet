@@ -33,7 +33,7 @@ FULL = {
         "backoff": {"lookup": {"delay_seconds": 60, "until": AT}, "send": {"delay_seconds": 30, "until": AT}},
         "pacing": {"last_wake_at": None, "wakes": [AT]}, "hold": {"reasons": ["work_pending"]},
         "dispatch": {"last_work_pending_at": None, "running_at_last_work_pending": 2},
-        "routine_duties": {"state": "due", "last_wake_at": None}, "cadence": {"duty_at": AT, "hang_at": None},
+        "routine_duties": {"state": "due", "last_wake_at": None}, "cadence": {"hang_at": None},
         "stuck": {"state": "counting", "draft_hash": "h", "ticks": 2, "card_key": None}}},
     "checks": {"captain:captain": {
         "scope": "captain", "subject": "captain", "state": "window_open", "trigger_reason": "work_pending",
