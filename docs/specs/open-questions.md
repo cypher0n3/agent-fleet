@@ -60,6 +60,8 @@ These choices fill a gap that the requirements leave, and each can change withou
 21. `absent` is an entry source and never a listed state, and the watch list's removal ends in the new final state `forgotten`.
 22. The one `delivery` event, with `data.recipient`, `data.outcome`, and optional `data.pool`, `data.alert`, and `data.topic`.
 23. The `ack` outcomes `read`, `acting`, `deferred`, and `declined` belong to a captain wake, and `acted`, `escalated`, and `none_needed` to a duty wake.
+24. The names of the TUI definition keys `ready`, `title`, `naming`, `quit`, and `trust`, with `trust.form` from `claude_json`, `codex_toml`, `grok_toml`, `cursor_marker`, and `trusted_list`, as [TUI Definitions](fleet-config.md#tui-definitions) defines them.
+25. The retryable error `template_unconfirmed`, exit `refused_retryable` (10), for a launch of a TUI that is not `verified`.
 
 ## Carried Material
 
