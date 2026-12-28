@@ -190,7 +190,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-BUD-003: A pool SHALL record its coordinators, members, models, and flags.
 - R-BUD-004: Budget rules SHALL live in one append-only record store with expiry shown and targets above 100 supported.
 - R-BUD-005: A record SHALL carry the operator's words as its source.
-- R-BUD-006: Only the quartermaster or the operator SHALL record, with money pools the operator's.
+- R-BUD-006: Only the quartermaster role holder (the admiral when no quartermaster is configured) or the operator SHALL record, with money pools the operator's.
 - R-BUD-007: Writing records SHALL follow the grant guard and the tolerant-input rules.
 - R-BUD-008: A pool's window SHALL carry the vendor's reset, with drift and early reset detected.
 - R-BUD-009: A stale or unknown meter SHALL be loud, never zero.

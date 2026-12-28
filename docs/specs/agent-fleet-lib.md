@@ -353,11 +353,11 @@ Lock states: `free`, `held`, `stale` (sidecar mode only), `breaking`; transition
 Traces To: R-LIB-064
 
 A long-running tool picks up changes to its policy and configuration files without a restart.
-It watches the files with the platform's file watches and coalesces a burst of change events into one reload after a short fixed quiet period; where watches are unavailable it polls each file's modification time and size at a fixed short interval instead.
+It checks each file's modification time and size once a second (the standard library has no portable file watch), and reloads once a changed file has stayed unchanged for one further check, so a burst of writes gives one reload.
 A reload reads and validates the whole new content first and applies it as one generation, so no reader sees a half-applied change.
 A file that fails validation changes nothing: the last good generation keeps running and the error is reported (a `degraded` condition and a log entry naming the file and the cause) until a later valid edit clears it.
 A setting that only takes effect at start (the schema marks it `restart_only`) is not applied; the tool reports it as pending a restart, naming the key, until the restart.
-A fixed quiet period and polling interval are not policy keys.
+The one-second check is not a policy key.
 
 ## State Machines
 
