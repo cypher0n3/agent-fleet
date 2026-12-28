@@ -1,8 +1,7 @@
 """The seat's `session` record in the monitor state file, the one field `fleet_agents` may write (R-STATE-057).
 
-The state file lets this tool change the `session` of a seat that exists. The tool cannot start a seat's record
-(`monitor_state.check_owner` refuses a second writer that adds a record, and a seat needs the watch's `state`), so
-a seat the watch has not recorded yet gets no session and the call says so by returning False.
+A seat the watch has not recorded yet is started here as `state: unknown` with its `session`, the one record this tool
+may start (`monitor_state.CREATED`); the watch takes over its other fields.
 """
 
 from __future__ import annotations
@@ -30,17 +29,11 @@ def read(config: FleetConfig, environ: Mapping[str, str], key: str) -> dict | No
     return None if seat is None else seat.get("session")
 
 
-def record(config: FleetConfig, process: object, key: str, state: str, session: str | None) -> bool:
-    """Store the session of the agent's seat; return False when the seat or the state file does not exist yet."""
-    path = state_paths.state_file(process.environ, config.fleet)
-    done: list[bool] = []
-
+def record(config: FleetConfig, process: object, key: str, state: str, session: str | None) -> None:
+    """Store the session of the agent's seat, starting the seat's record and the state file when they are missing."""
     def change(body: dict) -> None:
-        seat = body["seats"].get(_address(config, key))
-        if seat is not None:
-            seat["session"] = {"state": state, "id": session}
-            done.append(True)
+        seat = body["seats"].setdefault(_address(config, key), {"state": "unknown"})
+        seat["session"] = {"state": state, "id": session}
 
-    if path.is_file():
-        monitor_state.update(path, OWNER, change, time_forms.format_instant(process.clock()))
-    return bool(done)
+    monitor_state.update(state_paths.state_file(process.environ, config.fleet), OWNER, change,
+                         time_forms.format_instant(process.clock()))

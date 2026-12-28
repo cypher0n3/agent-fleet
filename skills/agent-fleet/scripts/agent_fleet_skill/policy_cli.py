@@ -1,0 +1,125 @@
+"""The command line of `fleet_monitor_policy.py`: `set`, `show`, and `watch add|remove|show`.
+
+Satisfies R-FLEET-020 (the policy changes only through this validating writer) and the policy tool of
+docs/specs/agent-fleet.md#fleet-monitor-daemon: `set` takes KEY VALUE pairs (or one KEY with `--file`) and writes all or
+nothing; `watch` is the one writer of the hang watch list (docs/specs/file-formats-agent-fleet.md#hang-watch-file).
+Both write under the file's lock with a backup of the old file, keeping the last `backups.keep` of them.
+The `--fleet` switch comes from `FLEET_MONITOR_FLEET` or the work root's `fleet` key when it is missing.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import TextIO
+
+from agent_fleet_lib import envelope, fleet_config, tolerant_cli
+from agent_fleet_lib.errors import UsageError
+from agent_fleet_lib.file_kinds import SCHEMA_VERSIONS
+from agent_fleet_lib.input_repair import CommandSpec, Field, fold
+from agent_fleet_lib.records import result_record
+from agent_fleet_lib.schema_lite import Schema
+from agent_fleet_lib.tolerant_cli import Command
+
+from . import backups, cli_run, event_writer, hang_watch_file, policy_edit, state_paths
+from .cli_run import Handled, Process
+
+KIND = "agent-fleet-policy"
+SCHEMA = Schema(KIND, SCHEMA_VERSIONS[KIND], {"type": "object", "required": ["schema", "kind"], "properties": {
+    "schema": {"const": SCHEMA_VERSIONS[KIND]}, "kind": {"const": KIND}}})
+WATCH_ACTIONS = ("add", "remove", "show")
+SYNONYMS = {"fleet_name": "fleet", "from_file": "file"}
+
+
+def _command(name: str, strings: str, positionals: str, summary: str, lists: str = "",
+             dry_run: bool = False) -> Command:
+    names = dict.fromkeys((*strings.split(), *lists.split(), "config", "fleet", *(["dry_run"] if dry_run else [])))
+    fields = tuple(Field(item) for item in names)
+    return Command(CommandSpec(name, fields, {key: value for key, value in SYNONYMS.items() if value in names},
+                               changes=name != "show"),
+                   frozenset({"dry_run"} if dry_run else ()), frozenset(lists.split()), tuple(positionals.split()),
+                   summary=summary)
+
+
+CLI = tolerant_cli.Cli((
+    _command("set", "file", "items", "Set KEY VALUE pairs of the policy, all or nothing", "items", True),
+    _command("show", "key", "key", "Show the policy, or one dotted key of it"),
+    _command("watch", "action captain target", "action captain target", "Add, remove, or show hang watch entries")))
+
+
+def _policy_file(environ: dict, fleet: str) -> Path:
+    return fleet_config.config_folder(environ) / "fleets" / fleet / "policy.yaml"
+
+
+def _keep(process: Process, fleet: str, notes: list[dict]) -> int:
+    return event_writer.limits_from_policy(process.environ, fleet, notes).keep
+
+
+def _set(given: dict, process: Process, fleet: str, notes: list[dict]) -> dict:
+    file = _policy_file(process.environ, fleet)
+    if given.get("file") is not None:
+        if len(given.get("items") or []) != 1:
+            raise UsageError("set --file takes exactly one KEY", subject="file")
+        pairs = [(given["items"][0], Path(str(given["file"])).read_text(encoding="utf-8"))]
+        values = {pairs[0][0]: pairs[0][1]}
+    else:
+        pairs = policy_edit.pairs(list(given.get("items") or []))
+        values = {key: policy_edit.value_of(text) for key, text in pairs}
+    changes: list[dict] = []
+    moment = process.clock()
+
+    def edit(body: dict) -> None:
+        changes.extend(policy_edit.set_key(body, key, value) for key, value in values.items())
+
+    if given.get("dry_run"):
+        edit(envelope.load(file, SCHEMA, notes))
+    else:
+        keep = _keep(process, fleet, notes)
+
+        def save(body: dict) -> None:
+            edit(body)
+            backups.make(file, "set", moment, keep)
+
+        envelope.update(file, SCHEMA, save, None, notes)
+    return {"result": result_record("unchanged" if given.get("dry_run") else "updated", "policy", fleet, str(file),
+                                    changes)}
+
+
+def _show(given: dict, process: Process, fleet: str, notes: list[dict]) -> dict:
+    body = envelope.load(_policy_file(process.environ, fleet), SCHEMA, notes)
+    key = given.get("key")
+    return {"key": key, "value": policy_edit.get_key(body, str(key))} if key else {"policy": body}
+
+
+def _watch(given: dict, process: Process, fleet: str, notes: list[dict]) -> dict:
+    action = fold(str(given.get("action") or ""))
+    if action not in WATCH_ACTIONS:
+        raise UsageError(f"watch ACTION is one of {', '.join(WATCH_ACTIONS)}", subject="action")
+    file = hang_watch_file.path(process.environ, fleet)
+    if action == "show":
+        captains = hang_watch_file.load(file)
+        captain = given.get("captain")
+        return {"captains": {key: items for key, items in captains.items()
+                             if captain is None or key.lower() == str(captain).lower()}}
+    if given.get("captain") is None or given.get("target") is None:
+        raise UsageError(f"watch {action} needs the CAPTAIN and the NAME or pane:ID", subject="captain")
+    changed = hang_watch_file.edit(file, action, str(given["captain"]), str(given["target"]), process.clock(),
+                                   _keep(process, fleet, notes))
+    return {"result": result_record("updated" if changed else "unchanged", "hang_watch", str(given["captain"]),
+                                    str(file), [{"field": action, "old": None, "new": str(given["target"])}]
+                                    if changed else [])}
+
+
+def handle(operation: tolerant_cli.Parsed, process: Process, extra: list[dict]) -> Handled:
+    """Run one operation and return its document."""
+    given = operation.arguments
+    notes = [*extra, *operation.notes]
+    fleet = state_paths.resolve_fleet(given.get("fleet"), process.environ, process.cwd, given.get("config"), notes)
+    handler = {"set": _set, "show": _show, "watch": _watch}[operation.command]
+    document = handler(given, process, fleet, notes)
+    return {**document, **({"notes": notes} if notes else {})}, []
+
+
+def main(argv: list[str] | None = None, stdout: TextIO | None = None, stderr: TextIO | None = None,
+         process: Process | None = None) -> int:
+    """Run the command line and return the exit status."""
+    return cli_run.main(CLI, handle, argv, stdout, stderr, process)

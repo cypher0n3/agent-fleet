@@ -217,6 +217,14 @@ class OwnerTests(unittest.TestCase):
         self.refuses("fleet_agents", lambda body: body["seats"].pop("worker1@demo"))
         self.refuses("fleet_agents", lambda body: body["seats"].update({"w2@demo": {"state": "ready"}}))
 
+    def test_the_agent_commands_may_start_a_seat_only_as_unknown_with_a_session(self):
+        session = {"state": "known", "id": "S1"}
+        self.allows("fleet_agents", lambda body: body["seats"].update(
+            {"w2@demo": {"state": "unknown", "session": session}}))
+        for record in ({"state": "unknown", "session": session, "pane": "w1:p1"}, {"state": "working"}):
+            self.refuses("fleet_agents", lambda body, record=record: body["seats"].update({"w2@demo": record}))
+        self.refuses("event_log", lambda body: body["wakes"].update({"w1": {"state": "x"}}))
+
     def test_the_degraded_conditions_are_split_by_component(self):
         def enter(prefix):
             return lambda body: body["degraded"].update({f"{prefix}.heartbeat_stale": {

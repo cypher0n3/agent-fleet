@@ -36,7 +36,7 @@ class RelaunchCase(LaunchCase):
         path = state_paths.state_file(self.env, "demo")
 
         def create(body):
-            body["seats"]["ada@demo"] = {"state": "ready"}
+            body["seats"].setdefault("ada@demo", {"state": "ready"})
 
         def record(body):
             body["seats"]["ada@demo"]["session"] = session
@@ -309,11 +309,11 @@ class LaunchAdditionsTests(RelaunchCase):
         self.run_launch()
         self.assertEqual(self.stored(), {"state": "unknown", "id": None})
 
-    def test_a_seat_the_watch_has_not_recorded_gets_no_session(self):
+    def test_a_seat_the_watch_has_not_recorded_is_started_as_unknown_with_its_session(self):
         path = state_paths.state_file(self.env, "demo")
-        monitor_state.update(path, "seat_watch", lambda body: None, time_forms.format_instant(self.now))
         self.assertEqual(self.run_launch()[0].status, 0)
-        self.assertEqual(monitor_state.load(path)["seats"], {})
+        self.assertEqual(monitor_state.load(path)["seats"],
+                         {"ada@demo": {"state": "unknown", "session": {"state": "unknown", "id": None}}})
 
     def test_the_trust_switch_on_a_launch_refuses_what_it_cannot_prove(self):
         (self.dir / ".claude.json").write_text(json.dumps({"projects": {}}), encoding="utf-8")
