@@ -62,6 +62,8 @@ These choices fill a gap that the requirements leave, and each can change withou
 23. The `ack` outcomes `read`, `acting`, `deferred`, and `declined` belong to a captain wake, and `acted`, `escalated`, and `none_needed` to a duty wake.
 24. The names of the TUI definition keys `ready`, `title`, `naming`, `quit`, and `trust`, with `trust.form` from `claude_json`, `codex_toml`, `grok_toml`, `cursor_marker`, and `trusted_list`, as [TUI Definitions](fleet-config.md#tui-definitions) defines them.
 25. The retryable error `template_unconfirmed`, exit `refused_retryable` (10), for a launch of a TUI that is not `verified`.
+26. Readiness counts `depends_on`: a task is ready when it is `pending` and each task it depends on is `done`, and `todos.py list --ready` is the one filter that decides it.
+27. A hang watch entry for a seat with no herdr name is the `pane` record, shown as `pane:<id>` on the command line, with its miss counter in the seat record keyed `pane:<id>@<fleet>`.
 
 ## Carried Material
 

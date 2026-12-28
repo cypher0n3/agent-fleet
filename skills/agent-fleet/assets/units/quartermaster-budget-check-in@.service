@@ -1,0 +1,8 @@
+[Unit]
+Description=Quartermaster budget check-in, hourly pace result, for fleet %i
+
+[Service]
+Type=oneshot
+# Exit 1 means a pool is stale or unknown; the result file says which, so it is not a failure of the unit.
+SuccessExitStatus=1
+ExecStart=/usr/bin/env python3 %h/.agents/skills/agent-fleet/scripts/fleet_budget.py check-in --fleet %i
