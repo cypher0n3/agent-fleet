@@ -214,8 +214,8 @@ When the seat's recorded start for the pane is a resume that id wins unless a la
 Session record (the seat's `session` in the monitor state; each case has exactly one last value, and no path leaves `pending` behind):
 
 - `agent stop` stores herdr's session when the kind trusts it, else the quit line's, else leaves the record unchanged.
-- `agent launch` stores `unknown` (no id) before the start only with `--clean` or when no id is known, replacing any older id; a known id is otherwise never overwritten before the start.
-- After ready, a launch stores the new id as `known` when the kind trusts herdr, else the value stays as it was before the start (the known id, or `unknown`); a launch that stops first (`needs_trust`, a ready timeout, a failed naming send, `agent_not_ready`) or fails any other way leaves the value it had before the start.
+- `agent launch` with no known id stores `unknown` (no id) before the start; with a known id, with or without `--clean`, it never writes before the start and keeps the id until the start is confirmed.
+- After ready, a launch stores the new id as `known` when the kind trusts herdr; otherwise a `--clean` launch stores `unknown` and any other launch leaves the value as it was; a launch that stops first (`needs_trust`, a ready timeout, a failed naming send, `agent_not_ready`) or fails any other way leaves the value it had before the start.
 - A launch refused before the start (a refusal in step 1 or 3, a dry run) changes nothing.
 - A relaunch, clean or resume, keeps the old id until its start is confirmed (ready and named); a clean relaunch then stores the new id as `known` when the kind trusts herdr, else `unknown`, and a resume stores the resumed id as `known`.
 - A relaunch whose start stops first or fails any other way keeps the old id; a `--session` id is not stored until the start is confirmed.
