@@ -234,6 +234,10 @@ class ListTest(CommandCase):
         self.assertEqual(self.ok("add", "Again", "--type", "note")["id"], "2026-05-04@frpar:1")
         self.assertEqual(self.ids(), ["2026-05-04@usnyc:1", "2026-05-04@usnyc:2", "2026-05-04@frpar:1"])
         self.assertEqual(self.ids("--date", "2026-05-04@usnyc")[0], "2026-05-04@usnyc:1")
+        refused = self.error("delete", "--log", "--date", "2026-05-04", "--force", status=2)
+        self.assertEqual(refused["code"], "usage")
+        self.assertIn("2026-05-04@usnyc", refused["message"])
+        self.assertIn("2026-05-04@frpar", refused["message"])
         gone = self.ok("delete", "2026-05-04@frpar:1", "2026-05-04@usnyc:1", "--force")
         self.assertEqual([item["title"] for item in gone["removed"]], ["Again", "Built the Harbor"])
 

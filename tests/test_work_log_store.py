@@ -121,8 +121,9 @@ class StoreTest(StoreCase):
         error = self.refused("entry_ambiguous", self.store.locate, Citation(Day(MONDAY), 1))
         self.assertEqual(error.candidates, ["2026-05-04@usnyc:1", "2026-05-04@frpar:1"])
         self.assertEqual(self.store.locate(Citation(Day(MONDAY, "frpar"), 1))[1]["title"], "Second")
-        error = self.refused("day_ambiguous", self.store.delete_day, Day(MONDAY))
-        self.assertEqual(sorted(error.candidates), ["2026-05-04@frpar", "2026-05-04@usnyc"])
+        error = self.refused("usage", self.store.delete_day, Day(MONDAY))
+        self.assertEqual(error.exit_code, 2)
+        self.assertIn("2026-05-04@frpar, 2026-05-04@usnyc", error.message)
         self.refused("timezone_unknown", self.store.set_zone, "Mars/Base")
 
     def test_missing_root_file_is_rebuilt_from_the_newest_folder(self) -> None:

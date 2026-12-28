@@ -11,7 +11,7 @@ from typing import TypeVar
 from zoneinfo import ZoneInfo
 
 from agent_fleet_lib import envelope, fileio, locked_file, records, repair_copy, schema_lite, time_forms, yaml_subset
-from agent_fleet_lib.errors import FleetError, remedy
+from agent_fleet_lib.errors import FleetError, UsageError, remedy
 
 from . import days, entries, zones
 from .days import Citation, Day, DayFile
@@ -275,8 +275,8 @@ class Store:
         if not found:
             raise FleetError("day_missing", f"There is no work log for {day}.", str(day))
         if len(found) > 1:
-            raise FleetError("day_ambiguous", f"{day} has more than one file.", str(day),
-                             candidates=[str(file.full_day) for file in found])
+            forms = ", ".join(sorted(str(file.full_day) for file in found))
+            raise UsageError(f"{day} has more than one file; name one of {forms} with --date.", str(day))
         self.zone(write=True)  # while the file is there to repair the root from
         with locked_file.locked(found[0].path):
             found[0].path.unlink(missing_ok=True)

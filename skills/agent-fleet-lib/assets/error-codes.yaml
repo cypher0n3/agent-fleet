@@ -74,9 +74,6 @@ codes:
   - code: date_in_future
     retryable: true
     exit: refused_retryable
-  - code: day_ambiguous
-    retryable: true
-    exit: refused_retryable
   - code: day_missing
     retryable: true
     exit: refused_retryable
