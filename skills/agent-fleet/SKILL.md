@@ -29,7 +29,7 @@ Find the tools by their installed path, never by a relative path.
 - Set a model or effort only for a TUI whose template for it is confirmed; the tool refuses the rest.
 - Leave the comments and key order of `fleet-config.yaml` alone; the tool keeps them.
 
-## What Is Running
+## What is Running
 
 - Run `fleet_agents.py agent check` to compare the map with herdr's agent list.
 - Fix a fault with the command the report gives; a `not_running` agent is information, and `--all` lists it.

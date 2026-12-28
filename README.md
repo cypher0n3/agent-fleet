@@ -15,7 +15,6 @@ The suite has five skills and one shared skill.
 ## Status
 
 The repository holds the requirements, the specification, and the first build of every skill.
-The `agent-fleet` skill text is still a draft, in `skills/agent-fleet/SKILL.md.draft`, until the owner approves it.
 Read the [documentation index](docs/README.md) to start.
 
 ## Development
