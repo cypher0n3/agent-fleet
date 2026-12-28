@@ -398,6 +398,26 @@ class AssemblyTests(DaemonCase):
         detect()
         self.assertEqual(file.stat().st_mtime_ns, after)
 
+    def test_the_work_root_variable_does_not_override_the_areas_the_policy_names(self):
+        other = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, other)
+        (other / "agents").mkdir()
+        (other / "agents" / "fleet-config.yaml").write_text(
+            "schema: 1\nkind: agent-fleet-config\nfleet: demo\nagents:\n  Scout: {purpose: x, tui: claude}\n",
+            encoding="utf-8")
+        document = {"captains": [{"name": "one", "work_area": str(self.dir)},
+                                 {"name": "two", "work_area": str(other)}, {"name": "three"}]}
+        default = fleet_config.load(None, self.env, self.dir)
+        configs = real_ports.captain_configs(self.env, "demo", document, default)
+        self.assertEqual({name: config.work_root for name, config in configs.items()},
+                         {"one": self.dir, "two": other, "three": self.dir})
+        rows = [{"name": "Scout", "agent": "claude", "pane_id": "w1:p1", "workspace_id": "w1"}]
+        kit = SimpleNamespace(runner=SimpleNamespace(HerdrRunner=lambda environ: None,
+                                                     list_agents=lambda runner: rows))
+        real_ports.detector(kit, self.env, "demo", [other], {"w1"}, self.clock)()
+        self.assertFalse(temp_agents.path(self.env).exists())
+        self.assertEqual(real_ports.work_config(self.env, "demo", self.dir / "x").work_root, self.dir)
+
     def test_the_work_start_is_the_first_captains_work_area_else_the_given_folder(self):
         self.assertEqual(real_ports.work_start(self.env, "demo", self.dir / "x"), self.dir / "x")
         self.policy.write_text("captains:\n  - name: one\n    work_area: /a\n  - name: two\n    work_area: /b\n",
@@ -441,11 +461,11 @@ class AssemblyTests(DaemonCase):
         self.assertEqual(real_ports.captain_workspaces(document), {"w1", "w2", "w3"})
 
     def test_the_cards_know_each_captains_work_area(self):
-        self.policy.write_text("captains:\n  - name: captain\n    work_area: /w\n  - name: other\n  - name: odd\n"
-                               "    work_area: 3\nwork:\n  todos: b.yaml\n", encoding="utf-8")
+        self.policy.write_text(f"captains:\n  - name: captain\n    work_area: {self.dir}\n  - name: other\n"
+                               "  - name: odd\n    work_area: 3\nwork:\n  todos: b.yaml\n", encoding="utf-8")
         with mock.patch("pathlib.Path.cwd", return_value=self.dir):
             ports = real_ports.assemble(self.env, "demo", self.clock, self.tool)
-        self.assertEqual(ports.escalation.cards.work_areas, {"captain": "/w"})
+        self.assertEqual(ports.escalation.cards.work_areas, {"captain": str(self.dir)})
 
     def test_the_default_build_finds_the_skills_from_the_running_tool(self):
         self.policy.write_text("work:\n  todos: b.yaml\n", encoding="utf-8")

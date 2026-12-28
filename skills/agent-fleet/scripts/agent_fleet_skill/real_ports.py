@@ -81,6 +81,19 @@ def work_areas(document: Mapping) -> dict[str, str]:
             if isinstance(item.get("work_area"), str)}
 
 
+def load_area(environ: Mapping[str, str], fleet: str, area: Path) -> fleet_config.FleetConfig:
+    """Return the configuration of the work root a policy's `work_area` is in; the work root variable names one root
+    for the whole host, so it does not override an area the policy names."""
+    kept = {key: value for key, value in environ.items() if key != fleet_config.WORK_ROOT_VARIABLE}
+    return fleet_config.load(None, kept, area, fleet)
+
+
+def work_config(environ: Mapping[str, str], fleet: str, cwd: Path) -> fleet_config.FleetConfig:
+    """Return the configuration of the first captain's work area, else of the root found from `cwd`."""
+    start = work_start(environ, fleet, cwd)
+    return fleet_config.load(None, environ, start, fleet) if start == cwd else load_area(environ, fleet, start)
+
+
 def work_start(environ: Mapping[str, str], fleet: str, cwd: Path) -> Path:
     """Return the folder to look for the work root from: the first captain's `work_area` in the fleet's policy, else
     `cwd`. A tool run from a unit starts in the home folder, so the policy says where the work is."""
@@ -100,8 +113,7 @@ def worker_workspaces(document: Mapping) -> dict[str, str]:
 def assemble(environ: Mapping[str, str], fleet: str, clock: Clock, tool_file: str | Path | None) -> Ports:
     """Return the real ports of `fleet`, the sibling skills found from the tool at `tool_file`."""
     document = policy_document(environ, fleet)
-    root = work_start(environ, fleet, Path.cwd())
-    config = fleet_config.load(None, environ, root, fleet)
+    config = work_config(environ, fleet, Path.cwd())
     boards, configs = boards_of(document), captain_configs(environ, fleet, document, config)
     config = fleet_view(config, configs.values())
     kit, herdr_scripts = load_kit(tool_file)
@@ -118,7 +130,7 @@ def assemble(environ: Mapping[str, str], fleet: str, clock: Clock, tool_file: st
                     HerdrSeatRestorer(kit, environ, root_agents(names, configs)),
                     TodosPool(TodosBoard(todos, board.board, environ, filters=PENDING),
                               [boards.get(name, board.board) for name in names]), capacity,
-                    detector=detector(kit, environ, fleet, areas_of(document, root),
+                    detector=detector(kit, environ, fleet, areas_of(document, config.work_root),
                                       captain_workspaces(document), clock))
     sender = HerdrSender(herdr_scripts, environ, fleet, config, configs=configs)
     return Ports(HerdrFleetReader(kit, environ), board, sender, clock,
@@ -128,7 +140,8 @@ def assemble(environ: Mapping[str, str], fleet: str, clock: Clock, tool_file: st
 
 
 def root_agents(names: list[str], configs: Mapping[str, fleet_config.FleetConfig]) -> dict[str, list[str]]:
-    """Return, for the first captain of each work root, the agents of that root's map, so each is restored once."""
+    """Return, for the first captain of each work root, the agents of that root's map. A root's agents are restored by
+    one captain; an agent in the maps of two roots is restored by each, since the maps are kept apart."""
     owners: dict[Path, str] = {}
     for name in names:
         owners.setdefault(configs[name].work_root, name)
@@ -162,8 +175,8 @@ def captain_configs(environ: Mapping[str, str], fleet: str, document: Mapping,
     """Return each captain's own configuration, read from the work root of its `work_area`; a captain with none has
     the default."""
     areas = work_areas(document)
-    return {item["name"]: fleet_config.load(None, environ, Path(areas[item["name"]]), fleet)
-            if item["name"] in areas else default for item in captains_of(document)}
+    return {item["name"]: load_area(environ, fleet, Path(areas[item["name"]])) if item["name"] in areas else default
+            for item in captains_of(document)}
 
 
 def detector(kit: Kit, environ: Mapping[str, str], fleet: str, areas: list[Path], scope: set[str],
@@ -178,7 +191,7 @@ def detector(kit: Kit, environ: Mapping[str, str], fleet: str, areas: list[Path]
     def detect() -> dict[str, str]:
         if not scope:
             return {}
-        found = [fleet_config.load(None, environ, area, fleet) for area in areas]
+        found = [load_area(environ, fleet, area) for area in areas]
         config = fleet_view(found[0], found[1:])
         rows = kit.runner.list_agents(runner)
         keep, refused = detected_agents.candidates(config, rows, scope)

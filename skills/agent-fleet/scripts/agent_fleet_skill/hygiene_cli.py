@@ -11,6 +11,7 @@ docs/specs/file-formats-agent-fleet.md#hygiene-result-file (`--result` replaces 
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TextIO
@@ -76,23 +77,30 @@ def caps(arguments: dict, process: Process) -> tuple[int, int]:
     return wanted[0], wanted[1]
 
 
-def _areas(arguments: dict, process: Process) -> list[Path]:
-    """Return the folders to count in: each distinct `work_area` of the fleet's captains, else the working folder."""
-    if not arguments.get("fleet"):
-        return [process.cwd]
-    try:
-        areas = real_ports.work_areas(real_ports.policy_document(process.environ, str(arguments["fleet"])))
-    except FleetError:
-        areas = {}
-    return [Path(area) for area in dict.fromkeys(areas.values())] or [process.cwd]
+def _areas(arguments: dict, process: Process) -> tuple[list[Path], Mapping[str, str]]:
+    """Return the folders to count in and the environment to read their configurations with.
+
+    With `--fleet` the folders are the distinct `work_area` of the fleet's captains, and the work root variable, which
+    names one root for the host, does not override them; otherwise the working folder is the one folder.
+    """
+    if arguments.get("fleet"):
+        try:
+            areas = real_ports.work_areas(real_ports.policy_document(process.environ, str(arguments["fleet"])))
+        except FleetError:
+            areas = {}
+        if areas:
+            return ([Path(area) for area in dict.fromkeys(areas.values())],
+                    {key: value for key, value in process.environ.items() if key != fleet_config.WORK_ROOT_VARIABLE})
+    return [process.cwd], process.environ
 
 
 def _count(operation: tolerant_cli.Parsed, process: Process) -> dict:
     arguments = operation.arguments
     branch_cap, worktree_cap = caps(arguments, process)
     rows = []
-    for area in _areas(arguments, process):
-        config = fleet_config.load(arguments.get("config"), process.environ, area, arguments.get("fleet"))
+    areas, environ = _areas(arguments, process)
+    for area in areas:
+        config = fleet_config.load(arguments.get("config"), environ, area, arguments.get("fleet"))
         for repository in hygiene_repos.repositories(config):
             branches, worktrees = hygiene_repos.count(process.seams.run, process.environ, repository)
             rows.append({"work_area": str(config.work_root), "repository": repository.name, "branches": branches,

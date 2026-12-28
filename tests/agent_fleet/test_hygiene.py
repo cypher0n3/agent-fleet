@@ -113,8 +113,7 @@ class Counting(HygieneCase):
         self.git = Git({"alpha": (3, 1), "beta": (25, 2), "gamma": (1, 1)})
         self.policy(f"captains:\n  - name: one\n    work_area: {self.root}\n  - name: two\n    work_area: {other}\n"
                     f"  - name: three\n    work_area: {self.root}\n")
-        env = {key: value for key, value in self.env.items() if key != "AGENT_WORK_ROOT"}
-        process = hygiene_cli.Process(env, Path(tempfile.gettempdir()), lambda: START, io.StringIO(),
+        process = hygiene_cli.Process(self.env, Path(tempfile.gettempdir()), lambda: START, io.StringIO(),
                                       lambda pane: None, seams=hygiene_cli.Seams(self.git))
         out = io.StringIO()
         hygiene_cli.main(["--fleet", "qm"], out, io.StringIO(), process)

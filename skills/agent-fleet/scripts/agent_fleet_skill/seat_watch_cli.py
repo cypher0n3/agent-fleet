@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TextIO
 
-from agent_fleet_lib import fleet_config, records, tolerant_cli
+from agent_fleet_lib import records, tolerant_cli
 from agent_fleet_lib.errors import FleetError, UsageError
 from agent_fleet_lib.input_repair import CommandSpec, Field
 from agent_fleet_lib.locked_file import locked
@@ -118,8 +118,7 @@ def _watch(operation: tolerant_cli.Parsed, process: Process, fleet: str) -> dict
     with _lock(folder, process.log):
         scope = load_scope(process.environ, fleet)
         herdr, lists = process.ports(process.environ, fleet)
-        config = fleet_config.load(None, process.environ, real_ports.work_start(process.environ, fleet, process.cwd),
-                                   fleet)
+        config = real_ports.work_config(process.environ, fleet, process.cwd)
 
         def emit(event: str, subject: str, data: dict, detail: str | None) -> None:
             event_writer.record(process.environ, fleet, process.clock(), (event, subject, f"seat-watch@{fleet}"),
