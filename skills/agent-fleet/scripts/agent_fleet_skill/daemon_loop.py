@@ -98,7 +98,7 @@ class Daemon:
         monitor_state.update(self.state, OWNER, change, at)
 
     def _log(self, entry: dict) -> None:
-        limit = self.policy.max_log_entries if self.policy else wake_log.DEFAULT_MAX_ENTRIES
+        limit = self.policy.keep.max_log_entries if self.policy else wake_log.DEFAULT_MAX_ENTRIES
         wake_log.append(self.folder, entry, limit)
 
     def _emit(self, at: datetime, event: str, subject: str, data: dict, detail: str | None = None) -> None:
@@ -201,6 +201,7 @@ class Daemon:
         warnings = [] if late is None else [{"code": "heartbeat_stale", "age_seconds": late}]
         warnings.extend({"code": "degraded", "subject": item["component"], "message": item["condition"]}
                         for item in body["degraded"].values())
+        warnings.extend(self._pool_low(policy))
         shared = Round(policy, now, warnings, self._hang(policy, now))
         for number, captain in enumerate(policy.captains):
             if self.stopped():
@@ -208,6 +209,17 @@ class Daemon:
                 break
             self._cycle(captain, seen.get(captain), shared)
         return self._finish(policy, now, 0)
+
+    def _pool_low(self, policy: Policy) -> list[dict]:
+        """Return the `pool_low` warning when fewer than `evergreen.min_units` pool units are unstarted."""
+        pool, limit = self.ports.upkeep.pool, policy.keep.evergreen_min_units
+        if pool is None:
+            return []
+        try:
+            count = pool.unstarted()
+        except BoardUnreadable:
+            return []
+        return [{"code": "pool_low", "count": count, "limit": limit}] if count < limit else []
 
     def _restore(self, policy: Policy, now: datetime) -> None:
         """Give each captain's seats back the names they lost; what was done is owed to the captain's next wake."""

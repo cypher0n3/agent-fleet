@@ -2,7 +2,7 @@
 
 Satisfies R-STATE-018 (the loop reads `tick_seconds`, `prompting.cooldown_seconds`, `prompting.max_prompts_per_hour`,
 `prompting.duty_seconds`, `prompting.check_in_delay_bound_seconds`, `prompting.wake_file_ttl_seconds`,
-`prompting.wake_file_retention_days`, `log.max_entries`, and the captains' names) and
+`prompting.wake_file_retention_days`, `log.max_entries`, `evergreen.min_units`, and the captains' names) and
 docs/specs/agent-fleet.md#fleet-monitor-daemon (an invalid policy is config-fatal at start and a degraded condition
 on a reload). The policy tool belongs to another unit and validates the whole file; this reads only these keys.
 """
@@ -15,7 +15,7 @@ from agent_fleet_lib import fleet_config, yaml_subset
 
 from . import hang_watch
 from .daemon_loop import PolicyInvalid
-from .daemon_ports import Duties, NoIdle, Pacing, Policy
+from .daemon_ports import Duties, Keeping, NoIdle, Pacing, Policy
 
 
 def _integer(source: object, keys: tuple[str, ...], default: int | None) -> int | None:
@@ -57,7 +57,8 @@ def read(environ: Mapping[str, str], fleet: str) -> Policy:
              and isinstance(item.get("admiral_inbox"), str)}),
         duties=Duties(_integer(document, ("prompting", "duty_seconds"), defaults.duties.seconds),
                       _integer(document, ("prompting", "check_in_delay_bound_seconds"), None)),
-        max_log_entries=_integer(document, ("log", "max_entries"), defaults.max_log_entries),
+        keep=Keeping(_integer(document, ("log", "max_entries"), defaults.keep.max_log_entries),
+                     _integer(document, ("evergreen", "min_units"), defaults.keep.evergreen_min_units)),
         captains=names, hang=hang_watch.Settings(
             stall_seconds=_integer(document, ("stall", "seconds"), defaults.hang.stall_seconds),
             miss_ticks=_integer(document, ("hang_watch", "miss_ticks"), defaults.hang.miss_ticks),

@@ -57,13 +57,21 @@ class NoIdle:
 
 
 @dataclass(frozen=True)
+class Keeping:
+    """What the daemon keeps: the entries of the wake log, and the unstarted pool units of the board."""
+
+    max_log_entries: int = 2000
+    evergreen_min_units: int = 3
+
+
+@dataclass(frozen=True)
 class Policy:
     """The policy values the loop reads: the tick, the pacing limits, the duties cadence, and the captains."""
 
     tick_seconds: int = 60
     pacing: Pacing = Pacing()
     duties: Duties = Duties()
-    max_log_entries: int = 2000
+    keep: Keeping = Keeping()
     captains: tuple[str, ...] = ()
     hang: hang_watch.Settings = hang_watch.Settings()
     no_idle: NoIdle = NoIdle()
@@ -214,6 +222,13 @@ class Escalation:
     cards: Cards
 
 
+class Pool(Protocol):
+    """Counts the evergreen pool units of the board; raises `BoardUnreadable` when the board cannot be read."""
+
+    def unstarted(self) -> int:
+        """Return the number of open pool tasks that have no assignee."""
+
+
 class Clock(Protocol):
     """Time and sleeping, so a test runs the loop without waiting."""
 
@@ -226,11 +241,13 @@ class Clock(Protocol):
 
 @dataclass(frozen=True)
 class Upkeep:
-    """The daemon's housekeeping ports: the notifier's findings, the wake file tidy, and the seat name restore."""
+    """The daemon's housekeeping ports: the notifier's findings, the wake file tidy, the seat name restore, and the
+    evergreen pool count."""
 
     notifier: Callable[[], Found] | None = None
     tidier: Tidier | None = None
     restorer: Restorer | None = None
+    pool: Pool | None = None
 
 
 @dataclass(frozen=True)

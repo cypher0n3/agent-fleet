@@ -22,6 +22,7 @@ from .escalation_ports import DecisionCards, TodosEvidence
 from .herdr_ports import HerdrFleetReader, HerdrSender, load_kit
 from .herdr_restore import HerdrSeatRestorer
 from .herdr_watch import HerdrWatcher
+from .pool_board import PENDING, TodosPool
 from .wake_files import WakeTidy
 from .watch_list import FileLists
 
@@ -76,7 +77,8 @@ def assemble(environ: Mapping[str, str], fleet: str, clock: Clock, tool_file: st
     cards = DecisionCards(require_skill("decision-log", tool_file) / "decision_log.py", environ, fleet,
                           work_areas(document))
     escalation = Escalation(TodosEvidence(todos, board.board, environ), cards)
-    upkeep = Upkeep(None, WakeTidy(config, fleet), HerdrSeatRestorer(kit, environ, names, config.agents))
+    upkeep = Upkeep(None, WakeTidy(config, fleet), HerdrSeatRestorer(kit, environ, names, config.agents),
+                    TodosPool(TodosBoard(todos, board.board, environ, filters=PENDING)))
     return Ports(HerdrFleetReader(kit, environ), board, HerdrSender(herdr_scripts, environ, fleet, config), clock,
                  watcher=watcher, escalation=escalation, upkeep=upkeep)
 
