@@ -62,12 +62,13 @@ class FakeSender:
     """Sends nothing: it answers each send with the next report the test queued, and records what it was asked."""
 
     def __init__(self, reports=()):
-        self.reports, self.sent, self.swept = list(reports), [], []
+        self.reports, self.sent, self.swept, self.bodies = list(reports), [], [], []
         self.reminders, self.notes, self.note_error = [], [], None
 
-    def send(self, captain, reasons, moment, retry_id=None, reminder=""):
+    def send(self, captain, reasons, moment, retry_id=None, reminder="", body=None):
         """Record the send and return the next report."""
         self.sent.append((captain, reasons, retry_id, moment))
+        self.bodies.append(body)
         self.reminders.append(reminder)
         return self.reports.pop(0)
 
@@ -195,6 +196,9 @@ class DaemonCase(EventCase):
 
     stop = False
     found = None
+    tidier = None
+    restorer = None
+    pool = None
     watcher = None
     escalation = None
     duties_due = False
@@ -220,8 +224,9 @@ class DaemonCase(EventCase):
 
     def daemon(self):
         """Return a daemon over the current fakes."""
-        ports = daemon_ports.Ports(self.reader, self.board, self.sender, self.clock, self.found, self.watcher,
-                                   self.escalation)
+        upkeep = daemon_ports.Upkeep(self.found, self.tidier, self.restorer, self.pool)
+        ports = daemon_ports.Ports(self.reader, self.board, self.sender, self.clock, self.watcher, self.escalation,
+                                   upkeep)
         return daemon_loop.Daemon(self.folder, lambda: self.policy, ports, self.emit, lambda: self.stop)
 
     def entries(self):

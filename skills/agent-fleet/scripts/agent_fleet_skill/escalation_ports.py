@@ -27,6 +27,7 @@ from agent_fleet_lib import yaml_subset
 from .herdr_ports import Run, system_run
 
 OPTIONS = ("Inspect it", "Leave it")  # the pair every card has unless it words its own
+REASON = "The daemon keeps checking and closes this card itself when the cause clears."
 
 
 class DecisionCards:
@@ -37,30 +38,43 @@ class DecisionCards:
         self.script, self.environ, self.fleet, self.work_areas, self.run = script, environ, fleet, work_areas, run
         self.sender = f"fleet-monitor@{fleet}"
 
-    def _call(self, captain: str, command: list[str]) -> str | None:
+    def _ask(self, captain: str, command: list[str]) -> tuple[str | None, dict]:
+        """Run the decision log tool for `captain`; return the error text or None, and the answer document."""
         area = self.work_areas.get(captain)
         if area is None:
-            return f"the policy gives {captain} no work_area, so its decision log cannot be found"
+            return f"the policy gives {captain} no work_area, so its decision log cannot be found", {}
         environ = {key: value for key, value in self.environ.items() if key != "DECISION_LOG_FILE"}
         environ["AGENT_WORK_ROOT"] = area
         argv = [sys.executable, str(self.script), *command, "--by", self.sender, "--strict", "--fleet", self.fleet]
         status, out = self.run(argv, None, environ)
-        return None if not status else (out.strip() or f"decision_log.py exited {status}")
+        if status:
+            return out.strip() or f"decision_log.py exited {status}", {}
+        try:
+            document = yaml_subset.loads(out)
+        except yaml_subset.YamlError:
+            document = {}
+        return None, document if isinstance(document, dict) else {}
+
+    def open_card(self, captain: str, key: str, question: str, reason: str = REASON,
+                  options: tuple[str, str] | tuple = ()) -> tuple[str | None, bool]:
+        """Open the card of `key`, or find it open already; return the error text or None, and whether it is new."""
+        add = ["add", question, *(part for text in options or OPTIONS for part in ("--option", text)),
+               "--recommend", "A", "--reason", reason, "--key", key, "--requester", self.sender]
+        error, document = self._ask(captain, add)
+        return error, document.get("created") is True
+
+    def close_card(self, captain: str, key: str, reason: str) -> tuple[str | None, bool]:
+        """Close the open card of `key`; return the error text or None, and whether a card was closed."""
+        error, document = self._ask(captain, ["close", "--key", key, "--reason", reason])
+        return error, bool(document.get("closed"))
 
     def open(self, captain: str, key: str, question: str, options: tuple[str, str] | tuple = ()) -> str | None:
-        """Open the card of `key`, or find it open already; return None, or the error text.
-
-        Option A is the recommended one. No `--default` is passed: a card has no stored silent default (R-STATE-050).
-        """
-        add = ["add", question, *(part for text in options or OPTIONS for part in ("--option", text)),
-               "--recommend", "A",
-               "--reason", "The daemon keeps checking and closes this card itself when the cause clears.",
-               "--key", key, "--requester", self.sender]
-        return self._call(captain, add)
+        """Open the card of `key`, or find it open already; return None, or the error text."""
+        return self.open_card(captain, key, question, options=options)[0]
 
     def close(self, captain: str, key: str, reason: str) -> str | None:
         """Close the open card of `key`; return None, or the error text."""
-        return self._call(captain, ["close", "--key", key, "--reason", reason])
+        return self.close_card(captain, key, reason)[0]
 
 
 class TodosEvidence:

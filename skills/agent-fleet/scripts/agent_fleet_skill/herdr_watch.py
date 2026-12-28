@@ -50,6 +50,22 @@ def kind_of(settings: Mapping | None) -> Kind:
     return Kind(settings.get("verified") is True, ignore, blocked)
 
 
+class Runs(Protocol):
+    """The part of the herdr skill's runner that reads a control command's result."""
+
+    def run(self, argv: list[str]) -> dict:
+        """Run a herdr control command and return its parsed result."""
+
+
+def pane_at_shell(runner: Runs, pane: str) -> bool | None:
+    """Return whether the pane's foreground process group is its shell, or None when herdr cannot say."""
+    try:
+        info = runner.run(["pane", "process-info", "--pane", pane])["result"]["process_info"]
+        return info["foreground_process_group_id"] == info["shell_pid"]
+    except (FleetError, KeyError, TypeError):
+        return None
+
+
 class HerdrWatcher:
     """Scans a captain's worker workspace through the herdr skill's runner."""
 
@@ -75,13 +91,6 @@ class HerdrWatcher:
         try:
             return self.runner.read_text(["pane", "read", pane, "--source", "recent-unwrapped", "--lines", TAIL_LINES])
         except FleetError:
-            return None
-
-    def _at_shell(self, pane: str) -> bool | None:
-        try:
-            info = self.runner.run(["pane", "process-info", "--pane", pane])["result"]["process_info"]
-            return info["foreground_process_group_id"] == info["shell_pid"]
-        except (FleetError, KeyError, TypeError):
             return None
 
     def scan(self, captain: str, listed: list[str], panes: list[str]) -> Scan:
@@ -110,5 +119,6 @@ class HerdrWatcher:
             pane = row["pane_id"]
             tail = self._tail(pane) if pane in panes and pane not in shown else None
             if tail is not None:
-                bare[pane] = Sighting(pane, str(row.get("agent_status", "unknown")), None, tail, self._at_shell(pane))
+                shell = pane_at_shell(self.runner, pane)
+                bare[pane] = Sighting(pane, str(row.get("agent_status", "unknown")), None, tail, shell)
         return Scan(agents, elsewhere, bare)

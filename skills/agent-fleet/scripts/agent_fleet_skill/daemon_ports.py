@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Protocol
 
-from . import hang_watch
+from . import hang_watch, seat_restore
 from .duty_schedule import Duty
 from .notifier_health import Found
 from .wakes import Composed
@@ -50,11 +50,14 @@ class Duties:
 
 @dataclass(frozen=True)
 class Pacing:
-    """The wake pacing: the cooldown, the hourly cap, and the ticks an unchanged draft is held before a card."""
+    """The wake pacing: the cooldown, the hourly cap, the ticks an unchanged draft is held before a card, and the
+    seconds an unread wake file lives and the days a read one is kept."""
 
     cooldown_seconds: int = 300
     max_prompts_per_hour: int = 6
     stuck_input_ticks: int = 5
+    wake_file_ttl_seconds: int = 86400
+    wake_file_retention_days: int = 7
 
 
 @dataclass(frozen=True)
@@ -68,13 +71,21 @@ class NoIdle:
 
 
 @dataclass(frozen=True)
+class Keeping:
+    """What the daemon keeps: the entries of the wake log, and the unstarted pool units of the board."""
+
+    max_log_entries: int = 2000
+    evergreen_min_units: int = 3
+
+
+@dataclass(frozen=True)
 class Policy:
     """The policy values the loop reads: the tick, the pacing limits, the duties cadence, and the captains."""
 
     tick_seconds: int = 60
     pacing: Pacing = Pacing()
     duties: Duties = Duties()
-    max_log_entries: int = 2000
+    keep: Keeping = Keeping()
     captains: tuple[str, ...] = ()
     hang: hang_watch.Settings = hang_watch.Settings()
     no_idle: NoIdle = NoIdle()
@@ -104,8 +115,19 @@ class Reasons:
 
 
 @dataclass(frozen=True)
+class Body:
+    """What a wake says beyond its reasons: the draft text, and how long an unread wake file lives."""
+
+    text: str = ""
+    ttl_seconds: int = 86400
+
+
+@dataclass(frozen=True)
 class SendReport:
-    """What the sender reports: the outcome of the send and its fields, and the composed wake that was sent."""
+    """What the sender reports: the outcome of the send and its fields, and the composed wake that was sent.
+
+    A wake file the sender deleted, because nothing was delivered, is no longer in `composed.file`.
+    """
 
     outcome: str
     composed: Composed | None = None
@@ -134,10 +156,10 @@ class Sender(Protocol):
     """Sends one wake to a captain and drops saved messages."""
 
     def send(self, captain: str, reasons: list[dict], moment: datetime, retry_id: str | None = None,
-             reminder: str = "") -> SendReport:
+             reminder: str = "", body: Body = Body()) -> SendReport:
         """Compose the wake for these reasons and send it, under `retry_id` when an uncertain send is retried.
 
-        A non-empty `reminder` is added to the wake's text.
+        A non-empty `reminder` is added to the wake's text, and `body` is the rest of what the wake says.
         """
 
     def notify(self, admiral: str, text: str) -> str | None:
@@ -161,6 +183,27 @@ class Watcher(Protocol):
 
     def drop(self, captain: str, name: str) -> str | None:
         """Remove a name from the watch list; return None when done, else the error text."""
+
+
+class Tidier(Protocol):
+    """Tidies a captain's inbox of the wake files this daemon wrote."""
+
+    def tidy(self, captain: str, moment: datetime, wakes: dict, delivered_at: str | None,
+             retention_days: int) -> list[tuple[str, str]]:
+        """Move the expired and superseded unread wake files to `read/` and delete the read ones past retention.
+
+        A file a record of `wakes` protects stays. Return `(wake id, reason)` for each file moved.
+        """
+
+
+class Restorer(Protocol):
+    """Gives a seat back the herdr name it lost."""
+
+    def restore(self, captain: str, listed: list[str], anchors: dict) -> seat_restore.Restoration:
+        """Anchor the captain's seats in `anchors`, rename the unnamed seat of each lost name, and say what was done.
+
+        Raise `HerdrDown` when herdr cannot be read.
+        """
 
 
 class Evidence(Protocol):
@@ -212,6 +255,13 @@ class Escalation:
     alerts: Alerts | None = None
 
 
+class Pool(Protocol):
+    """Counts the evergreen pool units of the board; raises `BoardUnreadable` when the board cannot be read."""
+
+    def unstarted(self) -> int:
+        """Return the number of open pool tasks that have no assignee."""
+
+
 class Clock(Protocol):
     """Time and sleeping, so a test runs the loop without waiting."""
 
@@ -223,13 +273,24 @@ class Clock(Protocol):
 
 
 @dataclass(frozen=True)
+class Upkeep:
+    """The daemon's housekeeping ports: the notifier's findings, the wake file tidy, the seat name restore, and the
+    evergreen pool count."""
+
+    notifier: Callable[[], Found] | None = None
+    tidier: Tidier | None = None
+    restorer: Restorer | None = None
+    pool: Pool | None = None
+
+
+@dataclass(frozen=True)
 class Ports:
-    """Everything the daemon reaches outside itself: herdr, the board, the sender, the clock, and the notifier."""
+    """Everything the daemon reaches outside itself: herdr, the board, the sender, the clock, and the housekeeping."""
 
     reader: FleetReader
     board: Board
     sender: Sender
     clock: Clock
-    notifier: Callable[[], Found] | None = None
     watcher: Watcher | None = None
     escalation: Escalation | None = None
+    upkeep: Upkeep = Upkeep()

@@ -366,7 +366,7 @@ class HealthTests(DaemonCase):
         self.assertEqual(entry["warnings"][0]["code"], "degraded")
 
     def test_the_wake_log_rotates_at_the_policy_limit(self):
-        self.policy = daemon_ports.Policy(max_log_entries=2, captains=("captain",))
+        self.policy = daemon_ports.Policy(keep=daemon_ports.Keeping(2), captains=("captain",))
         self.board.given = {}
         daemon = self.started()
         for _ in range(3):

@@ -73,8 +73,11 @@ class Draft:
 
 
 def compose(paths: inbox.Paths, moment: datetime, sender: str, recipient: str, draft: Draft,
-            taken: Container[str] = ()) -> Composed:
+            taken: Container[str] = (), wake_id: str | None = None) -> Composed:
     """Allocate the wake id and render the wake; a body over 2000 characters becomes a file in the inbox.
+
+    A retry passes the `wake_id` of the wake it repeats: the id is kept, and a file already written under it is
+    pointed to again and never rewritten (R-FMT-013).
 
     The first line is `WAKE: <reasons>` and the second `Wake id: <id>`. A long wake is written as `<id>.md` with the
     kind `wake`, an `expires` time, and the reasons, and the text to send is the pointer
@@ -82,14 +85,16 @@ def compose(paths: inbox.Paths, moment: datetime, sender: str, recipient: str, d
     """
     reasons = draft.reasons
     tokens = ", ".join(token(item) for item in reasons)
-    wake_id = inbox.allocate(paths, moment, sender, reasons[0]["code"] if reasons else None, taken)
+    wake_id = wake_id or inbox.allocate(paths, moment, sender, reasons[0]["code"] if reasons else None, taken)
     body = f"WAKE: {tokens}\nWake id: {wake_id}\n{draft.text}"
     if len(body) <= INLINE_LIMIT:
         return Composed(wake_id, "inline", None, body, reasons)
     front = {"message_kind": "wake", "from": f"{sender}@{recipient.partition('@')[2]}", "to": recipient,
              "sent": time_forms.format_instant(moment), "subject": f"WAKE: {tokens}",
              "expires": time_forms.format_instant(moment + timedelta(seconds=draft.ttl_seconds)), "reasons": reasons}
-    path = inbox.write_with_id(paths, wake_id, front, body)
+    path = paths.inbox / f"{wake_id}.md"
+    if not path.exists():
+        path = inbox.write_with_id(paths, wake_id, front, body)
     return Composed(wake_id, "file", path, f"WAKE {path}: {tokens}; wake={wake_id}", reasons)
 
 

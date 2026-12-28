@@ -17,11 +17,14 @@ from agent_fleet_lib.errors import FleetError
 from agent_fleet_lib.skill_loader import require_skill
 
 from .board_source import TodosBoard
-from .daemon_ports import Clock, Escalation, Ports
+from .daemon_ports import Clock, Escalation, Ports, Upkeep
 from .duty_alerts import AlertFiles
 from .escalation_ports import DecisionCards, TodosEvidence
 from .herdr_ports import HerdrFleetReader, HerdrSender, load_kit
+from .herdr_restore import HerdrSeatRestorer
 from .herdr_watch import HerdrWatcher
+from .pool_board import PENDING, TodosPool
+from .wake_files import WakeTidy
 from .watch_list import FileLists
 
 
@@ -70,14 +73,16 @@ def assemble(environ: Mapping[str, str], fleet: str, clock: Clock, tool_file: st
     todos = require_skill("task-management", tool_file) / "todos.py"
     board = TodosBoard(todos, board_path(document, config), environ)
     lists = FileLists(environ, fleet, Path(__file__).parents[1] / "fleet_monitor_policy.py")
-    watcher = HerdrWatcher(kit, environ, worker_workspaces(document), config.tuis,
-                           [item["name"] for item in captains_of(document)], lists)
+    names = [item["name"] for item in captains_of(document)]
+    watcher = HerdrWatcher(kit, environ, worker_workspaces(document), config.tuis, names, lists)
     cards = DecisionCards(require_skill("decision-log", tool_file) / "decision_log.py", environ, fleet,
                           work_areas(document))
     alerts = AlertFiles(fleet, clock.now)
     escalation = Escalation(TodosEvidence(todos, board.board, environ), cards, alerts)
+    upkeep = Upkeep(None, WakeTidy(config, fleet), HerdrSeatRestorer(kit, environ, names, config.agents),
+                    TodosPool(TodosBoard(todos, board.board, environ, filters=PENDING)))
     return Ports(HerdrFleetReader(kit, environ), board, HerdrSender(herdr_scripts, environ, fleet, config), clock,
-                 watcher=watcher, escalation=escalation)
+                 watcher=watcher, escalation=escalation, upkeep=upkeep)
 
 
 def build(environ: Mapping[str, str], fleet: str, clock: Clock) -> Ports:

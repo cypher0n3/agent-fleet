@@ -11,8 +11,10 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 
+from agent_fleet_lib.errors import FleetError
 from agent_fleet_lib.machine_tables import POOL_UNIT, TASK
 
+POOL_TAG = "pool"
 NOTIONAL_TAG = "notional"
 BUDGET_PREFIX = "budget:"
 STARTED = ("in_progress", "in_review")
@@ -51,6 +53,20 @@ def state(task: Mapping) -> str:
     else:
         found = "assigned" if assignee_name(task) else "unstarted"
     return POOL_UNIT.require_known(found)
+
+
+def is_unstarted(task: Mapping) -> bool:
+    """Return whether the task is an unstarted evergreen pool unit: tagged `pool`, `pending`, and unassigned.
+
+    A task with malformed tags, or with a status outside the closed list, is not counted.
+    """
+    tags, malformed = tags_of(task)
+    if malformed or POOL_TAG not in tags:
+        return False
+    try:
+        return state(task) == "unstarted"
+    except FleetError:
+        return False
 
 
 def share(task: Mapping, pool: str, is_local: Callable[[str | None], bool]) -> str | None:

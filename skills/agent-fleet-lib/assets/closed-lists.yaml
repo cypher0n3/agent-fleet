@@ -432,6 +432,7 @@ wake_warning_codes:
   - hang_batched
   - pool_low
   - seat_fix
+  - seat_name_restored
   - seat_name_unrestored
   - tail_unreadable
   - watch_drop
