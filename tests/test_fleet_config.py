@@ -279,7 +279,7 @@ class CallerTests(Base):
         self.tracked("fleet: atlas\nkinds:\n  claude:\n    command: c\n")
         notes = []
         config = fc.load(None, self.env, self.work, notes=notes)
-        self.assertEqual((config.tuis, [(n["step"], n["from"], n["to"]) for n in notes if "step" in n]),
+        self.assertEqual((config.tuis, [(n["step"], n["from"], n["to"]) for n in notes if "from" in n]),
                          ({"claude": {"command": "c"}}, [("key_synonym", "kinds", "tuis")]))
         self.tracked("agents:\n  ada:\n    purpose: " + "x" * 301 + "\n    tui: claude\n")
         with self.assertRaises(FleetError):
@@ -298,7 +298,7 @@ class CallerTests(Base):
     def test_the_type_comes_from_the_installed_definitions_by_default(self):
         folder = self.top / "defs"
         folder.mkdir()
-        (folder / "coder.md").write_text("x")
+        (folder / "coder.md").write_text("---\nname: coder\n---\n")
         config = self.config(f"fleet: atlas\nagent_types:\n  source: {folder}\n")
         self.assertEqual(caller.identify(config, self.work / "agents" / "ada").type, "coder")
         self.error("agent_type_unknown", caller.identify, config, self.work / "agents" / "peer1")

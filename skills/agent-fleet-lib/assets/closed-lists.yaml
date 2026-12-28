@@ -73,6 +73,7 @@ repair_steps:
   - close_match
   - default_filled
   - derived
+  - key_order
   - key_synonym
   - null_stripped
   - punctuation_strip

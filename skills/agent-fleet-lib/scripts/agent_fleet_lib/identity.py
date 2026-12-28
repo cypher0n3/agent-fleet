@@ -13,11 +13,13 @@ from dataclasses import dataclass
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
+from . import yaml_subset
 from .address import check_name, format_address, parse_address
 from .closed_lists import BUILTIN_TYPES, RESERVED_NAMES
 from .errors import FleetError, UsageError
 from .file_repair import repair_document
 from .input_repair import fold
+from .records import note
 
 RECORD_KEYS = ("name", "fleet", "type", "tui")
 TUI_PATTERN = re.compile(r"[a-z][a-z0-9_-]{0,31}")
@@ -36,14 +38,44 @@ def definitions_folder(skills_root: Path, configured: str | None = None) -> Path
     return Path(configured) if configured else skills_root.parent / DEFAULT_SOURCE_FOLDER
 
 
-def definitions_source(folder: Path) -> TypeSource:
-    """Return a source that lists the agent types defined in `folder`, one per `<type>.md` file stem."""
+def _front_matter(path: Path) -> dict | None:
+    """Return the YAML front matter between the `---` lines at the top of a file, or None when it has none."""
+    lines = path.read_text(encoding="utf-8").splitlines()
+    if not lines or lines[0].strip() != "---":
+        return None
+    for end, line in enumerate(lines[1:], 1):
+        if line.strip() == "---":
+            try:
+                block = yaml_subset.loads("\n".join(lines[1:end]) + "\n")
+            except yaml_subset.YamlError:
+                return None
+            return block if isinstance(block, dict) else None
+    return None
+
+
+def definitions_source(folder: Path, notes: list[dict] | None = None) -> TypeSource:
+    """Return a source that lists the agent types defined in `folder`.
+
+    A type is a `<type>.md` file whose YAML front matter has `name` equal to the file stem (owner ruling Q-TYPESRC).
+    A file with no front matter, such as `README.md`, is ignored. A file whose `name` differs from its stem is
+    skipped, with a `source_ignored` note appended to `notes`.
+    """
 
     def read() -> list[str]:
         if not folder.is_dir():
             raise FleetError("agent_types_unavailable", f"the agent definitions folder {folder} does not exist",
                              subject=str(folder))
-        return sorted(path.stem for path in folder.glob("*.md"))
+        types = []
+        for path in sorted(folder.glob("*.md")):
+            matter = _front_matter(path)
+            if matter is None:
+                continue
+            if matter.get("name") == path.stem:
+                types.append(path.stem)
+            elif notes is not None:
+                notes.append({**note("source_ignored", file=str(path)),
+                              "what": f"its name {matter.get('name')!r} is not its file stem"})
+        return types
 
     return read
 
