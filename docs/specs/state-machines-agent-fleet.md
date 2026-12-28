@@ -19,7 +19,6 @@ A command observes the current state from herdr, the pane's foreground process, 
 
 The states are:
 
-- `absent`: no seat exists for the agent.
 - `starting`: the tab or pane is starting the agent.
   Waits: the start wait limit of the command, after which the transition `timeout` applies.
 - `awaiting_trust`: the agent's tool shows a trust dialog and the agent is left running.
@@ -197,6 +196,7 @@ Inventory machine 4.
 The routine-duties wake carries the check-in and the routine duties, which include the backlog review, the backlog cleanup and the search for new work.
 The state is stored in the captain's entry as `routine_duties.state`, with the time of the last delivered routine-duties wake as `routine_duties.last_wake_at`.
 The `last_wake_at` field is read by this machine, so no unread field remains (R-STATE-040).
+The time a routine-duties wake is due is not stored: it is derived as `last_wake_at` plus the cadence, or, when no wake was ever delivered, the time the captain was first seen, and the machine compares it with the clock on each tick.
 
 The states are:
 
@@ -224,7 +224,8 @@ Traces To: R-STATE-030, R-STATE-031, R-STATE-026, R-STATE-001, R-STATE-002, R-ST
 Machine: `wake_delivery.WAKE_RECORD`.
 Inventory machine 5.
 A wake whose delivery is uncertain has one record, under its wake id, in the `wakes` map of the monitor state file.
-The record holds `actor`, `role`, `reasons` (a list of `code` and `subject` records), `form` (`inline` or `file`), `file`, `first_attempt_at`, and `state`.
+The record holds `actor`, `role`, `reasons` (a list of `code` and `subject` records), `form` (`inline` or `file`), `file`, `first_attempt_at`, `state`, and `outcome`.
+The `outcome` is the code that the latest `ack` gave, or null before any, so an `ack` that repeats it is an `ignored` note and a different one replaces it (OQ-17f).
 The old `pending_wake` maps, `pending_reasons`, `unresolved_wakes`, and `legacy_pending_wake` do not exist.
 
 The states are:
@@ -284,7 +285,7 @@ The transitions are:
 - `read` or `superseded` or `expired` to `deleted` on `retention_passed`: older than the retention days.
 
 A tidy never moves or deletes a file whose wake record is protected (see [Uncertain Wake](#uncertain-wake)).
-The folder move is the whole change to the file, and the reason for it is written to the event log in the same step.
+The folder move is the whole change to the file, and the reason for it is written to the event log in the same step as a `wake_read` event with `data.wake_id` and `data.reason`.
 
 ## Inbox Message
 
@@ -350,8 +351,10 @@ The checks are in the `checks` map of the monitor state file, keyed by `<scope>:
 The ladder state lives only there, and the event log only mirrors it.
 The log's `MISS` and `CHECKED` lines are no longer read, so the miss count is a stored integer.
 
-A check record holds `scope` (`captain`, `duty`, or `admiral_duty`), `subject`, `state`, `trigger_reason` (a wake reason code), `wake_ids` (a list of ids), `wake_at`, `due_at`, `digest`, `miss_count`, `rung` (`none`, `reprompt`, `admiral`, or `operator`), `card` (`none`, `pending`, or `open`), and `card_key`.
+A check record holds `scope` (`captain`, `duty`, or `admiral_duty`), `subject`, `state`, `trigger_reason` (a wake reason code), `wake_ids` (a list of ids), `wake_at`, `due_at`, `digest`, `outcome`, `flagged`, `reset_outcome`, `miss_count`, `rung` (`none`, `reprompt`, `admiral`, or `operator`), `card` (`none`, `pending`, or `open`), and `card_key`.
 The due time is stored as an absolute time, so a change to the outcome window affects only checks opened afterwards.
+The `ack` command writes three fields: `outcome`, the latest outcome code that an ack gave for the check's wake, or null; `flagged`, whether that wake carried a flag needing action, read from the wake's reasons; and `reset_outcome`, the reset outcome code of the list below when the outcome counts and so resets the ladder, else null.
+The daemon writes every other field, and the field-level ownership is in [Monitor State File](file-formats-agent-fleet.md#monitor-state-file).
 A reprompt owed is the state `reprompt_owed`, and there is no separate `violation` flag.
 
 The states are:
@@ -407,7 +410,6 @@ A card key is an opaque idempotency key, and the parts that made it are stored a
 
 The states are:
 
-- `absent`: no episode.
 - `missing`: the pane or captain is bad or missing.
   Waits: the lookup succeeds or a wake is delivered, depending on `end_condition`.
 - `found_closing`: the episode ended and its cards are being closed.
@@ -480,7 +482,7 @@ The transitions are:
 
 A degraded condition has a `component` and a `condition` from one closed registry in the module, and its record in the `degraded` map holds `component`, `condition`, `since`, `subject`, and `detail`.
 Entering writes the record once, and leaving removes it and appends an audit event.
-The registry's conditions are `herdr_unreachable`, `old_format_file`, `policy_invalid_reload`, `heartbeat_stale`, `seat_watch_stream_dropped`, and `state_file_unwritable`, an initial list that [Open Questions](open-questions.md) asks to be checked against the code.
+The registry's conditions are `herdr_unreachable`, `old_format_file`, `policy_invalid_reload`, `heartbeat_stale`, `seat_watch_stream_dropped`, `state_file_unwritable`, and the notifier's `notifier_missing`, `notifier_failing`, and `notifier_session_unreachable`, an initial list that [Open Questions](open-questions.md) asks to be checked against the code.
 The seat watcher uses the same stored set and has no private flag beside it.
 An old-format file is a degraded condition that names the file and the migration skill, and the monitor keeps running unless the file is its own policy or state file (R-COMPAT-006).
 
@@ -498,13 +500,14 @@ A persistent watcher and an on-call agent are excluded from miss counting.
 
 The states are:
 
-- `absent`: the name is not in the list.
 - `watched`: the name is in the list.
 - `missing`: the name was absent from the listing, with `watch.misses` consecutive misses.
   Waits: the name reappears or the misses reach `hang_watch.miss_ticks`.
 - `dropped`: the name was removed after too many misses.
 - `released`: the seat watcher released the seat, so the listing hides it.
   Waits: the pane vanishes.
+- `forgotten`: the pane vanished and the name was removed from the list.
+  Final.
 
 The transitions are:
 
@@ -515,7 +518,7 @@ The transitions are:
 - `missing` to `dropped` on `miss_ticks_reached`: remove the name from the list.
 - `dropped` to `watched` on `seat_new`.
 - `watched` to `released` on `seat_released`.
-- `released` to `absent` on `pane_vanished`.
+- `released` to `forgotten` on `pane_vanished`: remove the name from the list.
 
 A failed drop leaves the count at the limit and retries on the next tick, with its warning written once for the episode.
 

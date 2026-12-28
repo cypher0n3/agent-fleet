@@ -26,6 +26,8 @@ Each machine is defined once, in one module of its owning skill, as a table with
 - `final`: the subset of states that resolve the item.
   A final state has no transition out, except one whose event is a named guard: the task's `reopen` (R-STATE-054), and the decision card's `superseded`, which moves an answered card to `superseded` (R-STATE-024).
 - `transitions`: a mapping from each state to the closed tuple of states that may follow it, with the event name that causes each.
+  `absent` is not a state: it is the entry source of a machine whose item does not exist yet, so a table writes `absent` as the source of an entry transition only, never lists it under `states`, and has no transition into it.
+  An item that is removed ends in a final state instead.
 - `waiting`: for each state that is neither final nor ended by an ordinary event, the time limit or the operator action that ends it.
   A state with no way out and not in `final` is a defect, and the table test below fails on it.
 

@@ -22,6 +22,7 @@ It does these steps in order.
 The function looks only at the two header fields.
 It never guesses from the shape of the file, the key names, or the file name.
 The caller reads no old key name, no old file name form, and no old format beyond this check (R-MIG-002).
+The one exception is the role-free `agents` map of the fleet configuration, a map that has entries and no `role` key in any of them, which the fleet configuration reader refuses with `old_format` and the remedy of running the `agent-fleet-migrate` skill (Q-ROLES).
 A file that fails to parse but has a valid new header is a damaged new file, which the repair rules of the carried file-repair specification handle.
 A file that fails to parse and has no valid header is reported as old, because the tool cannot tell and must not rewrite it.
 
