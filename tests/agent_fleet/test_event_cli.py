@@ -23,8 +23,8 @@ class EntryChangeTests(EventCase):
 
     def test_an_entry_change_event_takes_any_old_and_new_value(self):
         self.ok("append", "agent_entry_change", "--fleet", "demo", "--subject", "worker1", "--data",
-                "agent: worker1\nfield: roles\nold: [a]\nnew: null")
-        self.assertEqual(self.events()[0]["data"], {"agent": "worker1", "field": "roles", "old": ["a"], "new": None})
+                "agent: worker1@demo\nkey: roles\nold: [a]\nnew: null")
+        self.assertEqual(self.events()[0]["data"], {"agent": "worker1@demo", "key": "roles", "old": ["a"], "new": None})
 
 
 class AppendTests(EventCase):
@@ -228,7 +228,7 @@ class AckTests(AckBase):
         self.assertEqual(len(self.acks()), 1)
 
     def test_a_duty_outcome_is_stored_on_the_wake_record_and_repeats_are_ignored(self):
-        self.wake()
+        self.wake(code="routine_duties")
         self.ack("--outcome", "acted")
         self.assertEqual((self.stored()["wakes"]["w1"]["state"], self.stored()["wakes"]["w1"]["outcome"]),
                          ("acknowledged", "acted"))
@@ -250,7 +250,7 @@ class AckCheckTests(AckBase):
         self.assertEqual(run.doc["matched"]["checks"], {"duty:quartermaster": "reset"})
 
     def test_a_check_and_a_wake_record_are_both_set_by_one_ack(self):
-        self.wake()
+        self.wake(code="routine_duties")
         self.check()
         self.ack("--outcome", "escalated")
         self.assertEqual(self.stored()["wakes"]["w1"]["state"], "acknowledged")
@@ -265,6 +265,34 @@ class AckCheckTests(AckBase):
         self.assertEqual(checks["duty:b"]["outcome"], "none_needed")
         self.ack("--outcome", "acted")
         self.assertEqual(self.stored()["checks"]["duty:b"]["reset_outcome"], "duty_acted")
+
+    def test_an_outcome_of_the_other_kind_of_wake_is_a_usage_error_that_lists_the_valid_ones(self):
+        self.wake(code="routine_duties")
+        run = self.call("ack", "w1", "--fleet", "demo", "--actor", "captain", "--outcome", "read")
+        self.assertEqual(run.status, 2, run.out)
+        self.assertIn("use one of acted, escalated, none_needed", run.doc["error"]["message"])
+        self.wake("w2")
+        run = self.call("ack", "w2", "--fleet", "demo", "--actor", "captain", "--outcome", "acted")
+        self.assertEqual(run.status, 2, run.out)
+        self.assertIn("use one of read, acting, deferred, declined", run.doc["error"]["message"])
+        self.assertEqual(self.acks(), [])
+
+    def test_a_wake_that_carried_a_hang_reason_flags_its_checks(self):
+        for code in ("stall_likely", "blocked"):
+            with self.subTest(code=code):
+                self.wake(code=code)
+                self.check(key="captain:captain", scope="captain", subject="captain")
+                self.ack("--outcome", "read")
+                self.assertTrue(self.stored()["checks"]["captain:captain"]["flagged"])
+        self.wake("w2")
+        self.check(key="captain:other", scope="captain", subject="other", wake_ids=["w2"])
+        self.ack("--outcome", "read", wake_id="w2")
+        self.assertNotIn("flagged", self.stored()["checks"]["captain:other"])
+
+    def test_a_check_alone_decides_the_kind_of_wake(self):
+        self.check(key="captain:captain", scope="captain", subject="captain")
+        run = self.call("ack", "w1", "--fleet", "demo", "--actor", "captain", "--outcome", "acted")
+        self.assertEqual(run.status, 2)
 
     def test_a_receipt_with_no_outcome_leaves_a_check_as_it_was(self):
         self.check()
@@ -281,9 +309,9 @@ class AckCheckTests(AckBase):
 
     def test_a_captain_ack_is_never_an_outcome_of_its_own(self):
         self.check(key="captain:captain", scope="captain", subject="captain")
-        self.ack("--outcome", "acted")
+        self.ack("--outcome", "acting")
         check = self.stored()["checks"]["captain:captain"]
-        self.assertEqual((check["state"], check["outcome"]), ("window_open", "acted"))
+        self.assertEqual((check["state"], check["outcome"]), ("window_open", "acting"))
         self.assertNotIn("reset_outcome", check)
 
     def test_an_outcome_recorded_before_the_wake_does_not_count(self):

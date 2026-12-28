@@ -10,23 +10,20 @@ R-STATE-036 (the exit status is that of the error).
 
 from __future__ import annotations
 
-import os
 import re
-import sys
-from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import TextIO
 
-from agent_fleet_lib import caller, exit_help, fleet_config, identity, records, time_forms, tolerant_cli, yaml_subset
+from agent_fleet_lib import caller, fleet_config, identity, records, time_forms, tolerant_cli, yaml_subset
 from agent_fleet_lib.closed_lists import ALL
 from agent_fleet_lib.errors import FleetError, UsageError
 from agent_fleet_lib.input_repair import CommandSpec, Field
 from agent_fleet_lib.locked_file import locked
 from agent_fleet_lib.tolerant_cli import Cli, Command
 
-from . import acknowledge, event_names, event_writer, monitor_state, state_paths
+from . import acknowledge, cli_run, event_names, event_writer, monitor_state, state_paths
 
 SYNONYMS = {"fleet_name": "fleet", "detail": "text", "message": "text", "msg": "text", "body": "text"}
 TABLE = {
@@ -52,13 +49,8 @@ CLI = Cli(tuple(_command(name) for name in TABLE))
 
 
 @dataclass
-class Process:
-    """What the run reads from the process: environment, working folder, clock, and standard input."""
-
-    environ: Mapping[str, str] = field(default_factory=lambda: os.environ)
-    cwd: Path = field(default_factory=Path.cwd)
-    clock: object = time_forms.now_datetime
-    stdin: TextIO = field(default_factory=lambda: sys.stdin)
+class Process(cli_run.Process):
+    """What the run reads from the process, and the clock's instant in two forms."""
 
     def moment(self) -> datetime:
         """Return the current instant."""
@@ -197,35 +189,16 @@ def _ack(call: Call) -> dict:
 HANDLERS = {"append": _append, "exception": _exception, "ack": _ack}
 
 
-def run(argv: list[str], process: Process) -> tuple[dict, int]:
-    """Run one call, or a document of operations; return the document and the exit status."""
-    if [part.lower().replace("_", "-") for part in argv[:2]] == ["help", "exit-codes"]:
-        return exit_help.help_document(argv[2] if len(argv) > 2 else None), 0
-    resolved = tolerant_cli.resolve(CLI, argv, process.stdin, process.environ,
-                                    fleet_config.config_folder(process.environ))
-    if resolved.help is not None:
-        return resolved.help, 0
-
-    def one(operation: tolerant_cli.Parsed) -> dict:
-        notes = [*resolved.notes, *operation.notes]
-        fleet = state_paths.resolve_fleet(operation.arguments.get("fleet"), process.environ, process.cwd,
-                                          operation.arguments.get("config"), notes)
-        document = HANDLERS[operation.command](Call(operation.arguments, notes, process, fleet))
-        return {**document, **({"notes": notes} if notes else {})}
-
-    if len(resolved.operations) == 1:
-        return one(resolved.operations[0]), 0
-    return tolerant_cli.run_batch(resolved.operations, one)
+def handle(operation: tolerant_cli.Parsed, process: cli_run.Process, shared: list[dict]) -> cli_run.Handled:
+    """Run one operation: resolve its fleet, then its command; the notes of the call print beside the result."""
+    notes = [*shared, *operation.notes]
+    fleet = state_paths.resolve_fleet(operation.arguments.get("fleet"), process.environ, process.cwd,
+                                      operation.arguments.get("config"), notes)
+    document = HANDLERS[operation.command](Call(operation.arguments, notes, process, fleet))
+    return {**document, **({"notes": notes} if notes else {})}, []
 
 
 def main(argv: list[str] | None = None, stdout: TextIO | None = None, stderr: TextIO | None = None,
          process: Process | None = None) -> int:
     """Run the command line and return the exit status; every failure is an error record on standard output."""
-    status = [0]
-
-    def command() -> dict:
-        document, status[0] = run(sys.argv[1:] if argv is None else argv, process or Process())
-        return document
-
-    failed = records.run(command, stdout or sys.stdout, stderr or sys.stderr)
-    return failed or status[0]
+    return cli_run.main(CLI, handle, argv, stdout, stderr, process or Process())

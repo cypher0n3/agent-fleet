@@ -1,0 +1,55 @@
+"""Read the daemon's policy values from the fleet's policy file.
+
+Satisfies R-STATE-018 (the loop reads `tick_seconds`, `prompting.cooldown_seconds`, `prompting.max_prompts_per_hour`,
+`prompting.duty_seconds`, `prompting.check_in_delay_bound_seconds`, `log.max_entries`, and the captains' names) and
+docs/specs/agent-fleet.md#fleet-monitor-daemon (an invalid policy is config-fatal at start and a degraded condition
+on a reload). The policy tool belongs to another unit and validates the whole file; this reads only these keys.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+
+from agent_fleet_lib import fleet_config, yaml_subset
+
+from .daemon_loop import PolicyInvalid
+from .daemon_ports import Policy
+
+
+def _integer(source: object, keys: tuple[str, ...], default: int | None) -> int | None:
+    value = source
+    for key in keys:
+        value = value.get(key) if isinstance(value, dict) else None
+    if value is None:
+        return default
+    if not isinstance(value, int) or isinstance(value, bool) or value < 1:
+        raise PolicyInvalid(f"{'.'.join(keys)} must be a whole number of at least 1")
+    return value
+
+
+def read(environ: Mapping[str, str], fleet: str) -> Policy:
+    """Return the policy values of `fleet`; a missing, unparsable or invalid file raises `PolicyInvalid`."""
+    path = fleet_config.config_folder(environ) / "fleets" / fleet / "policy.yaml"
+    try:
+        document = yaml_subset.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, yaml_subset.YamlError) as error:
+        raise PolicyInvalid(f"{path} cannot be read: {error}") from error
+    captains = document.get("captains") if isinstance(document, dict) else None
+    names = tuple(item.get("name") for item in captains) if isinstance(captains, list) and all(
+        isinstance(item, dict) and isinstance(item.get("name"), str) for item in captains) else None
+    if names is None:
+        raise PolicyInvalid(f"{path} must list the captains, each with a name")
+    defaults = Policy()
+    return Policy(
+        tick_seconds=_integer(document, ("tick_seconds",), defaults.tick_seconds),
+        cooldown_seconds=_integer(document, ("prompting", "cooldown_seconds"), defaults.cooldown_seconds),
+        max_prompts_per_hour=_integer(document, ("prompting", "max_prompts_per_hour"), defaults.max_prompts_per_hour),
+        duty_seconds=_integer(document, ("prompting", "duty_seconds"), defaults.duty_seconds),
+        delay_bound_seconds=_integer(document, ("prompting", "check_in_delay_bound_seconds"), None),
+        max_log_entries=_integer(document, ("log", "max_entries"), defaults.max_log_entries),
+        captains=names)
+
+
+def reader(environ: Mapping[str, str], fleet: str) -> Callable[[], Policy]:
+    """Return a function that reads the policy afresh each time it is called."""
+    return lambda: read(environ, fleet)

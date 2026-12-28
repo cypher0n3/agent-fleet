@@ -27,7 +27,7 @@ from agent_fleet_lib.tolerant_cli import Cli, Command
 from . import (budget_policy, budget_pool, budget_records, budget_report, budget_tick, budget_watch,
                budget_windows, cli_run, event_audit, grant_state, meter, state_paths, watch_alerts, watch_crew,
                watch_outside)
-from .owned_state import StateAccess
+from .state_access import StateAccess
 
 COMMON = ("fleet", "dry_run")
 LIST_CAP = 20

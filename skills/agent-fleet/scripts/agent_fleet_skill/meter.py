@@ -25,7 +25,7 @@ from agent_fleet_lib.errors import FleetError
 
 from . import budget_readings
 from .budget_policy import Pool
-from .owned_state import StateAccess
+from .state_access import StateAccess
 
 TYPES = {"used_percent": 1000, "used_amount": None, "balance_amount": None}
 Run = Callable[[list[str], float], tuple[int, str]]

@@ -12,7 +12,7 @@ from datetime import timedelta
 from agent_fleet_lib import locked_file
 from agent_fleet_lib.errors import FleetError
 
-from .budget_support import (START, BudgetCase, budget_cli as cli, budget_watch, instant, meter_cli, owned_state,
+from .budget_support import (START, BudgetCase, budget_cli as cli, budget_watch, instant, meter_cli, owned_state, state_access,
                              read_yaml)
 from .support import Run, load
 

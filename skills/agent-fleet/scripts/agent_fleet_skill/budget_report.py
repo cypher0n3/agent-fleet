@@ -16,7 +16,7 @@ from pathlib import Path
 from agent_fleet_lib import envelope, time_forms
 from agent_fleet_lib.schema_lite import schema_for
 
-from . import budget_policy, budget_pool, budget_records, budget_watch, notional_gate, owned_state
+from . import budget_policy, budget_pool, budget_records, budget_watch, notional_gate, state_access
 
 KIND = "agent-fleet-pace"
 FILE_NAME = "pace.yaml"
@@ -73,7 +73,7 @@ def _entry(pool: budget_policy.Pool, inputs: budget_pool.Inputs, watched: dict, 
 
 
 def check_in(budget: budget_policy.Budget, fleet: str, environ: Mapping[str, str],
-             access: owned_state.StateAccess, now: datetime) -> dict:
+             access: state_access.StateAccess, now: datetime) -> dict:
     """Return the check-in document, and write it to the pace file; `exit` names the status when a pool is not ok."""
     records = budget_records.load(budget_records.store_path(environ))
     readings = access.read().get("readings", {}) if access.path.exists() else {}

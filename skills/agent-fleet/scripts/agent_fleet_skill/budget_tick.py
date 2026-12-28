@@ -20,7 +20,7 @@ from pathlib import Path
 from agent_fleet_lib import time_forms
 from agent_fleet_lib.errors import FleetError
 
-from . import (budget_policy, budget_pool, budget_watch, budget_windows, meter, notifier_health, owned_state,
+from . import (budget_policy, budget_pool, budget_watch, budget_windows, meter, notifier_health, state_access,
                watch_alerts, watch_book, watch_crew)
 from .watch_alerts import Alert, Facts, Route, Setting
 from .watch_crew import Seat
@@ -49,7 +49,7 @@ class Outside:
     the operator inbox, the urgent push (None when the policy has none), and the meter runner."""
 
     audit: Audit
-    access: owned_state.StateAccess
+    access: state_access.StateAccess
     roster: Callable[[str], list[Seat]] = no_seats
     send: Callable[[str, str], str] = not_sent
     inbox: Callable[[str, str], None] = no_inbox

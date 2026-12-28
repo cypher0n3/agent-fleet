@@ -13,7 +13,7 @@ from agent_fleet_lib import yaml_subset
 from agent_fleet_lib.errors import FleetError
 from agent_fleet_lib.schema_lite import iter_errors
 
-from .event_support import EventCase, monitor_state
+from .event_support import EventCase, monitor_state, state_paths
 
 SPEC = Path(__file__).resolve().parents[2] / "docs" / "specs" / "file-formats-agent-fleet.md"
 AT = "2026-12-27T10:00:00-05:00"
@@ -58,7 +58,7 @@ FULL = {
                           "burn_check": {"started_at": AT, "used": 3, "resets": AT},
                           "burn": {"m": {"high": [1.5, 2]}}}},
     "notes": {"last_shown": {"info": AT}, "held": [{"key": "k", "at": AT, "cause": "quiet_hours"}],
-              "recent": [{"at": AT, "level": "info", "result": "sent"}]},
+              "recent": [{"at": AT, "level": "fyi", "result": "sent"}]},
     "send_exceptions": {"x": {"target": "t", "wrapper_error": "e", "result": "r", "at": AT}},
     "grants": {"g1": {"status": "started", "started_at": AT, "baseline": 12}},
 }
@@ -114,7 +114,7 @@ class SchemaTests(unittest.TestCase):
             ("episodes", {"hung_pane": {}}),
             ("episodes", {"hung_pane": {}, "missing_captain": {
                 "a": {"state": "gone", "since": AT, "cards": [], "end_condition": "lookup"}}}),
-            ("degraded", {"k": {"component": "notifier", "condition": "herdr_unreachable", "since": AT}}),
+            ("degraded", {"k": {"component": "other", "condition": "herdr_unreachable", "since": AT}}),
             ("degraded", {"k": {"component": "seat-watch", "condition": "slow", "since": AT}}),
             ("notifications", {"k": {"state": "queued", "at": AT}}),
             ("readings", {"p": {"latest": {"read_at": AT, "result": "unreadable", "dry_run": False,
@@ -178,9 +178,6 @@ class OwnerTests(unittest.TestCase):
         expected.update(meta={"fleet_monitor"}, degraded=set(monitor_state.DEGRADED_PREFIX))
         for owner, key in monitor_state.FIELDS:
             expected[key].add(owner)
-        # The specification gives `wakes` and `checks` to the daemon alone; `ack` writes their state fields (reported).
-        expected["wakes"].discard("event_log")
-        expected["checks"].discard("event_log")
         self.assertEqual(published, expected)
 
     def test_each_key_is_changeable_by_its_owner(self):
@@ -299,3 +296,14 @@ class UpdateTests(EventCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AccessTests(EventCase):
+    """The budget and notifier modules' access to the file."""
+
+    def test_the_access_starts_a_missing_file_with_the_full_schema(self):
+        access = monitor_state.access(self.state, self.stamp)
+        state_paths.ensure_folder(self.state, None)
+        access.update("notes", lambda notes: notes["held"].append({"key": "k", "at": AT, "cause": "quiet_hours"}))
+        body = monitor_state.load(self.state)
+        self.assertEqual((body["meta"]["created"], body["notes"]["held"][0]["key"]), (self.stamp(), "k"))

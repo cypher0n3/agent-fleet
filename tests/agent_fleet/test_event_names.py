@@ -118,10 +118,11 @@ class DataTests(unittest.TestCase):
                              "due_at": "2026-12-27T10:00:00-05:00"},
             "backend_check": {"backend": "b", "result": "skipped", "cause": "no_slot"},
             "send_exception": {"id": "x", "target": "t", "wrapper_error": "e", "result": "sent"},
-            "agent_trust": {"agent": "a", "home": "/h", "record": "r"}, "note": {"step": "complete"},
+            "agent_trust": {"agent": "a", "home": "/h", "record": "r"}, "note": {},
             "agent_relaunch": {"outcome": "ok", "pane": "w1:p2", "session_kind": "clean", "old_session": "a",
                                "new_session": None, "step": "checked"},
-            "meter_up": {"pool": "p"}, "seat_gone": {}, "watch_miss": {"name": "n", "misses": 1},
+            "meter_up": {"pool": "p"}, "seat_gone": {}, "watch_miss": {"agent": "a@demo", "misses": 1},
+            "wake_read": {"wake_id": "w1", "reason": "superseded"},
         }
         for event, data in good.items():
             with self.subTest(event=event):
@@ -148,9 +149,9 @@ class DataTests(unittest.TestCase):
         self.assertIn("must be closed:ack_outcomes", self.refused("ack", {"wake_id": "w", "outcome": "maybe"}).message)
 
     def test_an_event_with_no_keys_refuses_a_stray_key_without_candidates(self):
-        error = self.refused("seat_gone", {"bogus": 1})
+        error = self.refused("note", {"bogus": 1})
         self.assertEqual(error.code, "validation_failed")
-        self.assertEqual(error.candidates, ["pane", "reason", "seat"])
+        self.assertIsNone(error.candidates)
 
     def test_the_data_must_be_a_mapping(self):
         self.assertIn("must be a mapping", self.refused("ack", ["w"]).message)

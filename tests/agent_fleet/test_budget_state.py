@@ -9,6 +9,7 @@ from datetime import timedelta
 from agent_fleet_lib.errors import FleetError
 
 from .budget_support import (START, BudgetCase, budget_records, budget_watch, grant_state, instant, owned_state,
+                             state_access,
                              pool_tasks, reading)
 
 
@@ -54,7 +55,7 @@ class StateAccessTests(BudgetCase):
             self.state.update_keys(lambda values: None, "grants", "notes")
 
     def test_the_default_clock_is_the_real_one(self):
-        self.assertIs(owned_state.StateAccess(self.state_path).clock, owned_state.time_forms.now_datetime)
+        self.assertIs(state_access.StateAccess(self.state_path).clock, state_access.time_forms.now_datetime)
         self.assertEqual(owned_state.empty_pool_readings()["recent"], [])
 
 

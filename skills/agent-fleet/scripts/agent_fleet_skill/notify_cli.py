@@ -33,7 +33,7 @@ from . import (budget_policy, cli_run, event_audit, notifier, notifier_health, n
                state_paths)
 from .notify_cards import Card, DecisionLog
 from .notify_notes import Config, Facts
-from .owned_state import StateAccess
+from .state_access import StateAccess
 
 FIELDS = ("fleet", "level", "title", "body", "link")
 CLI = Cli((Command(

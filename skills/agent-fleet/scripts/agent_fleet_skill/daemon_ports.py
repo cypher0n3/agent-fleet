@@ -1,0 +1,114 @@
+"""The narrow ports of the fleet-monitor daemon: what it asks of herdr, the board, the sender, and the clock.
+
+Satisfies R-STATE-018 (the wake cycle's inputs are the captain's seat, input box and compacting state, the reasons
+the board gives, and the send outcome) and the testability rule that the loop touches the outside world only
+through these small interfaces. Each is defined where it is used, so the loop is tested with fakes and a real
+adapter implements the same methods.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Protocol
+
+from .notifier_health import Found
+from .wakes import Composed
+
+
+class HerdrDown(Exception):
+    """Herdr could not be reached on this tick."""
+
+
+class BoardUnreadable(Exception):
+    """The board could not be read on this tick."""
+
+
+@dataclass(frozen=True)
+class Policy:
+    """The policy values the loop reads: the tick, the pacing limits, the duties cadence, and the captains."""
+
+    tick_seconds: int = 60
+    cooldown_seconds: int = 300
+    max_prompts_per_hour: int = 6
+    duty_seconds: int = 14400
+    delay_bound_seconds: int | None = None
+    max_log_entries: int = 2000
+    captains: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Observation:
+    """What herdr shows of one captain: the seat state, the input box (`empty`, `draft`, `unverified`), and more."""
+
+    state: str
+    input: str = "empty"
+    input_cause: str | None = None
+    compacting: bool = False
+
+
+@dataclass(frozen=True)
+class Reasons:
+    """The wake reasons the board gives a captain this tick, each a record of `code` and `subject`."""
+
+    reasons: list[dict] = field(default_factory=list)
+    warnings: list[dict] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class SendReport:
+    """What the sender reports: the outcome of the send and its fields, and the composed wake that was sent."""
+
+    outcome: str
+    composed: Composed | None = None
+    reason: str | None = None
+    retryable: bool = False
+    stop: bool = False
+    kept: bool = False
+    exit_code: int = 0
+
+
+class FleetReader(Protocol):
+    """Reads the fleet from herdr; raises `HerdrDown` when herdr is unreachable."""
+
+    def read(self, captains: tuple[str, ...]) -> dict[str, Observation | None]:
+        """Return each captain's observation, or None for a captain with no seat."""
+
+
+class Board(Protocol):
+    """Gives the wake reasons for a captain; raises `BoardUnreadable` when the board cannot be read."""
+
+    def reasons(self, captain: str, moment: datetime, working: bool) -> Reasons:
+        """Return the reasons and warnings for the captain."""
+
+
+class Sender(Protocol):
+    """Sends one wake to a captain and drops saved messages."""
+
+    def send(self, captain: str, reasons: list[dict], moment: datetime, retry_id: str | None = None) -> SendReport:
+        """Compose the wake for these reasons and send it, under `retry_id` when an uncertain send is retried."""
+
+    def sweep(self, captain: str) -> None:
+        """Drop the messages this daemon left saved for the captain."""
+
+
+class Clock(Protocol):
+    """Time and sleeping, so a test runs the loop without waiting."""
+
+    def now(self) -> datetime:
+        """Return the current instant."""
+
+    def sleep(self, seconds: float) -> None:
+        """Wait."""
+
+
+@dataclass(frozen=True)
+class Ports:
+    """Everything the daemon reaches outside itself: herdr, the board, the sender, the clock, and the notifier."""
+
+    reader: FleetReader
+    board: Board
+    sender: Sender
+    clock: Clock
+    notifier: Callable[[], Found] | None = None

@@ -23,7 +23,7 @@ from agent_fleet_lib.errors import FleetError
 from agent_fleet_lib.machine_tables import NOTIFICATION
 from agent_fleet_lib.schema_lite import iter_errors
 
-from .owned_state import StateAccess
+from .state_access import StateAccess
 
 DAY = timedelta(hours=24)
 SHOWN, FAILED, SKIPPED = "sent", "failed", "skipped"

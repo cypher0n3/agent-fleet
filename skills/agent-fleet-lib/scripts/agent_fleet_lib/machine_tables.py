@@ -154,66 +154,6 @@ INBOX_MESSAGE = Machine(
     ],
 )
 
-NOTIFICATION = Machine(
-    "notification",
-    ("sent", "failed", "held_quiet_hours", "held_rate_limit", "dropped"),
-    ("sent", "failed", "dropped"),
-    [
-        rule(ABSENT, ("sent", "failed", "held_quiet_hours", "held_rate_limit"), "notify"),
-        rule(("held_quiet_hours", "held_rate_limit"), "sent", "gate_opened"),
-        rule("held_quiet_hours", "held_rate_limit", "rate_limit_met"),
-        rule(("held_quiet_hours", "held_rate_limit"), "failed", "notifier_error"),
-        rule("held_quiet_hours", "dropped", "quiet_hours_drop"),
-        rule(("held_quiet_hours", "held_rate_limit"), "dropped", "hold_expired"),
-    ],
-    waiting={
-        "held_quiet_hours": "the quiet hours end, or the hold ends in dropped",
-        "held_rate_limit": "the rate limit window frees, or the hold ends in dropped",
-    },
-)
-
-POOL_UNIT = Machine(
-    "pool_unit",
-    ("unstarted", "assigned", "started", "paused", "closed"),
-    ("closed",),
-    [
-        rule("unstarted", "assigned", "captain_assigns"),
-        rule("assigned", "unstarted", "assignee_removed"),
-        rule("assigned", "started", "agent_starts"),
-        rule("started", "paused", "task_blocked"),
-        rule("paused", "started", "task_unblocked"),
-        rule(("started", "paused"), "closed", "task_finished"),
-        rule(("unstarted", "assigned"), "closed", "task_finished"),
-    ],
-)
-
-READING = Machine(
-    "reading",
-    ("ok", "stale", "unknown"),
-    (),
-    [
-        rule("ok", "stale", "age_exceeded"),
-        rule("stale", "ok", "fresh_reading"),
-        rule(("ok", "stale"), "unknown", "unreadable"),
-        rule("unknown", "ok", "fresh_reading"),
-    ],
-)
-
-ALERT = Machine(
-    "alert",
-    ("pending", "partly_delivered", "delivered", "abandoned"),
-    ("delivered", "abandoned"),
-    [
-        rule("pending", "partly_delivered", "some_delivered"),
-        rule(("pending", "partly_delivered"), "delivered", "all_delivered_and_logged"),
-        rule(("pending", "partly_delivered"), "abandoned", "age_limit_passed"),
-    ],
-    waiting={
-        "pending": "a delivery attempt, or abandoned after the alert's age limit",
-        "partly_delivered": "the remaining recipients are retried, or abandoned after the alert's age limit",
-    },
-)
-
 CHECK = Machine(
     "check",
     ("no_check", "window_open", "reprompt_owed", "admiral_notified", "operator_card_open", "hung_before_wake",
@@ -291,21 +231,149 @@ ROUTINE_DUTIES = Machine(
     waiting={"due": "delivery", "delivered": "the cadence period"},
 )
 
+EPISODE = Machine(
+    "episode",
+    ("missing", "found_closing", "closed"),
+    ("closed",),
+    [
+        rule(ABSENT, "missing", "note_missing"),
+        rule(ABSENT, "missing", "pane_bad"),
+        rule("missing", "missing", "refire_due"),
+        rule("missing", "found_closing", "lookup_succeeded"),
+        rule("missing", "found_closing", "wake_delivered"),
+        rule("found_closing", "closed", "all_cards_closed"),
+    ],
+    waiting={"missing": "the lookup succeeds or a wake is delivered, depending on end_condition",
+             "found_closing": "every card closes, retried each tick"},
+)
+
+STUCK_INPUT = Machine(
+    "stuck_input",
+    ("clear", "counting", "card_open"),
+    (),
+    [
+        rule("clear", "counting", "draft_seen"),
+        rule("counting", "card_open", "same_draft_ticks_reached"),
+        rule("counting", "clear", "box_empty"),
+        rule("card_open", "counting", "draft_changed"),
+        rule("card_open", "clear", "box_empty"),
+    ],
+    waiting={"counting": "the draft reaches the limit prompting.stuck_input_ticks, or the box becomes empty",
+             "card_open": "the box reads empty, or the draft changes"},
+)
+
+WATCH = Machine(
+    "watch",
+    ("watched", "missing", "dropped", "released", "forgotten"),
+    ("forgotten",),
+    [
+        rule(ABSENT, "watched", "seat_new"),
+        rule("watched", "missing", "name_absent"),
+        rule("missing", "missing", "name_absent"),
+        rule("missing", "watched", "name_present"),
+        rule("missing", "dropped", "miss_ticks_reached"),
+        rule("dropped", "watched", "seat_new"),
+        rule("watched", "released", "seat_released"),
+        rule("released", "forgotten", "pane_vanished"),
+    ],
+    waiting={"missing": "the name reappears or the misses reach hang_watch.miss_ticks",
+             "released": "the pane vanishes"},
+)
+
+NOTIFICATION = Machine(
+    "notification",
+    ("sent", "failed", "held_quiet_hours", "held_rate_limit", "dropped"),
+    ("sent", "failed", "dropped"),
+    [
+        rule(ABSENT, ("sent", "failed", "held_quiet_hours", "held_rate_limit"), "notify"),
+        rule(("held_quiet_hours", "held_rate_limit"), "sent", "gate_opened"),
+        rule(("held_quiet_hours", "held_rate_limit"), "dropped", "hold_expired"),
+        rule("held_quiet_hours", "held_rate_limit", "rate_limit_met"),
+        rule("held_quiet_hours", "dropped", "quiet_hours_drop"),
+        rule(("held_quiet_hours", "held_rate_limit"), "failed", "notifier_error"),
+    ],
+    waiting={
+        "held_quiet_hours": "the quiet hours end, or the hold ends in dropped",
+        "held_rate_limit": "the rate limit window frees, or the hold ends in dropped",
+    },
+)
+
+POOL_UNIT = Machine(
+    "pool_unit",
+    ("unstarted", "assigned", "started", "paused", "closed"),
+    ("closed",),
+    [
+        rule("unstarted", "assigned", "captain_assigns"),
+        rule("assigned", "unstarted", "assignee_removed"),
+        rule("assigned", "started", "agent_starts"),
+        rule("started", "paused", "task_blocked"),
+        rule("paused", "started", "task_unblocked"),
+        rule(("started", "paused"), "closed", "task_finished"),
+        rule(("unstarted", "assigned"), "closed", "task_finished"),
+    ],
+)
+
+READING = Machine(
+    "reading",
+    ("ok", "stale", "unknown"),
+    (),
+    [
+        rule("ok", "stale", "age_exceeded"),
+        rule("stale", "ok", "fresh_reading"),
+        rule(("ok", "stale"), "unknown", "unreadable"),
+        rule("unknown", "ok", "fresh_reading"),
+    ],
+)
+
+ALERT = Machine(
+    "alert",
+    ("pending", "partly_delivered", "delivered", "abandoned"),
+    ("delivered", "abandoned"),
+    [
+        rule("pending", "partly_delivered", "some_delivered"),
+        rule(("pending", "partly_delivered"), "delivered", "all_delivered_and_logged"),
+        rule(("pending", "partly_delivered"), "abandoned", "age_limit_passed"),
+    ],
+    waiting={
+        "pending": "a delivery attempt, or abandoned after the alert's age limit",
+        "partly_delivered": "the remaining recipients are retried, or abandoned after the alert's age limit",
+    },
+)
+
+OPERATOR_ALERT = Machine(
+    "operator_alert",
+    ("open", "closed", "damaged"),
+    ("closed",),
+    [
+        rule(ABSENT, "open", "finding_active"),
+        rule("open", "closed", "finding_inactive"),
+        rule("open", "closed", "operator_closes"),
+        rule("open", "damaged", "schema_failed"),
+        rule("damaged", "open", "repaired"),
+    ],
+    waiting={"open": "the finding goes inactive, or an operator closes it",
+             "damaged": "an operator repairs or removes the file"},
+)
+
 PUBLISHED = {
     "seat_state.SEAT_STATE": SEAT_STATE,
     "locked_file.LOCK": LOCK,
     "grants.GRANT": GRANT,
+    "alerts.ALERT": OPERATOR_ALERT,
     "backends.BACKEND": BACKEND,
-    "board.POOL_UNIT": POOL_UNIT,
+    "captain_cards.STUCK_INPUT": STUCK_INPUT,
     "degraded.DAEMON": DAEMON,
     "noidle.CHECK": CHECK,
+    "noidle.EPISODE": EPISODE,
     "reasons.ROUTINE_DUTIES": ROUTINE_DUTIES,
     "wake_cycle.WAKE_TICK": WAKE_TICK,
     "wake_delivery.WAKE_RECORD": WAKE_RECORD,
+    "watchlist.WATCH": WATCH,
     "models.TASK": TASK,
     "states.CARD": CARD,
     "mail.WAKE_FILE": WAKE_FILE,
     "mail.INBOX_MESSAGE": INBOX_MESSAGE,
+    "board.POOL_UNIT": POOL_UNIT,
     "budget_watch_state.ALERT": ALERT,
     "budget_watch_state.READING": READING,
     "notify.NOTIFICATION": NOTIFICATION,

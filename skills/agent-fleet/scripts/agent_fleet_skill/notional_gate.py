@@ -25,7 +25,8 @@ from agent_fleet_lib import time_forms
 
 from . import budget_policy, budget_readings, budget_records, budget_windows, grant_state, pool_tasks
 from .budget_policy import Budget, Pool
-from .owned_state import StateAccess, empty_pool_notional
+from .owned_state import empty_pool_notional
+from .state_access import StateAccess
 
 DEFAULT_BURN_MINUTES = 15
 HISTORY = 10
