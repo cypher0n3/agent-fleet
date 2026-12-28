@@ -159,8 +159,7 @@ def _start(config: FleetConfig, process: object, action: str, plan: dict) -> dic
                          subject=pane, remaining=plan["commands"][-2:], session=plan["_session"],
                          remedies=[remedy(f"run cd {plan['home']} in the pane, then the remaining commands")])
     ready = herdr.start(key, plan["tui"], pane, plan["_args"], START_TIMEOUT_MS)
-    if "_started" in plan:
-        plan["_started"]()
+    plan["_started"]()
     if not ready:
         event(config, process, action, key, "start", "failed", pane)
         raise _unready(herdr, key, pane, plan)
