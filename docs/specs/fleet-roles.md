@@ -30,7 +30,7 @@ No cross-host messaging ships: across hosts the user picks a channel (a native s
 The admiral is an agent directed by the owner, usually through an envoy; it treats direction from the owner, given directly or through any envoy, as the owner's direction, and it may have its own envoy and workers, directing its own workers only for small jobs or notifications (a larger job needs a task force or a seat in its fleet).
 Each fleet plans, dispatches, lands, and reviews its own work, with no other fleet, quartermaster, or admiral directing its day-to-day steps.
 The quartermaster is the only role that allocates, reserves, reclaims, and redistributes resources shared across fleets: it moves unused shares in the same wake, notifies both captains, logs the old and new shares and the reason, and cites a ruling for each move; the giving fleet stops dispatching above its reduced share, and a captain never takes another fleet's share.
-A task force is formed by the admiral with a brief naming it (lowercase) and its members from several fleets; members are ephemeral seats outside every `agents` map and no tool records it; each captain reads its seats' results; an ephemeral seat drawn from one fleet stays that fleet's seat and forms no task force; on completion the admiral sends the dissolution message and each captain closes its seats.
+A task force is formed by the admiral with a brief naming it (lowercase) and its members from several fleets; members are ephemeral seats outside every `agents` map; each captain reads its seats' results; an ephemeral seat drawn from one fleet stays that fleet's seat and forms no task force; on completion the admiral sends the dissolution message and each captain closes its seats.
 The former lead is the captain everywhere; an old input name is an old format (see the shared library), and `agent-fleet-migrate` rewrites old names.
 
 ## The Role List
@@ -59,7 +59,7 @@ Traces To: R-ROLE-004, R-ROLE-005, R-ROLE-006
   A herdr kind with no entry in `agent-tuis.yaml` cannot be used until an entry exists.
 - `lifetime` is `persistent` (default for an entry: full entry, home, `AGENTS.md`, inbox) or `on-call`; `ephemeral` is never written.
 - On-call: a known agent started on demand by its captain or the admiral and closed by its starter with the ephemeral close checklist; it keeps its entry, home, inbox, and todos; its absence is never an alarm, and the hang watch watches it only while running.
-- Ephemeral: one agent in one tab, a herdr pane started by the owning captain for one or two units, with no agents-map entry, home, inbox, or todos; its only record is a `temp-agents.yaml` row that lives as long as its seat.
+- Ephemeral: one agent in one tab, a herdr pane started by the owning captain for one or two units, with no agents-map entry, home, inbox, or todos; any record of it (a `temp-agents.yaml` row, its seat's backend) lives only as long as its seat.
   The repository's `AGENTS.md` applies through its worktree; the brief carries kind, model, role, worktree, brief path, and result path.
   The default name is `<kind>-<unit>` lowercase (a short suffix for a second seat, such as `grok-<unit>rev`); the captain may choose another; the tool checks only for collisions with map keys and reserved names.
   Its owner captain is the one whose `worker_workspace_id` matches the seat's workspace (a one-captain fleet needs no derivation), and its fleet comes from that workspace.

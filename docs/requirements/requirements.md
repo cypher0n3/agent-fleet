@@ -238,7 +238,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-ROLE-003: Project roles SHALL merge over the shipped list.
 - R-ROLE-004: Name and role SHALL be kept apart.
 - R-ROLE-005: Peers SHALL share a role, and a role SHALL seed the seat.
-- R-ROLE-006: Lifetime SHALL be persistent, on-call, or ephemeral, and ephemeral agents SHALL never be written to the agents map; an ephemeral agent's only record is a temporary-agent row that lives as long as its seat (Q-REG-2).
+- R-ROLE-006: Lifetime SHALL be persistent, on-call, or ephemeral, and ephemeral agents SHALL never be written to the agents map; a detected one gets a temporary-agent row that lives as long as its seat (Q-REG-2).
 - R-ROLE-007: A standalone captain SHALL run with zero seats, and a task force SHALL deploy for one piece of work.
 - R-ROLE-008: Relays and routine work SHALL be configured lists, and an architect interim ruling SHALL be a silent default.
 - R-ROLE-009: A fleet SHALL have a name, and an agent identity SHALL include the fleet.
