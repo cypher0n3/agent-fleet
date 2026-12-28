@@ -96,7 +96,8 @@ class ReaderTests(unittest.TestCase):
         self.assertEqual(seen["captain"], daemon_ports.Observation("ready", "unverified", "no_profile"))
 
     def test_typed_text_is_a_draft_and_other_refusals_an_unverified_box(self):
-        for refusal, expected in (("typed_text", daemon_ports.Observation("ready", "draft")),
+        for refusal, expected in (("typed_text", daemon_ports.Observation(
+            "ready", "draft", draft_hash=hashlib.sha256(b"screen\nFalse").hexdigest())),
                                   ("no_input_frame", daemon_ports.Observation("ready", "unverified", "no_frame"))):
             with self.subTest(refusal=refusal):
                 self.assertEqual(self.read(FakeKit(ROWS, {"p1": agent()}, refusal))["captain"], expected)
@@ -164,6 +165,21 @@ class SenderTests(DaemonCase):
         self.assertEqual(report.composed.form, "file")
         self.assertTrue(self.calls[0][1].startswith("WAKE "))
 
+    def test_a_reminder_is_added_to_the_wake_text_and_to_a_retried_one(self):
+        self.sender.send("captain", self.reasons, self.now, None, "Be busy.")
+        self.assertTrue(self.calls[0][1].endswith("Be busy.\n"))
+        self.sender.send("captain", self.reasons, self.now, "earlier-id", "Be busy.")
+        self.assertEqual(self.calls[1][1], "WAKE: work_pending:t1\nWake id: earlier-id\nBe busy.\n")
+
+    def test_an_admiral_note_is_sent_as_a_prompt_and_a_failure_names_its_outcome(self):
+        self.assertIsNone(self.sender.notify("admiral", "Captain missed."))
+        self.assertEqual(self.calls[0][0][2:6], ["prompt", "admiral", "-", "--from"])
+        self.assertEqual(self.calls[0][1], "Captain missed.")
+        self.out = "outcome: refused_retryable\nreason: typed_text\n"
+        self.assertEqual(self.sender.notify("admiral", "x"), "refused_retryable")
+        self.out = "nonsense: [\n"
+        self.assertEqual(self.sender.notify("admiral", "x"), "herdr_error")
+
     def test_the_sweep_drops_what_the_daemon_left_saved(self):
         self.sender.sweep("captain")
         self.assertEqual(self.calls[0][0][2:],
@@ -205,7 +221,7 @@ class BoardTests(DaemonCase):
                                          {"id": "t1", "assignee": "Captain@demo"}, {"id": "t2"}))
         reasons = self.source.reasons("captain", self.now, False)
         self.assertEqual(reasons, daemon_ports.Reasons([{"code": "work_pending", "subject": "t1"}]))
-        self.assertEqual(self.calls[0][0][2:], ["list", "--file", str(self.board_file), "--status", "pending", "--all"])
+        self.assertEqual(self.calls[0][0][2:], ["list", "--file", str(self.board_file), "--ready", "--all"])
 
     def test_an_unassigned_task_is_ready_for_any_captain(self):
         self.answers.append(self.listing({"id": "t2"}))
@@ -246,7 +262,7 @@ class AssemblyTests(DaemonCase):
         super().setUp()
         root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, root)
-        for skill in ("agent-fleet", "herdr", "task-management"):
+        for skill in ("agent-fleet", "decision-log", "herdr", "task-management"):
             (root / "skills" / skill / "scripts").mkdir(parents=True)
             (root / "skills" / skill / "SKILL.md").write_text("---\nname: x\n---\n", encoding="utf-8")
         library = root / "skills" / "herdr" / "scripts" / "herdr_lib"
@@ -278,6 +294,16 @@ class AssemblyTests(DaemonCase):
         self.assertEqual(ports.board.script, self.tool.parents[2] / "task-management" / "scripts" / "todos.py")
         self.assertEqual(ports.sender.script, str(self.herdr_scripts / "herdr_send.py"))
         self.assertIs(ports.clock, self.clock)
+        self.assertEqual(ports.escalation.cards.script, self.tool.parents[2] / "decision-log" / "scripts"
+                         / "decision_log.py")
+        self.assertEqual(ports.escalation.evidence.board, ports.board.board)
+
+    def test_the_cards_know_each_captains_work_area(self):
+        self.policy.write_text("captains:\n  - name: captain\n    work_area: /w\n  - name: other\n  - name: odd\n"
+                               "    work_area: 3\nwork:\n  todos: b.yaml\n", encoding="utf-8")
+        with mock.patch("pathlib.Path.cwd", return_value=self.dir):
+            ports = real_ports.assemble(self.env, "demo", self.clock, self.tool)
+        self.assertEqual(ports.escalation.cards.work_areas, {"captain": "/w"})
 
     def test_the_default_build_finds_the_skills_from_the_running_tool(self):
         self.policy.write_text("work:\n  todos: b.yaml\n", encoding="utf-8")

@@ -1,13 +1,14 @@
 """The board as a wake-reason source: `todos.py` run as a subprocess, its YAML output read.
 
-Satisfies R-STATE-018 and docs/specs/agent-fleet.md (a ready task is the reason `work_pending`; the board is read
-through the task tool and never parsed by the daemon itself) and
+Satisfies R-STATE-018 and docs/specs/agent-fleet.md (a ready task, from `todos.py list --ready`, is the reason
+`work_pending`; the board is read through the task tool and never parsed by the daemon itself) and
 docs/specs/agent-fleet.md#board-and-state-writes (the board's writer keeps the last good copy at
 `$XDG_STATE_HOME/agent-tool-good/<12 hex digits of the SHA-256 of the resolved path>-<file name>`; this source only
 reads it, when the board does not parse, and says so in `Reasons.stale`).
 
-`todos.py list` has no ready filter, so ready is this source's own rule: the task is `pending` and is unassigned or
-assigned to the captain. The reason's subject is the first such task, which the list order puts highest in priority.
+`todos.py list --ready` lists the pending tasks whose `depends_on` are all done; this source keeps those that are
+unassigned or assigned to the captain. The reason's subject is the first such task, which the list order puts highest
+in priority.
 """
 
 from __future__ import annotations
@@ -42,7 +43,7 @@ class TodosBoard:
         self.environ, self.run = environ, run
 
     def _list(self, path: Path) -> list[dict] | None:
-        argv = [sys.executable, str(self.script), "list", "--file", str(path), "--status", "pending", "--all"]
+        argv = [sys.executable, str(self.script), "list", "--file", str(path), "--ready", "--all"]
         status, out = self.run(argv, None, self.environ)
         try:
             document = yaml_subset.loads(out)

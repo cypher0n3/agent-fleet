@@ -48,7 +48,9 @@ def read(environ: Mapping[str, str], fleet: str) -> Policy:
                       _integer(document, ("prompting", "stuck_input_ticks"), defaults.pacing.stuck_input_ticks)),
         no_idle=NoIdle(
             _integer(document, ("no_idle", "outcome_window_minutes"), defaults.no_idle.window_minutes),
-            _integer(document, ("no_idle", "missing_captain_refire_hours"), defaults.no_idle.refire_hours)),
+            _integer(document, ("no_idle", "missing_captain_refire_hours"), defaults.no_idle.refire_hours),
+            {item["name"]: item["admiral"] for item in document["captains"] if isinstance(item.get("admiral"), str)
+             and isinstance(item.get("admiral_inbox"), str)}),
         duties=Duties(_integer(document, ("prompting", "duty_seconds"), defaults.duties.seconds),
                       _integer(document, ("prompting", "check_in_delay_bound_seconds"), None)),
         max_log_entries=_integer(document, ("log", "max_entries"), defaults.max_log_entries),

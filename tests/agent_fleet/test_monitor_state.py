@@ -43,7 +43,7 @@ FULL = {
                      "form": "file", "file": "/x", "first_attempt_at": AT, "state": "ambiguous",
                      "outcome": "acting"}},
     "episodes": {"hung_pane": {"worker1": {"state": "missing", "since": AT, "last_card_at": None, "cards": ["k"],
-                                           "end_condition": "lookup"}}, "missing_captain": {}},
+                                           "end_condition": "lookup"}}, "missing_captain": {}, "board_unparsable": {}},
     "degraded": {"fleet-monitor.herdr_unreachable": {"component": "fleet-monitor", "condition": "herdr_unreachable",
                                                      "since": AT, "subject": "herdr", "detail": "down"}},
     "notifications": {"k": {"state": "held_rate_limit", "at": AT, "detail": "d"}},
@@ -112,6 +112,7 @@ class SchemaTests(unittest.TestCase):
             ("wakes", {"w": {"actor": "a@demo", "role": "boss", "reasons": [], "form": "inline",
                              "first_attempt_at": AT, "state": "ambiguous"}}),
             ("episodes", {"hung_pane": {}}),
+            ("episodes", {"hung_pane": {}, "missing_captain": {}, "board_unparsable": {"a": {"state": "gone"}}}),
             ("episodes", {"hung_pane": {}, "missing_captain": {
                 "a": {"state": "gone", "since": AT, "cards": [], "end_condition": "lookup"}}}),
             ("degraded", {"k": {"component": "other", "condition": "herdr_unreachable", "since": AT}}),

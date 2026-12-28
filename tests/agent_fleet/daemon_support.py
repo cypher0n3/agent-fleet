@@ -63,11 +63,18 @@ class FakeSender:
 
     def __init__(self, reports=()):
         self.reports, self.sent, self.swept = list(reports), [], []
+        self.reminders, self.notes, self.note_error = [], [], None
 
-    def send(self, captain, reasons, moment, retry_id=None):
+    def send(self, captain, reasons, moment, retry_id=None, reminder=""):
         """Record the send and return the next report."""
         self.sent.append((captain, reasons, retry_id, moment))
+        self.reminders.append(reminder)
         return self.reports.pop(0)
+
+    def notify(self, admiral, text):
+        """Record the note and return the queued error, if any."""
+        self.notes.append((admiral, text))
+        return self.note_error
 
     def sweep(self, captain):
         """Record the sweep."""
@@ -118,12 +125,54 @@ class FakeWatcher:
         return self.drop_error
 
 
+class FakeEvidence:
+    """Gives the no-idle check a fleet level, a digest, and a visible outcome."""
+
+    def __init__(self):
+        self.fleet_level, self.board_digest, self.seen = "below", "d1", None
+
+    def level(self, captain):
+        """Return the fleet's level."""
+        del captain
+        return self.fleet_level
+
+    def digest(self, captain):
+        """Return the board's digest."""
+        del captain
+        return self.board_digest
+
+    def outcome(self, captain, check):
+        """Return the visible outcome."""
+        del captain, check
+        return self.seen
+
+
+class FakeCards:
+    """Records the cards the daemon opens and closes, and fails on demand."""
+
+    def __init__(self):
+        self.opened, self.closed, self.open_error, self.close_error = [], [], None, None
+        self.options = []
+
+    def open(self, captain, key, question, options=()):
+        """Record the card, or fail."""
+        self.opened.append((captain, key, question))
+        self.options.append(options)
+        return self.open_error
+
+    def close(self, captain, key, reason):
+        """Record the close, or fail."""
+        self.closed.append((captain, key, reason))
+        return self.close_error
+
+
 class DaemonCase(EventCase):
     """A daemon over the scratch state folder with fake ports and a policy for one captain."""
 
     stop = False
     found = None
     watcher = None
+    escalation = None
     duties_due = False
 
     @property
@@ -147,7 +196,8 @@ class DaemonCase(EventCase):
 
     def daemon(self):
         """Return a daemon over the current fakes."""
-        ports = daemon_ports.Ports(self.reader, self.board, self.sender, self.clock, self.found, self.watcher)
+        ports = daemon_ports.Ports(self.reader, self.board, self.sender, self.clock, self.found, self.watcher,
+                                   self.escalation)
         return daemon_loop.Daemon(self.folder, lambda: self.policy, ports, self.emit, lambda: self.stop)
 
     def entries(self):

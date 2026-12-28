@@ -36,6 +36,20 @@ properties:
   seats:
     type: object
     additionalProperties: {$ref: "#/$defs/seat"}
+  seat_anchor:
+    type: object
+    additionalProperties:
+      type: object
+      additionalProperties: false
+      required: [server_instance, pane_id, terminal_id, tui, cwd, session]
+      properties:
+        server_instance: {type: string}
+        pane_id: {type: string}
+        terminal_id: {type: string}
+        tui: {type: string}
+        cwd: {type: string}
+        session: {type: ["string", "null"]}
+        unrestored: {type: string}
   captains:
     type: object
     additionalProperties: {$ref: "#/$defs/captain"}
@@ -48,10 +62,11 @@ properties:
   episodes:
     type: object
     additionalProperties: false
-    required: [hung_pane, missing_captain]
+    required: [hung_pane, missing_captain, board_unparsable]
     properties:
       hung_pane: {type: object, additionalProperties: {$ref: "#/$defs/episode"}}
       missing_captain: {type: object, additionalProperties: {$ref: "#/$defs/episode"}}
+      board_unparsable: {type: object, additionalProperties: {$ref: "#/$defs/episode"}}
   degraded:
     type: object
     additionalProperties: {$ref: "#/$defs/degraded"}

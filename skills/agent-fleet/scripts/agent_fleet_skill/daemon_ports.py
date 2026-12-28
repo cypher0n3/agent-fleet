@@ -8,7 +8,7 @@ adapter implements the same methods.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Protocol
@@ -45,10 +45,12 @@ class Pacing:
 
 @dataclass(frozen=True)
 class NoIdle:
-    """The no-idle ladder's windows: the outcome window and the hours between missing-captain re-fires."""
+    """The no-idle ladder's windows: the outcome window, the hours between missing-captain re-fires, and the admiral of
+    each captain that has one (`admiral` and `admiral_inbox` both set)."""
 
     window_minutes: int = 10
     refire_hours: int = 4
+    admirals: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -72,6 +74,7 @@ class Observation:
     input: str = "empty"
     input_cause: str | None = None
     compacting: bool = False
+    draft_hash: str = ""
 
 
 @dataclass(frozen=True)
@@ -116,8 +119,15 @@ class Board(Protocol):
 class Sender(Protocol):
     """Sends one wake to a captain and drops saved messages."""
 
-    def send(self, captain: str, reasons: list[dict], moment: datetime, retry_id: str | None = None) -> SendReport:
-        """Compose the wake for these reasons and send it, under `retry_id` when an uncertain send is retried."""
+    def send(self, captain: str, reasons: list[dict], moment: datetime, retry_id: str | None = None,
+             reminder: str = "") -> SendReport:
+        """Compose the wake for these reasons and send it, under `retry_id` when an uncertain send is retried.
+
+        A non-empty `reminder` is added to the wake's text.
+        """
+
+    def notify(self, admiral: str, text: str) -> str | None:
+        """Send an admiral a note; return None when it was sent, else the error text."""
 
     def sweep(self, captain: str) -> None:
         """Drop the messages this daemon left saved for the captain."""
@@ -137,6 +147,37 @@ class Watcher(Protocol):
 
     def drop(self, captain: str, name: str) -> str | None:
         """Remove a name from the watch list; return None when done, else the error text."""
+
+
+class Evidence(Protocol):
+    """What the no-idle check reads live: the fleet's level, the board's digest, and the visible outcomes."""
+
+    def level(self, captain: str) -> str:
+        """Return `below` (under the minimum working), `minimum` (reached it), or `full`."""
+
+    def digest(self, captain: str) -> str:
+        """Return the digest of the board's task ids, statuses, and assignees."""
+
+    def outcome(self, captain: str, check: dict) -> str | None:
+        """Return the visible outcome since the check's wake (`board`, `notional`, `blocked_card`, `motion`), if any."""
+
+
+class Cards(Protocol):
+    """The operator decision log: open a card by key, close it by key. Each returns None, or the error text."""
+
+    def open(self, captain: str, key: str, question: str, options: tuple[str, str] | tuple = ()) -> str | None:
+        """Open the card with its two options (the default pair when none), or find it open already."""
+
+    def close(self, captain: str, key: str, reason: str) -> str | None:
+        """Close the open card with this key."""
+
+
+@dataclass(frozen=True)
+class Escalation:
+    """What the no-idle ladder reaches outside the daemon for: its evidence and the operator's cards."""
+
+    evidence: Evidence
+    cards: Cards
 
 
 class Clock(Protocol):
@@ -159,3 +200,4 @@ class Ports:
     clock: Clock
     notifier: Callable[[], Found] | None = None
     watcher: Watcher | None = None
+    escalation: Escalation | None = None
