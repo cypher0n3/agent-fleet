@@ -181,6 +181,9 @@ class CycleTests(DaemonCase):
         self.assertEqual(self.entries()[0]["warnings"], [{"code": "pool_low", "subject": "main"}])
 
 
+MARKER = "2027-01-01T00:00:00-05:00"
+
+
 class PortsTests(DaemonCase):
     """What the daemon does with its ports beyond the wake: renewal, detected agents, and the notes of cards."""
 
@@ -196,6 +199,35 @@ class PortsTests(DaemonCase):
         self.assertEqual(len(self.sender.sent), 1)
         self.assertEqual((daemon.ports, daemon.ladder.ports), (fresh, fresh))
         self.assertEqual(daemon.ladder.memory.hung, {"w1": 1})
+
+    def test_a_captain_whose_work_area_changed_in_a_reload_starts_with_a_fresh_state(self):
+        self.policy = replace(self.policy, captains=daemon_ports.Roster(("captain",), {"captain": "/a"}))
+        daemon = self.run_tick(sent("w1"))
+        self.seed(lambda body: body["captains"]["captain"]["routine_duties"].update(last_wake_at=MARKER))
+        self.tick(seconds=600)
+        self.sender.reports.append(sent("w2"))
+        daemon.tick()
+        self.assertEqual(self.stored()["captains"]["captain"]["routine_duties"]["last_wake_at"], MARKER)
+        self.policy = replace(self.policy, captains=daemon_ports.Roster(("captain",), {"captain": "/b"}))
+        self.tick(seconds=600)
+        self.sender.reports.append(sent("w3"))
+        daemon.tick()
+        self.assertNotEqual(self.stored()["captains"]["captain"].get("routine_duties", {}).get("last_wake_at"), MARKER)
+
+    def test_the_state_of_a_captain_that_left_the_policy_is_dropped_with_its_check(self):
+        self.policy = replace(self.policy, captains=daemon_ports.Roster(("captain", "old"), {}))
+        self.reader.seen["old"] = READY
+        daemon = self.run_tick(sent("w1"), sent("w1b"))
+        self.seed(lambda body: (body["captains"].update(old={"state": "skipped"}),
+                                body["checks"].update({"captain:old": {
+                                    "scope": "captain", "subject": "old", "state": "no_check", "wake_ids": [],
+                                    "miss_count": 0, "rung": "none", "card": "none"}})))
+        self.policy = replace(self.policy, captains=daemon_ports.Roster(("captain",), {}))
+        self.tick(seconds=600)
+        self.sender.reports.append(sent("w2"))
+        daemon.tick()
+        self.assertEqual(("old" in self.stored()["captains"], "captain:old" in self.stored()["checks"]),
+                         (False, False))
 
     def test_the_detector_runs_each_tick_and_a_name_it_refuses_is_noted_once(self):
         answers = [{"Odd Name": "bad name"}, {"Odd Name": "bad name"}, {}, {"Odd Name": "bad name"}]

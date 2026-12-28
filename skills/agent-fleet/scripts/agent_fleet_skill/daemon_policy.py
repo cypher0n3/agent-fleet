@@ -16,7 +16,7 @@ from agent_fleet_lib import fleet_config, yaml_subset
 
 from . import duty_schedule, hang_watch
 from .daemon_loop import PolicyInvalid
-from .daemon_ports import Duties, Holder, Keeping, NoIdle, Pacing, Policy
+from .daemon_ports import Duties, Holder, Keeping, NoIdle, Pacing, Policy, Roster
 
 
 def lookup(source: object, keys: tuple[str, ...]) -> object:
@@ -155,7 +155,8 @@ def read(environ: Mapping[str, str], fleet: str) -> Policy:
                       _schedule(document, environ), _quiet_hours(document), _holders(document)),
         keep=Keeping(_integer(document, ("log", "max_entries"), defaults.keep.max_log_entries),
                      _integer(document, ("evergreen", "min_units"), defaults.keep.evergreen_min_units)),
-        captains=names, hang=hang_watch.Settings(
+        captains=Roster(names, {item["name"]: item["work_area"] for item in document["captains"]
+                                if isinstance(item.get("work_area"), str)}), hang=hang_watch.Settings(
             stall_seconds=_integer(document, ("stall", "seconds"), defaults.hang.stall_seconds),
             miss_ticks=_integer(document, ("hang_watch", "miss_ticks"), defaults.hang.miss_ticks),
             min_minutes_between_wakes=_integer(document, ("hang_watch", "min_minutes_between_wakes"),

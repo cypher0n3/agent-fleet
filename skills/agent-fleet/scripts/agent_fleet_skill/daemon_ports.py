@@ -8,7 +8,7 @@ adapter implements the same methods.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Protocol
@@ -78,6 +78,17 @@ class Keeping:
 
     max_log_entries: int = 2000
     evergreen_min_units: int = 3
+
+
+class Roster(tuple):
+    """The captains' names, each with its `work_area` when the policy gives one."""
+
+    areas: Mapping[str, str]
+
+    def __new__(cls, names: Iterable[str], areas: Mapping[str, str]) -> Roster:
+        roster = super().__new__(cls, names)
+        roster.areas = dict(areas)
+        return roster
 
 
 @dataclass(frozen=True)

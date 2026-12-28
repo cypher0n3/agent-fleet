@@ -203,6 +203,7 @@ class Daemon:
         backoff = body["daemon"]["backoff_seconds"] if "daemon" in body else 0
         self.ladder.memory.entries.clear()
         holders = [item.name for item in policy.duties.holders.values() if item.name not in policy.captains]
+        self._reset(policy, at=now)
         self._restore(policy, now)
         self._detect(now)
         try:
@@ -252,6 +253,22 @@ class Daemon:
         except HerdrDown:
             return
         self._save(lambda body: body.update(seat_anchor=anchors), time_forms.format_instant(now))
+
+    def _reset(self, policy: Policy, at: datetime) -> None:
+        """Reset the state of a captain whose `work_area` changed in a reload, and drop that of one that left."""
+        memory = self.ladder.memory
+        areas = {name: getattr(policy.captains, "areas", {}).get(name) for name in policy.captains}
+        before, memory.areas = memory.areas, areas
+        if before is None:
+            return
+        stale = [name for name, area in before.items() if name not in areas or areas[name] != area]
+        if stale:
+            def change(body: dict) -> None:
+                for name in stale:
+                    body["captains"].pop(name, None)
+                    body["checks"].pop(noidle.key(name), None)
+
+            self._save(change, time_forms.format_instant(at))
 
     def _detect(self, now: datetime) -> None:
         """Record the detected agents of the captains' workspaces; write a `note` for each one newly refused."""
