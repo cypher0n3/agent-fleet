@@ -61,6 +61,25 @@ class CycleTests(DaemonCase):
         self.assertEqual((self.entries()[0]["result"], self.captain()["state"]),
                          ("board_unreadable", "board_unreadable"))
 
+    def test_an_unreadable_board_is_a_degraded_condition_with_the_path(self):
+        self.board.error = daemon_loop.BoardUnreadable("/b.yaml")
+        self.run_tick()
+        self.assertEqual((self.entries()[0]["reason"]["detail"]["path"],
+                          self.stored()["degraded"]["fleet-monitor.board_unparsable"]["condition"]),
+                         ("/b.yaml", "board_unparsable"))
+
+    def test_reasons_from_the_last_good_copy_carry_a_warning_until_the_board_parses_again(self):
+        self.board.given = {"captain": {"reasons": [{"code": "work_pending", "subject": "t1"}], "stale": True}}
+        daemon = self.run_tick(sent("w1"))
+        warning = {"code": "degraded", "subject": "fleet-monitor", "message": "board unparsable, using last good copy"}
+        self.assertIn(warning, self.entries()[0]["warnings"])
+        self.assertIn("fleet-monitor.board_unparsable", self.stored()["degraded"])
+        self.board.given = {"captain": {"reasons": [{"code": "work_pending", "subject": "t1"}]}}
+        self.tick(seconds=400)
+        self.sender.reports.append(sent("w2"))
+        daemon.tick()
+        self.assertNotIn("fleet-monitor.board_unparsable", self.stored()["degraded"])
+
     def test_the_cooldown_and_the_hourly_limit_skip_a_second_wake(self):
         daemon = self.run_tick(sent("w1"))
         self.tick(seconds=100)
@@ -207,7 +226,7 @@ class DutiesTests(DaemonCase):
 
     def setUp(self):
         super().setUp()
-        self.policy = daemon_ports.Policy(duty_seconds=1000, delay_bound_seconds=500, cooldown_seconds=1,
+        self.policy = daemon_ports.Policy(duties=daemon_ports.Duties(1000, 500), cooldown_seconds=1,
                                           captains=("captain",))
         self.board.given = {}
         self.duties_due = True

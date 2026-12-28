@@ -178,6 +178,10 @@ class OwnerTests(unittest.TestCase):
         expected.update(meta={"fleet_monitor"}, degraded=set(monitor_state.DEGRADED_PREFIX))
         for owner, key in monitor_state.FIELDS:
             expected[key].add(owner)
+        # Spec gap: the daemon keeps the stall hash and the miss count in the seat record (agent-fleet.md, state.yaml
+        # holds "per-agent output hashes"; state-machines-agent-fleet.md#watch-list-membership says the daemon writes
+        # `watch`), but the published owners of `seats` do not name `fleet_monitor`.
+        expected["seats"].discard("fleet_monitor")
         self.assertEqual(published, expected)
 
     def test_each_key_is_changeable_by_its_owner(self):

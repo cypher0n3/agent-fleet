@@ -113,10 +113,17 @@ class PolicyTests(DaemonCase):
         self.write("tick_seconds: 90\nprompting:\n  cooldown_seconds: 10\n  check_in_delay_bound_seconds: 7\n"
                    "log:\n  max_entries: 5\ncaptains:\n  - name: captain\n  - name: second\n")
         policy = daemon_policy.read(self.env, "demo")
-        self.assertEqual((policy.tick_seconds, policy.cooldown_seconds, policy.delay_bound_seconds,
+        self.assertEqual((policy.tick_seconds, policy.cooldown_seconds, policy.duties.delay_bound_seconds,
                           policy.max_log_entries, policy.captains), (90, 10, 7, 5, ("captain", "second")))
-        self.assertEqual((policy.max_prompts_per_hour, policy.duty_seconds), (6, 14400))
+        self.assertEqual((policy.max_prompts_per_hour, policy.duties.seconds), (6, 14400))
         self.assertEqual(daemon_policy.reader(self.env, "demo")().tick_seconds, 90)
+
+    def test_the_hang_watch_values_are_read_and_default(self):
+        self.write("captains:\n  - name: captain\n")
+        self.assertEqual(daemon_policy.read(self.env, "demo").hang, daemon_policy.hang_watch.Settings())
+        self.write("stall:\n  seconds: 600\nhang_watch:\n  miss_ticks: 2\n  min_minutes_between_wakes: 5\n"
+                   "captains:\n  - name: captain\n")
+        self.assertEqual(daemon_policy.read(self.env, "demo").hang, daemon_policy.hang_watch.Settings(600, 2, 5))
 
     def test_a_missing_unreadable_or_invalid_policy_is_refused(self):
         with self.assertRaises(daemon_loop.PolicyInvalid):
@@ -141,4 +148,4 @@ class PortsTests(DaemonCase):
 
     def test_the_policy_defaults_are_those_of_the_specification(self):
         policy = daemon_ports.Policy()
-        self.assertEqual((policy.tick_seconds, policy.duty_seconds), (60, 14400))
+        self.assertEqual((policy.tick_seconds, policy.duties.seconds), (60, 14400))

@@ -23,13 +23,14 @@ from pathlib import Path
 from agent_fleet_lib import time_forms
 from agent_fleet_lib.errors import FleetError
 
-from . import daemon_health, duties, monitor_state, notifier_health, wake_log, wakes
+from . import daemon_health, duties, hang_watch, monitor_state, notifier_health, wake_log, wakes
 from .daemon_ports import BoardUnreadable, HerdrDown, Observation, Policy, Ports
 
 OWNER = "fleet_monitor"
 WAKEABLE = ("ready", "working")
 CONFIG_FATAL = ("usage_error", "invalid_input", "not_in_herdr", "target_invalid")
 HOUR = timedelta(hours=1)
+HANG = ("stall_likely", "blocked")
 RENAME = ["herdr", "agent", "rename", "<pane>"]
 Emit = Callable[[str, str, dict, str | None], None]
 
@@ -51,6 +52,17 @@ class Assessment:
     wake: tuple[str, dict] | None = None
     retired: tuple[str, list[dict]] | None = None
     events: list[tuple[str, str, dict, str | None]] = field(default_factory=list)
+    hang: hang_watch.Found = field(default_factory=hang_watch.Found)
+
+
+@dataclass(frozen=True)
+class Round:
+    """What every captain's cycle of one tick shares: the policy, the time, the warnings, and the hang watch."""
+
+    policy: Policy
+    now: datetime
+    warnings: list[dict]
+    hangs: dict[str, hang_watch.Found]
 
 
 def _leg(delay: int, until: datetime) -> dict:
@@ -161,11 +173,12 @@ class Daemon:
         warnings = [] if late is None else [{"code": "heartbeat_stale", "age_seconds": late}]
         warnings.extend({"code": "degraded", "subject": item["component"], "message": item["condition"]}
                         for item in body["degraded"].values())
+        shared = Round(policy, now, warnings, self._hang(policy, now))
         for number, captain in enumerate(policy.captains):
             if self.stopped():
                 self._stopping(policy.captains[number:], now)
                 break
-            self._cycle(captain, seen.get(captain), policy, now, warnings)
+            self._cycle(captain, seen.get(captain), shared)
         return self._finish(policy, now, 0)
 
     def _notifier(self, now: datetime) -> None:
@@ -208,6 +221,48 @@ class Daemon:
         self._condition("herdr_unreachable", now, active=True)
         return self._finish(policy, now, delay)
 
+    def _hang(self, policy: Policy, now: datetime) -> dict[str, hang_watch.Found]:
+        """Run the hang watch for every captain: update the seat records and settle the names due to be dropped."""
+        watcher, found = self.ports.watcher, {}
+        if watcher is None:
+            return found
+        for captain in policy.captains:
+            listed = watcher.listed(captain)
+            seats = self._body()["seats"]
+            panes = sorted({item["pane"] for item in seats.values() if "pane" in item})
+            try:
+                scan = watcher.scan(captain, listed, panes)
+            except HerdrDown as error:
+                found[captain] = hang_watch.Found(warnings=[{"code": "tail_unreadable", "message": str(error)}])
+                continue
+            found[captain] = self._watch(captain, listed, scan, policy, now)
+        return found
+
+    def _watch(self, captain: str, listed: list[str], scan: hang_watch.Scan, policy: Policy,
+               now: datetime) -> hang_watch.Found:
+        watcher, at, kept = self.ports.watcher, time_forms.format_instant(now), []
+        self._save(lambda body: kept.append(hang_watch.watch(body["seats"], listed, scan, watcher.kind, policy.hang,
+                                                             now)), at)
+        found = kept[0]
+        for event, key, data in found.events:
+            self._emit(now, event, key, data)
+        for key in found.drops:
+            self._drop(captain, key, found, now)
+        return found
+
+    def _drop(self, captain: str, key: str, found: hang_watch.Found, now: datetime) -> None:
+        """Remove a name from the watch list after its last miss, or leave it to retry on the next tick."""
+        at = time_forms.format_instant(now)
+        misses = self._body()["seats"][key]["watch"]["misses"]
+        error = self.ports.watcher.drop(captain, key.partition("@")[0])
+        data = {"agent": key, "misses": misses}
+        if error is None:
+            self._save(lambda body: body["seats"][key].update(watch={"state": "dropped", "misses": misses}), at)
+            found.warnings.append({"code": "watch_drop", "subject": key.partition("@")[0], "count": misses})
+            self._emit(now, "watch_drop", key, data)
+        elif any(item[:2] == ("watch_miss", key) for item in found.events):
+            self._emit(now, "watch_drop_failed", key, {**data, "error": error})
+
     def _stopping(self, captains: tuple[str, ...], now: datetime) -> None:
         for captain in captains:
             self._log({"at": time_forms.format_instant(now), "captain": captain, "decision": "skip",
@@ -215,13 +270,14 @@ class Daemon:
 
     # -- one captain -------------------------------------------------------------------------------------------
 
-    def _cycle(self, captain: str, seen: Observation | None, policy: Policy, now: datetime,
-               warnings: list[dict]) -> None:
-        body = self._body()
+    def _cycle(self, captain: str, seen: Observation | None, shared: Round) -> None:
+        policy, now, body = shared.policy, shared.now, self._body()
         work = Assessment({"at": time_forms.format_instant(now), "captain": captain, "decision": "skip",
-                           "result": "skipped"}, copy.deepcopy(body["captains"].get(captain, {"state": "skipped"})))
+                           "result": "skipped"}, copy.deepcopy(body["captains"].get(captain, {"state": "skipped"})),
+                          hang=shared.hangs.get(captain, hang_watch.Found()))
+        warnings = [*shared.warnings, *work.hang.warnings]
         if warnings:
-            work.entry["warnings"] = list(warnings)
+            work.entry["warnings"] = warnings
         fatal: ConfigFatal | None = None
         try:
             self._assess(work, captain, seen, policy, now, body)
@@ -315,16 +371,22 @@ class Daemon:
         try:
             given = self.ports.board.reasons(captain, now, working)
         except BoardUnreadable as error:
+            self._condition("board_unparsable", now, active=True, detail=str(error))
             self._skip(work, "board_unreadable", "board_unreadable", captain, {"path": str(error)})
             return False
+        self._condition("board_unparsable", now, active=given.stale)
+        if given.stale:
+            work.entry.setdefault("warnings", []).append(
+                {"code": "degraded", "subject": daemon_health.COMPONENT,
+                 "message": "board unparsable, using last good copy"})
         record = work.record.setdefault("routine_duties", {"state": "idle", "last_wake_at": None})
         choice = duties.tick(record, now, time_forms.parse(body["meta"]["created"]), captain, working,
-                             policy.duty_seconds, policy.delay_bound_seconds)
+                             policy.duties.seconds, policy.duties.delay_bound_seconds)
         cadence = work.record.setdefault("cadence", {})
         if choice.action == "delay" and cadence.get("duty_at") != choice.delayed["due_at"]:
             cadence["duty_at"] = choice.delayed["due_at"]
             work.events.append(("wake_delayed", captain, choice.delayed, None))
-        reasons = [*given.reasons, *choice.reasons]
+        reasons = [*given.reasons, *choice.reasons, *self._hang_reasons(work, policy, now)]
         if given.warnings:
             work.entry.setdefault("warnings", []).extend(given.warnings)
         if not reasons:
@@ -334,13 +396,20 @@ class Daemon:
         return True
 
     @staticmethod
+    def _hang_reasons(work: Assessment, policy: Policy, now: datetime) -> list[dict]:
+        """Return the hang reasons when the last hang wake is at least `min_minutes_between_wakes` ago."""
+        last = work.record.get("cadence", {}).get("hang_at")
+        spacing = timedelta(minutes=policy.hang.min_minutes_between_wakes)
+        return work.hang.reasons if last is None or now - time_forms.parse(last) >= spacing else []
+
+    @staticmethod
     def _cooling(work: Assessment, policy: Policy, now: datetime) -> bool:
         last = work.record.get("pacing", {}).get("last_wake_at")
         return last is not None and now - time_forms.parse(last) < timedelta(seconds=policy.cooldown_seconds)
 
     @staticmethod
     def _limited(work: Assessment, policy: Policy, now: datetime) -> bool:
-        if {item["code"] for item in work.entry["reasons"]} <= {"stall_likely", "blocked"}:
+        if {item["code"] for item in work.entry["reasons"]} <= set(HANG):
             return False
         recent = [item for item in work.record.get("pacing", {}).get("wakes", [])
                   if now - time_forms.parse(item) < HOUR]
@@ -382,6 +451,8 @@ class Daemon:
         pacing["wakes"] = [item for item in pacing["wakes"] if now - time_forms.parse(item) < HOUR] + [at]
         pacing["last_wake_at"] = at
         work.record.get("backoff", {}).pop("send", None)
+        if any(item["code"] in HANG for item in work.entry["reasons"]):
+            work.record.setdefault("cadence", {})["hang_at"] = at
         if any(item["code"] == "routine_duties" for item in work.entry["reasons"]):
             duties.delivered(work.record["routine_duties"], now, captain)
             work.record.setdefault("cadence", {})["duty_at"] = None

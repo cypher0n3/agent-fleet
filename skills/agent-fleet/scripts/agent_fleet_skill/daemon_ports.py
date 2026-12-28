@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Protocol
 
+from . import hang_watch
 from .notifier_health import Found
 from .wakes import Composed
 
@@ -26,16 +27,24 @@ class BoardUnreadable(Exception):
 
 
 @dataclass(frozen=True)
+class Duties:
+    """The routine-duties cadence: the seconds between wakes and the bound on delaying one for a working captain."""
+
+    seconds: int = 14400
+    delay_bound_seconds: int | None = None
+
+
+@dataclass(frozen=True)
 class Policy:
     """The policy values the loop reads: the tick, the pacing limits, the duties cadence, and the captains."""
 
     tick_seconds: int = 60
     cooldown_seconds: int = 300
     max_prompts_per_hour: int = 6
-    duty_seconds: int = 14400
-    delay_bound_seconds: int | None = None
+    duties: Duties = Duties()
     max_log_entries: int = 2000
     captains: tuple[str, ...] = ()
+    hang: hang_watch.Settings = hang_watch.Settings()
 
 
 @dataclass(frozen=True)
@@ -50,10 +59,14 @@ class Observation:
 
 @dataclass(frozen=True)
 class Reasons:
-    """The wake reasons the board gives a captain this tick, each a record of `code` and `subject`."""
+    """The wake reasons the board gives a captain this tick, each a record of `code` and `subject`.
+
+    `stale` is True when the board did not parse and the reasons come from its last good copy.
+    """
 
     reasons: list[dict] = field(default_factory=list)
     warnings: list[dict] = field(default_factory=list)
+    stale: bool = False
 
 
 @dataclass(frozen=True)
@@ -93,6 +106,22 @@ class Sender(Protocol):
         """Drop the messages this daemon left saved for the captain."""
 
 
+class Watcher(Protocol):
+    """The hang watch's view of herdr and of the watch list."""
+
+    def listed(self, captain: str) -> list[str]:
+        """Return the names on the captain's hang watch list."""
+
+    def scan(self, captain: str, listed: list[str], panes: list[str]) -> hang_watch.Scan:
+        """Return what herdr shows of the captain's watched seats; raise `HerdrDown` when it cannot be read."""
+
+    def kind(self, tui: str | None) -> hang_watch.Kind:
+        """Return the stall settings of a TUI kind."""
+
+    def drop(self, captain: str, name: str) -> str | None:
+        """Remove a name from the watch list; return None when done, else the error text."""
+
+
 class Clock(Protocol):
     """Time and sleeping, so a test runs the loop without waiting."""
 
@@ -112,3 +141,4 @@ class Ports:
     sender: Sender
     clock: Clock
     notifier: Callable[[], Found] | None = None
+    watcher: Watcher | None = None

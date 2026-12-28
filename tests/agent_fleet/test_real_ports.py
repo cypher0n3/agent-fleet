@@ -1,5 +1,6 @@
 """The real ports: the herdr reader and sender, the board source, and their assembly."""
 
+import hashlib
 import importlib
 import shutil
 import sys
@@ -187,7 +188,7 @@ class BoardTests(DaemonCase):
         self.board_file.write_text("todos: []\n", encoding="utf-8")
         self.answers, self.calls = [], []
         self.source = board_source.TodosBoard(Path("/skills/task-management/scripts/todos.py"), self.board_file,
-                                              self.folder, self.env, self.execute)
+                                              self.env, self.execute)
 
     def execute(self, argv, text, environ):
         """Answer with the next canned list."""
@@ -210,17 +211,24 @@ class BoardTests(DaemonCase):
         self.answers.append(self.listing({"id": "t2"}))
         self.assertEqual(self.source.reasons("captain", self.now, True).reasons[0]["subject"], "t2")
 
-    def test_no_ready_task_is_no_reason_and_the_board_is_copied(self):
+    def test_no_ready_task_is_no_reason(self):
         self.answers.append(self.listing({"id": "t9", "assignee": "other"}))
-        self.assertEqual(self.source.reasons("captain", self.now, False).reasons, [])
-        self.assertEqual((self.folder / board_source.LAST_GOOD).read_text(encoding="utf-8"), "todos: []\n")
+        self.assertEqual(self.source.reasons("captain", self.now, False), daemon_ports.Reasons([]))
 
-    def test_a_board_that_does_not_read_is_read_from_the_last_good_copy(self):
-        self.folder.mkdir(parents=True, exist_ok=True)
-        (self.folder / board_source.LAST_GOOD).write_text("todos: [old]\n", encoding="utf-8")
+    def test_the_last_good_copy_is_where_the_writer_keeps_it(self):
+        digest = hashlib.sha256(str(self.board_file.resolve()).encode("utf-8")).hexdigest()[:12]
+        self.assertEqual(self.source.copy, self.dir / "state" / "agent-tool-good" / f"{digest}-board.yaml")
+        home = {"HOME": str(self.dir)}
+        self.assertEqual(board_source.last_good(home, self.board_file).parent, self.dir / ".local" / "state" /
+                         "agent-tool-good")
+
+    def test_a_board_that_does_not_read_is_read_from_the_last_good_copy_and_marked_stale(self):
+        self.source.copy.parent.mkdir(parents=True)
+        self.source.copy.write_text("todos: [old]\n", encoding="utf-8")
         self.answers += [(1, "error: {code: file_invalid}\n"), self.listing({"id": "t3"})]
-        self.assertEqual(self.source.reasons("captain", self.now, False).reasons[0]["subject"], "t3")
-        self.assertEqual(self.calls[1][0][4], str(self.folder / board_source.LAST_GOOD))
+        reasons = self.source.reasons("captain", self.now, False)
+        self.assertEqual((reasons.reasons[0]["subject"], reasons.stale), ("t3", True))
+        self.assertEqual(self.calls[1][0][4], str(self.source.copy))
 
     def test_a_board_with_no_copy_is_unreadable(self):
         for answer in ((1, "error: {code: file_invalid}\n"), (0, "{{ no"), (0, "items: nope\n"), (0, "- a\n")):
@@ -278,19 +286,135 @@ class AssemblyTests(DaemonCase):
             ports = real_ports.build(self.env, "demo", self.clock)
         self.assertEqual(ports.board.board, self.dir / "b.yaml")
 
+    def test_the_watcher_gets_the_workspaces_and_the_kinds(self):
+        self.policy.write_text("captains:\n  - name: captain\n    worker_workspace_id: w2\n  - name: other\n  - 3\n"
+                               "work:\n  todos: b.yaml\n", encoding="utf-8")
+        with mock.patch("pathlib.Path.cwd", return_value=self.dir):
+            ports = real_ports.assemble(self.env, "demo", self.clock, self.tool)
+        self.assertEqual((ports.watcher.workspaces, sorted(ports.watcher.captains)),
+                         ({"captain": "w2"}, ["captain", "other"]))
+
     def test_a_policy_without_a_board_or_that_cannot_be_read_is_a_configuration_error(self):
-        config = self.config
-        for text in ("captains: []\n", "work: {}\n", "work: {todos: ''}\n", "- a\n", "x: [unclosed\n"):
+        for text in ("captains: []\n", "work: {}\n", "work: {todos: ''}\n", "- a\n"):
             with self.subTest(text=text):
                 self.policy.write_text(text, encoding="utf-8")
                 with self.assertRaises(FleetError) as caught:
-                    real_ports.board_path(self.env, "demo", config)
+                    real_ports.board_path(real_ports.policy_document(self.env, "demo"), self.config)
                 self.assertEqual(caught.exception.code, "config_invalid")
+        self.assertEqual(real_ports.captains_of({"captains": "x"}), [])
+        self.policy.write_text("x: [unclosed\n", encoding="utf-8")
+        with self.assertRaises(FleetError):
+            real_ports.policy_document(self.env, "demo")
         self.policy.unlink()
         with self.assertRaises(FleetError):
-            real_ports.board_path(self.env, "demo", config)
+            real_ports.policy_document(self.env, "demo")
 
     def test_a_missing_sibling_skill_is_named(self):
+        self.policy.write_text("work:\n  todos: b.yaml\n", encoding="utf-8")
         with mock.patch("pathlib.Path.cwd", return_value=self.dir), self.assertRaises(FleetError) as caught:
             real_ports.assemble(self.env, "demo", self.clock, self.dir / "a" / "b" / "c" / "tool.py")
         self.assertEqual(caught.exception.code, "skill_missing")
+
+
+herdr_watch = load("herdr_watch")
+
+
+class WatchRunner:
+    """Answers the herdr commands the watcher runs."""
+
+    def __init__(self, panes=None, shells=None, unreadable=()):
+        self.panes, self.shells, self.unreadable, self.asked = panes or [], shells or {}, set(unreadable), []
+
+    def run(self, argv):
+        """Answer `pane list` and `pane process-info`."""
+        self.asked.append(argv)
+        if argv[:2] == ["pane", "list"]:
+            return {"result": {"panes": self.panes}}
+        shell = self.shells[argv[3]]
+        if shell is None:
+            raise fault("herdr_error")
+        return {"result": {"process_info": {"foreground_process_group_id": 5, "shell_pid": 5 if shell else 6}}}
+
+    def read_text(self, argv):
+        """Return the tail of a pane, or fail."""
+        if argv[2] in self.unreadable:
+            raise fault("herdr_error")
+        return f"tail of {argv[2]}"
+
+
+def watch_kit(rows, runner):
+    """Return a kit whose runner is `runner` and whose agent list is `rows`."""
+    def list_agents(_runner):
+        if isinstance(rows, FleetError):
+            raise rows
+        return rows
+
+    return SimpleNamespace(runner=SimpleNamespace(HerdrRunner=lambda _environ: runner, list_agents=list_agents))
+
+
+def row(name, pane, workspace="w1", status="working", kind="claude"):
+    """Return an `agent list` row."""
+    return {"name": name, "pane_id": pane, "workspace_id": workspace, "agent_status": status, "agent": kind}
+
+
+class WatcherTests(unittest.TestCase):
+    """The hang watch's herdr port."""
+
+    TUIS = {"claude": {"verified": True, "stall_ignore": [r"\d+s"], "blocked_pattern": "Allow"}, "bad": {
+        "stall_ignore": ["("]}}
+
+    def watcher(self, rows, runner=None):
+        """Return a watcher over the rows."""
+        return herdr_watch.HerdrWatcher(watch_kit(rows, runner or WatchRunner()), {}, {"captain": "w1"}, self.TUIS,
+                                        ["Captain"])
+
+    def test_the_agents_of_the_worker_workspace_are_scanned_without_the_captain(self):
+        rows = [row("captain", "p0"), row("w1", "p1", status="idle"), row("far", "p2", "w9"), row("listed", "p3", "w9")]
+        scan = self.watcher(rows).scan("captain", ["listed"], [])
+        seen = {name: (item.pane, item.status, item.tui, item.tail) for name, item in scan.agents.items()}
+        self.assertEqual(seen, {"w1": ("p1", "idle", "claude", "tail of p1"),
+                                "listed": ("p3", "working", "claude", "tail of p3")})
+        self.assertEqual((scan.elsewhere, scan.bare), (frozenset(), {}))
+
+    def test_an_agent_in_a_workspace_the_captain_does_not_watch_is_not_scanned(self):
+        scan = herdr_watch.HerdrWatcher(watch_kit([row("w1", "p1")], WatchRunner()), {}, {}, {}, []).scan(
+            "captain", [], [])
+        self.assertEqual(scan.agents, {})
+
+    def test_a_tracked_pane_shown_outside_the_scope_is_elsewhere(self):
+        scan = self.watcher([row("far", "p2", "w9")]).scan("captain", [], ["p2", "p7"])
+        self.assertEqual((scan.agents, scan.elsewhere), ({}, frozenset({"p2"})))
+
+    def test_a_tracked_pane_with_no_agent_is_read_and_checked_for_its_shell(self):
+        runner = WatchRunner(panes=[{"pane_id": "p5", "agent_status": "unknown"}, {"pane_id": "p6"},
+                                    {"pane_id": "p7"}, {"pane_id": "p8"}], shells={"p5": True, "p6": False, "p7": None},
+                             unreadable={"p8"})
+        scan = self.watcher([row("w1", "p1")], runner).scan("captain", [], ["p5", "p6", "p7", "p8", "p1"])
+        self.assertEqual({pane: (seen.at_shell, seen.status, seen.tail) for pane, seen in scan.bare.items()},
+                         {"p5": (True, "unknown", "tail of p5"), "p6": (False, "unknown", "tail of p6"),
+                          "p7": (None, "unknown", "tail of p7")})
+
+    def test_a_pane_whose_tail_cannot_be_read_is_left_out(self):
+        scan = self.watcher([row("w1", "p1")], WatchRunner(unreadable={"p1"})).scan("captain", [], [])
+        self.assertEqual(scan.agents, {})
+
+    def test_the_pane_listing_is_not_asked_when_no_pane_is_tracked(self):
+        runner = WatchRunner()
+        self.watcher([row("w1", "p1")], runner).scan("captain", [], [])
+        self.assertEqual(runner.asked, [])
+
+    def test_a_herdr_failure_is_herdr_down(self):
+        with self.assertRaises(daemon_ports.HerdrDown):
+            self.watcher(fault("herdr_error")).scan("captain", [], [])
+
+    def test_the_kinds_come_from_the_configured_tuis_and_a_bad_pattern_makes_none_verified(self):
+        watcher = self.watcher([])
+        kind = watcher.kind("claude")
+        self.assertEqual((kind.verified, [p.pattern for p in kind.ignore], kind.blocked.pattern),
+                         (True, [r"\d+s"], "Allow"))
+        for name in ("bad", "other", None):
+            self.assertEqual(watcher.kind(name), herdr_watch.Kind())
+
+    def test_the_list_is_empty_and_has_no_writer_until_its_format_is_published(self):
+        watcher = self.watcher([])
+        self.assertEqual((watcher.listed("captain"), watcher.drop("captain", "w1")), ([], herdr_watch.NO_WRITER))

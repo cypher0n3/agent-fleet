@@ -12,8 +12,9 @@ from collections.abc import Callable, Mapping
 
 from agent_fleet_lib import fleet_config, yaml_subset
 
+from . import hang_watch
 from .daemon_loop import PolicyInvalid
-from .daemon_ports import Policy
+from .daemon_ports import Duties, Policy
 
 
 def _integer(source: object, keys: tuple[str, ...], default: int | None) -> int | None:
@@ -44,10 +45,14 @@ def read(environ: Mapping[str, str], fleet: str) -> Policy:
         tick_seconds=_integer(document, ("tick_seconds",), defaults.tick_seconds),
         cooldown_seconds=_integer(document, ("prompting", "cooldown_seconds"), defaults.cooldown_seconds),
         max_prompts_per_hour=_integer(document, ("prompting", "max_prompts_per_hour"), defaults.max_prompts_per_hour),
-        duty_seconds=_integer(document, ("prompting", "duty_seconds"), defaults.duty_seconds),
-        delay_bound_seconds=_integer(document, ("prompting", "check_in_delay_bound_seconds"), None),
+        duties=Duties(_integer(document, ("prompting", "duty_seconds"), defaults.duties.seconds),
+                      _integer(document, ("prompting", "check_in_delay_bound_seconds"), None)),
         max_log_entries=_integer(document, ("log", "max_entries"), defaults.max_log_entries),
-        captains=names)
+        captains=names, hang=hang_watch.Settings(
+            stall_seconds=_integer(document, ("stall", "seconds"), defaults.hang.stall_seconds),
+            miss_ticks=_integer(document, ("hang_watch", "miss_ticks"), defaults.hang.miss_ticks),
+            min_minutes_between_wakes=_integer(document, ("hang_watch", "min_minutes_between_wakes"),
+                                               defaults.hang.min_minutes_between_wakes)))
 
 
 def reader(environ: Mapping[str, str], fleet: str) -> Callable[[], Policy]:
