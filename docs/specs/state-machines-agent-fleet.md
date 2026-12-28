@@ -118,7 +118,7 @@ The next sections give the codes.
 
 Traces To: R-FMT-005, R-FMT-006, R-OUT-009, R-STATE-018
 
-A skip or an error in a wake log entry holds a `reason` record: `code` from the closed list below, `subject` (an address or a path), and `detail`, a mapping of typed values such as `state`, `exit_code`, `send_outcome`, and `workspace`.
+A skip or an error in a wake log entry holds a `reason` record: `code` from the closed list below, `subject` (an address or a path), and `detail`, a mapping of typed values whose keys are from the closed list `state`, `cause`, `why`, `path`, `exit_code`, `send_outcome`, and `workspace`.
 A remedy is a separate `remedy` record with a `code` from the closed list `rename_pane`, `restart_agent`, `update_captain_name`, `trust_agent`, and `fix_policy`, and `command` as an argument list (see [Output Contracts](output-contracts.md#error-records)).
 Display text for a remedy is made from its code and is not stored.
 
@@ -128,6 +128,7 @@ The skip codes are:
 - `input_not_empty`: the input box holds a draft.
 - `input_unverified`: the input box could not be verified; `detail.cause` is `no_profile`, `no_frame`, or `reflowing`.
 - `compacting`: the captain is compacting its context.
+- `board_unreadable`: the captain's task file could not be read; `detail.path` names it.
 - `no_reason`: no wake reason applies this tick.
 - `cooldown`: the minimum time between prompts has not passed.
 - `rate_limit`: the prompts-per-hour limit is reached.
@@ -147,8 +148,8 @@ The list is the specification's initial closed list, and [Open Questions](open-q
 Traces To: R-FMT-005, R-FMT-006, R-OUT-009
 
 The wake log entry's `reasons` is a list of records with `code` and `subject`, with codes `stall_likely`, `blocked`, `work_pending`, `routine_duties`, and `delay_bound`.
-Its `warnings` is a list of records with `code`, `subject`, `count`, `limit`, `age_seconds`, and `message`, where only `code` is required, and with codes `watch_miss`, `watch_drop`, `tail_unreadable`, `hang_batched`, `compacting_unverified`, `heartbeat_stale`, `pool_low`, `seat_name_unrestored`, and `seat_fix`.
-Its `alarm` is one record with `code` and `message`.
+Its `warnings` is a list of records with `code`, `subject`, `count`, `limit`, `age_seconds`, and `message`, where only `code` is required, and with codes `watch_miss`, `watch_drop`, `tail_unreadable`, `hang_batched`, `compacting_unverified`, `heartbeat_stale`, `pool_low`, `seat_name_unrestored`, `seat_fix`, and `degraded`, which carries an active degraded condition into the next wake with the component as its `subject` and the condition as its `message`.
+Its `alarm` is one record with `code` and `message`, where `code` is from the closed list `under_dispatch`, and `message` is plain text for people.
 
 ### Per-Captain Wake Record
 
@@ -334,10 +335,11 @@ The transitions are:
 
 - `absent` to `open` on `finding_active`.
 - `open` to `closed` on `finding_inactive` or `operator_closes`.
-- `open` or `closed` to `damaged` on `schema_failed`: observed on read, nothing is written.
-- `damaged` to `open` or `closed` on `repaired`.
+- `open` to `damaged` on `schema_failed`: observed on read, nothing is written.
+- `damaged` to `open` on `repaired`.
 
 A damaged alert is reported as a degraded condition that names its path.
+A closed alert is final, so a closed file that fails its schema is reported the same way as a damaged file but its state stays `closed`.
 A quartermaster alert uses the episode's key, so the same finding finds the same alert, and an inactive finding closes it like any other.
 
 ## Captain No-Idle Check
@@ -353,7 +355,14 @@ The log's `MISS` and `CHECKED` lines are no longer read, so the miss count is a 
 
 A check record holds `scope` (`captain`, `duty`, or `admiral_duty`), `subject`, `state`, `trigger_reason` (a wake reason code), `wake_ids` (a list of ids), `wake_at`, `due_at`, `digest`, `outcome`, `flagged`, `reset_outcome`, `miss_count`, `rung` (`none`, `reprompt`, `admiral`, or `operator`), `card` (`none`, `pending`, or `open`), and `card_key`.
 The due time is stored as an absolute time, so a change to the outcome window affects only checks opened afterwards.
-The `ack` command writes three fields: `outcome`, the latest outcome code that an ack gave for the check's wake, or null; `flagged`, whether that wake carried a flag needing action, read from the wake's reasons; and `reset_outcome`, the reset outcome code of the list below when the outcome counts and so resets the ladder, else null.
+The `ack` command writes four fields.
+
+- `state`: the check's state after the ack, as the transitions below set it.
+- `outcome`: the latest outcome code that an ack gave for the check's wake, or null.
+- `flagged`: whether that wake carried a flag needing action.
+  It is true when the wake's reasons hold `stall_likely` or `blocked`, or, for a duty wake, when the daemon found a flag in a duty result and recorded it in the check's `trigger_reason`.
+- `reset_outcome`: the reset outcome code of the list below when the outcome counts and so resets the ladder, else null.
+
 The daemon writes every other field, and the field-level ownership is in [Monitor State File](file-formats-agent-fleet.md#monitor-state-file).
 A reprompt owed is the state `reprompt_owed`, and there is no separate `violation` flag.
 
