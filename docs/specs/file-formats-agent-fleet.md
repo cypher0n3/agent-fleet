@@ -27,6 +27,8 @@ The top-level keys are these.
   Owner: `fleet_monitor.py`.
 - `seats`: a map from `name@fleet` to the seat record below.
   Owner: `seat_watch.py`, except the seat record's `session`, which `fleet_agents.py` owns because the launch and relaunch commands write it, and which it may create as a record holding only `state: unknown` and `session` when no seat record exists yet, because a launch or a relaunch can come before `seat_watch.py` has seen the seat, and the fields `output_hash`, `since`, `pane`, and `watch`, which `fleet_monitor.py` owns because the daemon's stall hash and watch counter write them.
+- `seat_anchor`: a map from an agent's name to its anchor, a record of `server_instance`, `pane_id`, `terminal_id`, `tui`, `cwd`, and `session`, the seat's identity for restoring its name, and an optional `unrestored` string holding the cause while the name is reported as not restored.
+  Owner: `fleet_monitor.py`, which creates and drops the entries, because the anchor belongs to the daemon's lookup and not to a seat record.
 - `captains`: a map from a captain's name to the captain record below.
   Owner: `fleet_monitor.py`.
 - `checks`: the no-idle checks, a map from `<scope>:<subject>` to the check record of [Captain No-Idle Check](state-machines-agent-fleet.md#captain-no-idle-check).
@@ -57,7 +59,6 @@ The seat record holds the state of one watched seat (R-STATE-012) and the data t
 - `output_hash` and `since`: the hash of the seat's output and the time it was first seen.
 - `pane` and `tui`: the seat's herdr pane id and its TUI.
   The stall hash fields `output_hash`, `since`, and `pane`, and the whole `watch` record, are written by the daemon.
-- `anchor`: `server_instance`, `pane_id`, `terminal_id`, `tui`, `cwd`, and `session`, the seat's identity for restoring its name.
 - `session`: `state` (`known`, `pending`, or `unknown`) and `id`, the agent's last session id.
   This is the only stored record of an agent's session (R-STATE-057).
 - `watch`: `state` and `misses`, the one stored miss counter of the name (R-STATE-038).
@@ -214,7 +215,7 @@ Traces To: R-FMT-005, R-FMT-006, R-OUT-009, R-FMT-024
 The wake log, `wake_log.yaml`, kind `agent-fleet-wake-log`, holds one entry for each captain assessment, appended in time order under an `entries` list.
 An entry holds `at`, `captain`, `decision` (`wake`, `skip`, or `error`), and `result`, the tick result.
 For a skip or an error, it holds `reason`, a record of `code`, `subject`, and `detail`, and when a remedy exists it holds `remedy`, a separate record of `code` and `command`.
-It also holds `reasons`, `warnings`, and `alarm`, as records (P-01), and a `send` record with `wake_id`, which is absent when the send was refused before the wake was composed, and `outcome`, `reason`, `exit_code`, `retryable`, and `stop`, and `focused` for information only.
+It also holds `reasons`, `warnings`, and `alarm`, as records (P-01), `delivery_form` (`inline` or `file`) and `wake_file` (file delivery only) as entry fields, and a `send` record with `wake_id`, which is absent when the send was refused before the wake was composed, and `outcome`, `reason`, `exit_code`, `retryable`, and `stop`, and `focused` for information only.
 The codes and record shapes are in [Skip Codes](state-machines-agent-fleet.md#skip-codes) and [Wake Log Warnings and Alarms](state-machines-agent-fleet.md#wake-log-warnings-and-alarms).
 Every other field keeps its name and meaning.
 
