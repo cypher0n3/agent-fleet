@@ -54,11 +54,14 @@ Kickoff prints these sections.
 - `inbox` (unread briefs in the resolved inbox).
 - `rules` (standing rules plus `gates` and `task_start_ritual`: submitted messages, todo hygiene, reporting, persistence, commit style, and pointers to the send rules).
 - `repos` (git status, collision checks, and branch and worktree hygiene counts per declared repository, summarized).
-- `instructions` (each instruction file found, in order).
+- `instructions` (each instruction file found, in order, with the configured agent root wherever the default layout says `agents`).
 - `relays` (captains).
-- and.
-- for the captain only (chosen with `--captain-name`, else the policy's captain for this work root, else `captain`).
-- `evergreen`.
+- `evergreen`: for a captain of a non-standalone fleet only (the captain is chosen with `--captain-name`, else the policy's captain for this work root, else `captain`).
+- `decision_log`: only when `agents/_data/decisions.yaml` is missing.
+- `done`.
+- `summary`: the counts of open tasks, unread messages, and error records.
+The sections print in that order.
+`liveness` is `{status: ok|skipped|error, reason, agents}` with `agents` always a list; `collisions` is a list of `{task, assignee}`; `instructions` and the rule blocks are lists of text, one step per item; errors are a top-level `errors` list of `{section, code, message}`.
 The work root is `AGENT_WORK_ROOT` or discovered upward; a removed legacy kinds file is refused with the migration diagnostic; an unusable fleet name is reported as `fleet name or configuration unusable` and the defaults are used; kickoff exits 1 when any section failed, still printing the YAML; its only repair is the known-agent inbox creation.
 On a first use in a work area the skill runs `fleet_setup_check.py` and follows its flow until it exits 0.
 
@@ -79,10 +82,11 @@ A name matches the map keys ignoring case (a `normalized` note when the spelling
 The sender is `name@fleet`, derived ([Derived Values](agent-fleet-lib.md#derived-values)); `send` has no switch for it, and each fallback is a `defaulted` note.
 With no fleet, or no name source matching a key, or herdr unable to name the pane, `send` is a usage error (exit 2) naming `AGENT_FLEET_AGENT` or `FLEET_MONITOR_FLEET` to set (a stored address always has a fleet).
 `fleet-monitor` and names starting `operator` are reserved (the daemon alone is `fleet-monitor`, accepted only outside a pane).
-A message is `<id>.md` with the inbox front matter in the shared library (OQ-17e; id = compact local time with offset, sender name, and slug of the title, no recipient), written atomically (hidden temporary file in the inbox, synced, then hard-linked to its name, failing rather than replacing) and never changed afterward; `subject` is omitted when absent.
+A message is `<id>.md` with the inbox front matter in the shared library (OQ-17e; id = compact local time with offset, sender name, and slug of the title, no recipient; the slug lowercases the title, turns each run outside `a-z0-9` into one hyphen, trims, keeps at most 40 characters, and is `message` when nothing is left.
+An alert with no subject uses its class), written atomically (hidden temporary file in the inbox, synced, then hard-linked to its name, failing rather than replacing) and never changed afterward; `subject` is omitted when absent.
 An id is matched ignoring case, by a unique leading part (an ambiguous part lists the matches; an exact id wins; an unread item beats a read one with the same id; a trailing `.md` is read as the id with a `normalized` note); a sender or id name outside letters, digits, `.`, `_`, and `-` is refused, and a same-second clash appends `-2`, `-3`.
 
-- `send AGENT (--text TEXT | --file PATH) [--subject TEXT]` writes the message and prints `id` and `path` (exactly one of text and file; empty is refused).
+- `send AGENT (--text TEXT | --file PATH) [--subject TEXT]` writes the message and prints `id` and `path` (exactly one of text and file; empty is refused); `--body` is a synonym of `--text`, `--text-file` of `--file`, `--title` of `--subject`, and `--to` with a different positional recipient is a usage error.
 - `list [AGENT] [--all|--full]` prints unread items oldest first (`items` of `id`, `message_kind`, `from`, `sent`, `subject`, `state`, `path`; hidden files and folders are not items; `--all` adds `read/` and removes the cap) with a `summary`; without `AGENT` it uses the cwd's agent with `note_default`.
 - `read ID [--keep]` prints the whole document, flushes, then moves it to `read/`; `drain [AGENT] [--limit N]` prints unread items oldest first (default `mail.drain_limit`, else 10; below 1 refused), moving each to `read/` only after printing, and reports `remaining_unread` with a `drain` remedy; `delete ID [--force]` moves to `read/` (already read stays, `already_read`) or with `--force` removes it (the skill requires the user's explicit approval).
   `read` prints a `result` record of the item's `list` fields with the post-move `state` and `path` and `text` without front matter; `drain` prints `items` of the `read` fields (empty for an empty inbox; a dry run prints them unmoved) and, like `list`, uses the cwd agent when `AGENT` is absent, with `note_default`; `delete` prints a `result` with `id`, `path`, and `outcome` (`moved`, `removed`, `already_read`, `would_move`, `would_remove`); `kind` is never listed.
@@ -99,29 +103,34 @@ Mail settled with the owner: anyone may read another's mail; `.gitignore` is add
 Traces To: R-FLEET-007
 
 `fleet_search.py` searches decision logs, work logs, boards, and inboxes together and writes nothing; the shared matcher (`text_search`) also serves `list --search` of `decision_log.py`, `work_log.py` (also `export`), and `todos.py`.
-Patterns: `-e PATTERN` (repeatable) and the positional pattern; joined into one alternation, each compiled alone first so an invalid one is named (a usage error for search, an argument error for `list`); `-F` plain text; `-i`, `-s`, `-S` (last wins; smart case is the default and ignores case when no pattern has a capital letter; `\W` and `\B` hold none); `-w`, `-x`; lines searched alone unless `-U` (whole text, `^` and `$` still per line).
+Patterns: `-e PATTERN` (repeatable) and the positional pattern; joined into one alternation, each compiled alone first so an invalid one is named (a usage error for search, an argument error for `list`); `-F` plain text; `-i`, `-s`, `-S` (last wins.
+Smart case is the default and ignores case when no pattern has a capital letter; `\W` and `\B` hold none); `-w` (a non-word character or the text edge on each side of a match), `-x` (the match covers a whole line); lines searched alone unless `-U` (whole text, `^` and `$` still per line, a match covers every line it touches).
+A pattern starting with `-` is passed as `--regexp=VALUE`; `list` also takes `--search` and `--query` as `-e`; `--source` (synonym `--sources`, repeatable) narrows the search to `decision`, `worklog`, `todos`, and `mail`, and `--fleet` is repeatable.
+A usage error is no pattern, an invalid pattern, an unknown source, `-l` with `-c`, or an unknown fleet (the last lists the known fleets).
 `-v` selects texts or items with no match; with no pattern `list` applies no filter and search is a usage error.
 Places come from the configuration and nothing is created: the current fleet (decision log `{root}/_data/decisions.yaml`, work log `work_log.root` or `{root}/_data/worklog/`, board the policy's `work.todos` else `{root}/_data/todos.yaml`, name `$FLEET_MONITOR_FLEET`, the `fleet` key, or the work root's folder name).
 `--fleet NAME` (a fleet with a policy on this host, which may also name the current fleet; each captain work area is a root; unknown is an error listing known fleets; a fleet with no captain work area is a problem; the caller's `$AGENT_WORK_ROOT`, `$AGENT_FLEET_CONFIG`, and `$FLEET_MONITOR_FLEET` are left out).
-`--all-fleets` (each root once; a fleet with no area left out); outside a fleet `$DECISION_LOG_FILE` or the per-user log, `$WORK_LOG_ROOT` or the per-user work log, `$TODOS_FILE` or `todos.yaml`; an absent file has no items; an unreadable or unparsable file is a problem, the search continues, problems list first, and the exit is 1.
+`--all-fleets` (each root once; a fleet with no area left out); outside a fleet `$DECISION_LOG_FILE` or the per-user log, `$WORK_LOG_ROOT` or the per-user work log, `$TODOS_FILE` or `todos.yaml`; an absent file has no items; an unreadable or unparsable file, or one in an old format, is a problem that names its path, the search continues, problems list first, and the exit is 1.
 Items by source (title tier, middle tier, body tier): `decision` (card by letter: `key`; `question`, `context`, options; answer note), `worklog` (`YYYY-MM-DD@CODE:N`: `title`; none; `body` and append texts), `todos` (task or subtask: `id`, `title`; `description`, ref ids; none), `mail` (`AGENT/ID` in an inbox or `read/`: `subject`; `from`; text).
 A hit ranks by best tier, then score (matches plus 2 when open; open means an open card, a task not `done` or `cancelled`, or an unread message; a work log entry is never open), then newest date, then fleet, source, file, and id so the order is fixed; `-v` items rank last.
 An item's date is the latest of its times: card answer or closing time, else `created`; work entry `created` and each append's `at`; task `created`, `completed`, and status history; message `sent`; undated last.
 The current fleet's places include the inboxes of every configured or discovered agent; outside a fleet the search runs under the fleet name `user` with no inboxes.
 `--regexp` is a synonym of `-e PATTERN`.
 Output is one YAML mapping (`problems`, `fleets`, `sources`, `patterns`, `hits`, `left_out`); each hit holds `fleet`, `source`, `file`, `id`, `matches`, `matched_in`, `matched_lines` (`FIELD:N: TEXT`, context `FIELD:N- TEXT` with `-C N`), `card` (the stored item, a task without its subtasks, `parent` for a subtask, and for mail the message listing with its `text`, `inbox`); `--limit` has no default and `left_out` is the cut count.
-`-l` prints `source:id` strings in rank order (led by `FLEET/` for several fleets) and `-c` prints `counts` (neither cut by `--limit`, not combinable); a summary line ends the output and output over 200 lines is saved to a file with its path printed.
+`-l` prints `hits` as `source:id` strings in rank order (led by `FLEET/` for several fleets) and `-c` prints `counts` (neither cut by `--limit`, not combinable); the `summary.text` line says so when `--limit` cut hits, and output over 200 lines is saved to a file whose path is the `saved_to` field of the document.
 
 ## Fleet Rename
 
 Traces To: R-FLEET-008
 
 `fleet_agents.py fleet rename OLD NEW [--dry-run]` renames a stopped fleet on this host, building the whole plan and running every check before changing anything.
-Steps in order (a place already under the new name is skipped): rename `$XDG_STATE_HOME/fleet-monitor/OLD/` to `NEW/` (logs and state untouched); move the policy folder to `fleets/NEW/` (a symlink moves as a link); rename each launchd plist `<job>.OLD.plist` to `<job>.NEW.plist`, changing its label, fleet argument, and paths inside a moved folder (rewritten as a property list).
+Steps in order (a place already under the new name is skipped): rename `$XDG_STATE_HOME/fleet-monitor/OLD/` to `NEW/` (logs and state untouched); move the policy folder to `fleets/NEW/` (a symlink moves as a link).
+Rename each launchd plist `<job>.OLD.plist` to `<job>.NEW.plist`, changing its label, fleet argument, and paths inside a moved folder (rewritten as a property list, which drops XML comments); the unit and job names come from the shipped templates, and the rename never installs, enables, disables, starts, or stops any unit.
 Change `OLD` in `backends.holders` and each path inside a moved folder (`backends.registry`, duty `result_file`) in every configured fleet's policy through the locked validated writer; change the `lane_limits` holder in every registry a configured fleet reads (holders are left alone when the fleet's own `backends.holders` is set without its name).
 Rename the `fleets.yaml` key and change a `fleet` key and each `relays` address `NAME@OLD` (in the per-user file, the file `AGENT_FLEET_CONFIG` names, the tracked file above the cwd, and each configured fleet's work root file); change `fleet` in `backend-seats.yaml` and `temp-agents.yaml`; for each active budget record scoped to the fleet append the same record scoped to `NEW` and end the old with a superseding record (original `source` and `set_by` kept, one locked write).
-Decision logs, work logs, tasks, and messages keep old addresses as history; the budget watch book keeps its keys (an alert may repeat once on the rename day).
+Decision logs, work logs, tasks, and messages keep old addresses as history; the budget watch book keeps its keys (an alert may repeat once on the rename day; its delivery book entries expire after two days).
 Checks (a dry run too): both names pass the fleet name rule and differ; the old name has a policy folder, state folder, or configuration entry; no place already uses the new name (the plan for renaming `NEW` is empty); no place exists under both names; no unfinished rename record for either name; the daemon and seat-watch instance locks are free (held until the rename ends).
+The rename refuses, changing nothing, when herdr cannot be read (a running agent cannot be ruled out) or when a file it must read is invalid, before the first change.
 No systemd unit of the fleet is active and no launchd job loaded (read-only queries; the error names each with its stop command; with an unreadable scheduler only the locks decide and the output says the units were not checked); herdr lists no live agent of the fleet (in its map, policy, or watch list, or running in one of its workspaces, a shared name counting for the fleet whose workspace it runs in).
 `.fleet-rename.yaml` in `fleets/` is written before the first step and removed after the last; one fleet rename runs at a time (locked); every step finds what is left by reading files, so a second run changes nothing; while the record exists only its two names are accepted (`fleet rename OLD NEW` finishes it, `fleet rename NEW OLD` undoes it by renaming what carries the new name back, skipping the old-name and new-name-unused checks).
 `config_paths.config_dir` reads the record, giving a note with both commands on a lookup and refusing with them on an operational or mutating request (including a daemon start); a failed step stops with `result: partial` (`done`, `remaining`, `finish`, `undo`) and exit 1, and a failure before any step removes the record and says nothing changed.
@@ -149,12 +158,12 @@ Traces To: R-SETUP-001, R-SETUP-002, R-SETUP-003, R-SETUP-004
 `fleet_setup_check.py [--config PATH] [--dry-run] [--all|--full]` reports local fleet setup and the safe fixes it made, in one setup session; it uses the shared reader, check report, and `cli_tolerance`, runs every check after a failure, and `--dry-run` creates nothing (each safe fix is a `would_create` note).
 A `fleets.yaml` with one entry needs no fleet name; with several, the fleet comes from `FLEET_MONITOR_FLEET`, and with none the check exits 2 naming it.
 Exit 0 when every item is present and right; 1 when steps remain or the check itself failed (an unreadable or non-YAML configuration); 10 (`work_root_not_found`) with no work root; 2 usage.
-Output is YAML, then the error block.
+Output is one YAML document.
 The YAML holds `fleet`, `work_root`, `items`, `fine` counts, and `notes`.
 `items` lists every `missing` or `wrong` item first, then with `--all` the rest, each with `area`, `id`, `status` (`present`, `missing`, `wrong`, `info`), and `detail`.
 An item needing the user also holds a `step` with `why`, `question`, and lettered `options` (continuing `AA` after `Z`) with the recommended one marked.
 `notes` lists the safe fixes: an `@` in agent and fleet names becomes `_` with the references updated and the old and new names reported, and a collision refuses the whole write.
-The error block has `error: [<area>] <id>: <detail>` per missing or wrong item, and the last line is the summary of the check report (one error per item).
+`errors` lists `[<area>] <id>: <detail>` per missing or wrong item (one error per item), and `summary.text` is the summary of the check report.
 A role step lists every merged role and purpose and carries `name_question` and `suggested_name`.
 Areas in order:
 
@@ -162,7 +171,7 @@ Areas in order:
    Seat scope is the resolved registration workspace plus each policy captain's `worker_workspace_id` whose `work_area` is the work root (with none, every seat is listed with `fleet unresolved` and a `missing` item `fleet-workspace` asks which workspace is this fleet, acted on by labeling it with the fleet name; with some, other workspaces add one `info` item `other-workspaces`).
 2. `agent-clis`: each agent's kind command (the kind's `command`, else its name) is on the path.
 3. `names`: a captain and, if wanted, an envoy, found by `role` (an admiral acts as captain with an item saying so; neither is `missing`); one item per policy captain compares its name with the map as in Policy Captains below; every other agent needs one role from the merged list (an unknown role is `wrong`); `relays` is `missing` while the key is absent.
-4. `config`: which configuration files exist and which is used; `wrong` when the file fails its schema or names another fleet, the work root tracks both files, both a tracked and per-user file exist (the tracked one is ignored with a note), or an agent name or `lane` is unsafe (such entries are left out of other areas); `missing` when none exists, with the step per-user (recommended) or tracked.
+4. `config`: which configuration files exist and which is used; `wrong` when the file sits in the work root itself or under `agent_files/` (nothing reads it there), fails its schema or names another fleet, the work root tracks both files, both a tracked and per-user file exist (the tracked one is ignored with a note), or an agent name or `lane` is unsafe (such entries are left out of other areas); `missing` when none exists, with the step per-user (recommended) or tracked.
 5. `work-root`: `agents/` and `agents/_data/` exist.
 6. `agent-homes`: each agent has its folder; `wrong` when a `lane` key mismatches its folder, a folder or lane folder has no entry, a lane equals an agent name, or a lane's peers name different captains or roles.
 7. `inboxes`: known agents' homes and inboxes are completed through the shared helper before the home checks (each created path reported once; unknown names get none; layout rediscovered; dry runs keep the findings and print `would_create`).
