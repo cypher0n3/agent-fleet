@@ -279,7 +279,7 @@ class CallerTests(Base):
         self.tracked("fleet: atlas\nkinds:\n  claude:\n    command: c\n")
         notes = []
         config = fc.load(None, self.env, self.work, notes=notes)
-        self.assertEqual((config.tuis, [(n["step"], n["from"], n["to"]) for n in notes]),
+        self.assertEqual((config.tuis, [(n["step"], n["from"], n["to"]) for n in notes if "step" in n]),
                          ({"claude": {"command": "c"}}, [("key_synonym", "kinds", "tuis")]))
         self.tracked("agents:\n  ada:\n    purpose: " + "x" * 301 + "\n    tui: claude\n")
         with self.assertRaises(FleetError):

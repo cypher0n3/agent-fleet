@@ -237,6 +237,17 @@ class RefSiblingTests(unittest.TestCase):
         file_repair.repair_document(schema, plain)
         self.assertEqual(list(plain), ["name", "tui", "type"])
 
+    def test_keys_are_put_in_the_schema_order_with_comments_kept(self):
+        schema = {"type": "object", "properties": {"a": {}, "b": {"type": "object", "properties": {"x": {}, "y": {}}},
+                                                   "c": {}}}
+        text = "c: 3  # last\nb:\n  # lead\n  y: 2\n  x: 1\nz: 9\na: 1\n"
+        document = yaml_subset.loads(text)
+        notes = file_repair.repair_document(schema, document)
+        self.assertEqual([(n["code"], n["switch"]) for n in notes], [("repaired", "$"), ("repaired", "$.b")])
+        # a comment above an entry stays with that entry
+        self.assertEqual(yaml_subset.dumps(document), "a: 1\nb:\n  x: 1\n  # lead\n  y: 2\nc: 3  # last\nz: 9\n")
+        self.assertEqual(file_repair.repair_document(schema, document), [])
+
     def test_a_synonym_beside_its_key_is_refused_with_a_remedy(self):
         schema = lite.schema_for("agent-fleet-config", {
             "type": "object", "x-key-aliases": {"extra": "tui"}, "additionalProperties": False,

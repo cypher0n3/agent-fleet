@@ -17,6 +17,8 @@ note, and the caller writes the repaired value back at its next save.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 from .errors import FleetError
 from .input_repair import DICTIONARY, Field, repair_value
 from .records import note
@@ -104,6 +106,39 @@ def _repair_in_place(schema: dict, value: object, path: str, root: dict, diction
     return value
 
 
+def _mappings(schema: dict, value: object, path: str, root: dict) -> Iterator[tuple[dict, dict, str]]:
+    """Yield every mapping of a document with its schema and its place."""
+    schema = _branch(resolve(schema, root), value, root)
+    if isinstance(value, dict):
+        yield schema, value, path
+        others = schema.get("additionalProperties")
+        others = others if isinstance(others, dict) else {}
+        for name, item in value.items():
+            yield from _mappings(schema.get("properties", {}).get(name, others), item, f"{path}.{name}", root)
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            yield from _mappings(schema.get("items", {}), item, f"{path}[{index}]", root)
+
+
+def order_keys(schema: dict, document: object, prefix: str = "$") -> list[dict]:
+    """Put each mapping's keys in the order its schema lists them, extra keys after, and return a note for each.
+
+    The document is changed where it stands, and the comments and spelling of each entry stay with it.
+    """
+    notes: list[dict] = []
+    for rules, mapping, place in list(_mappings(schema, document, prefix, schema)):
+        keys = [key for key in rules.get("properties", {}) if key in mapping]
+        keys += [key for key in mapping if key not in keys]
+        if keys == list(mapping):
+            continue
+        items, entries = dict(mapping), dict(getattr(mapping, "entries", {}))
+        mapping.clear()
+        mapping.update({key: items[key] for key in keys})
+        getattr(mapping, "entries", {}).update(entries)
+        notes.append({**note("repaired", switch=place), "what": "put the keys in the schema's order"})
+    return notes
+
+
 def repair_document(schema: dict, document: object, dictionary: dict | None = None,
                     prefix: str = "$") -> list[dict]:
     """Repair the document in place with every deterministic repair, and return a note for each.
@@ -113,4 +148,5 @@ def repair_document(schema: dict, document: object, dictionary: dict | None = No
     """
     notes: list[dict] = []
     _repair_in_place(schema, document, prefix, schema, dictionary or DICTIONARY, notes)
+    notes.extend(order_keys(schema, document, prefix))
     return notes
