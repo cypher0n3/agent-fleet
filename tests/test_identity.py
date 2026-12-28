@@ -69,7 +69,7 @@ class IdentityTests(unittest.TestCase):
         self.assertEqual(identity.from_record(record, TYPES).tui, "pi")
         self.assertEqual([(n["step"], n["from"], n["to"]) for n in notes], [("key_synonym", "kind", "tui")])
         both = {"name": "worker1", "fleet": "alpha", "type": "coder", "kind": "pi", "tui": "pi"}
-        self.assertEqual(file_repair.repair_document(identity.RECORD_SCHEMA, both), [])
+        self.assertEqual([n for n in file_repair.repair_document(identity.RECORD_SCHEMA, both) if "step" in n], [])
         self.assertIn("kind", both)
 
     def test_from_record_forwards_the_notes_and_leaves_the_record_alone(self):

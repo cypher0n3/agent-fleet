@@ -74,6 +74,7 @@ repair_steps:
   - case_fold
   - close_match
   - default_filled
+  - derived
   - key_synonym
   - null_stripped
   - punctuation_strip
