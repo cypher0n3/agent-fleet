@@ -231,6 +231,9 @@ class Cards(Protocol):
     def close(self, captain: str, key: str, reason: str) -> str | None:
         """Close the open card with this key."""
 
+    def pushes(self) -> list[tuple[str, str, str | None, str | None]]:
+        """Return and forget the desktop notes shown for new cards, each as `(key, result, cause, detail)`."""
+
 
 class Alerts(Protocol):
     """The operator alert files of the duty ladder: write one by key, close it by key, and report the pushes made."""

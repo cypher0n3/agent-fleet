@@ -28,6 +28,8 @@ TIMEOUT_SECONDS = 5
 TITLE_CAP = 200
 BODY_CAP = 400
 SENT = "sent"
+FAILED = "failed"
+SKIPPED = "skipped"
 DESKTOP_MODES = ("auto", "on", "off")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]+")
 _ESCAPES = {"&": "&amp;", "<": "&lt;", ">": "&gt;"}
@@ -162,16 +164,16 @@ def send(host: Host, desktop: str, title: str, body: str, urgency: str | None = 
     """
     resolved = resolve(desktop, host)
     if not resolved.send:
-        return Outcome("skipped", resolved.reason, None, resolved.found)
+        return Outcome(SKIPPED, resolved.reason, None, resolved.found)
     if resolved.reason:
-        return Outcome("failed", resolved.reason, f"cannot show a note: {resolved.reason}", resolved.found)
+        return Outcome(FAILED, resolved.reason, f"cannot show a note: {resolved.reason}", resolved.found)
     argv = argv_for(str(resolved.platform), title[:TITLE_CAP], body[:body_cap], urgency)
     try:
         status = host.run(argv, TIMEOUT_SECONDS)
     except (OSError, TimeoutError) as error:
-        return Outcome("failed", "notifier_failing", str(error), _failed(resolved.found))
+        return Outcome(FAILED, "notifier_failing", str(error), _failed(resolved.found))
     if status:
-        return Outcome("failed", "notifier_failing", f"{argv[0]} exited {status}", _failed(resolved.found))
+        return Outcome(FAILED, "notifier_failing", f"{argv[0]} exited {status}", _failed(resolved.found))
     return Outcome(SENT, None, None, _sent(resolved.found))
 
 

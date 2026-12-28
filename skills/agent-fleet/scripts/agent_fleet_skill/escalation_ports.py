@@ -19,13 +19,15 @@ from __future__ import annotations
 
 import hashlib
 import sys
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Protocol
 
 from agent_fleet_lib import yaml_subset
 
 from .herdr_ports import Run, system_run
+
+Show = Callable[[str, str], tuple[str, str | None, str | None]]
 
 OPTIONS = ("Inspect it", "Leave it")  # the pair every card has unless it words its own
 REASON = "The daemon keeps checking and closes this card itself when the cause clears."
@@ -42,9 +44,14 @@ class DecisionCards:
     """Opens and closes the operator's cards through the decision log tool."""
 
     def __init__(self, script: Path, environ: Mapping[str, str], fleet: str, work_areas: Mapping[str, str],
-                 run: Run = system_run) -> None:
+                 run: Run = system_run, show: Show | None = None) -> None:
         self.script, self.environ, self.fleet, self.work_areas, self.run = script, environ, fleet, work_areas, run
-        self.sender = f"fleet-monitor@{fleet}"
+        self.show, self.made = show, []
+
+    @property
+    def sender(self) -> str:
+        """The name the daemon signs its cards with."""
+        return f"fleet-monitor@{self.fleet}"
 
     def _ask(self, captain: str, command: list[str]) -> tuple[str | None, dict]:
         """Run the decision log tool for `captain`; return the error text or None, and the answer document."""
@@ -69,7 +76,12 @@ class DecisionCards:
         add = ["add", question, *(part for text in options or OPTIONS for part in ("--option", text)),
                "--recommend", "A", "--reason", reason, "--key", key, "--requester", self.sender]
         error, document = self._ask(captain, add)
-        return error, document.get("created") is True
+        created = document.get("created") is True
+        if created and error is None and self.show is not None:
+            result, cause, detail = self.show(f"{self.fleet}: decision needed",
+                                              f"{captain}: {question} (decision log card {key})")
+            self.made.append((key, result, cause, detail))
+        return error, created
 
     def close_card(self, captain: str, key: str, reason: str) -> tuple[str | None, bool]:
         """Close the open card of `key`; return the error text or None, and whether a card was closed."""
@@ -83,6 +95,11 @@ class DecisionCards:
     def close(self, captain: str, key: str, reason: str) -> str | None:
         """Close the open card of `key`; return None, or the error text."""
         return self.close_card(captain, key, reason)[0]
+
+    def pushes(self) -> list[tuple[str, str, str | None, str | None]]:
+        """Return and forget the notes shown for new cards, each as `(key, result, cause, detail)`."""
+        made, self.made = self.made, []
+        return made
 
 
 class TodosEvidence:

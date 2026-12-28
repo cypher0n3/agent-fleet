@@ -4,8 +4,8 @@ from dataclasses import replace
 
 from agent_fleet_lib.errors import FleetError
 
-from .daemon_support import (READY, DaemonCase, FakeBoard, FakeCapacity, FakeReader, FakeSender, WORK, composed,
-                             daemon_loop,
+from .daemon_support import (READY, DaemonCase, FakeAlerts, FakeBoard, FakeCapacity, FakeCards, FakeEvidence,
+                             FakeReader, FakeSender, WORK, composed, daemon_loop,
                              daemon_ports,
                              notifier_health, sent, wake_log)
 
@@ -148,6 +148,15 @@ class CycleTests(DaemonCase):
         self.assertEqual(len(self.sender.sent), 1)
         self.assertEqual((daemon.ports, daemon.ladder.ports), (fresh, fresh))
         self.assertEqual(daemon.ladder.memory.hung, {"w1": 1})
+
+    def test_the_notes_shown_for_new_cards_are_written_as_notify_events(self):
+        cards = FakeCards()
+        self.escalation = daemon_ports.Escalation(FakeEvidence(), cards, FakeAlerts())
+        cards.notes = [("no-idle:captain", "failed", "notifier_failing", "notify-send exited 1")]
+        self.run_tick(sent())
+        data = {"key": "no-idle:captain", "result": "failed", "cause": "notifier_failing"}
+        self.assertEqual([item for item in self.events_written if item[0] == "notify"],
+                         [("notify", "no-idle:captain", data, "notify-send exited 1")])
 
     def test_a_fleet_at_its_minimum_or_a_working_captain_holds_work_pending_and_names_why(self):
         self.capacity = FakeCapacity(False, "minimum")

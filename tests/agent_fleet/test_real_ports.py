@@ -345,12 +345,15 @@ class AssemblyTests(DaemonCase):
         self.assertEqual(ports.escalation.evidence.boards, ports.board.boards)
         self.assertEqual(ports.upkeep.pool.boards, (area / "b.yaml", other / "b.yaml", self.dir / "b.yaml"))
 
-    def test_the_notifier_facts_follow_the_policys_desktop_mode(self):
+    def test_the_notes_follow_the_policys_desktop_mode_and_the_cards_show_them(self):
         host = notifier.Host("Linux", {}, "", lambda name: None, lambda path: False)
-        with mock.patch.object(notifier, "real_host", return_value=host):
-            for document, mode in (({}, "auto"), ({"notify": {"desktop": "off"}}, "off"), ({"notify": 5}, "auto")):
-                self.assertEqual(real_ports.notifier_facts({}, document)().mode, mode)
-            self.assertEqual(real_ports.notifier_facts({}, {"notify": {"desktop": "on"}})().command_exists, False)
+        for text, mode in (("", "auto"), ("notify: {desktop: off}\n", "off")):
+            self.policy.write_text(f"captains:\n  - name: captain\n{text}work:\n  todos: b.yaml\n", encoding="utf-8")
+            with mock.patch.object(notifier, "real_host", return_value=host), \
+                    mock.patch("pathlib.Path.cwd", return_value=self.dir):
+                ports = real_ports.assemble(self.env, "demo", self.clock, self.tool)
+            self.assertEqual(ports.upkeep.notifier().mode, mode)
+            self.assertEqual(ports.escalation.cards.show.__self__.notice.desktop, mode)
 
     def test_the_cards_know_each_captains_work_area(self):
         self.policy.write_text("captains:\n  - name: captain\n    work_area: /w\n  - name: other\n  - name: odd\n"

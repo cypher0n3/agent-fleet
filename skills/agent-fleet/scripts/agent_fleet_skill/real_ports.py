@@ -16,16 +16,16 @@ from agent_fleet_lib import fleet_config, yaml_subset
 from agent_fleet_lib.errors import FleetError
 from agent_fleet_lib.skill_loader import require_skill
 
-from . import notifier
+from . import notice_policy, notifier
 from .board_source import TodosBoard
 from .daemon_ports import Clock, Escalation, Ports, Upkeep
+from .desk_notes import DeskNotes
 from .duty_alerts import AlertFiles
 from .escalation_ports import DecisionCards, TodosEvidence
 from .fleet_capacity import LiveCapacity
 from .herdr_ports import HerdrFleetReader, HerdrSender, load_kit
 from .herdr_restore import HerdrSeatRestorer
 from .herdr_watch import HerdrWatcher
-from .notifier_health import Found
 from .pool_board import PENDING, TodosPool
 from .wake_files import WakeTidy
 from .watch_list import FileLists
@@ -83,14 +83,6 @@ def worker_workspaces(document: Mapping) -> dict[str, str]:
             if isinstance(item.get("worker_workspace_id"), str)}
 
 
-def notifier_facts(environ: Mapping[str, str], document: Mapping) -> Callable[[], Found]:
-    """Return what the daemon reads of the notifier each tick: how `notify.desktop` resolves on this host."""
-    node = document.get("notify")
-    desktop = node.get("desktop", "auto") if isinstance(node, dict) else "auto"
-    host = notifier.real_host(environ)
-    return lambda: notifier.resolve(str(desktop), host).found
-
-
 def assemble(environ: Mapping[str, str], fleet: str, clock: Clock, tool_file: str | Path | None) -> Ports:
     """Return the real ports of `fleet`, the sibling skills found from the tool at `tool_file`."""
     document = policy_document(environ, fleet)
@@ -100,15 +92,16 @@ def assemble(environ: Mapping[str, str], fleet: str, clock: Clock, tool_file: st
     kit, herdr_scripts = load_kit(tool_file)
     todos = require_skill("task-management", tool_file) / "todos.py"
     board = TodosBoard(todos, board_path(document, config), environ, boards=boards)
-    lists = FileLists(environ, fleet, Path(__file__).parents[1] / "fleet_monitor_policy.py")
     names = [item["name"] for item in captains_of(document)]
-    watcher = HerdrWatcher(kit, environ, worker_workspaces(document), config.tuis, names, lists)
+    watcher = HerdrWatcher(kit, environ, worker_workspaces(document), config.tuis, names,
+                           FileLists(environ, fleet, Path(__file__).parents[1] / "fleet_monitor_policy.py"))
+    desk = DeskNotes(notifier.real_host(environ), notice_policy.notice_of(document), clock.now)
     cards = DecisionCards(require_skill("decision-log", tool_file) / "decision_log.py", environ, fleet,
-                          work_areas(document))
-    alerts = AlertFiles(fleet, clock.now)
+                          work_areas(document), show=desk.show)
     capacity = LiveCapacity(environ, config, clock.now)
-    escalation = Escalation(TodosEvidence(todos, board.board, environ, capacity=capacity, boards=boards), cards, alerts)
-    upkeep = Upkeep(notifier_facts(environ, document), WakeTidy(config, fleet),
+    escalation = Escalation(TodosEvidence(todos, board.board, environ, capacity=capacity, boards=boards), cards,
+                            AlertFiles(fleet, clock.now))
+    upkeep = Upkeep(desk.found, WakeTidy(config, fleet),
                     HerdrSeatRestorer(kit, environ, names, config.agents),
                     TodosPool(TodosBoard(todos, board.board, environ, filters=PENDING),
                               [boards.get(name, board.board) for name in names]), capacity)

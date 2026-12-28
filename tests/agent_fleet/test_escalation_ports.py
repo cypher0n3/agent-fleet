@@ -37,6 +37,23 @@ class CardTests(unittest.TestCase):
         self.assertIsNone(text)
         self.assertEqual(environ, {"PATH": "/bin", "AGENT_WORK_ROOT": "/work"})
 
+    def test_a_new_card_shows_a_desktop_note_and_its_result_is_kept_until_asked_for(self):
+        shown = []
+        self.cards.show = lambda title, body: shown.append((title, body)) or ("sent", None, None)
+        self.answer = (0, "created: true\n")
+        self.cards.open("captain", "k1", "Inspect it?")
+        self.answer = (0, "created: false\n")
+        self.cards.open("captain", "k1", "Inspect it?")
+        self.assertEqual(shown, [("demo: decision needed", "captain: Inspect it? (decision log card k1)")])
+        self.assertEqual(self.cards.pushes(), [("k1", "sent", None, None)])
+        self.assertEqual(self.cards.pushes(), [])
+
+    def test_a_card_that_failed_to_open_shows_no_note(self):
+        self.cards.show = lambda title, body: self.fail("no note for a card that did not open")
+        self.answer = (10, "error:\n  code: file_missing\n")
+        self.cards.open("captain", "k1", "q")
+        self.assertEqual(self.cards.pushes(), [])
+
     def test_a_card_with_its_own_options_passes_them_and_no_default(self):
         self.cards.open("captain", "k", "q", ("Fix it", "Leave it"))
         argv = self.calls[0][0]

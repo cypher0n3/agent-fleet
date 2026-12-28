@@ -336,6 +336,15 @@ class ToolCase(FolderCase):
         status = cli.main(list(argv or ("--fleet", "demo")), out, err, process)
         return support.Run(status, out.getvalue(), err.getvalue())
 
+    @staticmethod
+    def outcome(result="sent", cause=None, detail=None):
+        """Return what the notifier's send gives back."""
+        return cli.notifier.Outcome(result, cause, detail, cli.notifier.Found("auto", True, True))
+
+    def recording(self, sent):
+        """Return a stand-in for the notifier's send that records its arguments in `sent` and succeeds."""
+        return lambda *given: sent.append(given) or self.outcome()
+
     def events(self):
         """Return the event log's entries."""
         return yaml_subset.loads(self.log.read_text(encoding="utf-8"))["events"] if self.log.exists() else []
@@ -392,9 +401,25 @@ class StaleTests(ToolCase):
         self.beat(age=400)
         sent = []
         with mock.patch.object(cli.notifier, "real_host", return_value="host"), \
-                mock.patch.object(cli.notifier, "send", side_effect=lambda *given: sent.append(given)):
+                mock.patch.object(cli.notifier, "send", side_effect=self.recording(sent)):
             self.assertEqual(self.tool(notify=None).status, 1)
         self.assertEqual([item[1:3] for item in sent], [("auto", "demo: stale heartbeat")])
+        self.assertEqual([(item["event"], item["subject"], item["data"]) for item in self.events()
+                          if item["event"] == "notify"],
+                         [("notify", "daemon-stale:demo", {"key": "daemon-stale:demo", "result": "sent"})])
+
+    def test_a_failed_note_is_recorded_with_its_cause_and_detail_and_reported_as_a_problem(self):
+        self.beat(age=400)
+        failed = self.outcome("failed", "notifier_failing", "notify-send exited 1")
+        with mock.patch.object(cli.notifier, "real_host", return_value="host"), \
+                mock.patch.object(cli.notifier, "send", return_value=failed):
+            run = self.tool(notify=None)
+        problem = {"key": "daemon-stale:demo", "error": "notify-send exited 1"}
+        self.assertEqual(run.doc["watchdog"]["problems"], [problem])
+        found = [item for item in self.events() if item["event"] == "notify"]
+        self.assertEqual((found[0]["data"], found[0]["detail"]),
+                         ({"key": "daemon-stale:demo", "result": "failed", "cause": "notifier_failing"},
+                          "notify-send exited 1"))
 
     def test_a_recovered_note_is_left_out_in_quiet_hours_and_an_alert_is_not(self):
         self.set_policy(f"operator_inbox: {self.folder}\n{POLICY}notify:\n  quiet_hours:\n"
@@ -565,8 +590,8 @@ class FallbackTests(ToolCase):
         values = policy_module.Values(60, 120, 600, None, None, {}, policy_module.Notice("on", "critical"))
         sent = []
         with mock.patch.object(cli.notifier, "real_host", return_value="host") as made, \
-                mock.patch.object(cli.notifier, "send", side_effect=lambda *given: sent.append(given)):
-            cli.desktop_notice(self.env, values)("title", "body")
+                mock.patch.object(cli.notifier, "send", side_effect=self.recording(sent)):
+            self.assertEqual(cli.desktop_notice(self.env, values)("title", "body"), ("sent", None, None))
         made.assert_called_once_with(self.env)
         self.assertEqual(sent, [("host", "on", "title", "body", "critical")])
 

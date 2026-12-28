@@ -224,6 +224,7 @@ class Daemon:
                 break
             self._cycle(captain, seen.get(captain), shared)
         self.ladder.duties(policy, seen, now)
+        self._notes(now)
         return self._finish(policy, now, 0)
 
     def _pool_low(self, policy: Policy) -> list[dict]:
@@ -250,6 +251,14 @@ class Daemon:
         except HerdrDown:
             return
         self._save(lambda body: body.update(seat_anchor=anchors), time_forms.format_instant(now))
+
+    def _notes(self, now: datetime) -> None:
+        """Write a `notify` event for each desktop note shown for a card opened this tick."""
+        if self.ports.escalation is None:
+            return
+        for key, result, cause, detail in self.ports.escalation.cards.pushes():
+            data = {"key": key, "result": result, **({"cause": cause} if cause else {})}
+            self._emit(now, "notify", key, data, detail)
 
     def _notifier(self, now: datetime) -> None:
         """Settle the notifier's degraded conditions from what the notifier found, and write the events it returns."""

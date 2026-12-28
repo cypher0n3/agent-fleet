@@ -34,6 +34,7 @@ from .escalation_ports import DecisionCards
 from .real_ports import policy_document, work_areas
 from .watchdog_alerts import Alerts, CardAlerts, InboxAlerts
 
+Notified = tuple[str, str | None, str | None]
 ACTOR = "fleet-monitor-watchdog"
 STALE_KEY, HERDR_KEY = "daemon-stale", "herdr-unreachable"
 HERDR_CONDITION = daemon_health.key("herdr_unreachable")
@@ -57,12 +58,16 @@ def make_alerts(environ: Mapping[str, str], fleet: str, values: watchdog_policy.
                       values.captain)
 
 
-def desktop_notice(environ: Mapping[str, str], values: watchdog_policy.Values) -> Callable[[str, str], None]:
-    """Return the function that shows one note through the notifier module, in the policy's mode and urgency."""
+def desktop_notice(environ: Mapping[str, str], values: watchdog_policy.Values) -> Callable[[str, str], Notified]:
+    """Return the function that shows one note through the notifier module, in the policy's mode and urgency.
+
+    It returns the result (`sent`, `failed`, or `skipped`), the cause code, and the detail text of the send.
+    """
     host = notifier.real_host(environ)
 
-    def notice(title: str, body: str) -> None:
-        notifier.send(host, values.notice.desktop, title, body, values.notice.urgency)
+    def notice(title: str, body: str) -> Notified:
+        outcome = notifier.send(host, values.notice.desktop, title, body, values.notice.urgency)
+        return outcome.result, outcome.cause, outcome.detail
 
     return notice
 
@@ -75,7 +80,7 @@ class Process(cli_run.Process):
     platform: str = sys.platform
     uid: int = os.getuid() if hasattr(os, "getuid") else 0
     alerts: Callable[[Mapping[str, str], str, watchdog_policy.Values], Alerts] = make_alerts
-    notify: Callable[[str, str], None] | None = None
+    notify: Callable[[str, str], Notified | None] | None = None
 
 
 def observe(process: Process, fleet: str, values: watchdog_policy.Values, now: datetime) -> watchdog_checks.Facts:
@@ -109,12 +114,28 @@ def _recovered(process: Process, fleet: str, now: datetime) -> None:
                         {"component": "fleet-monitor", "condition": "heartbeat"})
 
 
+def _noted(process: Process, fleet: str, now: datetime, key: str, sent: Notified | None) -> dict | None:
+    """Write the `notify` event of a note that was shown; return a problem record when the notifier failed."""
+    if sent is None:
+        return None
+    result, cause, detail = sent
+    event_writer.record(process.environ, fleet, now, ("notify", key, f"{ACTOR}@{fleet}"),
+                        {"key": key, "result": result, **({"cause": cause} if cause else {})}, detail)
+    return {"key": key, "error": detail or cause or result} if result == "failed" else None
+
+
 def check(process: Process, fleet: str, values: watchdog_policy.Values, now: datetime) -> dict:
     """Run one check and return its report: the facts, the verdict, the open alerts, and any alert that failed."""
     facts = observe(process, fleet, values, now)
     verdict = watchdog_checks.judge(facts)
     alerts, problems, open_alerts = process.alerts(process.environ, fleet, values), [], []
     notify = process.notify or desktop_notice(process.environ, values)
+
+    def show(key: str, title: str, body: str) -> None:
+        problem = _noted(process, fleet, now, key, notify(title, body))
+        if problem:
+            problems.append(problem)
+
     quiet = budget_policy.in_quiet_hours(values.notice.quiet_hours, now.astimezone().strftime("%H:%M"))
     keys = {"stale": f"{STALE_KEY}:{fleet}", "herdr": f"{HERDR_KEY}:{fleet}"}
     for name, episode in (("stale", verdict.stale), ("herdr", "herdr_unreachable" if verdict.herdr else None)):
@@ -125,14 +146,14 @@ def check(process: Process, fleet: str, values: watchdog_policy.Values, now: dat
         if error:
             problems.append({"key": keys[name], "error": error})
         elif created:
-            notify(f"{fleet}: {episode.replace('_', ' ')}", _text(fleet, episode, facts))
+            show(keys[name], f"{fleet}: {episode.replace('_', ' ')}", _text(fleet, episode, facts))
     if verdict.fresh and verdict.stale is None and alerts.close(keys["stale"], now):
         _recovered(process, fleet, now)
         if not quiet:
-            notify(f"{fleet}: daemon recovered", "The fleet-monitor daemon's heartbeat is fresh again.")
+            show(keys["stale"], f"{fleet}: daemon recovered", "The fleet-monitor daemon's heartbeat is fresh again.")
     if facts.readable and facts.herdr_seconds is None and alerts.close(keys["herdr"], now):
         if not quiet:
-            notify(f"{fleet}: herdr reachable", "The daemon reaches the herdr server again.")
+            show(keys["herdr"], f"{fleet}: herdr reachable", "The daemon reaches the herdr server again.")
     report = {"fleet": fleet, "checked_at": time_forms.format_instant(now), "heartbeat_age_seconds": facts.age_seconds,
               "tick_seconds": values.tick_seconds, "platform": facts.unit.platform, "enabled": facts.unit.enabled,
               "running": facts.unit.running, "stale": verdict.stale is not None, "alerts": open_alerts}

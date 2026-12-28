@@ -170,7 +170,7 @@ class FakeCards:
 
     def __init__(self):
         self.opened, self.closed, self.open_error, self.close_error = [], [], None, None
-        self.options = []
+        self.options, self.notes = [], []
 
     def open(self, captain, key, question, options=()):
         """Record the card, or fail."""
@@ -182,6 +182,11 @@ class FakeCards:
         """Record the close, or fail."""
         self.closed.append((captain, key, reason))
         return self.close_error
+
+    def pushes(self):
+        """Return and forget the notes the test queued."""
+        made, self.notes = self.notes, []
+        return made
 
 
 class FakeAlerts:
