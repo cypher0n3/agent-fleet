@@ -14,7 +14,7 @@ Traces To: R-MON-001, R-MON-002
 
 `fleet_monitor.py` (`fleet-monitor`, the daemon) does one tick at a time: read the fleet, evaluate wake conditions, maybe deliver one prompt, always log the decision.
 The daemon holds `~/.local/state/fleet-monitor/<fleet>/daemon.lock` without waiting, so a second monitor for the same fleet writes nothing and exits `lock_held` 12 with an error saying another monitor already runs for the fleet; `status` takes no lock.
-`fleet_monitor.py` takes `--agents-dir` as a synonym for `--agents-root`.
+`fleet_monitor.py` takes `--agents-root DIR`, the agent root folder under the work root (default `agents`), with `--agents-dir` as a synonym.
 `fleet_monitor_policy.py` (`fleet-monitor-policy`) is the one validating writer of `policy.yaml`: `show`, `get`, `set`, `unset`, `prompt`, `check`, `watch`, and `notional-gate`; a direct edit never takes effect because start and reload validate.
 
 - `set` takes one or more KEY VALUE pairs, applies them to one copy, validates once, and writes once (an odd count is a usage error); `set KEY --file PATH` (synonym `--from-file` for `--file`) takes one key and multi-line values; keys required together (such as `quartermaster` and `quartermaster_inbox`) are set in one call.
@@ -271,7 +271,8 @@ Tools (each a script in `skills/agent-fleet/scripts/`):
   It exits 0 after a lease, 2 for a bad fleet name, and 16 for a bad policy.
   It emits `seat_new` (`agent`, `pane`) and `seat_gone` (adds `reason` `closed`, `exited`, `released`, `pane_vanished`, `missing`) plus an `error` event (`message`) for a failed edit or log write; service lines use component `seat-watch` and the closed events `seat_new`, `seat_gone`, `lease_start`, `lease_end`, `stream_up`, `stream_down`, `herdr_down`, `herdr_up`, `lock_held`, and `error`.
 - `repo_hygiene.py`: for each declared repository in each captain's work area (the children of a meta fleet when the configuration has a `meta` block, an uninitialized child being a failed count that points at the `sync` recipe; linked-worktree checkouts under `repos/` are skipped), counts branches (`git for-each-ref refs/heads`) and worktrees (`git worktree list`, including the main) against the caps.
-  Exit 0, or 1 when over a cap (findings in the document) or a count fails (an error record); the configuration loads for the derived fleet and an unloadable one is exit 16; read-only; takes `--max-branches` for `--branch-cap`, `--max-worktrees` for `--worktree-cap`, and `--output` for `--result` as synonyms; run from an hourly timer; kickoff uses the same library.
+  Exit 0, or 1 when over a cap (findings in the document) or a count fails (an error record); the configuration loads for the derived fleet and an unloadable one is exit 16; read-only.
+  It takes `--branch-cap N` and `--worktree-cap N` (integers of at least 1, overriding the policy's `quartermaster.hygiene` caps, default 20 each) and `--result PATH` (the file that receives the result document), with `--max-branches`, `--max-worktrees`, and `--output` as their synonyms; run from an hourly timer; kickoff uses the same library.
   The result file (kind `agent-fleet-hygiene`) holds `generated_at` and `repositories` (`work_area`, `repository`, `branches`, `worktrees`, `branch_cap`, `worktree_cap`, `over_cap`).
 - `event_log.py`, with three commands.
   `append` takes events from the closed name list, checks `data` keys, folds line breaks, validates the file after every append and restores the previous content when validation fails, and refuses an empty `detail` where one is required or any other non-printable character.

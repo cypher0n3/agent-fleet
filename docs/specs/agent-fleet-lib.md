@@ -253,7 +253,7 @@ The shared list holds these tool-wide synonyms, each for its canonical switch:
 - `--wait-input-empty` and `--wait-until-input-empty` for `--wait`, the wait-for-empty-input switch of `herdr_send.py`.
 - `--path` for `--file`, `--state` for `--status`, `--message` and `--msg` for `--text`, `--day` for `--date`.
 - `--format json` and `--output json` for `--json`.
-A per-command table holds only a synonym that means something else elsewhere, such as `--reason` for `--blocked-reason` on `todos.py` (it is a real switch on the decision log); each tool's spec lists only its own.
+A per-command table holds only a synonym that means something else elsewhere, such as `--title` for `--subject` on `agent_mail.py send`; each tool's spec lists only its own.
 
 An unknown switch on a command that changes anything is refused before anything else, however close the name: error `unknown_switch`, exit 2, retryable, `subject` the unknown token, with close names as candidates only (BR-02) and a corrected remedy when exactly one synonym or alias resolves it; stripping a mistyped `--dry-run` would run the change.
 A command that changes nothing strips an unknown switch together with its value and emits exactly one `unknown_key_stripped` note before the read.
