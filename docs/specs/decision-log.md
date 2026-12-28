@@ -2,7 +2,7 @@
 
 ## Overview
 
-The `decision-log` skill is a command-line tool, `decision_log.py` over the package `decision_log_lib/`, for one YAML file that holds lettered cards: decisions an operator owes, open questions (grill-me sessions or otherwise), and unfixed review findings.
+The `decision-log` skill is a command-line tool, `decision_log.py` over the package `decision_log_lib/`, for one YAML file that holds lettered cards: decisions an operator owes, open questions (grill-me sessions or otherwise), and unfixed review findings, and standing operator rulings recorded directly.
 Any project or agent can use it; the fleet is one user.
 Shared rules (envelope, output, exit table, tolerant input, repair, locking, state-machine form) are in the [shared library](agent-fleet-lib.md).
 Each section starts with `Traces To:`, which cites ids from the [requirements](../requirements/requirements.md).
@@ -27,25 +27,29 @@ Traces To: R-DL-001, R-DL-002
 - Every write goes through locked writes and validates first; `list`, `show`, `check`, and `export` use the repair helper's in-memory view and leave the file unchanged; readers take no lock; a second writer waiting too long exits 12.
   Comments and layout survive writes.
 - The schema `assets/decision-log-schema.yaml` checks shape; the tool also checks: unique letters; `historical` and `recorded_at` together or neither; unique ruling numbers none above `last_ruling`; at most one unresolved card per key; `answer` only when answered (or answered then superseded) and `closed` only when withdrawn, superseded, or duplicate; a decision holds options, a recommendation, and a ruling on every answer, and a question an owner and context.
+  A `ruling` card holds a `statement`, an `evidence` with a non-empty quote, a ruling number, and status `answered` or `superseded`, and no `question`, `options`, `recommendation`, or `answer`.
   `status` equals the last `history` status; `supersedes` and `closed.superseded_by` name each other; an ask label exactly when in a session, a `parent` naming a top-level card of the same session, `follows` naming a card; `archived_at` only on a resolved card; 1 to 26 options; the recommendation and each answer name existing option ids; each `option_history` options list is a prefix of the current one.
 
 ## Card
 
-Traces To: R-DL-003, R-DL-004
+Traces To: R-DL-003, R-DL-004, R-DL-010
 
-Keys in order: `letter` (uppercase letters, tool-assigned `A` to `Z`, `AA`, ... after the highest in the file, never reused), `type` (`decision`, `question`, `note`), `key`, `session`, `ask`, `parent`, `follows`, `question`, `context`, `owner` (`operator`, `name@fleet`, or `research`), `options` (`id`, `text`), `option_history`, `recommendation` (`option`, `reason`), `blocking`, `status`, `history`, `interim`, `revisit_at`, `archived_at`, `followed_up_at`.
-`supersedes`, `requester`, `blocks`, `created`, `historical`, `recorded_at`, `answer`, `closed`.
+Keys in order: `letter` (uppercase letters, tool-assigned `A` to `Z`, `AA`, ... after the highest in the file, never reused), `type` (`decision`, `question`, `note`, `ruling`), `key`, `session`, `ask`, `parent`, `follows`, `question`, `statement`, `scope`, `tags`, `ruling`, `context`, `owner` (`operator`, `name@fleet`, or `research`), `options` (`id`, `text`), `option_history`, `recommendation` (`option`, `reason`), `blocking`, `status`, `history`, `interim`, `revisit_at`, `archived_at`, `followed_up_at`.
+`supersedes`, `requester`, `blocks`, `created`, `historical`, `recorded_at`, `answer`, `closed`, and, on a `ruling` card, `evidence` after `statement`.
 
 - A `decision` needs at least two options and a recommendation, and every answer is an operator ruling.
   A `question` needs `owner` and `context`, may carry options and a recommendation, and its answer is a ruling only when `answer --operator` states the evidence quotes the operator; `promote LETTER` turns an open question into a decision once.
   A `note` is an agent's note to the operator, with no options, and its `note` record holds `level`, `link`, and `captain`.
+  A `ruling` is a standing operator ruling recorded directly, with no question, options, recommendation, or answer: it holds `statement` (required text), `scope` (optional text), `tags` (optional list of strings), `evidence` (the same shape as an answer's: the operator's verbatim `quote`, `where`, `when`), and `ruling` (its number).
+  It is created `answered`, takes the next number from the ruling counter, is cited `<log-id>:<number>`, and has one state change, `answered` to `superseded` through `add --supersedes`.
+  A ruling card without a verbatim operator quote is refused.
   `type` is the only type field: no card-level `kind` (OQ-14).
   `blocking` (default false) marks a card that blocks work (the old kind `blocked` is `blocking: true`; the old kind `note` is type `note`).
 - Option ids are uppercase letters assigned in order (`A` for the first `--option`, `B` for the second).
 - Sessions: `add --session NAME` gives the next ask label (`Q1`, `Q2`, ...); `--parent LETTER` makes a sub-question labelled `Q7a`... (up to 26, no deeper nesting, same session); `--follows LETTER` records a follow-up, which takes the next top-level label inside a session.
   A `--session` given with `--parent` must name the parent's session.
   A label never changes, and ask order sorts by number then letter.
-- A ruling number is `meta.last_ruling + 1`, stored in the same write, assigned only to operator rulings, never reused or changed; a superseded card keeps its answer and number.
+- A ruling number is `meta.last_ruling + 1`, stored in the same write, assigned only to operator rulings (an operator-quoted answer or a `ruling` card), never reused or changed; a superseded card keeps its answer and number.
   An optional `answer.record` cites an external record.
 - `history` entries are `status`, `at`, `actor` (identity record), `note?`; no command edits one.
 - `blocks` is a list of typed references whose `type` is from `card_ref_types`: `card`, `issue`, `pull_request`, `task`, `url` (otherwise `unknown_ref_type` with these five as candidates).
@@ -81,7 +85,7 @@ Machine: `states.CARD`; `status` is the only thing that says open or resolved.
 - `answered`, `withdrawn`, `superseded`, `duplicate`: final.
 
 Transitions on `status_set`: `open` to any other state except itself; `interim` to `answered`, `withdrawn`, `superseded`, or `duplicate`; `deferred` to `open`, `answered`, `withdrawn`, or `superseded`.
-`answered` to `superseded` on `superseded` only (below).
+`answered` to `superseded` on `superseded` only (below); a `ruling` card is created `answered` and has this one transition and no other.
 `answered` is final with no exit: no command reopens, revises, or clears it, and the `--owner-reopens` switch and answer revisions do not exist (OQ-13).
 To change an answer, `add --supersedes LETTER ...` (one or more letters) opens a new card: in one locked write the new card records `supersedes` (a list of letters), each old card moves to `superseded` with `closed.superseded_by` naming the new card and a history entry, and each keeps its answer, evidence, and ruling number.
 It refuses the whole command (Q-DL-1), writing nothing, if any named card is not `answered`; an unanswered card is replaced by `close LETTER --superseded-by LETTER`.
@@ -110,6 +114,8 @@ Traces To: R-DL-008, R-DL-009
 - `init [--title] [--log-id]`.
 - `add QUESTION [--type] [--option TEXT ...] [--recommend REF --reason TEXT] [--supersedes LETTER ...] [--owner] [--context] [--blocking] [--level --link --captain] [--session] [--parent] [--follows] [--requester] [--blocks REF ...] [--key] [--at]`: the type defaults to `decision`; a decision needs two or more options plus `--recommend` and `--reason`; a question needs `--owner` and `--context`; `--recommend` and `--reason` go together.
   Output names the letter, the ask label, and `created: true`, or `created: false` with the letter alone when an unresolved card already holds the key or an open card has the same type, question, and options (a retried add).
+- `add STATEMENT --type ruling --evidence QUOTE [--evidence-where] [--evidence-when] [--scope TEXT] [--tag TAG ...] [--supersedes LETTER ...] [--key] [--at]` records a ruling card (the positional text is the `statement`); `--evidence` is required and a quote the operator did not say verbatim is not stored by the tool's contract, so a missing or empty quote is a usage error, and `--option`, `--recommend`, `--owner`, `--context`, and `--session` are usage errors on a ruling.
+  `--supersedes` replaces earlier rulings or answered cards as the existing chain does.
 - `promote LETTER [--option ...] [--recommend --reason]`: keeps letter, session, label, context, owner, options, and recommendation unless replaced (options without `--recommend` drop the old recommendation); the result must be a valid decision; refuses a card already a decision or not open.
 - `list`: `cards` of summaries (letter, type, session, ask, owner, status, question, `changed_at`, `revisit_at` and `due` for deferred, `archived`, and for an answered card `quote` and `ruling`).
   The list filters are these.
@@ -119,7 +125,7 @@ Traces To: R-DL-008, R-DL-009
   - `--not-archived`.
   - `--key`.
   - `--search PATTERN` (the shared matcher: `-e -F -i -s -S -w -x -v -U`, smart case, over question, context, option texts, key, and answer note).
-  - `--ruling N`.
+  - `--ruling N` (matches answered-card rulings and direct `ruling` cards alike; a ruling card's summary holds `statement`, `scope`, `tags`, `quote`, and `ruling`).
   - `--type`.
   - `--session` (ask order).
   - `--since` and `--until` (inclusive bounds on `changed_at`, the last history entry's time, unchanged by archiving; each a timestamp, a UTC date, or a duration such as `24h` read as that long ago).
@@ -133,6 +139,7 @@ Traces To: R-DL-008, R-DL-009
   The intro is ``The questions of session `<name>` in decision log `<log id>`, in the order they were asked.`` Each card has a `###` heading (`####` per sub-question) with its label, in ask order.
   Under each is a list of citation, type, status, follows, question, context, owner, options (recommended marked), the reason, the decision or answer with note, ruling citation, who answered, evidence with where and when, replacement links, and the closing note.
   The output holds lists only, one sentence per line, and a session with no cards is an error.
+- `export --rulings [--format markdown]` prints Markdown titled `Rulings` with every ruling, answered-card rulings and direct `ruling` cards together in ruling-number order: citation, statement or question, scope, tags, the decision or answer, the quote with where and when, status, and replacement links.
 - Exit codes follow the shared table; only `check` exits 1 for a result.
   Usage errors cover: a question missing `--owner` or `--context`; `--superseded-by` with `--key`; a bad or future timestamp; option-rule violations (two or more options for a decision, 2 to 26 on add, `--recommend` with `--reason`, a recommendation naming an option); an answer with neither `--option` nor `--note` or that would exceed 26 options; an invalid citation, a citation of another log, a ruling where a letter is needed or the reverse, and an invalid `--log-id`.
   An unknown letter or a status that does not allow the change is not a usage error.

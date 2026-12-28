@@ -77,6 +77,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-DL-006: A card status SHALL be a state machine with interim, deferred, and answered cards distinguished and a check that tells resolutions apart.
 - R-DL-007: A check SHALL flag overdue cards, and backdated cards SHALL be refused except as documented.
 - R-DL-008: The decision log SHALL provide commands to add, answer, check, list, close, and defer cards.
+- R-DL-010: The decision log SHALL record a standing operator ruling directly as a `ruling` card with its statement, optional scope, verbatim operator quote, and optional tags, numbered from the same ruling counter and changed only by supersession, and SHALL show answered-card rulings and direct rulings together.
 - R-DL-009: The decision log SHALL be the sole record of operator provenance, and no work product SHALL cite it.
 
 ## Work Log Requirements
