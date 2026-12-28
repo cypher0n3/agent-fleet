@@ -56,7 +56,7 @@ class AddTests(CliCase):
         item = run.doc["records"][0]
         self.assertEqual((item["type"], item["value"], item["source"]["text"]), ("target", 98, "go to 98"))
         self.assertEqual(run.doc["result"]["outcome"], "created")
-        self.assertEqual([note["code"] for note in run.notes], ["normalized", "defaulted"])
+        self.assertEqual([note["code"] for note in run.notes], ["defaulted", "normalized"])
         self.assertEqual(self.events[0][0], "budget_add")
         self.assertEqual(self.events[0][1]["name"], "operator")
 
@@ -162,6 +162,56 @@ class AddTests(CliCase):
 
     def test_an_unknown_switch_is_refused(self):
         self.assertEqual(self.fleet("add", "hold", "main", "--surprise", "1").status, 2)
+
+
+class UntilResetTests(CliCase):
+    """`--until reset` and the quartermaster's `day_target` call."""
+
+    def store_reading(self, pool="main", used=30):
+        """Store a readable reading so a pool has a window."""
+        self.meter_output = (0, GOOD_METER.replace("61", str(used)))
+        self.make_state()
+        self.assertEqual(self.meter(pool).status, 0)
+
+    def test_reset_is_the_end_of_the_pools_window(self):
+        self.store_reading()
+        run = self.fleet("add", "hold", "main", "--until", "reset", "--source", "x")
+        self.assertEqual(run.doc["records"][0]["until"], "2027-01-02T12:00:00-05:00")
+        run = self.fleet("add", "hold", "paid", "--until", "reset:main", "--source", "x")
+        self.assertEqual(run.doc["records"][0]["until"], "2027-01-02T12:00:00-05:00")
+
+    def test_reset_with_no_reading_or_an_unknown_pool_is_refused(self):
+        self.make_state()
+        run = self.fleet("add", "hold", "main", "--until", "reset", "--source", "x")
+        self.assertEqual((run.status, run.error["code"]), (2, "usage"))
+        self.assertEqual(run.error["remedies"][0]["command"][0], "meter_reader.py")
+        self.assertEqual(self.fleet("add", "hold", "main", "--until", "reset:nope", "--source", "x").status, 2)
+
+    def day_call(self, value):
+        """Record a day_target on the quartermaster's call."""
+        return self.fleet("add", "day_target", "main", str(value), "--quartermaster-call")
+
+    def test_a_day_target_call_within_the_points_of_the_computed_line_is_allowed(self):
+        self.store_reading(used=30)
+        computed = cli.budget_pool.view(
+            self.process_pool(), cli.budget_pool.Inputs(self.loaded_budget(), [], self.state.read()["readings"]["main"],
+                                                        None, "qm"), self.now).line.target
+        self.assertEqual(self.day_call(round(computed + 1, 2)).status, 0)
+        run = self.day_call(round(computed + 5, 2))
+        self.assertEqual(run.status, 2, run.out)
+        self.assertIn("needs the operator's words", run.error["message"])
+
+    def test_a_day_target_call_for_a_pool_with_no_line_is_refused(self):
+        self.make_state()
+        self.assertEqual(self.day_call(50).status, 2)
+
+    def process_pool(self):
+        """Return the declared pool main."""
+        return self.loaded_budget().pool("main")
+
+    def loaded_budget(self):
+        """Return the policy's budget."""
+        return cli.load_policy({}, self.process()).budget
 
 
 class EndAndListTests(CliCase):

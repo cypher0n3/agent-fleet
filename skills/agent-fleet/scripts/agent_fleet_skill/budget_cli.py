@@ -24,7 +24,8 @@ from agent_fleet_lib.errors import FleetError, UsageError, remedy
 from agent_fleet_lib.input_repair import CommandSpec, Field
 from agent_fleet_lib.tolerant_cli import Cli, Command
 
-from . import cli_run, event_audit, state_paths, budget_policy, budget_records, budget_windows, grant_state, meter
+from . import (budget_policy, budget_pool, budget_records, budget_watch, budget_windows, cli_run, event_audit,
+               grant_state, meter, state_paths)
 from .owned_state import StateAccess
 
 COMMON = ("fleet", "dry_run")
@@ -196,26 +197,65 @@ def _scope(arguments: dict) -> dict:
     return {key: value for key, value in scope.items() if value}
 
 
-def _until(arguments: dict, day: str | None, now: datetime) -> datetime | None:
-    """Return the expiry: the end of the day for a `day_target`, else `--until`."""
+def _readings(loaded: Loaded, process: Process, pool: str) -> dict | None:
+    return state_access(process, loaded.fleet).read().get("readings", {}).get(pool)
+
+
+def _reset_time(text: str, pool: str, loaded: Loaded, process: Process) -> datetime:
+    """Return the `resets_at` of the last readable reading of `pool`, for `--until reset` or `reset:<pool>`."""
+    name = loaded.budget.pool(text.partition(":")[2] or pool).name
+    reading = (_readings(loaded, process, name) or {}).get("latest_ok")
+    if reading is None:
+        raise UsageError(f"--until {text} needs a readable reading of {name}, and there is none", subject="until",
+                         remedies=[remedy("read the meter", ["meter_reader.py", "--fleet", loaded.fleet, name])])
+    return time_forms.parse(reading["resets"])
+
+
+def _until(arguments: dict, day: str | None, now: datetime,
+           reset: Callable[[str], datetime]) -> datetime | None:
+    """Return the expiry: the end of the day for a `day_target`, else `--until`, which may be `reset`."""
     until = arguments.get("until")
     if day is not None:
         if until is not None:
             raise UsageError("a day_target ends with its day: leave out --until", subject="until")
         return (datetime.fromisoformat(day) + timedelta(days=1)).astimezone()
-    return None if until is None else when(str(until), now, "until")
+    if until is None:
+        return None
+    text = str(until).strip()
+    return reset(text) if text == "reset" or text.startswith("reset:") else when(text, now, "until")
 
 
-def _request(arguments: dict, loaded: Loaded, now: datetime, in_pane: bool,
-             notes: list[dict]) -> budget_records.Request:
+def _computed_day(arguments: dict, loaded: Loaded, process: Process, now: datetime) -> float | None:
+    """Return today's computed line for the pool, before any `day_target` record, or None when it has none."""
+    pool = loaded.budget.pool(str(arguments["pool"]))
+    found = budget_records.load(budget_records.store_path(process.environ))
+    plain = [item for item in found if item["type"] != "day_target"]
+    sample = budget_watch.load(budget_watch.path(process.environ)).get(pool.name, {}).get("last_sample")
+    shown = budget_pool.view(pool, budget_pool.Inputs(loaded.budget, plain, _readings(loaded, process, pool.name),
+                                                      sample, loaded.fleet), now)
+    return None if shown.line is None else shown.line.target
+
+
+def _request(arguments: dict, loaded: Loaded, process: Process, notes: list[dict]) -> budget_records.Request:
+    now = process.clock()
+    in_pane = bool(process.environ.get("HERDR_PANE_ID"))
     value, warn, due = arguments.get("value"), arguments.get("warn"), arguments.get("due")
     day = _day(arguments, now, notes)
+    source = _source(arguments, in_pane, now, notes)
+    computed = (_computed_day(arguments, loaded, process, now)
+                if arguments["type"] == "day_target" and source["text"] == budget_records.QUARTERMASTER_CALL
+                else None)
     extra = budget_records.Extra(None if due is None else _due(str(due), now), day, arguments.get("stop_scope"),
-                                 None if warn is None else _number(warn, "warn", notes))
+                                 None if warn is None else _number(warn, "warn", notes), computed)
+    pool = str(arguments["pool"])
+
+    def reset(text: str) -> datetime:
+        return _reset_time(text, pool, loaded, process)
+
     return budget_records.Request(
-        arguments["type"], loaded.budget.pool(str(arguments["pool"])),
-        None if value is None else _number(value, "value", notes), _scope(arguments), _until(arguments, day, now),
-        _source(arguments, in_pane, now, notes), extra)
+        arguments["type"], loaded.budget.pool(pool),
+        None if value is None else _number(value, "value", notes), _scope(arguments),
+        _until(arguments, day, now, reset), source, extra)
 
 
 def _event_name(record: dict) -> str:
@@ -224,8 +264,7 @@ def _event_name(record: dict) -> str:
 
 def _add(arguments: dict, loaded: Loaded, process: Process, notes: list[dict]) -> dict:
     now = process.clock()
-    in_pane = bool(process.environ.get("HERDR_PANE_ID"))
-    request = _request(arguments, loaded, now, in_pane, notes)
+    request = _request(arguments, loaded, process, notes)
     path = budget_records.store_path(process.environ)
     writer = budget_records.Writer(path, loaded.roles, loaded.budget, process.environ, process.seams.live)
     written = budget_records.add(writer, request, now, notes, bool(arguments.get("dry_run")))

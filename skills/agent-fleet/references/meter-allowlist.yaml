@@ -1,0 +1,6 @@
+# The meter commands the quartermaster may set (docs/specs/fleet-budget.md#meter-commands).
+# Each entry names an executable by its base name and the switches it accepts, each with its value form:
+# `none` (a switch with no value), `pool` (a declared pool name), `number`, or a list of allowed words.
+# The skill ships no meter reader yet, so there are no entries: until one is added, only the operator sets a
+# meter command.
+entries: []

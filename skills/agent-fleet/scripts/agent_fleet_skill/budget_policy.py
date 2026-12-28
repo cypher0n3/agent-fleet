@@ -96,31 +96,87 @@ class Meter:
 
 
 @dataclass(frozen=True)
+class Member:
+    """One `members` entry: the seats whose herdr name matches the pattern and whose TUI is `tui`, either or both."""
+
+    name_pattern: str | None = None
+    tui: str | None = None
+
+
+@dataclass(frozen=True)
+class Rules:
+    """Who spends a pool and where it spills: its members, coordinators, models, and the pool it spills to."""
+
+    allowed_models: tuple[tuple[str, tuple[str, ...] | None], ...] = ()
+    members: tuple[Member, ...] = ()
+    coordinators: tuple[str, ...] = ()
+    coordination_only: bool = False
+    shared: bool = False
+    spills_to: str | None = None
+    models: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Stops:
+    """How the watch stops a pool: who it stops, how, and the shares of an amount pool at which it alerts."""
+
+    scope: str = "workers"
+    mode: str = "finish"
+    amount_alert_percents: tuple[float, ...] | None = None
+
+
+@dataclass(frozen=True)
 class Pool:
     """One declared pool."""
 
     name: str
     unit: str
     money: bool
-    shared: bool
     meter: Meter
     allowance: Allowance | None
-    allowed_models: tuple[tuple[str, tuple[str, ...] | None], ...]
+    rules: Rules
+    stops: Stops
 
     @property
     def window_hours(self) -> float | None:
         """The expected length of the pool's window, which the window checks, or None."""
         return self.meter.window_hours
 
+    @property
+    def shared(self) -> bool:
+        """Whether others outside the fleet also spend the pool."""
+        return self.rules.shared
+
+    @property
+    def allowed_models(self) -> tuple[tuple[str, tuple[str, ...] | None], ...]:
+        """The models and efforts a seat on the pool may use; empty for no limit."""
+        return self.rules.allowed_models
+
+
+@dataclass(frozen=True)
+class Tuning:
+    """The watch's tuning keys of the `budget` mapping, each with its default."""
+
+    behind_pace_percent: float = 15
+    breach_margin_points: float = 1
+    jump_points: float = 5
+    restop_points: float = 0.5
+    meter_down_reads: int = 3
+    amount_alert_percents: tuple[float, ...] = (50, 90)
+    reset_near_points: float = 5
+    reset_expiry_days: float = 3
+    quiet_days: tuple[str, ...] = ()
+
 
 @dataclass(frozen=True)
 class Budget:
-    """The `budget` mapping: the pools and the settings the gate and the day lines read."""
+    """The `budget` mapping: the pools and the settings the gate, the day lines, and the watch read."""
 
     pools: tuple[Pool, ...]
     over_pace_percent: int
     small_adjustment_max_percent: int
     quiet_hours: tuple[str, str] | None
+    tuning: Tuning = Tuning()
 
     def pool(self, name: str) -> Pool:
         """Return the declared pool, or raise `pool_unknown` listing the declared names."""
@@ -167,10 +223,16 @@ def _pool(node: Mapping, kind_timeouts: Mapping[str, int]) -> Pool:
     timeout = meter.get("timeout_seconds") or default_timeout(members, kind_timeouts)
     allowed = tuple((item["model"], tuple(item["efforts"]) if "efforts" in item else None)
                     for item in node.get("allowed_models", []))
-    return Pool(node["name"], node.get("unit", "percent"), node.get("money", False), node.get("shared", False),
+    rules = Rules(allowed, tuple(Member(item.get("name_pattern"), item.get("tui")) for item in members),
+                  tuple(node.get("coordinators", ())), node.get("coordination_only", False),
+                  node.get("shared", False), node.get("spills_to"), tuple(node.get("models", ())))
+    alerts = node.get("amount_alert_percents")
+    stops = Stops(node.get("stop_scope", "workers"), node.get("stop_mode", "finish"),
+                  None if alerts is None else tuple(alerts))
+    return Pool(node["name"], node.get("unit", "percent"), node.get("money", False),
                 Meter(tuple(meter["command"]), timeout, meter.get("max_age_seconds", DEFAULT_MAX_AGE),
                       meter.get("step", 1), node.get("window_hours")),
-                _allowance(node.get("allowance")), allowed)
+                _allowance(node.get("allowance")), rules, stops)
 
 
 def parse(budget: Mapping, kind_timeouts: Mapping[str, int] | None = None) -> Budget:
@@ -199,7 +261,16 @@ def parse(budget: Mapping, kind_timeouts: Mapping[str, int] | None = None) -> Bu
             raise _invalid(f"spills_to {node['spills_to']!r} is not a declared amount pool", node["name"])
     quiet = budget.get("quiet_hours")
     return Budget(pools, budget.get("over_pace_percent", 5), budget.get("small_adjustment_max_percent", 2),
-                  (quiet["start"], quiet["end"]) if quiet else None)
+                  (quiet["start"], quiet["end"]) if quiet else None, _tuning(budget))
+
+
+def _tuning(budget: Mapping) -> Tuning:
+    base = Tuning()
+    names = ("behind_pace_percent", "breach_margin_points", "jump_points", "restop_points", "meter_down_reads",
+             "reset_near_points", "reset_expiry_days")
+    values = {name: budget[name] for name in names if name in budget}
+    shares = tuple(budget.get("amount_alert_percents", base.amount_alert_percents))
+    return Tuning(**values, amount_alert_percents=shares, quiet_days=tuple(budget.get("quiet_days", ())))
 
 
 def effective_allowance(pool: Pool, override: Mapping | None) -> Allowance | None:

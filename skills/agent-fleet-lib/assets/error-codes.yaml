@@ -14,9 +14,15 @@ codes:
   - code: budget_decision_refused
     retryable: true
     exit: refused_retryable
+  - code: budget_refused
+    retryable: true
+    exit: budget_refused
   - code: caller_unknown
     retryable: true
     exit: refused_retryable
+  - code: card_failed
+    retryable: true
+    exit: general_error
   - code: config_conflict
     retryable: false
     exit: general_error
