@@ -9,14 +9,13 @@ the original precedes a repair), R-TODOS-076 to R-TODOS-078 (writers take turns 
 from __future__ import annotations
 
 import contextlib
-import os
-import tempfile
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 
-from agent_fleet_lib import envelope, file_check, file_kinds, file_repair, fileio, schema_lite, yaml_subset
+from agent_fleet_lib import envelope, file_check, file_kinds, file_repair, fileio, repair_copy, schema_lite, yaml_subset
 from agent_fleet_lib.errors import FleetError, remedy
 from agent_fleet_lib.locked_file import locked
+from agent_fleet_lib.repair_copy import RepairCopy
 
 from . import models, repair
 from .problems import refuse
@@ -26,7 +25,6 @@ KIND = "agent-fleet-todo"
 SCHEMA_PATH = Path(__file__).resolve().parents[2] / "assets" / "todos-schema.yaml"
 SCHEMA_FILE = schema_lite.load_schema(SCHEMA_PATH)
 SCHEMA = SCHEMA_FILE.root
-TASK_ORDER = tuple(SCHEMA["$defs"]["task"]["properties"])
 HEADER = ("schema", "kind")
 REPAIR_CODES = ("repaired", "normalized", "defaulted", "dropped")
 
@@ -76,7 +74,7 @@ def read_body(session: Session, dry_run: bool = False) -> dict:
     repair.drop_missing(body, session)
     models.check_tree(body["todos"], frozenset(session.repairs.conflicts))
     repaired = [note for note in session.notes[before:] if note["code"] in REPAIR_CODES]
-    session.repairs.original = text if repaired else None
+    session.repairs.repaired = bool(repaired)
     if dry_run:
         for note in repaired:
             note["code"] = "would_repair"
@@ -112,41 +110,10 @@ def guard(session: Session, tasks: Iterable[dict]) -> None:
             raise refuse("field_conflict", found["message"], subject=task["id"], remedies=found["remedies"])
 
 
-def ordered(body: dict) -> dict:
-    """Put each new task's keys in the schema's order; a loaded task keeps the layout it was read with."""
-    _order_list(body["todos"])
-    return body
-
-
-def _order_list(todos: list) -> None:
-    for index, task in enumerate(todos):
-        if isinstance(task, yaml_subset.CommentedMap):
-            _order_list(task.get("subtasks", []))
-        else:
-            todos[index] = {key: task[key] for key in TASK_ORDER if key in task}
-
-
-def keep_original(session: Session, path: Path, text: str) -> None:
-    """Copy a file as it was before a repair to `${TMPDIR:-/tmp}/agent-tool-repair/todos/`, and say where.
-
-    The copy is named `<compact local time>-<file name>`, gets `-1`, `-2` after the name when that exists, and is
-    readable by the user only (file-repair.md, Repair Copy).
-    """
-    stamp = session.clock().astimezone().strftime("%Y%m%dT%H%M%S%z")
-    folder = Path(session.environment.get("TMPDIR") or tempfile.gettempdir()) / "agent-tool-repair" / "todos"
-    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    target = folder / f"{stamp}-{path.name}"
-    number = 0
-    while True:
-        try:
-            descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            break
-        except FileExistsError:
-            number += 1
-            target = folder / f"{stamp}-{path.name}-{number}"
-    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-        handle.write(text)
-    session.note("saved_original", file=str(target))
+def keep_original(session: Session, path: Path) -> None:
+    """Copy a file as it is, before a repair is written over it, to the tool's repair folder, and say where."""
+    copying = RepairCopy("todos", session.environment, session.clock().astimezone())
+    session.notes.append(repair_copy.save_original(path, copying))
 
 
 def write_file(path: Path, body: dict) -> None:
@@ -157,9 +124,9 @@ def write_file(path: Path, body: dict) -> None:
 def commit(session: Session, body: dict, dry_run: bool = False) -> None:
     """Check the changed body, set `meta.updated`, and write it, unless this is a dry run (R-TODOS-012, -014)."""
     body["meta"]["updated"] = session.now()
-    final = ordered(body)
-    validate_body(final, session.path, frozenset(session.repairs.conflicts))
+    file_repair.order_keys(SCHEMA, body)
+    validate_body(body, session.path, frozenset(session.repairs.conflicts))
     if not dry_run:
-        if session.repairs.original is not None:
-            keep_original(session, session.path, session.repairs.original)
-        write_file(session.path, final)
+        if session.repairs.repaired:
+            keep_original(session, session.path)
+        write_file(session.path, body)

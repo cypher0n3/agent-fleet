@@ -98,7 +98,7 @@ def _change_user(session: Session, args: dict, path: Path) -> list[dict]:
         changes = change(data, args, where)
         if changes:
             if len(session.notes) > before:
-                store.keep_original(session, path, fileio.read_text(path))
+                store.keep_original(session, path)
             fileio.write_text_atomic(path, yaml_subset.dumps({**settings.header(), **data}))
     return changes
 

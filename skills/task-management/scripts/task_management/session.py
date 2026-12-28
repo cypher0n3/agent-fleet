@@ -30,9 +30,9 @@ class Caller:
 
 @dataclass
 class Repairs:
-    """What the last read of the board repaired: its text as it was, and the tasks whose history disagrees."""
+    """What the last read of the board repaired: whether it was repaired, and the tasks whose history disagrees."""
 
-    original: str | None = None
+    repaired: bool = False
     conflicts: dict[str, dict] = field(default_factory=dict)
 
 

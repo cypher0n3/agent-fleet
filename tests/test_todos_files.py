@@ -182,9 +182,10 @@ class RepairTests(FileCase):
         self.assertIn("repaired", {note["code"] for note in self.todos("update", "a", "--priority", "high").notes})
 
     def test_a_second_copy_in_the_same_second_gets_a_number(self):
+        self.board.write_text("text", encoding="utf-8")
         session = Session(self.board, environment=self.environment, clock=lambda: datetime(2026, 12, 27, 15, 4, 5))
         for _ in range(3):
-            store.keep_original(session, self.board, "text")
+            store.keep_original(session, self.board)
         names = sorted(path.name for path in (self.root / "tmp" / "agent-tool-repair" / "todos").iterdir())
         self.assertEqual([name.split("-", 1)[1] if "T" in name else name for name in names][0][-10:], "todos.yaml")
         self.assertEqual([name[-2:] for name in names if name[-2] == "-"], ["-1", "-2"])
