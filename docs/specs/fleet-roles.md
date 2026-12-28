@@ -16,17 +16,18 @@ Traces To: R-ROLE-001
 - Fleet: agents working toward shared objectives, one per herdr workspace by default.
 - Captain: an optional coordinator for one fleet.
 - Quartermaster: an optional seat that takes from the admiral the shared-resource duties across fleets: backend capacity, budget pacing, thread limits, the heavy-run lock, model hosts, reallocating inter-fleet shares, repository hygiene counts, seat watching, and the shared repository update relay.
-- Admiral: the standing role giving strategic direction (priorities, objectives, competing-priority resolution, operator-facing status, task forces); it also holds the quartermaster duties unless a separate quartermaster is configured, keeping priority and resource records separate.
+- Admiral: the standing role giving strategic direction (priorities, objectives, competing-priority resolution, resource policy, progress monitoring across fleets, operator-facing status, task forces); it also holds the quartermaster duties unless a separate quartermaster is configured, keeping priority and resource records separate.
 - Grand admiral: an optional role above the admirals of several fleets; its instructions win where an admiral's differ; a fleet with another owner follows it only after that owner agrees, and it has no authority over another owner's agents, budgets, or machines, and it grants no escalation.
 - Armada: cooperating fleets.
 - Task force: a temporary group of seats, from several fleets, for one objective.
 - Envoy: an agent role, not a hierarchy level, working with the owner inside one fleet.
 One role per agent.
 A fleet with no captain is directed by the admiral acting as captain; an armada with no admiral uses configured policy alone; with neither admiral nor quartermaster, fleets keep configured shares and nothing is redistributed.
+Shares are configured per fleet; the quartermaster turns the admiral's priorities into caps and redistributes reclaimed points among the working fleets in their priority ratio; with no admiral it applies the last configured shares and redistributes by their ratio.
 When a quartermaster is configured, it holds the resource duties and sets no priorities, and the admiral does not move shared resources.
 Fleets message each other directly as `<name>@<fleet>`; neither quartermaster nor admiral mediates.
 No cross-host messaging ships: across hosts the user picks a channel (a native session channel, an issue board, webhooks).
-The admiral is an agent directed by the owner, usually through an envoy; it treats direction from the owner, given directly or through any envoy, as the owner's direction, and it may have its own envoy and workers.
+The admiral is an agent directed by the owner, usually through an envoy; it treats direction from the owner, given directly or through any envoy, as the owner's direction, and it may have its own envoy and workers, directing its own workers only for small jobs or notifications (a larger job needs a task force or a seat in its fleet).
 Each fleet plans, dispatches, lands, and reviews its own work, with no other fleet, quartermaster, or admiral directing its day-to-day steps.
 The quartermaster is the only role that allocates, reserves, reclaims, and redistributes resources shared across fleets: it moves unused shares in the same wake, notifies both captains, logs the old and new shares and the reason, and cites a ruling for each move; the giving fleet stops dispatching above its reduced share, and a captain never takes another fleet's share.
 A task force is formed by the admiral with a brief naming it (lowercase) and its members from several fleets; members are ephemeral seats outside every `agents` map and no tool records it; each captain reads its seats' results; an ephemeral seat drawn from one fleet stays that fleet's seat and forms no task force; on completion the admiral sends the dissolution message and each captain closes its seats.

@@ -119,7 +119,7 @@ Traces To: R-TASK-012
 
 Machine: `claims.CLAIM`; `claim` is `{by (identity record), at}`, present only while `in_progress`.
 Fleet todos share one board (default `agents/_data/todos.yaml`).
-Every peer sees lane-assigned tasks at kickoff; an individually assigned task is visible only to its agent.
+Every peer sees lane-assigned tasks at kickoff; an individually assigned task is visible only to its agent; standalone task listing and human assignment keep their existing behavior.
 A fleet `start` (and `update --status in_progress`), under the lock: loads the task; confirms the caller (from the agent folder) is the named agent or a peer of the lane; refuses an `in_progress` task claimed by another peer, naming the claimant and writing nothing; sets `in_progress` and `claim` in one write; allows the same claimant to start again (including after compaction), keeping `at`.
 
 - `unclaimed` to `claimed` on `start`; `claimed` to `claimed` on `same_claimant_starts_again`; `claimed` to `unclaimed` on `status_leaves_in_progress` (every change out of `in_progress` clears it in the same write).
@@ -157,7 +157,7 @@ Traces To: R-TASK-013, R-TASK-014
 Traces To: R-TASK-015, R-TASK-019
 
 `list [KIND]` (kind `all` by default, `unassigned` for tasks with no assignee, or the assignee kind) walks the tree; in scope are tasks whose status equals `--status` or, with none, `pending`, `in_progress`, `blocked`, `in_review`; subtasks are visited when a status filter is given or the parent is in scope.
-Filters: `--priority`, `--tag`, `--repo`, `--ref`/`--any`, `--search` (shared matcher over title, description, and effective ref ids joined by line breaks), and `--ready`: status `pending` and every `depends_on` id names a `done` task (a `cancelled` or `superseded` dependency leaves it not ready); the fleet's dispatch and no-idle checks use `list --ready` and never read dependency lists.
+Filters: `--priority`, `--tag`, `--repo`, `--ref`/`--any`, `--search` (shared matcher over title, description, and effective ref ids joined by line breaks; the list heading shows `search=` and the patterns joined by ` | `), and `--ready`: status `pending` and every `depends_on` id names a `done` task (a `cancelled` or `superseded` dependency leaves it not ready); the fleet's dispatch and no-idle checks use `list --ready` and never read dependency lists.
 Order: priority critical to low (unknown counts as medium), then `created` oldest first (a missing or unreadable time last), then id; a time with no offset reads as UTC.
 A match prints flat, with no nesting.
 Output: `filters` (every filter given), `tasks` (`priority`, `status`, `id`, `title`, `assignee` or null, `depends_on`, `blocked_reason`), `summary`; capped by the shared rules.
@@ -169,7 +169,9 @@ A task with no title, or non-string-list `tags` or `repos`, fails the schema (`v
 Traces To: R-TASK-016
 
 `--dry-run` exists on `add`, `update`, `done`, `start`, `remove`, `move`, `clean`.
-It loads the repaired data, runs every real check and `check_data`, changes memory only, and prints the result with `would_create`, `would_update`, or `would_remove` and the `changes`; it fails as the real command does and reports repairs as `would_repair`; the lock is still taken; a retried `add` prints the match with `created: false`.
-Results: `init` creates the header, `meta`, and an empty `todos` (an existing path is `already_exists`, checked under the lock); `add` prints `id` and `created`; `update`, `done`, `start` list `changes` with old and new values (the added history entry included); `remove` and `move` report `removed_subtasks` and `parent`; no-op commands (a no-op `move`, an `update` with no change, a `clean` with nothing, a `meta` with no action, a retried `add`, an empty `list`) exit 0.
+It loads the repaired data, runs every real check and `check_data`, changes memory only, and prints the result with `would_create`, `would_update`, or `would_remove` and the `changes`; it fails as the real command does and reports repairs as `would_repair`; the lock is still taken; a retried `add` prints the match with `created: false`; a `clean` dry run reports the same record with `dry_run: true` and writes nothing.
+Results: `init` (with an optional `--title`, stored as `meta.title`) creates the header, `meta` with `created` and `updated` set to the same time, and an empty `todos` (an existing path is `already_exists`, checked under the lock).
+Results: `add` prints `id` and `created`; `update`, `done`, `start` list `changes` with old and new values (the added history entry included); `remove` and `move` report `removed_subtasks` and `parent`; no-op commands (a no-op `move`, an `update` with no change, a `clean` with nothing, a `meta` with no action, a retried `add`, an empty `list`) exit 0.
+A `list` that matches no task prints a message naming the filters.
 Synonyms (beyond the shared list): `--reason TEXT` sets the reason field the target status needs (Q-ONECALL): `blocked_reason` for `blocked`, `reason` for `cancelled`, and is refused for any other target; for `config`, `--ref-kind` and `--remove-ref-kind` are `--ref-type` and `--remove-ref-type`; singular list aliases such as `--add-tag` stay argparse aliases.
 Free-text switches: the title, `--title`, `--description`, `--blocked-reason`, `--reason`.

@@ -91,7 +91,7 @@ Traces To: R-BUD-007
 1. A caller whose `HERDR_PANE_ID` is unset or empty is outside herdr and is the operator: allowed.
 2. The quartermaster role holder is the configured quartermaster, else the admiral; with none, or conflicting names, no pane caller is allowed.
 3. The holder's name is matched against live herdr names ignoring case (several matches are refused, naming the spellings); the caller's pane id must equal the matched pane exactly; when herdr cannot be reached or the name is not a live seat, the guard refuses.
-4. Any other caller is refused with exit 1 and `budget decisions belong to the admiral or configured quartermaster (<name>)`, naming the holder, or `the operator` when none.
+4. Any other caller is refused with exit 10 (`refused_retryable`) and `budget decisions belong to the admiral or configured quartermaster (<name>)`, naming the holder, or `the operator` when none.
 
 Step 3 is skipped, so every pane caller is refused, for a `cap`, and for a `target`, `day_target`, `ceiling`, or `grant` on a `money: true` pool.
 The guard prevents mistakes and is not a security boundary.
@@ -191,7 +191,7 @@ An alert needing a current reading is skipped for a pool with none, and the run 
   A day that began at or past D sets the marker, logs `carried` (`pool`, `used`, `day_target`), and sends nothing.
 - `breach`: past the effective cap, or with no cap past D plus `breach_margin_points`; logs `breach`, tells the quartermaster, writes one keyed alert file to the operator inbox named by `quartermaster.operator_inbox` (`class` the event name, `key` the pool, the day, and the cap or D; once per day and cap or D, with the `restop_points` rule), and runs `urgent_push`.
   A day that began past the line raises none.
-- Stop recipients, each once: working member seats (the worker text, unless `stop_mode: hard`), the captain of each, and every live seat in `coordinators`.
+- Stop recipients, each once: working member seats (the worker text, unless `stop_mode: hard`), the captain of each (found as the hang watch finds it; see [Captain Lookup and Seat Names](fleet-monitor.md#captain-lookup-and-seat-names)), and every live seat in `coordinators`.
   A captain, admiral, or quartermaster of any fleet, or a coordinator, is never counted as a member seat.
   The worker text says it is not the operator and tells the seat to finish its current unit (commit, gate, push, report), take nothing new, then close (for a shared pool, also that usage includes outside use); it goes to working member seats for every `stop` and `amount_stop`, a quiet-mode stop included.
   Captains and coordinators get the stop text, which says it is not the operator, names the pool, usage, and D, says workers and routine subagents stop, leads keep coordinating and open no new seat on the pool, the quartermaster's work is not stopped, and the quartermaster relays a request for a grant (for a shared pool, also that usage includes outside use).
@@ -216,7 +216,7 @@ An alert needing a current reading is skipped for a pool with none, and the run 
 A pool whose meter is stale or unknown sends one budget alert to the quartermaster, through the delivery below, on the first such run of each local day and on the first run that recovers; a daily marker in the watch state keeps each to one.
 Delivery goes through the daemon's sender; the book keys each alert and records each recipient's outcome: `delivered` and `missing` are settled; `blocked` or an error is resent next tick until delivered or the local day ends.
 A change of outcome logs one `delivery` (`recipient`, `outcome`, and `pool` and `alert` for a budget alert, `topic` for a native channel; `missing` names a recipient herdr no longer knows); `outcome` is one of `delivered`, `blocked`, `missing`, `refused`, `unknown`, or an error code, for budget and native sends alike; the book and markers keep only today and yesterday.
-A budget alert record holds `state`, `recipients` (each `recipient`, `outcome`, `exit_code`), and `steps_done` (from `logged` and `inbox`); it is `delivered` only when every recipient is reached and the `logged` and `inbox` steps are done.
+A budget alert record holds `state` (`pending`, `partly_delivered` once some recipients are reached, `delivered`, or `abandoned` when the alert's age limit, its watch window, passes first; the last two are final), `recipients` (each `recipient`, `outcome`, `exit_code`), and `steps_done` (from `logged` and `inbox`); it is `delivered` only when every recipient is reached and the `logged` and `inbox` steps are done.
 A recipient's `outcome` is made from the send outcome: `sent` gives `delivered`, `queued` gives `queued`, `target_missing` and `target_invalid` give `missing`, a refusal gives `blocked`, and any other outcome gives `error`.
 The first line of every alert names who was prompted and who relays; the `stop` event holds `pool`, `used`, `day_target`, `cap` (null for none), `prompted` (addresses, empty for nobody), `relays` (the quartermaster's address).
 `watch --dry-run` decides everything and sends nothing: it prints `generated_at` and `alerts` (type, pool, values, text, would-be recipients; `already_sent: true` for one sent today), prompts no seat, writes no inbox file, runs no `urgent_push`, logs no alert, keeps `last_sample`, and leaves `budget-watch.yaml` and the record store unchanged.
@@ -271,12 +271,16 @@ Each entry is one local backend or one cloud account or plan.
 - Local only: `endpoint` (required), `models` (required, non-empty list of strings), optional `load` (mapping; `type` `prometheus` or `ollama_ps` and `path` required, the path appended to `endpoint`; `metric`, required for prometheus, the gauge whose value is the number of requests in flight).
 - Cloud only: optional `tuis` (the TUIs the plan serves).
   Each API key has its own entry, named without the key, and an entry never holds the key.
-  An agent with no `backend` counts against the one cloud entry listing its kind; several entries means the agent's entry must name its backend, and validation reports that.
+  An agent with no `backend` counts against the one cloud entry listing its kind; several entries mean the agent's entry must name its backend and validation reports that; an agent counted with no entry or several is `unassigned` and is never guessed from its model.
 - Both: optional `notes` (at most 500 characters; read by captains and the quartermaster, acted on by no tool, printed by `usage` and `show`, omitted from wakes) and optional `lane_limits`: list of `holder` (string, unique), `lanes` (integer at least 0; shown in wakes), `agents` (integer at least 0; allocation; default `lanes`; enforced at seat start), and `ruling` (`<log-id>:<number>`, naming the quartermaster's, admiral's, or acting captain's decision log).
 The sum of limits need not equal `lanes`.
+Budgets stay in the budget pools; the registry holds thread limits only.
+A limit or status belongs in its own key, which wins over `notes`.
+The number of configured fleets grants a captain no implicit authority.
 Load and health checks read a host's status or metrics endpoint and never its system journal or service logs, which can hold secrets such as partial API keys.
 Policy keys: `backends.holders` (default the fleet name; the first with a limit wins), `backends.timeout_seconds` (integer at least 1, default 3, bounds each load read).
-The policy refuses `seats.local`.
+The `fleet_monitor_policy.py backends` subcommands are removed with no alias.
+The policy refuses `seats.local`, with no fallback, no conversion from the old backend list, and no `local` subcommand.
 `backend_check.every_seconds` (default 900, at least 60) and `backend_check.limit_seconds` (default 60, at least 1) govern the suspect check below.
 
 ## Agent Classification
@@ -314,8 +318,8 @@ A live seat that no configured fleet names, as a reserved name, an agents-map en
 
 - A seat in `temp-agents.yaml` belongs to the recorded fleet; every other fleet's scope drops it.
 - Any other seat in a fleet's captain scope (worker workspaces, watched names, watched panes) stays in it.
-- Otherwise it belongs to the only configured fleet, or the single fleet of the other agents in its workspace, else it is unattributed: no fleet counts it, and wakes and `usage` list it by name.
-- A workspace-placed seat takes the fleet of the other agents in its workspace and needs exactly one result.
+- Otherwise it belongs to the only configured fleet, or the single fleet that names the other agents in its workspace or holds them in scope, else it is unattributed: no fleet counts it, and wakes and `usage` list it by name.
+- A workspace-placed seat takes the fleet that names the other agents in its workspace or holds them in scope, counted only when exactly one fleet results.
 - If any fleet's policy, hang watch, agents map, or `temp-agents.yaml` cannot be read, no seat is placed: out-of-scope seats are uncounted, a warning is given in wakes, `usage`, and launch and relaunch stderr, and the start check goes on without placement.
 
 `temp-agents.yaml` (kind `agent-fleet-temp-agents`, beside `backend-seats.yaml`, locked) holds `agents` of `fleet`, `agent`, `pane`, `started_at`; a row matches a seat by both name and pane; every read with a live listing prunes dead rows (read-only `usage` only skips them); a row whose agent has an entry anywhere is ignored; recording again replaces the row, and another fleet's row is replaced only by the quartermaster or operator; any other replacement is refused naming the recorded fleet.
@@ -360,6 +364,7 @@ Each mutation validates before an atomic locked write, keeps comments and untouc
 Without a derived fleet or `--registry`, a mutation resolves every configured fleet's registry path: an invalid policy gives exit 16 naming the fleet, differing paths give exit 10 listing each and asking for `--registry` or `FLEET_MONITOR_FLEET`; one path is used, and with no fleet the host default.
 Read commands never refuse for that: differing paths are read per file with a `registry` tag, an invalid policy gives `unknown` values and a `warnings` record naming the fleet and its error, and `validate` reports both and exits 1 (`general_error`); an explicit `--registry` read keeps plain output with no tags or warnings, and a placement failure adds `seats_not_placed` with its reason.
 `validate` checks the schema and every configured fleet's agent entries for unknown backend names; every command except `add`, `list`, `validate`, and `usage` refuses an unknown backend name and lists the known ones.
+Anyone may run the read commands (`list`, `show`, `validate`, `usage`); the caller guard applies only to commands that change the registry.
 Caller guard (`HERDR_PANE_ID` against live herdr state; unset or empty is the outside operator): outside herdr is the operator and allowed; otherwise the caller's pane must be the host's quartermaster role holder (the admiral, or the configured quartermaster); any other caller is refused `backend registry changes belong to the admiral or configured quartermaster (<name>)`.
 With neither, only the operator may change it, with an `event_not_logged` warning.
 The quartermaster changes `status`, `notes`, and `lane_limits` within `lanes`; `add`, `remove`, and `set lanes` need `--ruling LOG:N` unless the operator calls.

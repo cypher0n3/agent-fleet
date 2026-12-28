@@ -58,7 +58,7 @@ The captain then makes one pin commit, in the meta checkout under the meta lock,
 The pin changes only submodule pointers; a tracking note lands in its own commit before or after, never inside it.
 Children commit before the meta repository.
 A unit touching only meta files has no children and no pin.
-Hold every child until all are green; then land them one at a time in order.
+Hold every child until all are green; then land them one at a time in order, each rebased or re-gated only as its own repository requires.
 If child N lands and child N+1 then fails: make no pin; keep the task `in_progress` with `blocked` set and a note naming the landed and failed children; file a decision card and tell the owner; never revert or force-push (recovery is a fix-forward commit until it lands, then one pin; a revert needs an owner ruling).
 `landing --unit ID` is read-only and prints `landing` with `result`, `next`, `children`, and `detail`.
 
@@ -90,7 +90,7 @@ Traces To: R-META-008
 Each child commit needs one of two notes recorded on the unit's task, and the pin checks the note's commit equals the pinned SHA (a different commit is refused, naming the child and both commits):
 
 - Gate run: `child`, `commit`, `command` (must equal `meta.gates[child]`), `exit_status` (0), and `at`.
-- Passing request: `child`, `commit`, `request` (the pull or merge request address), `passed: true`, and `at`; the tool does not query the forge.
+- Passing request: `child`, `commit`, `request` (the pull or merge request address), `passed: true`, and `at`; the tool does not query the forge, so the captain checks the request before recording it.
 
 `fleet_meta.py evidence --unit ID --child NAME --commit SHA (--gate-command CMD --exit-status N | --request URL)` appends to the task's `gate_evidence` list in the board (the policy's `work.todos`, else `<work root>/<agent root>/_data/todos.yaml`) under the board lock and through the checked writer; the pin reads the latest entry per child.
 A child with no `gates` entry stops a pin that needs a gate entry (an error naming the child); `check` lists it as a warning otherwise.
@@ -110,7 +110,7 @@ Warnings print before the errors, never count, and never change the exit status.
 The exit status is 0 with no errors and 1 (`general_error`) with any, so a recipe with errors cannot report success; a usage error of the runner is 2.
 `--text` prints the errors in order and then one last line `Summary: <errors> errors in <checks> checks; <lines> error lines above`, generated from the document, whose words are always plural (a clean run prints `Summary: 0 errors in 0 checks; 0 error lines above`).
 `<checks>` counts the distinct checks that reported an error, an error with no check name counting under `(unnamed)`; `<lines>` counts the lines printed for errors, so `tail -n <lines + 1>` shows every error and the last line; an error prints its first line as `error: [<check>] <text>` and each further line indented by two spaces.
-The library is the standard-library package `skills/agent-fleet-lib/scripts/check_report/`, laid out and tested like `cli_tolerance`: `Collector` with `error(message, check="")`, `warning(message)`, an `error_lines` count, and `finish()`, which prints the warnings, each error line once, and the summary and returns the exit status, and `run_command`, which runs one command and records its failure.
+The library is the standard-library package `skills/agent-fleet-lib/scripts/check_report/`, laid out and tested like `cli_tolerance`: `Collector` with `error(message, check="")`, `warning(message)`, an `error_lines` count, and `finish()`, which prints the warnings, each error line once, and the summary and returns the exit status, and `run_command`, which runs one command and records its failure; a Python check that raises is recorded as a failure by `run_check` and does not end the run.
 Tooling the meta repository writes in other languages prints the same summary line.
 
 ## Worktree Layout

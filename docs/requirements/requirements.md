@@ -143,7 +143,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-CFG-002: The configuration file SHALL have a schema that every tool validates first, with unknown keys refused.
 - R-CFG-003: Agent files and inboxes SHALL be laid out by templates with closed placeholders.
 - R-CFG-004: Names SHALL match case-insensitively, and case collisions SHALL be refused.
-- R-CFG-005: Agent identity SHALL follow the working directory and layout, with discovery by layout and no inference from names.
+- R-CFG-005: Agent identity SHALL follow the working directory and layout, with discovery by layout and no inference from names; a folder whose name starts with an underscore is never an agent folder, and such a name is never recorded as the agent in a decision-log answer.
 - R-CFG-006: One file SHALL be selected whole by a fixed precedence, with the work root and fleet name discovered by rule.
 - R-CFG-007: Agents SHALL live in their own homes, with lane folders, free names, and an instruction order.
 - R-CFG-008: Peers in a lane SHALL stay distinct, and a lane SHALL match its folder.

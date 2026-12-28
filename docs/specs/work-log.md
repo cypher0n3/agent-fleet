@@ -23,7 +23,8 @@ Traces To: R-WL-002, R-WL-003
 
 - One YAML file per day, `<root>/YYYY-MM-<code>/YYYY-MM-DD.yaml`, dated in the root's time zone, with `<code>` the lowercase zone code.
   The tool creates folders and files, picks today's file, and never takes a file name; only `add-history` names a date.
-- The root is `WORK_LOG_ROOT`, else `work_log.root` in the fleet configuration (absolute or starting `~/`, else `invalid_work_root`, exit 1, naming the key and the configuration file), else `{root}/_data/worklog/` inside a fleet work root, else `work-log/` under `$XDG_DATA_HOME`.
+- The tool keeps no cache: every command reads its files fresh and prints the resolved file or files it used.
+- The root is `WORK_LOG_ROOT`, else `work_log.root` in the fleet configuration (absolute or starting `~/`, else `invalid_work_root`, exit 1, naming the key and the configuration file), else `{root}/_data/worklog/` inside a fleet work root, else `work-log/` under `$XDG_DATA_HOME` (`~/.local/share` when unset).
   A root set by variable or key is a root override.
   A non-empty `WORK_LOG_FLEET` is strict mode: with no work root and no override a command refuses `no_work_root` (exit 1).
 - Day file: kind `agent-fleet-work-log-day`, `meta` (`created`, `updated`, `last_entry`, an id counter from 0) and `entries`, oldest first.
@@ -48,7 +49,7 @@ Traces To: R-WL-004
   After a change, new month folders get the new suffix and a date can have a file in each zone's folder.
 - Zone codes are Unicode CLDR BCP 47 time zone IDs (`usnyc` for `America/New_York`), lowercase letters and digits only, derived from the IANA name and never stored alone.
   `assets/timezone-codes.yaml` holds `cldr_version`, `zones` (every IANA name and alias to its code), and `canonical` (each code to its one IANA name); the shipped table is CLDR 49.
-  `refresh_timezone_codes.py PATH` regenerates it offline from a local CLDR `bcp47/timezone.xml` (version from a `cldrVersion` element or the release's `ldmlBCP47.dtd` beside `common/bcp47/`; a name with two codes, no types, or no version stops with an error record and writes nothing; a type without `alias` adds no key; a table code outside lowercase letters and digits is refused).
+  `refresh_timezone_codes.py PATH` regenerates it offline from a local CLDR `bcp47/timezone.xml` (each type's `name` is the zone code and its `alias` attribute the IANA names, so the table maps names to codes; version from a `cldrVersion` element or the release's `ldmlBCP47.dtd` beside `common/bcp47/`; a name with two codes, no types, or no version stops with an error record and writes nothing; a type without `alias` adds no key; a table code outside lowercase letters and digits is refused).
   A zone not in the table is `timezone_unknown`; the tool never guesses a code.
 - Reading by date looks in every `YYYY-MM-*` folder; a range lists month folders once and reads only the months it covers.
   Two files for one date are both read, ordered by `created`, each entry showing its `timezone`.

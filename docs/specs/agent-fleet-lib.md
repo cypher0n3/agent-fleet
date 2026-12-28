@@ -235,8 +235,8 @@ A switch declared at more than one level, taking a variable number of values, or
 Every changed token gets its own `normalized` note, and a relocated switch's note names its new position.
 Scanning for the command path stops at a bare `--` and at the first non-command positional; `-` is a positional, and a negative number is never taken as a switch value during rewriting.
 A prefix of a switch is never expanded.
-Choice values and card letters fold ignoring case (`fold_choice`, `fold_letter`: a value of only ASCII letters, or the letters after the last colon of `<prefix>:<letters>`, is upper-cased and every other value is unchanged, so `alpha:c` becomes `alpha:C` and `alpha:12` stays).
-`correct_choice` resolves an open-ended value by exact, case, separator, alias, then `close_match`.
+Choice values and card letters fold ignoring case (`fold_choice`, `fold_letter`: a value of only ASCII letters, or the letters after the last colon of `<prefix>:<letters>`, is upper-cased and every other value is unchanged, so `alpha:c` becomes `alpha:C` and `alpha:12` stays); two choices equal ignoring case are an error naming every candidate.
+`correct_choice` resolves an open-ended value by exact, case, separator, alias, then `close_match`; two choices from one step raise a `ValueError` `ambiguous <what>` naming them.
 
 Switch aliases (Q-ALIAS).
 The shared parser accepts, for every switch of every tool, a word-order swap (`--description-append` for `--append-description`), a singular or plural form (`--add-tag` for `--add-tags`), and a name from the shared synonym list (such as `--desc`, `--msg`, `--rm`, `--del`); the list is one shared asset, `assets/aliases.yaml`, and holds tool-wide and per-command tables, and a command table wins over the tool-wide one.
@@ -253,7 +253,7 @@ The shared list holds these tool-wide synonyms, each for its canonical switch:
 - `--wait-input-empty` and `--wait-until-input-empty` for `--wait`, the wait-for-empty-input switch of `herdr_send.py`.
 - `--path` for `--file`, `--state` for `--status`, `--message` and `--msg` for `--text`, `--day` for `--date`.
 - `--format json` and `--output json` for `--json`.
-A per-command table holds only a synonym that means something else elsewhere, such as `--title` for `--subject` on `agent_mail.py send`; each tool's spec lists only its own.
+A per-command table holds only a synonym that means something else elsewhere, such as `--title` for `--subject` on `agent_mail.py send`, or `--fleet-config` for `--config` on `kickoff.py`; each tool's spec lists only its own.
 
 An unknown switch on a command that changes anything is refused before anything else, however close the name: error `unknown_switch`, exit 2, retryable, `subject` the unknown token, with close names as candidates only (BR-02) and a corrected remedy when exactly one synonym or alias resolves it; stripping a mistyped `--dry-run` would run the change.
 A command that changes nothing strips an unknown switch together with its value and emits exactly one `unknown_key_stripped` note before the read.
@@ -270,7 +270,7 @@ Text that must stay on one line (event `detail`, raw-path `--text`) folds each r
 A value whose UTC conversion falls outside years 1 through 9999 is a usage error; a date alone or an impossible value is a usage error naming the accepted form.
 It returns the host's local offset, written to the second; a non-canonical input gives a `defaulted` note.
 `--at` (backdating; metavar `TIMESTAMP`; on decision-log `add` and task `add`, `update`, `done`, and `start`) takes a timestamp or a date (start of the UTC day) and must not be in the future; a backdated value gets no clock-skew allowance.
-A derivable switch is declared not required and filled from the source its tool names, with a `defaulted` note; with no source, the usage error follows.
+A derivable switch is declared not required and filled from the source its tool names, with a `defaulted` note, and never replaces a value the caller gave; with no source, the usage error follows.
 
 Retried commands.
 A repeat that is exactly the first command changes nothing and reports a `dropped` note naming the item, decided under the lock after option cleaning, only when the caller gave no id or key:
@@ -292,6 +292,7 @@ Traces To: R-LIB-035
   Piped input that is not a valid document is a usage error for every tool.
   The wait watches the stream with `select`, so data already waiting is read even with a wait of 0 and no reader stays blocked on it.
   With no data within the wait, or only whitespace before the stream ends, (default wait 2 seconds; `stdin_wait_seconds` in `${XDG_CONFIG_HOME:-~/.config}/agent-fleet/cli.yaml`; env `AGENT_FLEET_CLI_STDIN_WAIT_SECONDS`; a negative, non-numeric, or unparsable value, or a `cli.yaml` that does not parse, gives a `source_ignored` note with the source and the rejected value in `from`, and the next source is used) the tool goes on silently.
+  A pipe that ends with nothing written is no input at once, without waiting for the wait to run out.
   Once data arrives within the wait, the stream is read to its end.
   Whether the command line names an operation is decided from the command line before standard input is touched.
 - The document is a mapping of subcommand to options, nested for nested subcommands, or a list of one-key mappings for repeats; a subcommand given on the command line takes the options alone.
@@ -379,7 +380,7 @@ YAML subset.
   A quoted scalar ends on its own line, and the unclosed-quote error points to block scalars for multi-line text.
 - Flow collections on one line are repaired to block style (`yaml_repairs` lists their lines); `{}` and `[]` are kept, `[ ]` and `{ }` repaired.
   A flow collection holds scalars and nested flow collections, after `key:` or as a `- {...}` item; quoted scalars inside may hold commas, colons, brackets, braces, and `#`, and a plain scalar holds none of `:`, `,`, bracket, or brace.
-  A flow mapping entry is `key: value` with a space after the colon, or `key:` for null, and a trailing comma is allowed; a sequence directly in a sequence, a `key: value` pair inside a flow sequence, an empty entry, and a duplicate or non-string key are rejected.
+  A flow mapping entry is `key: value` with a space after the colon, or `key:` for null, and a trailing comma is allowed; a sequence directly in a sequence, a `key: value` pair inside a flow sequence, an empty entry, a duplicate or non-string key, and a flow collection that does not open and close on one line are rejected.
   `yaml_repairs` lists only the outermost repaired collection's line, and a trailing comment on it stays on that line when dumped.
 - Comments and blank lines belong to the entry on the next content line; trailing comments to their entry; those before the first and after the last content line are the header and footer.
 - Rejected: anchors, aliases, tags, directives, explicit keys, `@` and backtick, a second document, `...`, tabs in indentation, inconsistent indentation, a plain scalar continued on the next line, and a plain scalar containing `:` followed by space or ending in `:`.
@@ -443,7 +444,7 @@ Each machine is published in its spec as `Machine: <module>.<TABLE>`, states as 
 The gate parses these items and compares them with the code.
 
 The state is stored by its owner; no tool computes it by reading a log, and the event log is an audit copy written after the state is stored.
-A requested state outside the allowed set fails `transition_refused` (`subject`, `current`, `requested`, `allowed`), exit 10 when a later call can clear it and otherwise 1, writing nothing.
+A requested state outside the allowed set fails `transition_refused` (`subject`, `current`, `requested`, `allowed` sorted), exit 10 when a later call can clear it and otherwise 1, writing nothing.
 A stored value outside `states` fails `state_unknown_value` (`subject`, `value`, `allowed`) and the file is unchanged, after the repair steps (case, alias, near-miss; OQ-05); herdr's own status string is the one outside value read as `unknown`.
 
 Seat state (`seat_state.SEAT_STATE`).
