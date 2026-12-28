@@ -1372,7 +1372,9 @@ The watchdog is `skills/agent-fleet/scripts/fleet_monitor_watchdog.py` (called `
 - Windows: a Task Scheduler task repeating every 5 minutes.
   Not built: no Task Scheduler template ships, and on Windows the watchdog is heartbeat-only and says so.
 
-The fleet setup installs the job beside the daemon's unit and, like that unit, does not start or enable it without the operator's choice.
+No tool installs or enables the daemon's unit, the watchdog's service and timer, or the launchd agents.
+The agent-fleet skill ships them only as templates in its `references/` folder (the supporting material above), and the setup guide in the same folder gives the steps: the agent renders a template for the fleet, shows the operator the result and the commands, and installs and enables it only when the operator chooses, the same rule as for the daemon's unit.
+The setup check only reports a missing job, as [Fleet Setup Check](fleet-setup-check.md#areas) says.
 
 Each run reads `state.yaml` and `tick_seconds` read-only and asks the platform whether the daemon is enabled or active (`systemctl --user is-enabled` and `is-active` on Linux; `schtasks` on Windows, not built).
 On a system with no supported query, the watchdog checks the heartbeat only and notes that the daemon-down check is skipped.
@@ -1398,8 +1400,8 @@ The watchdog raises an alert file and not a decision-log card, in the form of a 
 When the policy has neither, the fallback is the first captain's decision log in policy order, as a card keyed as below, run the way the daemon runs the decision-log CLI for `stuck-input`.
 
 On the first stale run of an episode, the watchdog writes one alert file keyed `daemon-stale:<fleet>`, whose body names the fleet, the heartbeat age, and the platform state, with a recommendation to inspect and restart the daemon.
-The open alert file is the episode record, so there is no extra state file: the watchdog opens an alert only when no open file for that key exists, and an open file is one whose name starts with the key and does not end in `.closed`.
-When a later run finds the heartbeat fresh and the daemon running, the episode ends: the watchdog appends a line `recovered <stamp>` to the alert file, renames it to end in `.closed`, writes a `recovered` event with `data.component` set to `fleet-monitor` and `data.condition` set to `heartbeat` to the event log, and sends one recovered notification.
+The open alert file is the episode record, so there is no extra state file: the watchdog opens an alert only when no open file for that key exists, and an open file is an alert file of the operator's inbox whose front matter `key` equals the key and whose `state` is `open`, as [Alert File](file-formats-agent-fleet.md#alert-file) defines; no name is read for it.
+When a later run finds the heartbeat fresh and the daemon running, the episode ends: the watchdog sets the alert's `state` to `closed` and its `closed_at` to the time, as [Operator Alert](state-machines-agent-fleet.md#operator-alert) defines, writes a `recovered` event with `data.component` set to `fleet-monitor` and `data.condition` set to `heartbeat` to the event log, and sends one recovered notification.
 In the fallback case the same happens to the card, closed with the card's `close` command.
 The watchdog also raises an alert when the fleet's daemon is running or enabled and the herdr server is unreachable for one outcome window, shown by the daemon's own herdr calls failing, with the `herdr_unreachable` skip in its `wake_log.yaml` entries.
 A fresh heartbeat also counts as a running daemon here, so a daemon run outside systemd, or a scheduler query that cannot answer, such as one with no user bus, never suppresses this alert.

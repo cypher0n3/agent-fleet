@@ -78,6 +78,7 @@ These choices fill a gap that the requirements leave, and each can change withou
     `normalize` takes its screen, process, and task inputs in `overrides`, and `identity_invalid` exits 2.
     The `prompt` keys are `header`, five pointer keys, and `no_idle_violation`, with the built-in texts in the daemon code and their wording still to be quoted from it.
 38. `tool_failed` exits 1 and is not retryable by itself, and a pane that cannot be moved into the agent's home is `target_not_ready` (14) and retryable, in place of the code's `target_error`.
+39. No tool installs the daemon unit, the watchdog service and timer, or the launchd agents: the skill ships templates and the setup guide, and an agent renders and installs them when the operator chooses; no script renders them yet.
 
 ## Carried Material
 
