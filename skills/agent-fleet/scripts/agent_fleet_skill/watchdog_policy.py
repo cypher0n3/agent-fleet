@@ -22,6 +22,15 @@ DEFAULT_OUTCOME_MINUTES = 10
 
 
 @dataclass(frozen=True)
+class Notice:
+    """The `notify` keys the watchdog reads: how a note is shown, with what urgency, and when it is held back."""
+
+    desktop: str = "auto"
+    urgency: str | None = None
+    quiet_hours: tuple[str, str] | None = None
+
+
+@dataclass(frozen=True)
 class Values:
     """What the watchdog reads from the policy."""
 
@@ -31,9 +40,7 @@ class Values:
     operator_inbox: Path | None
     captain: str | None
     work_areas: Mapping[str, str]
-    desktop: str = "auto"
-    urgency: str | None = None
-    quiet_hours: tuple[str, str] | None = None
+    notice: Notice = Notice()
 
 
 def _whole(source: object, keys: tuple[str, ...], minimum: int, default: int) -> int:
@@ -57,11 +64,11 @@ def _inbox(document: Mapping) -> Path | None:
     return None
 
 
-def _notify(document: Mapping) -> dict:
-    """Return the `notify` keys the watchdog reads: `desktop`, `urgency`, and `quiet_hours` as a pair of times."""
+def _notice(document: Mapping) -> Notice:
+    """Return the `notify` keys the watchdog reads, each checked."""
     node = daemon_policy.lookup(document, ("notify",))
     if node is None:
-        return {}
+        return Notice()
     if not isinstance(node, dict):
         raise FleetError("config_invalid", "notify must be a mapping", subject="notify")
     desktop, urgency, window = node.get("desktop", "auto"), node.get("urgency"), node.get("quiet_hours")
@@ -74,8 +81,7 @@ def _notify(document: Mapping) -> dict:
                                    and isinstance(window.get("end"), str)):
         raise FleetError("config_invalid", "notify.quiet_hours needs a start and an end as HH:MM",
                          subject="notify.quiet_hours")
-    return {"desktop": desktop, "urgency": urgency,
-            "quiet_hours": None if window is None else (window["start"], window["end"])}
+    return Notice(desktop, urgency, None if window is None else (window["start"], window["end"]))
 
 
 def read(environ: Mapping[str, str], fleet: str) -> Values:
@@ -86,4 +92,4 @@ def read(environ: Mapping[str, str], fleet: str) -> Values:
     return Values(tick, _whole(document, ("watchdog_startup_grace_seconds",), 0, 2 * tick),
                   60 * _whole(document, ("no_idle", "outcome_window_minutes"), 1, DEFAULT_OUTCOME_MINUTES),
                   _inbox(document), captains[0]["name"] if captains else None, real_ports.work_areas(document),
-                  **_notify(document))
+                  _notice(document))

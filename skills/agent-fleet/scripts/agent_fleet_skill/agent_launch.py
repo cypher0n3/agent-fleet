@@ -184,6 +184,11 @@ def _pane(config: FleetConfig, process: object, key: str, options: agent_options
     return herdr.tab_create(process.environ["HERDR_WORKSPACE_ID"], home_of(config, key), key)
 
 
+def warned(found: list[dict] | None) -> dict:
+    """Return the document's `warnings` key for the override warnings of a seat start, or nothing."""
+    return {"warnings": found} if found else {}
+
+
 def launch(config: FleetConfig, process: object, name: str, options: agent_options.Options) -> dict:
     """Run the launch, or with `dry_run` the same checks and the commands it would run; return the document.
 
@@ -199,14 +204,14 @@ def launch(config: FleetConfig, process: object, name: str, options: agent_optio
     if running(herdr, key) is not None:
         raise FleetError("agent_already_running", f"{key} is already running", subject=key,
                          remedies=[remedy("relaunch it", ["fleet_agents.py", "agent", "relaunch", key])])
-    warnings = process.tools.seat_start(config, process.environ, key, options.overrides()) or []
+    extra = warned(process.tools.seat_start(config, process.environ, key, options.overrides()))
     plan_start(config, process, key, options.pane or NEW_TAB, None, options)
     pane, tab = _pane(config, process, key, options)
     try:
         plan = plan_start(config, process, key, pane, None, options)
         if options.dry_run:
             return {"result": {**{k: v for k, v in plan.items() if not k.startswith("_")}, "outcome": "unchanged"},
-                    **({"warnings": warnings} if warnings else {})}
+                    **extra}
         begin(config, process, "launch", plan)
         done = start(config, process, "launch", plan)
     except FleetError as error:
@@ -215,4 +220,4 @@ def launch(config: FleetConfig, process: object, name: str, options: agent_optio
             error.message += f" (the tab {tab} was left open)"
         raise
     return {"result": {**done, **({"tab": tab} if tab else {}), "outcome": "started"},
-            **({"warnings": warnings} if warnings else {})}
+            **extra}

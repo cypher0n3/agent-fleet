@@ -237,9 +237,9 @@ class DaemonCase(EventCase):
 
     def daemon(self):
         """Return a daemon over the current fakes."""
-        upkeep = daemon_ports.Upkeep(self.found, self.tidier, self.restorer, self.pool)
+        upkeep = daemon_ports.Upkeep(self.found, self.tidier, self.restorer, self.pool, self.capacity)
         ports = daemon_ports.Ports(self.reader, self.board, self.sender, self.clock, self.watcher, self.escalation,
-                                   upkeep, self.capacity)
+                                   upkeep)
         return daemon_loop.Daemon(self.folder, lambda: self.policy, ports, self.emit, lambda: self.stop)
 
     def entries(self):

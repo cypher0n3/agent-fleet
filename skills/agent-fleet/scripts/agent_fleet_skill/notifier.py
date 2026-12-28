@@ -14,13 +14,13 @@ real notifier.
 from __future__ import annotations
 
 import base64
-import platform
 import re
 import shutil
 import subprocess
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from platform import system as system_name
 
 from .notifier_health import Found
 
@@ -69,7 +69,7 @@ def real_host(environ: Mapping[str, str]) -> Host:
         osrelease = Path("/proc/sys/kernel/osrelease").read_text(encoding="utf-8")
     except OSError:
         osrelease = ""
-    return Host(platform.system(), environ, osrelease, shutil.which, lambda path: Path(path).exists())
+    return Host(system_name(), environ, osrelease, shutil.which, lambda path: Path(path).exists())
 
 
 def one_line(text: str) -> str:

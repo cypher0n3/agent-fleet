@@ -93,9 +93,9 @@ def assemble(environ: Mapping[str, str], fleet: str, clock: Clock, tool_file: st
     escalation = Escalation(TodosEvidence(todos, board.board, environ, capacity=capacity), cards, alerts)
     upkeep = Upkeep(notifier_facts(environ, document), WakeTidy(config, fleet),
                     HerdrSeatRestorer(kit, environ, names, config.agents),
-                    TodosPool(TodosBoard(todos, board.board, environ, filters=PENDING)))
+                    TodosPool(TodosBoard(todos, board.board, environ, filters=PENDING)), capacity)
     return Ports(HerdrFleetReader(kit, environ), board, HerdrSender(herdr_scripts, environ, fleet, config), clock,
-                 watcher=watcher, escalation=escalation, upkeep=upkeep, capacity=capacity)
+                 watcher=watcher, escalation=escalation, upkeep=upkeep)
 
 
 def build(environ: Mapping[str, str], fleet: str, clock: Clock) -> Ports:

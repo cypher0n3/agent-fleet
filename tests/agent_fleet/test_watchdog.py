@@ -552,7 +552,7 @@ class FallbackTests(ToolCase):
             cli.make_alerts(self.env, "demo", policy_module.Values(60, 120, 600, None, None, {}), tool)
 
     def test_the_default_notice_shows_a_desktop_note_in_the_policys_mode_and_urgency(self):
-        values = policy_module.Values(60, 120, 600, None, None, {}, "on", "critical")
+        values = policy_module.Values(60, 120, 600, None, None, {}, policy_module.Notice("on", "critical"))
         sent = []
         with mock.patch.object(cli.notifier, "real_host", return_value="host") as made, \
                 mock.patch.object(cli.notifier, "send", side_effect=lambda *given: sent.append(given)):
@@ -586,9 +586,9 @@ class PolicyTests(ToolCase):
 
     def test_the_notify_keys_are_read_with_their_defaults(self):
         values = self.read("{}\n")
-        self.assertEqual((values.desktop, values.urgency, values.quiet_hours), ("auto", None, None))
+        self.assertEqual(values.notice, policy_module.Notice("auto", None, None))
         values = self.read("notify:\n  desktop: 'off'\n  urgency: low\n  quiet_hours: {start: '22:00', end: '07:00'}\n")
-        self.assertEqual((values.desktop, values.urgency, values.quiet_hours), ("off", "low", ("22:00", "07:00")))
+        self.assertEqual(values.notice, policy_module.Notice("off", "low", ("22:00", "07:00")))
 
     def test_a_value_out_of_range_or_of_the_wrong_type_is_config_invalid(self):
         for text in ("notify: 5\n", "notify:\n  desktop: sometimes\n", "notify:\n  urgency: loud\n",

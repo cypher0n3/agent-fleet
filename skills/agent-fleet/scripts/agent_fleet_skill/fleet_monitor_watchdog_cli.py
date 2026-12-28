@@ -62,7 +62,7 @@ def desktop_notice(environ: Mapping[str, str], values: watchdog_policy.Values) -
     host = notifier.real_host(environ)
 
     def notice(title: str, body: str) -> None:
-        notifier.send(host, values.desktop, title, body, values.urgency)
+        notifier.send(host, values.notice.desktop, title, body, values.notice.urgency)
 
     return notice
 
@@ -115,7 +115,7 @@ def check(process: Process, fleet: str, values: watchdog_policy.Values, now: dat
     verdict = watchdog_checks.judge(facts)
     alerts, problems, open_alerts = process.alerts(process.environ, fleet, values), [], []
     notify = process.notify or desktop_notice(process.environ, values)
-    quiet = budget_policy.in_quiet_hours(values.quiet_hours, now.astimezone().strftime("%H:%M"))
+    quiet = budget_policy.in_quiet_hours(values.notice.quiet_hours, now.astimezone().strftime("%H:%M"))
     keys = {"stale": f"{STALE_KEY}:{fleet}", "herdr": f"{HERDR_KEY}:{fleet}"}
     for name, episode in (("stale", verdict.stale), ("herdr", "herdr_unreachable" if verdict.herdr else None)):
         if episode is None:

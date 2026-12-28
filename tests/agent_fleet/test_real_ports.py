@@ -300,9 +300,9 @@ class AssemblyTests(DaemonCase):
         self.assertEqual(ports.escalation.evidence.board, ports.board.board)
         self.assertEqual(ports.escalation.alerts.clock(), self.clock.now())
         self.assertEqual(ports.upkeep.notifier().mode, "auto")
-        self.assertIsInstance(ports.capacity, real_ports.LiveCapacity)
-        self.assertIs(ports.escalation.evidence.capacity, ports.capacity)
-        self.assertEqual(ports.capacity.config.fleet, "demo")
+        self.assertIsInstance(ports.upkeep.capacity, real_ports.LiveCapacity)
+        self.assertIs(ports.escalation.evidence.capacity, ports.upkeep.capacity)
+        self.assertEqual(ports.upkeep.capacity.config.fleet, "demo")
 
     def test_the_notifier_facts_follow_the_policys_desktop_mode(self):
         host = notifier.Host("Linux", {}, "", lambda name: None, lambda path: False)

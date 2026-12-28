@@ -464,7 +464,7 @@ class Daemon:
 
     def _unheld(self, reasons: list[dict]) -> tuple[list[dict], bool]:
         """Return the reasons without `work_pending` when the fleet is full, and whether that reason was held."""
-        capacity = self.ports.capacity
+        capacity = self.ports.upkeep.capacity
         if capacity is None or not any(item["code"] == "work_pending" for item in reasons) or not capacity.full():
             return reasons, False
         return [item for item in reasons if item["code"] != "work_pending"], True

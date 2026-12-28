@@ -272,23 +272,24 @@ class Clock(Protocol):
         """Wait."""
 
 
-@dataclass(frozen=True)
-class Upkeep:
-    """The daemon's housekeeping ports: the notifier's findings, the wake file tidy, the seat name restore, and the
-    evergreen pool count."""
-
-    notifier: Callable[[], Found] | None = None
-    tidier: Tidier | None = None
-    restorer: Restorer | None = None
-    pool: Pool | None = None
-
-
 class Capacity(Protocol):
     """The fleet's capacity: whether it is full (every backend it uses has no spare thread), as the daemon holds
     `work_pending` for a full fleet."""
 
     def full(self) -> bool:
         """Return whether the fleet is full; False whenever that cannot be shown."""
+
+
+@dataclass(frozen=True)
+class Upkeep:
+    """The daemon's housekeeping ports: the notifier's findings, the wake file tidy, the seat name restore, the
+    evergreen pool count, and the fleet's capacity."""
+
+    notifier: Callable[[], Found] | None = None
+    tidier: Tidier | None = None
+    restorer: Restorer | None = None
+    pool: Pool | None = None
+    capacity: Capacity | None = None
 
 
 @dataclass(frozen=True)
@@ -302,4 +303,3 @@ class Ports:
     watcher: Watcher | None = None
     escalation: Escalation | None = None
     upkeep: Upkeep = Upkeep()
-    capacity: Capacity | None = None
