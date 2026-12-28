@@ -1,0 +1,168 @@
+# Herdr Safe-Send
+
+## Overview
+
+This specification covers the `herdr` skill's tool `herdr_send.py` (commands `check`, `prompt`, `run`, `pending list`, `pending drop`).
+It sends text to an agent pane only when the input box is provably empty, saves what it cannot send yet, and hands it to a background deliverer.
+Shared rules (envelope, output, exit table, repair, locks, state-machine form) are in the [shared library](agent-fleet-lib.md) and are not repeated here.
+Each section starts with `Traces To:`, which cites ids from the [requirements](../requirements/requirements.md).
+
+## Checks
+
+Traces To: R-SEND-001, R-SEND-002, R-SEND-003, R-SEND-004, R-SEND-019
+
+Each attempt refuses a target that is `blocked`, reports `interactive_ready` false, or changes state during the checks.
+A `working` target passes (each agent queues or steers what it receives while working); `--disable-working` refuses it.
+The tool reads the screen through the TUI's profile in `tui-profiles.json` and accepts only known empty shapes; anything else is typed text and is never typed over.
+It sends only after reading the box as empty, except through the last-resort tier the caller names.
+
+- Frame rules, footers, and status bars are matched by shape, not wording.
+  A footer counts only as the trailing block below a blank line, each piece anchored to one fixed word.
+  Idle prompts and placeholders are matched by exact text; typed text identical to a placeholder reads as empty.
+  A profile that marks faint text as a suggestion reads the screen with styling and drops faint text before matching.
+- Frame detection follows what each harness actually draws, kept in its profile (OQ-15): rule characters from that harness's observed set, width slack, label padding, and refusal of a pasted rule.
+  The fallback for a TUI with no profile is a line that starts in column one with a box-drawing rule character (`U+2500` or `U+2501`), ends with one, and holds an unbroken run of at least 20.
+  Each profile is pinned by a fixture captured from the real harness, and a profile change comes with a new capture.
+- The input box is the lines between the last two frame rules, read only when the top rule is no wider than the bottom rule and at most 5 columns narrower (wide characters count two, trailing spaces none); otherwise the send is refused `no_input_frame`.
+  A rule pasted at column one within 5 columns of the pane width still passes as the top rule; the width check is not a full guard, and the skill documentation says so.
+- A profile may name a signal a draft cannot fake, such as the rule's colour in the styled capture or the cursor row; when it does, a top rule without that signal is refused `no_input_frame`.
+  The signal tolerates minor release changes and is pinned by a captured fixture; a profile with none keeps the documented gap.
+- A framed box is empty only when it holds exactly one line, the prompt row.
+  A TUI without a framed box finds the last prompt row by the profile's pattern, and refuses `no_prompt_row` when there is none.
+- An unknown line below an empty prompt row is refused: `typed_text` when it directly follows the prompt row, `unrecognized_chrome` after a blank line or known chrome.
+- A framed-box TUI that shows queued follow-ups or a send-now footer is refused `unsafe_submit` on every tier, even with an empty prompt row; the tool never presses send-now, clears queued input, or changes the TUI's configuration; the caller waits for the TUI to drain them.
+
+## Tiers
+
+Traces To: R-SEND-001, R-SEND-005
+
+Tiers are tried in order, and the next only when the one before refused for a profile or detection reason.
+A report's `tier` says which passed, and `raw_fallback_reason` names the refusal that allowed tier 3.
+
+1. `prompt TARGET`: the detected profile, through `herdr agent prompt`.
+   Short multi-line text is one bracketed paste for claude, pi, and codex; every other TUI and every raw tier folds line breaks to ` / ` (the one-line rule of the shared library), carriage returns become line feeds, and a later line that starts `[agent` or `[operator` takes the lookalike rule below.
+2. `prompt TARGET --tui TUI`: that profile, through `herdr pane run`, which types the text and presses Enter.
+3. `prompt TARGET --tui TUI --raw-fallback`: the caller opts in and the tool sends through `herdr pane run` without proving the box empty.
+   It applies only after `no_profile`, `unrecognized_chrome`, or `target_missing` for a target given by exact pane id; every other refusal, `typed_text` included, still refuses.
+   It still reads state and screen first and refuses a `blocked`, `working`, `unknown`, or not-ready agent, typed text the profile can identify, and any busy or dialog sign (interrupt hint, queued messages, yes-or-no or trust prompt).
+   The report shows `input: unverified`, the message is saved and logged as usual, and older saved messages for the target go first.
+
+A send that failed after typing may have begun is never resent by the tool.
+
+## Steering
+
+Traces To: R-SEND-006, R-SEND-007
+
+A message to a working target steers the running turn by the one method its profile names: `enter`, `enter_then_enter`, `setting`, or `none_verified`; any other than `none_verified` needs a live test first.
+`enter_then_enter` presses the second Enter only when the target was `working` at the check, the box reads empty, and the queued message shows without a steering mark; it never presses a third and never resends.
+Each report carries `steer: {method, result}`, the result one of `not_applicable`, `agent_handles`, `not_needed`, `steered`, `already_steering`, `sent_not_steered_ambiguous`, `sent_not_steered_check_failed`; a result that means the message may be queued behind the turn says why.
+The state of the queued row is `queued`, `steering`, `absent`, or `ambiguous`.
+
+## Retries and Saved Messages
+
+Traces To: R-SEND-008, R-SEND-009, R-SEND-020
+
+- Retries back off from `--interval` (2 seconds, doubling to 30, with jitter) for `--wait` seconds (10 for `prompt`, 0 for `check`; 0 is one attempt).
+  `target_missing`, `not_in_herdr`, `herdr_error`, `invalid_input`, and a missing profile without `--raw-fallback` stop at once and are never queued.
+- `prompt` saves each message before it sends.
+  A message still refused when `--wait` ends returns at once with outcome `queued`, `kept: true`, its `message_id`, exit 0; only `sent` means delivered.
+  `--wait N` waits for confirmation; `--no-handoff` returns the refusal without starting a deliverer (the monitor uses it before dropping a stale wake).
+  A message that timed out is handed to the background deliverer, and the next `prompt` to that target delivers it first.
+  A caller that a check refuses for an idle agent reports it and never bypasses the gate.
+- An identical `prompt` within 60 seconds returns the existing `message_id`; `--again` sends a new copy.
+- When the same `no_input_frame` or `unrecognized_chrome` refusal repeats for a pane herdr reports idle for `send.profile_drift_seconds` (default 300), the deliverer records a `profile_drift` condition once for the pane, naming the TUI and the refusal, as [Monitor State](fleet-monitor.md#monitor-state) states; the key is in the fleet's `policy.yaml`.
+  Saved messages change only through `herdr_send.py`.
+- `pending list` shows saved and dead messages (summary text `W waiting, D dead, S sent`, the counts before the cap) and sweeps old ones; `pending drop ID` and `pending drop --target T --all` cancel them (a bulk drop skips a message another caller is sending); `--from NAME` filters both to one sender, which is a different party from the caller (a bare name matches in the target's fleet).
+- Saved messages keep the options a later attempt needs (`tui`, `disable_working`, `raw_fallback`).
+
+The deliverer sends a pane's saved messages oldest first with every check and the steer method on every attempt, and keeps no queue of its own.
+The attempt count, the last refusal's time and status, and the claim time stay on the saved record after a claim.
+A message still refused at expiry dies `expired`; a pane herdr no longer lists kills its messages `target_gone`; a herdr failure is retried; any other hard refusal kills it `failed`; a dropped message is never sent.
+It sweeps before each attempt (a claim older than 60 seconds is retired `interrupted_during_send`) and exits when nothing waits.
+If it cannot start, the report carries `handoff_error` and the message stays saved.
+A dead message is reported once, to the next prompt for that target, with the sender's pane.
+The pending commands never require the caller to be inside herdr; the caller check prevents mistakes and is not a security boundary (R-SEND-010).
+
+## Sender and Header
+
+Traces To: R-SEND-010, R-SEND-011, R-SEND-012, R-SEND-018
+
+- The header is `[agent <name>@<fleet> (<role>)@<pane>, not operator]`, with `, reply wanted` before the bracket under `--reply`.
+  The sender name and fleet are derived ([Derived Values](agent-fleet-lib.md#derived-values)); the tool has no switch for either.
+- A `name@fleet` target and a caller's fleet are resolved by the herdr workspace `label`, matched case-insensitively; herdr workspace rows carry `label`, never `name`, and a test is pinned by a captured `herdr workspace list` row.
+- A caller outside any pane (a service) has no `HERDR_PANE_ID`, so the in-herdr check and the own-pane check do not apply to it, every other check and saved-message rule still does, and its header shows `<name>@<fleet> (<role>)@ext`.
+  The service's unit sets `AGENT_FLEET_AGENT` and `FLEET_MONITOR_FLEET`.
+  `fleet-monitor` is accepted only outside a pane; `operator` and names beginning `operator` are refused for every sender; names compare ignoring case.
+- A later message line that starts like the header would pass for a second header, so the message is delivered in the same call through the inbox route, whose file keeps the text verbatim, with a `normalized` note naming `header_lookalike`; it is refused `header_lookalike` (usage error, exit 2, naming the offending line number and telling the sender to reword the message or send one line) only when the inbox route cannot be used and the lookalike line cannot be folded away by the one-line rule.
+- `--no-header` takes exactly one slash command line (one trailing newline removed) starting `/`, a letter, then letters, digits, `_`, `:`, `.`, or `-`; any other input is sent with the standard header instead, with a `normalized` note.
+  The arguments arrive unlabelled, so skill instructions tell the sender to keep instructions out of them.
+- A caller pane with no name from any source fails `caller_unnamed` (exit 2) naming `AGENT_FLEET_AGENT` to set, with a second remedy `command: [herdr, agent, rename, <pane id>, <name>]` (the name left to the caller).
+- A prompt over 2000 characters (measured on its delivery path after folding) is delivered in the same call: it is written as an inbox message through the agent-fleet mail module (`require_skill("agent-fleet")`) with no subject, and `REPORT: <path>` is sent instead; a repeat within 60 seconds with the same content, sender, and recipient reuses the earlier file and saved message (a digest keeps the check).
+  When the sender or recipient inbox cannot be resolved or the mail skill is missing, the message is instead split at line or word breaks into ordered parts of at most 2000 characters each, labelled `(part N of M)`, sent in order to the same target through the saved-message queue with a `split_message` note naming the count and why the inbox route was not used; a dry run reports the would-be path or the part count.
+  Nothing is sent when the target itself cannot be resolved.
+
+## Send Outcomes
+
+Traces To: R-SEND-013, R-SEND-014
+
+Machine: `outcomes.SEND_OUTCOME`.
+Every attempt ends in one outcome; the report holds `outcome`, `reason`, `retryable`, `stop`, and `exit_code`, and no caller matches a reason or message text.
+`retryable` says a corrected or later call can succeed; `stop` says the same call never can.
+A refusal from bad input is `retryable: true` with a remedy even when `stop` is true.
+
+- `attempt`: the checks are about to run.
+- `sent`, `queued`: final successes (`queued` means the wait ran out and the deliverer has it).
+- `refused_retryable`, `refused_permanent`, `target_missing`, `target_invalid`, `message_dead`, `usage_error`, `not_in_herdr`, `herdr_error`, `invalid_input`, `uncertain`: final.
+  `uncertain` means the send may have been typed and delivery cannot be known (the daemon's class `ambiguous` maps to it); the monitor keeps the wake `ambiguous` and a retry reuses the wake id.
+- `attempt` goes to each of these on its own event (`claim_send_mark_sent`, `wait_ran_out_with_handoff`, `check_refused_retryable`, `check_refused_permanent`, `no_agent_found`, `target_cannot_be_used`, `saved_message_died`, `bad_usage`, `not_in_herdr`, `herdr_command_failed`, `bad_input`, `send_failed_after_typing_began`).
+  `refused_retryable` is the result under `--no-handoff` or `--wait 0`.
+
+Refusal reasons, outcome, and stop:
+
+- `refused_retryable`, retry can succeed: `typed_text`, `unrecognized_chrome`, `no_input_frame`, `no_prompt_row`, `state_changed`, `unsafe_submit`, `raw_unsafe`, `claimed_elsewhere`, `recheck`, `blocked` (once the dialog closes), `not_ready`, `working` (only with `--disable-working`), `not_interactive_ready`, `unknown_state`, `missing_field`.
+  An `unknown_state` that is a case or separator variant or alias is mapped with a note; a `missing_field` that can be derived is filled with a note (OQ-05); one that cannot is refused retryable once the kind's state field is defined.
+- `refused_permanent`, stop: `no_profile` (until a profile or `--tui` is given).
+- `target_missing`: `target_missing`, `no_agents_found` (retry later).
+- `target_invalid`, stop: `target_error` (no retry can succeed), `own_pane`, `wrong_kind`, `ambiguous_target`, `agent_owned_run_target`.
+- `uncertain`: `send_failed_after_typing` (a retry may duplicate the message).
+- `not_in_herdr`, stop; `herdr_error`, retry can succeed; `invalid_input`, stop: `invalid_input`, `missing_header_part`, `unreadable_file`.
+- `usage_error`, stop: `external_caller_misuse`, `reserved_sender`, `no_header_not_slash_command`, and `header_lookalike` (retryable).
+
+Other commands report a `result` from `ready`, `dry_run`, `listed`, `dropped`, `done`.
+Exit by reason of the shared table: a retryable refusal is 10; `blocked`, not ready, and an unknown agent status are 14; a wrong command line is 2; a caller outside herdr, a missing target, an invalid typed line, a failed herdr command, and an uncertain delivery are 1; a missing sibling skill is 13; a held lock on the same message is 12; `queued` is 0.
+
+## Saved Message
+
+Traces To: R-SEND-015, R-SEND-016, R-SEND-017
+
+Machine: `pending.SAVED_MESSAGE`; states: `waiting` (waits for the deliverer or next prompt, expiry, or drop), `claimed` (waits: a claim older than 60 seconds becomes `interrupted_during_send`), and the final states `sent`, `dead_unsent`, `dead_possibly_delivered`, `dropped`.
+
+- `absent` to `waiting` on `save`.
+- `waiting` to `claimed` on `claim`: record `claimed_at`.
+- `claimed` to `sent` on `send_ok`.
+- `claimed` to `dead_possibly_delivered` on `send_error` or `stale_claim`.
+- `waiting` to `dead_unsent` on `expired`, `target_gone`, `failed_hard`, or `sender_name_cutover`.
+- `waiting` to `dropped` on `drop`.
+
+Dead reasons: for `dead_unsent`: `expired`, `target_gone`, `failed` (with `refusal_reason`), `sender_name_cutover`; for `dead_possibly_delivered`: `interrupted_during_send`, `send_failed`.
+The schema rejects a reason that does not belong to its state, and state and reason are written together.
+A `sent` or `dropped` record is deleted after 3600 seconds, a dead one after 7 days, by a sweep on every `pending list` and deliverer pass (one atomic rewrite).
+A line failing its schema is reported with its line number, never silently dropped.
+
+Store (OQ-17d): one NDJSON file `saved-messages.ndjson` in `$HERDR_SEND_STATE_DIR`, else `$XDG_STATE_HOME/herdr-send` (an unset or empty `XDG_STATE_HOME` takes the usual state-home fallback), a file ending in a newline with one JSON object per line (a line that is not exactly one object is refused with its line number), each with a `pane`.
+There are no folders and no rename-claims; a new record is appended under the file lock, and a state change rewrites the file atomically under the same lock; the claim is a state check under the lock.
+Fields: `schema`, `kind` (`agent-fleet-saved-message`), `id` (compact local time, `-<n>` on a clash), `state`, `target` (`name@fleet`), `pane`, `from`, `from_pane` (present only when the sender's pane is known), `text`, `digest`, `created_at`, `expires_at` (one field), `claimed_at` (the time of the current claim, else null), `sent_at` (null until sent), `attempts`, `last_refusal` (`at`, `status`, `reason`, `detail`) or null.
+The dead-message fields are `dead_reason` (present exactly when `state` is `dead_unsent` or `dead_possibly_delivered`), `refusal_reason` (only when `dead_reason` is `failed`), `reported_at` (null until the dead message is reported).
+The remaining fields are `tier`, `tui` (the `--tui` profile name, else null), `disable_working` (boolean, true when the send ignored a working status), `raw_fallback` (boolean, true when the caller allowed the raw send for a target with no profile), and `ended_at` (the time it reached `sent`, `dropped`, or a dead state; null before; equal to `sent_at` when sent).
+
+Deliverer (`handoff.DELIVERER`): one per pane, its only state an exclusive lock on `deliverer-<pane>.lock` in the send state folder; states `idle` and `running` (waits: no message is waiting), transitions `handoff_started` and `nothing_waiting`.
+A prompt reports the deliverer `running` (it found the lock held), `started` (it launched one and saw it hold the lock within its start wait), or `start_failed` (with `handoff_error`) (OQ-17d).
+The log `deliverer.yaml` in the send state folder (kind `agent-fleet-deliverer-log`, one file for every pane, append-only `records` of `at`, `pane`, `event`, `detail`, a mapping of typed values such as `message_id` and `reason`) is read by people only; events: `started`, `claimed`, `sent`, `retried`, `skipped_other_sender`, `expired`, `killed`, `target_gone`, `error`.
+
+## Tolerant Input
+
+Traces To: R-SEND-016
+
+Synonyms (beyond the shared list): for `check`, `prompt`, `run`, `--profile` is `--tui`; for `prompt` and `run`, `--text-file` is `--file`; for `check` and `prompt`, `--kind` and `--expect-kind` are `--expect-tui`, `--timeout` is `--wait`.
+The send tools have no `--from-role`, `--role`, `--external-caller`, or sender switch; the sender is derived.
+`-` reads standard input as a positional.
