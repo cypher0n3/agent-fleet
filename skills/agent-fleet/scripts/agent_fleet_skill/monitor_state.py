@@ -38,6 +38,7 @@ WHOLE = {
 }
 FIELDS = {
     ("fleet_agents", "seats"): frozenset({"session"}),
+    ("fleet_monitor", "seats"): frozenset({"output_hash", "pane", "since", "watch"}),
     ("event_log", "wakes"): frozenset({"state", "outcome"}),
     ("event_log", "checks"): frozenset({"state", "outcome", "flagged", "reset_outcome"}),
 }

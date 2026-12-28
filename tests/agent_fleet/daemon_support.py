@@ -8,6 +8,7 @@ from .event_support import EventCase, load
 daemon_loop, daemon_ports, daemon_health = load("daemon_loop"), load("daemon_ports"), load("daemon_health")
 wake_log, wakes, daemon_policy = load("wake_log"), load("wakes"), load("daemon_policy")
 fleet_monitor_cli, notifier_health = load("fleet_monitor_cli"), load("notifier_health")
+hang_watch = load("hang_watch")
 
 
 class FakeClock:
@@ -87,11 +88,42 @@ READY = daemon_ports.Observation("ready")
 WORK = {"captain": {"reasons": [{"code": "work_pending", "subject": "t1"}]}}
 
 
+class FakeWatcher:
+    """Gives the hang watch a list, a scan and kinds, and takes the drops."""
+
+    def __init__(self, names, scan, kind=None):
+        self.names, self.scanned, self.kind_of = names, scan, kind or hang_watch.Kind()
+        self.drop_error, self.dropped, self.asked = None, [], []
+
+    def listed(self, captain):
+        """Return the listed names."""
+        del captain
+        return list(self.names)
+
+    def scan(self, captain, listed, panes):
+        """Return the scan, or fail the way herdr does."""
+        self.asked.append((captain, listed, panes))
+        if isinstance(self.scanned, Exception):
+            raise self.scanned
+        return self.scanned
+
+    def kind(self, tui):
+        """Return the kind."""
+        del tui
+        return self.kind_of
+
+    def drop(self, captain, name):
+        """Take a name off the list, or fail."""
+        self.dropped.append((captain, name))
+        return self.drop_error
+
+
 class DaemonCase(EventCase):
     """A daemon over the scratch state folder with fake ports and a policy for one captain."""
 
     stop = False
     found = None
+    watcher = None
     duties_due = False
 
     @property
@@ -101,8 +133,8 @@ class DaemonCase(EventCase):
 
     def setUp(self):
         super().setUp()
-        self.policy = daemon_ports.Policy(tick_seconds=60, cooldown_seconds=300, max_prompts_per_hour=2,
-                                          duty_seconds=100000, captains=("captain",))
+        self.policy = daemon_ports.Policy(tick_seconds=60, pacing=daemon_ports.Pacing(300, 2),
+                                          duties=daemon_ports.Duties(100000), captains=("captain",))
         self.events_written = []
         self.clock = FakeClock(self)
         self.reader = FakeReader({"captain": READY})
@@ -115,7 +147,7 @@ class DaemonCase(EventCase):
 
     def daemon(self):
         """Return a daemon over the current fakes."""
-        ports = daemon_ports.Ports(self.reader, self.board, self.sender, self.clock, self.found)
+        ports = daemon_ports.Ports(self.reader, self.board, self.sender, self.clock, self.found, self.watcher)
         return daemon_loop.Daemon(self.folder, lambda: self.policy, ports, self.emit, lambda: self.stop)
 
     def entries(self):
