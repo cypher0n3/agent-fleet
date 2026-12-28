@@ -299,5 +299,6 @@ def _exit_up(config: FleetConfig, process: object, plan: dict, given: tuple, fou
     if session is None:
         notes.append(_fallback(key, pane, after))
         return None, plan
+    seat_session.record(config, process, key, "known", session)
     fresh = agent_launch.plan_start(config, process, key, pane, session, options)
     return session, {**fresh, "commands": plan["commands"][:1] + fresh["commands"]}

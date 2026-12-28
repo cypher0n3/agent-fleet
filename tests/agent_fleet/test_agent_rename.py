@@ -291,6 +291,19 @@ class ResumeTests(RenameCase):
         self.assertEqual(self.tool_calls[-1][1][3], str(area / "t.yaml"))
         self.assertEqual(self.tool_calls[-1][1][1], "t9")
 
+    def test_a_failed_map_write_leaves_no_plan_so_a_later_rename_runs_every_step(self):
+        with mock.patch.object(entries, "write", side_effect=FleetError("file_invalid", "no", subject="x")):
+            self.rename()
+        self.assertEqual(list(state_paths.event_log_file(self.env, "demo").parent.glob("rename-*")), [])
+        self.assertEqual(self.rename("ada", "zed").status, 0)
+        self.assertIn("zed", fleet_config.load(None, self.env, self.dir).agents)
+
+    def test_an_os_error_from_the_log_after_the_home_step_puts_the_home_back(self):
+        with mock.patch.object(agent_rename.event_writer, "record", side_effect=OSError("disk full")):
+            self.assertNotEqual(self.rename().status, 0)
+        self.assertTrue((self.home() / "AGENTS.md").is_file())
+        self.assertFalse(self.home("zed").exists())
+
     def test_a_claim_held_by_the_agent_refuses_even_when_another_agent_is_the_assignee(self):
         by = {"name": "ada", "fleet": "demo", "type": "coder"}
         self.board([{"id": "t1", "status": "in_progress", "claim": {"by": by}, "assignee": {"name": "bob"}},

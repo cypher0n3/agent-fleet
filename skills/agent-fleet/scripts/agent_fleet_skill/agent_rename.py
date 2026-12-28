@@ -209,7 +209,12 @@ def _run(config: FleetConfig, process: object, steps: list[Step], names: tuple, 
     state_paths.ensure_folder(plan, notes)
     plan.write_text(yaml_subset.dumps({"old": key, "new": new}), encoding="utf-8")
     for step in steps:
-        step.run()
+        try:
+            step.run()
+        except (FleetError, OSError):
+            if step.step == "map":
+                plan.unlink(missing_ok=True)
+            raise
         try:
             event_writer.record(process.environ, config.fleet, process.clock(),
                                 (step.event, identity.format_address(new.lower(), config.fleet),
@@ -217,7 +222,7 @@ def _run(config: FleetConfig, process: object, steps: list[Step], names: tuple, 
                                 {"agent": key.lower(), "step": step.step, "old": step.old, "new": step.new,
                                  "count": 1},
                                 notes=notes)
-        except FleetError:
+        except (FleetError, OSError):
             if step.step == "home":
                 os.rename(new_home, old_home)
                 plan.unlink()

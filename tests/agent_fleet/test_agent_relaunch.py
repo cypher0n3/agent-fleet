@@ -390,6 +390,13 @@ class QuitLineTests(RelaunchCase):
         monitor_state.update(path, "seat_watch", create, at)
         monitor_state.update(path, "fleet_agents", record, at)
 
+    def test_the_session_the_exit_printed_is_known_before_the_start_so_a_timeout_leaves_it(self):
+        fake = FakeHerdr([self.row("hal", session=None)], ready=False,
+                         screen=[self.OLD, self.OLD, [self.ECHO, "resume QID"]])
+        run, _ = self.go("relaunch", "hal", fake=fake)
+        self.assertEqual(run.error["code"], "ready_timeout")
+        self.assertEqual(self.stored_of("hal"), {"state": "known", "id": "QID"})
+
     def test_a_dry_run_shows_the_session_as_from_the_exit_line(self):
         run, _ = self.go("relaunch", "hal", "--dry-run", fake=self.screens())
         self.assertEqual(run.doc["result"]["session"], "from the exit line")
