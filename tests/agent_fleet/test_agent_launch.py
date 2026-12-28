@@ -85,39 +85,6 @@ class LaunchTests(LaunchCase):
                                       ("send", "ada", "/name ada", True)])
         self.assertEqual(self.events(), [("agent_launch", "checked", "pending"), ("agent_launch", "start", "ok")])
 
-    def test_the_chosen_backend_is_passed_through_the_template_and_recorded_after_the_start(self):
-        self.home().mkdir()
-        self.trust(self.home())
-        chosen = chooses("gpu-a")
-        seats = load("backend_seats").seats_path(self.env)
-        run, fake = self.run_launch("ada", "w1:p1", "--dry-run", seat_start=chosen)
-        self.assertIn("--backend", run.doc["result"]["commands"][0]["argv"])
-        self.assertFalse(seats.exists())
-        run, fake = self.run_launch(seat_start=chosen)
-        self.assertEqual(fake.calls[2][4], ["--fixed", "--model", "big", "--backend", "gpu-a", "--x"])
-        rows = yaml_subset.loads(seats.read_text(encoding="utf-8"))["seats"]
-        self.assertEqual([(row["agent"], row["backend"]) for row in rows], [("ada", "gpu-a")])
-
-    def test_the_backend_is_recorded_once_herdr_started_the_agent_whatever_happens_after(self):
-        self.home().mkdir()
-        seats = load("backend_seats").seats_path(self.env)
-        for says, code in (({"ready": False}, "ready_timeout"), ({"ready": False, "check": "blocked"}, "needs_trust"),
-                           ({"sent": "queued"}, "naming_failed")):
-            with self.subTest(code=code):
-                seats.unlink(missing_ok=True)
-                run, _ = self.run_launch(herdr=FakeHerdr(**says), seat_start=chooses("gpu-a"))
-                self.assertEqual(run.error["code"], code)
-                rows = yaml_subset.loads(seats.read_text(encoding="utf-8"))["seats"]
-                self.assertEqual([(row["agent"], row["backend"]) for row in rows], [("ada", "gpu-a")])
-
-    def test_a_start_herdr_refused_records_no_backend(self):
-        self.home().mkdir()
-        self.trust(self.home())
-        fake = FakeHerdr(start_error=FleetError("herdr_error", "herdr said no"))
-        run, _ = self.run_launch(herdr=fake, seat_start=chooses("gpu-a"))
-        self.assertEqual(run.error["code"], "herdr_error")
-        self.assertFalse(load("backend_seats").seats_path(self.env).exists())
-
     def test_a_trust_record_for_an_ancestor_counts_up_to_the_git_root_only(self):
         self.home().mkdir()
         (self.dir / ".git").mkdir()
@@ -289,6 +256,43 @@ class LaunchTests(LaunchCase):
         codex = {"trust": {"step": "prompt_per_folder", "record": "~/x", "form": "codex_toml"}}
         self.assertFalse(launch_module.trusted(codex, self.home(), self.env))
         self.assertFalse(launch_module.trusted({"trust": {"step": "trusted_workspaces"}}, self.home(), self.env))
+
+
+class BackendTests(LaunchCase):
+    """The backend the allocation chose: passed to the start and recorded."""
+
+    def test_the_chosen_backend_is_passed_through_the_template_and_recorded_after_the_start(self):
+        self.home().mkdir()
+        self.trust(self.home())
+        chosen = chooses("gpu-a")
+        seats = load("backend_seats").seats_path(self.env)
+        run, fake = self.run_launch("ada", "w1:p1", "--dry-run", seat_start=chosen)
+        self.assertIn("--backend", run.doc["result"]["commands"][0]["argv"])
+        self.assertFalse(seats.exists())
+        run, fake = self.run_launch(seat_start=chosen)
+        self.assertEqual(fake.calls[2][4], ["--fixed", "--model", "big", "--backend", "gpu-a", "--x"])
+        rows = yaml_subset.loads(seats.read_text(encoding="utf-8"))["seats"]
+        self.assertEqual([(row["agent"], row["backend"]) for row in rows], [("ada", "gpu-a")])
+
+    def test_the_backend_is_recorded_once_herdr_started_the_agent_whatever_happens_after(self):
+        self.home().mkdir()
+        seats = load("backend_seats").seats_path(self.env)
+        for says, code in (({"ready": False}, "ready_timeout"), ({"ready": False, "check": "blocked"}, "needs_trust"),
+                           ({"sent": "queued"}, "naming_failed")):
+            with self.subTest(code=code):
+                seats.unlink(missing_ok=True)
+                run, _ = self.run_launch(herdr=FakeHerdr(**says), seat_start=chooses("gpu-a"))
+                self.assertEqual(run.error["code"], code)
+                rows = yaml_subset.loads(seats.read_text(encoding="utf-8"))["seats"]
+                self.assertEqual([(row["agent"], row["backend"]) for row in rows], [("ada", "gpu-a")])
+
+    def test_a_start_herdr_refused_records_no_backend(self):
+        self.home().mkdir()
+        self.trust(self.home())
+        fake = FakeHerdr(start_error=FleetError("herdr_error", "herdr said no"))
+        run, _ = self.run_launch(herdr=fake, seat_start=chooses("gpu-a"))
+        self.assertEqual(run.error["code"], "herdr_error")
+        self.assertFalse(load("backend_seats").seats_path(self.env).exists())
 
 
 class AuthorizationTests(LaunchCase):
