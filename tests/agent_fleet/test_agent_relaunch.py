@@ -391,7 +391,8 @@ class QuitLineTests(RelaunchCase):
 
     def test_herdr_false_ignores_herdrs_session_and_a_given_or_stored_one_still_wins(self):
         row = self.row("ivy", session="HERDR")
-        fake = FakeHerdr([row], screen=[self.OLD, self.OLD, [self.ECHO.replace("hal", "ivy").replace("quitter", "solo"), "resume QID"]])
+        echo = self.ECHO.replace("hal", "ivy").replace("quitter", "solo")
+        fake = FakeHerdr([row], screen=[self.OLD, self.OLD, [echo, "resume QID"]])
         run, _ = self.go("relaunch", "ivy", fake=fake)
         self.assertEqual(run.doc["result"]["session"], "QID")
         given, _ = self.go("relaunch", "ivy", "--session", "G", fake=FakeHerdr([row]))

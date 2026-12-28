@@ -137,8 +137,8 @@ def start(config: FleetConfig, process: object, action: str, plan: dict) -> dict
         seat_session.record(config, process, key, "unknown", None)
     if not herdr.enter_home(pane, Path(plan["home"])):
         event(config, process, action, key, "start", "failed", pane)
-        raise FleetError("target_not_ready", f"pane {pane} could not be moved into the home {plan['home']}", subject=pane,
-                         remaining=plan["commands"][-2:], session=plan["_session"],
+        raise FleetError("target_not_ready", f"pane {pane} could not be moved into the home {plan['home']}",
+                         subject=pane, remaining=plan["commands"][-2:], session=plan["_session"],
                          remedies=[remedy(f"run cd {plan['home']} in the pane, then the remaining commands")])
     if not herdr.start(key, plan["tui"], pane, plan["_args"], START_TIMEOUT_MS):
         event(config, process, action, key, "start", "failed", pane)
