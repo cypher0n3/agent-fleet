@@ -11,8 +11,8 @@ CLI shapes checked against the decision-log skill on `origin/feat/decision-log`:
 `created: true` or, for a repeated key, `created: false`; `close --key KEY --reason TEXT ...` closes the open card of
 that key, and closing a key with no open card changes nothing. A refusal prints an `error:` record and exits non-zero.
 
-The fleet's minimum working and fullness are not defined yet, so `level` reports `full`: no check is opened by a
-delivered wake, and the missing-captain and board episodes still run. Notional work and blocked cards are not read.
+The fleet's level comes from its capacity (`fleet_capacity.LiveCapacity`): `full`, `minimum`, or `below`; with no
+capacity it is `below`. Notional work and blocked cards are not read.
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ import hashlib
 import sys
 from collections.abc import Mapping
 from pathlib import Path
+from typing import Protocol
 
 from agent_fleet_lib import yaml_subset
 
@@ -28,6 +29,13 @@ from .herdr_ports import Run, system_run
 
 OPTIONS = ("Inspect it", "Leave it")  # the pair every card has unless it words its own
 REASON = "The daemon keeps checking and closes this card itself when the cause clears."
+
+
+class Levels(Protocol):
+    """Where the fleet stands on its minimum of working agents."""
+
+    def level(self, captain: str) -> str:
+        """Return `below`, `minimum`, or `full`."""
 
 
 class DecisionCards:
@@ -80,13 +88,13 @@ class DecisionCards:
 class TodosEvidence:
     """The board as evidence: its digest, and a board change as the visible outcome."""
 
-    def __init__(self, script: Path, board: Path, environ: Mapping[str, str], run: Run = system_run) -> None:
-        self.script, self.board, self.environ, self.run = script, board, environ, run
+    def __init__(self, script: Path, board: Path, environ: Mapping[str, str], run: Run = system_run,
+                 capacity: Levels | None = None) -> None:
+        self.script, self.board, self.environ, self.run, self.capacity = script, board, environ, run, capacity
 
     def level(self, captain: str) -> str:
-        """Return `full` until the fleet's minimum and fullness are defined, so no check is opened."""
-        del captain
-        return "full"
+        """Return the fleet's level (`below`, `minimum`, or `full`) from its capacity; `below` with no capacity."""
+        return self.capacity.level(captain) if self.capacity is not None else "below"
 
     def digest(self, captain: str) -> str:
         """Return the digest of the board's task ids, statuses and assignees; empty when it cannot be read."""

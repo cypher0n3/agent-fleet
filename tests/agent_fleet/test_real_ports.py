@@ -298,6 +298,9 @@ class AssemblyTests(DaemonCase):
                          / "decision_log.py")
         self.assertEqual(ports.escalation.evidence.board, ports.board.board)
         self.assertEqual(ports.escalation.alerts.clock(), self.clock.now())
+        self.assertIsInstance(ports.capacity, real_ports.LiveCapacity)
+        self.assertIs(ports.escalation.evidence.capacity, ports.capacity)
+        self.assertEqual(ports.capacity.config.fleet, "demo")
 
     def test_the_cards_know_each_captains_work_area(self):
         self.policy.write_text("captains:\n  - name: captain\n    work_area: /w\n  - name: other\n  - name: odd\n"

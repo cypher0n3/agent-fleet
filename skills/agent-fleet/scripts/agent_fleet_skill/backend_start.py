@@ -103,7 +103,7 @@ def choose(snapshot: Snapshot, fleet: str, key: str, entry: Mapping, holder: str
     return Start(best[3], over_allocation=best[0] <= 0)
 
 
-def _snapshot(environ: Mapping[str, str], config: FleetConfig, registry: backend_registry.Registry,
+def snapshot_of(environ: Mapping[str, str], config: FleetConfig, registry: backend_registry.Registry,
               seats: list[Seat], now: datetime) -> Snapshot:
     host = backend_roster.read_host(environ, config.fleet)
     fleets, warnings = backend_roster.views(environ, host, host.names(), config)
@@ -131,7 +131,7 @@ def check(config: FleetConfig, environ: Mapping[str, str], key: str, overrides: 
     seats = live()
     if seats is None:
         raise _refusal("the live herdr listing cannot be read, so the allocation cannot be checked", [], holder, key)
-    snapshot = _snapshot(environ, config, registry, seats, clock())
+    snapshot = snapshot_of(environ, config, registry, seats, clock())
     wanted = bool(overrides.get("over_allocation"))
     if wanted and environ.get("HERDR_PANE_ID"):
         raise FleetError("allocation_refused", "allocation decisions belong to the operator: a pane caller may not "

@@ -2,7 +2,8 @@
 
 from agent_fleet_lib.errors import FleetError
 
-from .daemon_support import (READY, DaemonCase, FakeBoard, FakeReader, WORK, composed, daemon_loop, daemon_ports,
+from .daemon_support import (READY, DaemonCase, FakeBoard, FakeCapacity, FakeReader, WORK, composed, daemon_loop,
+                             daemon_ports,
                              notifier_health, sent, wake_log)
 
 
@@ -102,6 +103,44 @@ class CycleTests(DaemonCase):
         self.sender.reports.append(sent("w2", "stall_likely"))
         daemon.tick()
         self.assertEqual([item["result"] for item in self.entries()], ["delivered", "delivered"])
+
+    def test_a_full_fleet_holds_work_pending_and_names_the_held_reason_in_the_entry(self):
+        self.capacity = FakeCapacity(True)
+        self.run_tick()
+        entry = self.entries()[0]
+        self.assertEqual((entry["result"], entry["reason"]["code"], entry["reason"]["detail"]),
+                         ("skipped", "no_reason", {"why": "work-pending: fleet full"}))
+        self.assertEqual(self.sender.sent, [])
+        self.assertNotIn("pacing", self.captain())
+
+    def test_the_held_reason_is_released_when_a_thread_frees(self):
+        self.capacity = FakeCapacity(True)
+        daemon = self.run_tick()
+        self.capacity.full_now = False
+        self.tick(seconds=60)
+        self.sender.reports.append(sent("w1"))
+        daemon.tick()
+        self.assertEqual((self.entries()[-1]["result"], self.entries()[-1]["reasons"][0]["code"]),
+                         ("delivered", "work_pending"))
+
+    def test_a_full_fleet_holds_only_work_pending(self):
+        self.capacity = FakeCapacity(True)
+        self.board.given = {"captain": {"reasons": [{"code": "work_pending", "subject": "t1"},
+                                                    {"code": "stall_likely", "subject": "w1"}]}}
+        self.run_tick(sent("w1", "stall_likely"))
+        entry = self.entries()[0]
+        self.assertEqual(([item["code"] for item in entry["reasons"]], entry["result"]),
+                         (["stall_likely"], "delivered"))
+        self.assertEqual(self.capacity.asked, 1)
+
+    def test_a_fleet_that_is_not_full_and_a_board_with_no_ready_work_ask_nothing_more(self):
+        self.capacity = FakeCapacity(False)
+        self.run_tick(sent())
+        self.assertEqual(self.entries()[0]["result"], "delivered")
+        self.board.given = {}
+        self.capacity = FakeCapacity(True)
+        self.run_tick()
+        self.assertEqual((self.capacity.asked, self.entries()[-1]["reason"].get("detail")), (0, None))
 
     def test_a_board_warning_goes_into_the_entry(self):
         self.board.given = {"captain": {"reasons": WORK["captain"]["reasons"],

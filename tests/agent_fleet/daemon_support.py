@@ -126,6 +126,18 @@ class FakeWatcher:
         return self.drop_error
 
 
+class FakeCapacity:
+    """The fleet's capacity: full or not, counting the questions."""
+
+    def __init__(self, full):
+        self.full_now, self.asked = full, 0
+
+    def full(self):
+        """Return whether the fleet is full."""
+        self.asked += 1
+        return self.full_now
+
+
 class FakeEvidence:
     """Gives the no-idle check a fleet level, a digest, and a visible outcome."""
 
@@ -201,6 +213,7 @@ class DaemonCase(EventCase):
     pool = None
     watcher = None
     escalation = None
+    capacity = None
     duties_due = False
 
     @property
@@ -226,7 +239,7 @@ class DaemonCase(EventCase):
         """Return a daemon over the current fakes."""
         upkeep = daemon_ports.Upkeep(self.found, self.tidier, self.restorer, self.pool)
         ports = daemon_ports.Ports(self.reader, self.board, self.sender, self.clock, self.watcher, self.escalation,
-                                   upkeep)
+                                   upkeep, self.capacity)
         return daemon_loop.Daemon(self.folder, lambda: self.policy, ports, self.emit, lambda: self.stop)
 
     def entries(self):

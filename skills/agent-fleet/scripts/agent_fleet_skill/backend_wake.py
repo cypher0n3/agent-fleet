@@ -23,15 +23,20 @@ HEADING = ("Backends: do not dispatch past a limit. Count your subagents. "
            "With no spare thread, leave ready work queued; that is not idleness.")
 
 
+def working_count(snapshot: Snapshot, fleet: str) -> int | None:
+    """Return how many of the fleet's worker agents are working, or None when herdr or the agents map cannot be read."""
+    view = snapshot.fleet(fleet)
+    if snapshot.live is None or view.agents is None:
+        return None
+    workers = {key.casefold() for key in view.workers()}
+    return sum(seat.working for seat, _ in capacity.fleet_seats(snapshot, fleet) if seat.name.casefold() in workers)
+
+
 def working_line(snapshot: Snapshot, fleet: str) -> str:
     """Return `Working agents: N, minimum M while ready work remains`; N is `unknown` when herdr cannot be read."""
-    view = snapshot.fleet(fleet)
-    workers = {key.casefold() for key in view.workers()}
-    count: int | str = UNKNOWN
-    if snapshot.live is not None and view.agents is not None:
-        count = sum(seat.working for seat, _ in capacity.fleet_seats(snapshot, fleet)
-                    if seat.name.casefold() in workers)
-    return f"Working agents: {count}, minimum {view.minimum_working} while ready work remains"
+    count = working_count(snapshot, fleet)
+    return (f"Working agents: {UNKNOWN if count is None else count}, "
+            f"minimum {snapshot.fleet(fleet).minimum_working} while ready work remains")
 
 
 def _agents_text(use: capacity.Use | None, live: bool) -> str:

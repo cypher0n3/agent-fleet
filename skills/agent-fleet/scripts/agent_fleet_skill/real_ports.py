@@ -20,6 +20,7 @@ from .board_source import TodosBoard
 from .daemon_ports import Clock, Escalation, Ports, Upkeep
 from .duty_alerts import AlertFiles
 from .escalation_ports import DecisionCards, TodosEvidence
+from .fleet_capacity import LiveCapacity
 from .herdr_ports import HerdrFleetReader, HerdrSender, load_kit
 from .herdr_restore import HerdrSeatRestorer
 from .herdr_watch import HerdrWatcher
@@ -78,11 +79,12 @@ def assemble(environ: Mapping[str, str], fleet: str, clock: Clock, tool_file: st
     cards = DecisionCards(require_skill("decision-log", tool_file) / "decision_log.py", environ, fleet,
                           work_areas(document))
     alerts = AlertFiles(fleet, clock.now)
-    escalation = Escalation(TodosEvidence(todos, board.board, environ), cards, alerts)
+    capacity = LiveCapacity(environ, config, clock.now)
+    escalation = Escalation(TodosEvidence(todos, board.board, environ, capacity=capacity), cards, alerts)
     upkeep = Upkeep(None, WakeTidy(config, fleet), HerdrSeatRestorer(kit, environ, names, config.agents),
                     TodosPool(TodosBoard(todos, board.board, environ, filters=PENDING)))
     return Ports(HerdrFleetReader(kit, environ), board, HerdrSender(herdr_scripts, environ, fleet, config), clock,
-                 watcher=watcher, escalation=escalation, upkeep=upkeep)
+                 watcher=watcher, escalation=escalation, upkeep=upkeep, capacity=capacity)
 
 
 def build(environ: Mapping[str, str], fleet: str, clock: Clock) -> Ports:

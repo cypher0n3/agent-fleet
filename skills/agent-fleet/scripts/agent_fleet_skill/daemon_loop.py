@@ -25,6 +25,7 @@ from agent_fleet_lib.errors import FleetError
 
 from . import (daemon_health, duties, hang_watch, monitor_state, noidle, notifier_health, seat_restore,
                wake_log, wake_text, wakes)
+from .backend_capacity import HELD_REASON
 from .daemon_ladder import Ladder
 from .daemon_ports import BoardUnreadable, Body, HerdrDown, Observation, Policy, Ports
 
@@ -451,14 +452,22 @@ class Daemon:
                              policy.duties.seconds, policy.duties.delay_bound_seconds)
         if choice.action == "delay" and not was_due:
             work.events.append(("wake_delayed", captain, choice.delayed, None))
-        reasons = [*given.reasons, *choice.reasons, *self._hang_reasons(work, policy, now)]
+        ready, held = self._unheld(given.reasons)
+        reasons = [*ready, *choice.reasons, *self._hang_reasons(work, policy, now)]
         if given.warnings:
             work.entry.setdefault("warnings", []).extend(given.warnings)
         if not reasons:
-            self._skip(work, "skipped", "no_reason", captain)
+            self._skip(work, "skipped", "no_reason", captain, {"why": HELD_REASON} if held else None)
             return False
         work.entry["reasons"] = reasons
         return True
+
+    def _unheld(self, reasons: list[dict]) -> tuple[list[dict], bool]:
+        """Return the reasons without `work_pending` when the fleet is full, and whether that reason was held."""
+        capacity = self.ports.capacity
+        if capacity is None or not any(item["code"] == "work_pending" for item in reasons) or not capacity.full():
+            return reasons, False
+        return [item for item in reasons if item["code"] != "work_pending"], True
 
     @staticmethod
     def _hang_reasons(work: Assessment, policy: Policy, now: datetime) -> list[dict]:

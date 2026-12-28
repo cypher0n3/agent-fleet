@@ -77,8 +77,11 @@ class EvidenceTests(unittest.TestCase):
         """Answer with a list of tasks."""
         self.answer = (0, yaml_subset.dumps({"items": list(items)}))
 
-    def test_the_level_is_full_until_the_minimum_is_defined(self):
-        self.assertEqual(self.evidence.level("captain"), "full")
+    def test_the_level_is_below_with_no_capacity_and_the_capacitys_with_one(self):
+        self.assertEqual(self.evidence.level("captain"), "below")
+        levels = type("Levels", (), {"level": staticmethod(lambda captain: f"{captain}-level")})
+        self.evidence = escalation_ports.TodosEvidence(Path("/todos.py"), Path("/b.yaml"), {}, self.execute, levels)
+        self.assertEqual(self.evidence.level("captain"), "captain-level")
 
     def test_the_digest_depends_on_ids_statuses_and_assignees_but_not_order_or_titles(self):
         self.listing({"id": "t1", "status": "pending", "assignee": "a", "title": "x"},

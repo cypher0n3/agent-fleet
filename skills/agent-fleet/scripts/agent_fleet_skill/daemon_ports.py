@@ -283,6 +283,14 @@ class Upkeep:
     pool: Pool | None = None
 
 
+class Capacity(Protocol):
+    """The fleet's capacity: whether it is full (every backend it uses has no spare thread), as the daemon holds
+    `work_pending` for a full fleet."""
+
+    def full(self) -> bool:
+        """Return whether the fleet is full; False whenever that cannot be shown."""
+
+
 @dataclass(frozen=True)
 class Ports:
     """Everything the daemon reaches outside itself: herdr, the board, the sender, the clock, and the housekeeping."""
@@ -294,3 +302,4 @@ class Ports:
     watcher: Watcher | None = None
     escalation: Escalation | None = None
     upkeep: Upkeep = Upkeep()
+    capacity: Capacity | None = None
