@@ -46,6 +46,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-LIB-064: A long-running tool SHALL pick up changes to its policy and configuration files without a restart, SHALL validate the whole new content and apply it as one generation, SHALL keep the last good generation and report the error on an invalid file, and SHALL report restart-only settings as pending.
 - R-LIB-066: One intended action SHALL be one tool call: a tool SHALL resolve what it can (aliases, implied state changes, derivable values, oversized input) and SHALL refuse only a real contradiction or an integrity risk.
 - R-LIB-067: A tool SHALL derive every value the environment provides (caller, fleet, pane, session, work root) and SHALL NOT take a switch for it, and a value it cannot derive SHALL give an error naming the environment variable to set.
+- R-LIB-068: Each skill SHALL live in its own top-level folder, and the test suite SHALL live in its own repository attached as a `tests/` submodule that CI requires and checks out, and that a plain clone, a pull, or an install never fetches.
 - R-LIB-065: A tool with a state machine SHALL apply a requested transition together with the field changes it implies, SHALL report each as a note, and SHALL still refuse a request that sets contradictory values (Q-AUTOSTATE).
 
 ## Safe Send Requirements

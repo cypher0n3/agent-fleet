@@ -29,7 +29,7 @@ Traces To: R-CFG-002, R-CFG-003
 - `tuis`: TUI definitions merged key by key over the built-ins (Q-KIND).
 - `roles`, `fleet`, `setup` (`envoy: declined`, `fleet_monitor: declined`, `agent_relaunch: declined`), `agents`, `relays`, `routine_work`, `meta` (see [Meta Repositories](meta-repos.md)), `mail.drain_limit` (integer, at least 1, default 10), `work_log.root` (absolute or `~/` path).
 An unknown top-level key, `layout` key, or agent-entry key is a configuration error.
-The schema `skills/agent-fleet/references/fleet-config-schema.yaml` (the schema subset of the shared library) fixes keys, types, the 300-character `purpose` limit, and closed key sets, and every tool validates against it first.
+The schema `agent-fleet/references/fleet-config-schema.yaml` (the schema subset of the shared library) fixes keys, types, the 300-character `purpose` limit, and closed key sets, and every tool validates against it first.
 Rules needing another file or a key comparison stay in code: names differing only in case, whether `tui`, `captain`, and `backend` exist, whether a TUI has a template for each value the entry sets, and lane checks.
 `fleet_agents.py entry validate` runs the schema and those checks and names the key and rule for each error.
 Placeholders: `{Name}` (as written), `{name}` (lowercase), `{root}`; any other token, an absolute path, or a path escaping the work root is an error naming the key.
@@ -147,7 +147,7 @@ Most kinds use `herdr agent start <name> --pane <pane> --kind <tui> -- <start_ar
 A kind with a `launch` template (for one herdr refuses) runs `herdr pane run` of `launch.command` with `launch.env`, the session, setting, and extra arguments, and `launch.final_args`, then polls `herdr agent get <pane>` (retrying only `agent_not_found`, within the start bound; any other read error is the failed-step report) until an agent registers in that pane, then runs `herdr agent rename`; a timeout names the pane and leaves the rename and the commands after it in `remaining`.
 Each argument is shell-quoted.
 Placeholders: `{session_uuid}`, `{model}`, `{effort}`, `{backend}`, `{seat_dir}`, `{home}`; any other is an error naming template and token.
-The built-in TUIs are `skills/agent-fleet/references/agent-tuis.yaml` (schema `agent-tuis-schema.yaml` refuses unnamed keys; no code hardcodes a TUI value).
+The built-in TUIs are `agent-fleet/references/agent-tuis.yaml` (schema `agent-tuis-schema.yaml` refuses unnamed keys; no code hardcodes a TUI value).
 The pi entry keeps its naming command `/name {name}` (confirmed live on pi 1.12.0: it prints `Session name set: NAME` and titles the terminal `π - NAME - DIR`), its title pattern `π - {name} - *`, its exit command `/quit`, its state field `agent_status`, and its session arguments `--session {session_uuid}`.
 A definition holds:
 

@@ -98,7 +98,7 @@ All commands take `--config`; there is no `init`.
 
 Traces To: R-WL-009
 
-`skills/work-log/SKILL.md` says, in plain prose:
+`work-log/SKILL.md` says, in plain prose:
 
 - Change the log only with the tool; never edit the file by hand or with another tool.
 - Record what happened as an entry when it happens, and add to an entry with `append` rather than rewriting it.

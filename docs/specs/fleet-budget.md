@@ -13,7 +13,7 @@ Shared rules (envelope, output, exit codes, repair, locks, times) are in [Shared
 
 Traces To: R-BUD-001
 
-`skills/agent-fleet/scripts/fleet_budget.py` (`fleet-budget`) is the one budget tool.
+`agent-fleet/scripts/fleet_budget.py` (`fleet-budget`) is the one budget tool.
 Subcommands: `add TYPE POOL [VALUE]`, `end ID`, `list [--all|--full]`, `check-in`, `watch [--dry-run]`, `window POOL`, and `hints POOL`.
 `list` prints the active records under `records`; `--all` or `--full` prints the whole history.
 Every subcommand derives the quartermaster's fleet from `$FLEET_MONITOR_FLEET` and takes no fleet switch.
@@ -139,7 +139,7 @@ The watch counts consecutive failed reads; at `meter_down_reads` it logs `meter_
 A tick that fails before its alerts are queued saves the pool's state as it was at tick start.
 A `meter.command` change, the operator's included, logs `meter_command` (`pool`, `name`) with each argument shown as a single-line word.
 A pool's `meter.command` runs as the user on every tick.
-The command allowlist is `skills/agent-fleet/references/meter-allowlist.yaml`, shipped with the skill and never written at run time: executables by base name, resolved on the installed path and never from the argument's own path, each with its switches and a closed value form per switch (none, a pool name, a number, or a closed set of words); only the skill's own readers and supported vendor tools are listed; it ships empty, so only the operator sets a command until entries are added.
+The command allowlist is `agent-fleet/references/meter-allowlist.yaml`, shipped with the skill and never written at run time: executables by base name, resolved on the installed path and never from the argument's own path, each with its switches and a closed value form per switch (none, a pool name, a number, or a closed set of words); only the skill's own readers and supported vendor tools are listed; it ships empty, so only the operator sets a command until entries are added.
 Setting `meter.command` (a new pool included) applies the budget caller guard: the operator may set any command; the quartermaster pane may set one only when its first word is allowed and every later word is a switch the entry names or a value of that switch's form, matched exactly; every other caller is refused.
 A content refusal reads `the meter command <word> is not on the allowlist; the operator sets it`, names the first failed word or switch, and leaves the policy unchanged.
 A command already in the policy is not rechecked on read.

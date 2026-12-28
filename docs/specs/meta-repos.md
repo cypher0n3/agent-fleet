@@ -6,7 +6,7 @@ This specification defines how a fleet works over a meta repository: a Git repos
 A fleet that does not say otherwise follows it.
 A fleet with plain declared checkouts under `repos/<name>/` has no `meta` key and keeps the plain multi-repo rules of [Agent Fleet](agent-fleet.md).
 The requirements are in [Requirements](../requirements/requirements.md).
-The tool is `skills/agent-fleet/scripts/fleet_meta.py`.
+The tool is `agent-fleet/scripts/fleet_meta.py`.
 Roles are in [Fleet Roles](fleet-roles.md); shared rules are in [Shared Library](agent-fleet-lib.md).
 
 ## Fleet and Configuration
@@ -110,7 +110,7 @@ Warnings print before the errors, never count, and never change the exit status.
 The exit status is 0 with no errors and 1 (`general_error`) with any, so a recipe with errors cannot report success; a usage error of the runner is 2.
 `--text` prints the errors in order and then one last line `Summary: <errors> errors in <checks> checks; <lines> error lines above`, generated from the document, whose words are always plural (a clean run prints `Summary: 0 errors in 0 checks; 0 error lines above`).
 `<checks>` counts the distinct checks that reported an error, an error with no check name counting under `(unnamed)`; `<lines>` counts the lines printed for errors, so `tail -n <lines + 1>` shows every error and the last line; an error prints its first line as `error: [<check>] <text>` and each further line indented by two spaces.
-The library is the standard-library package `skills/agent-fleet-lib/scripts/check_report/`, laid out and tested like `cli_tolerance`: `Collector` with `error(message, check="")`, `warning(message)`, an `error_lines` count, and `finish()`, which prints the warnings, each error line once, and the summary and returns the exit status, and `run_command`, which runs one command and records its failure; a Python check that raises is recorded as a failure by `run_check` and does not end the run.
+The library is the standard-library package `agent-fleet-lib/scripts/check_report/`, laid out and tested like `cli_tolerance`: `Collector` with `error(message, check="")`, `warning(message)`, an `error_lines` count, and `finish()`, which prints the warnings, each error line once, and the summary and returns the exit status, and `run_command`, which runs one command and records its failure; a Python check that raises is recorded as a failure by `run_check` and does not end the run.
 Tooling the meta repository writes in other languages prints the same summary line.
 
 ## Worktree Layout

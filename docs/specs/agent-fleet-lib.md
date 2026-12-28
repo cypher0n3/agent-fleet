@@ -10,9 +10,10 @@ Each section starts with `Traces To:`, which cites requirement ids from the [req
 
 ## Repository and Loading
 
-Traces To: R-LIB-001, R-LIB-002, R-LIB-003, R-LIB-004
+Traces To: R-LIB-001, R-LIB-002, R-LIB-003, R-LIB-004, R-LIB-068
 
-- The repository holds six skill folders under `skills/`, each with a `SKILL.md`, `scripts/`, `references/`, and `assets/`, plus `docs/` and `tests/`.
+- The repository holds six skill folders at its top level, each with a `SKILL.md`, `scripts/`, `references/`, and `assets/`, plus `docs/` and `tests/`.
+- `tests/` is a git submodule holding the whole test suite in its own repository: `just ci` requires it and refuses to run without it, CI checks it out, and a plain clone, a pull, or the host skills collection's install neither fetches nor installs it.
   Skill, script, command, and switch names are fixed, because instructions and service units call them.
   There is no compiled part and no build step.
 - One git source entry in the host skills collection installs all six skills side by side.
