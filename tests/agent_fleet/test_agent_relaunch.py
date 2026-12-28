@@ -301,8 +301,8 @@ class FailureTests(RelaunchCase):
         self.assertEqual(self.stored(), {"state": "known", "id": "S1"})
 
 
-class QuitLineTests(RelaunchCase):
-    """A TUI whose exit prints its session (`quit_line`), the prompt an exit opens (`exit_prompt`), and `--wait`."""
+class QuitLineCase(RelaunchCase):
+    """A TUI that prints its session on exit: the herdr start echo, the screens, and the agent homes; no tests."""
 
     OLD = ["old output"]
     ECHO = "herdr agent start hal --kind quitter --pane w1:p1 --timeout 60000"
@@ -317,6 +317,28 @@ class QuitLineTests(RelaunchCase):
         """Return a fake herdr with `hal` up and these screen reads: the first two show the old output."""
         row = self.row("hal", session=says.pop("session", None), **says)
         return FakeHerdr([row], screen=[self.OLD, self.OLD, *later])
+
+    def seat_of(self, name, session):
+        """Write a seat record of `name` with this session record."""
+        path = state_paths.state_file(self.env, "demo")
+        at = time_forms.format_instant(self.now)
+
+        def create(body):
+            body["seats"].setdefault(f"{name}@demo", {"state": "ready"})
+
+        def record(body):
+            body["seats"][f"{name}@demo"]["session"] = session
+
+        monitor_state.update(path, "seat_watch", create, at)
+        monitor_state.update(path, "fleet_agents", record, at)
+
+    def stored_of(self, name):
+        """Return the stored session record of a seat."""
+        return monitor_state.load(state_paths.state_file(self.env, "demo"))["seats"][f"{name}@demo"]["session"]
+
+
+class QuitLineTests(QuitLineCase):
+    """A TUI whose exit prints its session (`quit_line`), the prompt an exit opens (`exit_prompt`), and `--wait`."""
 
     def test_the_session_is_read_from_the_lines_the_exit_added_and_resumed(self):
         run, fake = self.go("relaunch", "hal", fake=self.screens([*self.OLD, self.ECHO, "resume QID"]))
@@ -341,20 +363,6 @@ class QuitLineTests(RelaunchCase):
                          "exit_failed")
         self.assertEqual(self.stored_of("hal"), {"state": "known", "id": "ID9"})
 
-    def seat_of(self, name, session):
-        """Write a seat record of `name` with this session record."""
-        path = state_paths.state_file(self.env, "demo")
-        at = time_forms.format_instant(self.now)
-
-        def create(body):
-            body["seats"].setdefault(f"{name}@demo", {"state": "ready"})
-
-        def record(body):
-            body["seats"][f"{name}@demo"]["session"] = session
-
-        monitor_state.update(path, "seat_watch", create, at)
-        monitor_state.update(path, "fleet_agents", record, at)
-
     def test_the_session_the_exit_printed_is_known_before_the_start_so_a_timeout_leaves_it(self):
         fake = FakeHerdr([self.row("hal", session=None)], ready=False,
                          screen=[self.OLD, self.OLD, [self.ECHO, "resume QID"]])
@@ -374,10 +382,6 @@ class QuitLineTests(RelaunchCase):
                          ("clean_fallback", "w1:p1", [*self.OLD, self.ECHO, "bye"]))
         self.assertIn("--session ID", run.notes[0]["detail"])
         self.assertEqual(self.stored_of("hal"), {"state": "unknown", "id": None})
-
-    def stored_of(self, name):
-        """Return the stored session record of a seat."""
-        return monitor_state.load(state_paths.state_file(self.env, "demo"))["seats"][f"{name}@demo"]["session"]
 
     def test_herdr_false_ignores_herdrs_session_and_a_given_or_stored_one_still_wins(self):
         row = self.row("ivy", session="HERDR")
@@ -433,7 +437,7 @@ class QuitLineTests(RelaunchCase):
             self.assertEqual(self.go("stop", "ada", "--wait", bad)[0].status, 2)
 
 
-class EchoTests(QuitLineTests):
+class EchoTests(QuitLineCase):
     """The start-echo anchor of the quit-line session."""
 
     def read(self, lines, stored=None, name="hal"):
