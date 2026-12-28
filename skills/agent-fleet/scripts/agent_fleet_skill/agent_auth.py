@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
-from agent_fleet_lib import caller
+from agent_fleet_lib import caller, identity
 from agent_fleet_lib.errors import FleetError, remedy
 from agent_fleet_lib.fleet_config import FleetConfig
 
@@ -45,3 +45,11 @@ def authorize(config: FleetConfig, environ: Mapping[str, str], cwd: Path, action
     raise FleetError("caller_not_allowed", f"{who} may not {action} {key}", subject=key,
                      remedies=[remedy("ask the captain of the agent, the quartermaster, the admiral, or the operator "
                                       "to run it", ["fleet_agents.py", "agent", action, key])])
+
+
+def actor(config: FleetConfig, cwd: Path) -> str | None:
+    """Return the address of the agent whose folder holds `cwd`, or None for a caller that is no agent."""
+    try:
+        return identity.format_address(caller.agent_name(config, cwd).lower(), config.fleet)
+    except FleetError:
+        return None

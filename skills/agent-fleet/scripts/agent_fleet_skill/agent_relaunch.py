@@ -133,7 +133,7 @@ def relaunch(config: FleetConfig, process: object, name: str, options: agent_opt
     if row:
         _check_ready(herdr, key)
         trust = None if options.trust else _trust(config, process, key, definition, row)
-    process.seat_start(config, process.environ, key, options.overrides())
+    process.tools.seat_start(config, process.environ, key, options.overrides())
     if row is None and herdr.at_prompt(pane) is not True:
         raise FleetError("pane_not_at_prompt", f"pane {pane} is not at a shell prompt", subject=pane)
     plan = agent_launch.plan_start(config, process, key, pane, session, options)

@@ -133,6 +133,7 @@ class FleetCase(unittest.TestCase):
         text = self.config_text.replace("DEFS", str(self.defs))
         (self.dir / "agents" / "fleet-config.yaml").write_text(text, encoding="utf-8")
         self.now = START
+        self.tool_calls = []
         self.env = {"HOME": str(self.dir), "XDG_CONFIG_HOME": str(self.dir / "xdg"), "AGENT_WORK_ROOT": str(self.dir)}
         self.config = fleet_config.load(None, self.env, self.dir)
 
@@ -148,12 +149,18 @@ class FleetCase(unittest.TestCase):
         """Run `fleet_agents.py agent` against these herdr rows, or the given fake herdr."""
         return self.call("agent", *argv, tool=fleet_agents_cli, herdr=herdr or FakeHerdr(rows), **kwargs)
 
+    def run_tool(self, script, argv, _environ):
+        """Stand in for another tool's command line: record the call and print nothing."""
+        self.tool_calls.append((script.name, argv))
+        return {}
+
     def call(self, *argv, env=None, cwd=None, stdin=None, pane_name=lambda pane: None, tool=mail_cli, herdr=None,
              seat_start=allow_start):
         """Run a tool's command line, `agent_mail.py` unless `tool` says otherwise, with the fixed clock."""
         out, err = io.StringIO(), io.StringIO()
         process = mail_cli.Process(self.env if env is None else env, cwd or self.dir, lambda: self.now,
-                                   stdin or io.StringIO(), pane_name, lambda _environ: herdr, seat_start)
+                                   stdin or io.StringIO(), pane_name, lambda _environ: herdr,
+                                   load("cli_run").Tools(seat_start, self.run_tool))
         status = tool.main(list(argv), out, err, process)
         return Run(status, out.getvalue(), err.getvalue())
 

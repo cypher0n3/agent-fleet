@@ -11,20 +11,19 @@ The command is `entry ACTION [NAME] [KEY] [VALUE]`; `ACTION` is folded to the co
 
 from __future__ import annotations
 
-from pathlib import Path
 
-from agent_fleet_lib import caller, envelope, fleet_config, identity, tolerant_cli
+from agent_fleet_lib import fleet_config, identity, tolerant_cli
 from agent_fleet_lib.errors import FleetError, UsageError, remedy
 from agent_fleet_lib.fleet_config import FleetConfig
 from agent_fleet_lib.input_repair import CommandSpec, Field, fold
 from agent_fleet_lib.records import result_record
 from agent_fleet_lib.tolerant_cli import Command
 
-from . import entries, event_writer, inbox, roles
+from . import agent_auth, agent_rename, entries, event_writer, inbox, roles
 from .cli_run import Handled, Process
 
 LIST_CAP = 20
-ACTIONS = ("list", "show", "add", "set", "unset", "remove", "validate")
+ACTIONS = ("list", "show", "add", "set", "unset", "remove", "validate", "rename")
 CHANGING = ("add", "set", "unset", "remove")
 LISTS = ("backend", "arg", "specializations")
 STRINGS = ("action", "name", "key", "value", "purpose", "tui", "model", "effort", "captain", "lane", "lifetime",
@@ -60,37 +59,9 @@ def _fields(arguments: dict, action: str, key: str | None, value: object) -> dic
     return found
 
 
-def _schema(path: Path):
-    """Return the schema of the selected file: the multi-fleet file or the single-fleet one."""
-    return fleet_config.FLEETS_SCHEMA if path.name == "fleets.yaml" else fleet_config.FLEET_SCHEMA
-
-
-def _write(config: FleetConfig, action: str, name: str, fields: dict, key: str | None, dry_run: bool) -> list[dict]:
-    """Change the selected file with `entries.apply`; a dry run checks the change and writes nothing."""
-    path = config.path
-    if path is None:
-        raise FleetError("config_missing", "no fleet configuration file is selected; create one in the agent root",
-                         subject="config", remedies=[remedy("create fleet-config.yaml in the agent root")])
-    schema = _schema(path)
-    changes: list[dict] = []
-
-    def edit(document: dict) -> None:
-        body = document["fleets"][config.fleet] if path.name == "fleets.yaml" else document
-        changes.extend(entries.apply(config, body, action, name, fields, key))
-
-    if dry_run:
-        edit(envelope.load(path, schema))
-    else:
-        envelope.update(path, schema, edit)
-    return changes
-
-
 def _record_changes(config: FleetConfig, process: Process, name: str, changes: list[dict], notes: list[dict]) -> None:
     """Append one `agent_entry_change` event for each changed field (`agent`, `key`, `old`, `new`)."""
-    try:
-        actor = identity.format_address(caller.agent_name(config, process.cwd).lower(), config.fleet)
-    except FleetError:
-        actor = None
+    actor = agent_auth.actor(config, process.cwd)
     for change in changes:
         event_writer.record(process.environ, config.fleet, process.clock(),
                             ("agent_entry_change", identity.format_address(name.lower(), config.fleet), actor),
@@ -144,13 +115,17 @@ def handle(operation: tolerant_cli.Parsed, process: Process, extra: list[dict]) 
         document = _listing(config, name, bool(given.get("all")))
     elif action == "validate":
         document = _validate(config, notes)
+    elif action == "rename":
+        if name is None or key is None:
+            raise UsageError("entry rename needs the OLD and the NEW name", subject="name")
+        document = agent_rename.rename(config, process, str(name), str(key), dry, notes)
     else:
         if name is None:
             raise UsageError(f"entry {action} needs the agent NAME", subject="name")
         fields = _fields(given, action, key, given.get("value"))
         if action in ("set", "unset") and key not in entries.SETTABLE:
             raise UsageError(f"entry {action} NAME KEY: KEY is one of {', '.join(entries.SETTABLE)}", subject="key")
-        changes = _write(config, action, str(name), fields, str(key) if key else None, dry)
+        changes = entries.write(config, action, str(name), fields, str(key) if key else None, dry)
         if not dry:
             _record_changes(config, process, str(name), changes, notes)
         path = str(config.path)

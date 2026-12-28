@@ -126,7 +126,7 @@ def launch(config: FleetConfig, process: object, name: str, options: agent_optio
     if running(herdr, key) is not None:
         raise FleetError("agent_already_running", f"{key} is already running", subject=key,
                          remedies=[remedy("relaunch it", ["fleet_agents.py", "agent", "relaunch", key])])
-    process.seat_start(config, process.environ, key, options.overrides())
+    process.tools.seat_start(config, process.environ, key, options.overrides())
     if herdr.at_prompt(options.pane) is not True:
         raise FleetError("pane_not_at_prompt", f"pane {options.pane} is not at a shell prompt", subject=options.pane)
     plan = plan_start(config, process, key, options.pane, None, options)

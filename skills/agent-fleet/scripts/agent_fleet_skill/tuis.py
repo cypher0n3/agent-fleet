@@ -25,6 +25,7 @@ KEYS = frozenset({"command", "launch", "start_args", "session_args", "setting_ar
                   "trust", "verified", "notes", "session_scope", "session_files", "session_source", "compacting",
                   "goal_loop", "state_field", "stall_ignore", "stall_ignore_reason", "worker_only",
                   "meter_timeout_seconds"})
+TEMPLATE_KEYS = ("launch", "start_args", "session_args", "setting_args", "title")
 LAUNCH_KEYS = frozenset({"env", "command", "final_args"})
 _TOKEN = re.compile(r"\{([^{}]*)\}")
 
@@ -69,8 +70,9 @@ def check(name: str, definition: object) -> dict:
     found = iter_errors({name: definition}, SCHEMA)
     if found:
         raise _bad(name, f"it does not match the agent-tuis schema ({found[0]})", problems=found[:8])
-    for key, value in definition.items():
-        _check_templates(name, key, value)
+    for key in TEMPLATE_KEYS:
+        _check_templates(name, key, definition.get(key))
+    _check_templates(name, "naming", (definition.get("naming") or {}).get("command"))
     return definition
 
 

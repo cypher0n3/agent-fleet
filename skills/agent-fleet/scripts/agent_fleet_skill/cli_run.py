@@ -17,12 +17,20 @@ from typing import TextIO
 
 from agent_fleet_lib import exit_codes, exit_help, fleet_config, records, time_forms, tolerant_cli
 
-from . import herdr_live, herdr_names
+from . import delegate, herdr_live, herdr_names
 from . import seat_start as seat_start_module
 
 After = Callable[[], None]
 Handled = tuple[dict, list[After]]
 Handler = Callable[[tolerant_cli.Parsed, "Process", list[dict]], Handled]
+
+
+@dataclass(frozen=True)
+class Tools:
+    """What a command calls out to besides herdr: the seat-start check and another tool's command line."""
+
+    seat_start: seat_start_module.SeatStart = seat_start_module.check
+    run_tool: Callable[[Path, list[str], Mapping[str, str]], dict] = delegate.run
 
 
 @dataclass
@@ -35,7 +43,7 @@ class Process:
     stdin: TextIO = field(default_factory=lambda: sys.stdin)
     pane_name: Callable[[str], str | None] = herdr_names.pane_name
     herdr_factory: Callable[[Mapping[str, str]], object] = herdr_live.Live
-    seat_start: seat_start_module.SeatStart = seat_start_module.check
+    tools: Tools = field(default_factory=Tools)
 
     def herdr(self) -> object:
         """Return the herdr seam: a live one, or the fake a test gave."""

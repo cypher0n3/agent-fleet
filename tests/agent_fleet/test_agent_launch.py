@@ -19,12 +19,17 @@ PILOT = {"command": "pilot", "start_args": ["--fixed"], "session_args": ["--resu
 CONFIG = {
     "schema": 1, "kind": "agent-fleet-config", "fleet": "demo", "agent_types": {"source": "DEFS"},
     "tuis": {"pilot": PILOT, "plain": {"command": "plain", "verified": True, "trust": {"step": "none"}},
-             "calm": {"command": "calm", "verified": True, "quit": "/q", "trust": {"step": "none"}}},
+             "calm": {"command": "calm", "verified": True, "quit": "/q", "trust": {"step": "none"}},
+             "keeper": {"command": "keeper", "verified": True, "trust": {"step": "none"},
+                        "session_scope": "start_folder", "session_files": {"transcripts": "~/.keeper/{folder}"}},
+             "loose": {"command": "loose", "verified": True, "trust": {"step": "none"},
+                       "session_scope": "start_folder"}},
     "agents": {name: {"purpose": "Works.", "tui": tui, "role": role, **extra} for name, tui, role, extra in (
         ("Captain", "pilot", "captain", {}),
         ("ada", "pilot", "builder", {"captain": "Captain", "model": "big", "args": ["--x"]}),
         ("bob", "plain", "builder", {"captain": "Captain"}),
-        ("cy", "claude", "builder", {"captain": "Captain"}), ("dee", "calm", "builder", {"captain": "Captain"}))}}
+        ("cy", "claude", "builder", {"captain": "Captain"}), ("dee", "calm", "builder", {"captain": "Captain"}),
+        ("eve", "keeper", "builder", {"captain": "Captain"}), ("fay", "loose", "builder", {"captain": "Captain"}))}}
 
 
 class LaunchCase(FleetCase):
