@@ -60,6 +60,7 @@ The kinds are one closed list in the module `file_kinds` of `agent-fleet-lib`, o
 - `agent-fleet-budget-records`: the budget record store.
 - `agent-fleet-backend-seats`: the record of the backend each live agent runs on.
 - `agent-fleet-pace`: the budget check-in result file.
+- `agent-fleet-hygiene`: the hygiene count result file.
 - `agent-fleet-temp-agents`: the record of temporary agents.
 - `agent-fleet-hang-watch`: the hang watch list.
 - `agent-fleet-fleet-rename`: the record of a fleet rename in progress.

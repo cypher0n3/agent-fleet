@@ -16,7 +16,7 @@ The key paths, with the default where the specification gives one, are these.
 - `captains[]`: `name` and `work_area`, which are required, and `inbox`, `workspace_id`, `worker_workspace_id`, `workspace_label`, `quartermaster`, `quartermaster_inbox`, `admiral`, and `admiral_inbox`, which are optional.
   A captain added by index is seeded with a name and a worker workspace, as above.
 - `work`: `todos`, `statuses` (default `pending` and `in_progress`), and `assignee_types` (default `agent`).
-- `gates.min_other_agents_working` (default 1) and `stall.seconds` (default 1800).
+- `gates.min_other_agents_working` (integer, minimum 0, default 1; 0 turns the minimum off) and `stall.seconds` (default 1800).
 - `hang_watch.min_minutes_between_wakes` and `hang_watch.miss_ticks` (default 3).
 - `prompting`: `cooldown_seconds`, `max_prompts_per_hour`, `duty_seconds`, `check_in_delay_bound_seconds`, `stuck_input_ticks` (default 5), `wake_file_ttl_seconds` (default 86400), and `wake_file_retention_days` (default 7).
 - `no_idle`: `outcome_window_minutes` (default 10) and `missing_captain_refire_hours`.

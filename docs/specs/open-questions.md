@@ -80,6 +80,10 @@ These choices fill a gap that the requirements leave, and each can change withou
 38. `tool_failed` exits 1 and is not retryable by itself, and a pane that cannot be moved into the agent's home is `target_not_ready` (14) and retryable, in place of the code's `target_error`.
 39. No tool installs the daemon unit, the watchdog service and timer, or the launchd agents: the skill ships templates in `assets/units/` and the setup guide, `agent_fleet_skill/unit_templates.py` renders them, and an agent installs them when the operator chooses.
     The launchd plists are built; the daemon unit and the watchdog service and timer templates are not built yet, and integration adds them to `assets/units/`.
+40. The backend registry schema and example ship in `references/`.
+    `ruling` is an optional key of the backend events, and `set_by` and `set_at` of a backend are present only once its status has changed.
+    With no role holder only the operator changes the registry, with an `event_not_logged` warning.
+    `gates.min_other_agents_working` has minimum 0, the hygiene worktree count includes the main worktree, and the hygiene result file has kind `agent-fleet-hygiene`.
 
 ## Carried Material
 
