@@ -1,0 +1,85 @@
+"""The daemon's real ports: herdr, the task board, and the sender, built from the fleet's files.
+
+Satisfies docs/specs/agent-fleet.md#fleet-monitor-daemon (the daemon reads herdr through the herdr skill, the board
+through `todos.py`, and sends through `herdr_send.py`; the board path is the policy's `work.todos`, which wins when
+set). A skill that is not installed is a `skill_missing` error that names it; a policy with no `work.todos` is a
+`config_invalid` error.
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Mapping
+from pathlib import Path
+
+from agent_fleet_lib import fleet_config, yaml_subset
+from agent_fleet_lib.errors import FleetError
+from agent_fleet_lib.skill_loader import require_skill
+
+from .board_source import TodosBoard
+from .daemon_ports import Clock, Escalation, Ports
+from .duty_alerts import AlertFiles
+from .escalation_ports import DecisionCards, TodosEvidence
+from .herdr_ports import HerdrFleetReader, HerdrSender, load_kit
+from .herdr_watch import HerdrWatcher
+from .watch_list import FileLists
+
+
+def policy_document(environ: Mapping[str, str], fleet: str) -> dict:
+    """Return the fleet's policy file as a mapping; an unreadable one is a `config_invalid` error."""
+    path = fleet_config.config_folder(environ) / "fleets" / fleet / "policy.yaml"
+    try:
+        document = yaml_subset.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, yaml_subset.YamlError) as error:
+        raise FleetError("config_invalid", f"{path} cannot be read: {error}", subject=str(path)) from error
+    return document if isinstance(document, dict) else {}
+
+
+def board_path(document: Mapping, config: fleet_config.FleetConfig) -> Path:
+    """Return the board file the policy names in `work.todos`, relative to the work root when not absolute."""
+    work = document.get("work")
+    named = work.get("todos") if isinstance(work, dict) else None
+    if not isinstance(named, str) or not named:
+        raise FleetError("config_invalid", "the policy must set work.todos, the fleet's board", subject="work.todos")
+    return config.work_root / os.path.expanduser(named)
+
+
+def captains_of(document: Mapping) -> list[dict]:
+    """Return the policy's captain entries that have a name."""
+    captains = document.get("captains")
+    return [item for item in captains if isinstance(item, dict) and isinstance(item.get("name"), str)] if isinstance(
+        captains, list) else []
+
+
+def work_areas(document: Mapping) -> dict[str, str]:
+    """Return each captain's `work_area`, for the captains that set one."""
+    return {item["name"]: item["work_area"] for item in captains_of(document)
+            if isinstance(item.get("work_area"), str)}
+
+
+def worker_workspaces(document: Mapping) -> dict[str, str]:
+    """Return each captain's `worker_workspace_id`, for the captains that set one."""
+    return {item["name"]: item["worker_workspace_id"] for item in captains_of(document)
+            if isinstance(item.get("worker_workspace_id"), str)}
+
+
+def assemble(environ: Mapping[str, str], fleet: str, clock: Clock, tool_file: str | Path | None) -> Ports:
+    """Return the real ports of `fleet`, the sibling skills found from the tool at `tool_file`."""
+    config, document = fleet_config.load(None, environ, Path.cwd(), fleet), policy_document(environ, fleet)
+    kit, herdr_scripts = load_kit(tool_file)
+    todos = require_skill("task-management", tool_file) / "todos.py"
+    board = TodosBoard(todos, board_path(document, config), environ)
+    lists = FileLists(environ, fleet, Path(__file__).parents[1] / "fleet_monitor_policy.py")
+    watcher = HerdrWatcher(kit, environ, worker_workspaces(document), config.tuis,
+                           [item["name"] for item in captains_of(document)], lists)
+    cards = DecisionCards(require_skill("decision-log", tool_file) / "decision_log.py", environ, fleet,
+                          work_areas(document))
+    alerts = AlertFiles(fleet, clock.now)
+    escalation = Escalation(TodosEvidence(todos, board.board, environ), cards, alerts)
+    return Ports(HerdrFleetReader(kit, environ), board, HerdrSender(herdr_scripts, environ, fleet, config), clock,
+                 watcher=watcher, escalation=escalation)
+
+
+def build(environ: Mapping[str, str], fleet: str, clock: Clock) -> Ports:
+    """Return the real ports of `fleet`, the sibling skills found from the running tool."""
+    return assemble(environ, fleet, clock, None)

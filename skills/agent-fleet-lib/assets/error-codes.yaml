@@ -2,6 +2,9 @@
 # (owner ruling OQ-05). Retryable means bad input or a passing condition; permanent is reserved for
 # integrity failures and conditions only the operator can clear. A tool adds its own codes here.
 codes:
+  - code: agent_not_found
+    retryable: true
+    exit: general_error
   - code: agent_owned_run_target
     retryable: true
     exit: general_error
@@ -17,6 +20,9 @@ codes:
   - code: blocked
     retryable: true
     exit: target_not_ready
+  - code: budget_decision_refused
+    retryable: true
+    exit: refused_retryable
   - code: caller_unknown
     retryable: true
     exit: refused_retryable
@@ -119,18 +125,30 @@ codes:
   - code: invalid_work_root
     retryable: true
     exit: general_error
+  - code: lane_not_address
+    retryable: true
+    exit: general_error
   - code: lock_timeout
     retryable: true
     exit: lock_held
   - code: log_mismatch
     retryable: true
     exit: refused_retryable
+  - code: message_ambiguous
+    retryable: true
+    exit: general_error
   - code: message_dead
+    retryable: true
+    exit: general_error
+  - code: message_not_found
     retryable: true
     exit: general_error
   - code: message_unknown
     retryable: true
     exit: refused_retryable
+  - code: meter_unreadable
+    retryable: true
+    exit: target_not_ready
   - code: missing_field
     retryable: true
     exit: target_not_ready
@@ -191,12 +209,21 @@ codes:
   - code: pattern_invalid
     retryable: true
     exit: refused_retryable
+  - code: policy_invalid
+    retryable: false
+    exit: integrity_failure
+  - code: pool_unknown
+    retryable: true
+    exit: usage_error
   - code: raw_unsafe
     retryable: true
     exit: refused_retryable
   - code: recheck
     retryable: true
     exit: refused_retryable
+  - code: record_not_found
+    retryable: true
+    exit: usage_error
   - code: ref_ambiguous
     retryable: true
     exit: refused_retryable
@@ -281,6 +308,9 @@ codes:
   - code: validation_failed
     retryable: true
     exit: refused_retryable
+  - code: wake_not_found
+    retryable: true
+    exit: general_error
   - code: work_root_not_found
     retryable: true
     exit: refused_retryable

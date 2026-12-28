@@ -60,10 +60,11 @@ note_codes:
   - dropped
   - field_conflict
   - folded_breaks
+  - ignored
   - normalized
   - output_not_saved
-  - returned_existing
   - repaired
+  - returned_existing
   - saved_original
   - source_ignored
   - would_create
@@ -80,6 +81,7 @@ repair_steps:
   - key_synonym
   - null_stripped
   - punctuation_strip
+  - renamed_unparsable
   - repeat_collapsed
   - separator_fold
   - unknown_key_stripped
@@ -158,6 +160,7 @@ card_ref_types:
   - pull_request
   - task
   - url
+
 # The type of a work log entry, and of what is appended to one.
 work_log_entry_types:
   - done
@@ -165,6 +168,7 @@ work_log_entry_types:
   - finding
   - handoff
   - note
+
 work_log_append_types:
   - result
   - landed
@@ -235,6 +239,7 @@ steer_methods:
   - enter_then_enter
   - setting
   - none_verified
+
 steer_results:
   - not_applicable
   - agent_handles
@@ -243,6 +248,7 @@ steer_results:
   - already_steering
   - sent_not_steered_ambiguous
   - sent_not_steered_check_failed
+
 queued_row_states:
   - queued
   - steering
@@ -257,11 +263,13 @@ saved_message_states:
   - dead_unsent
   - dead_possibly_delivered
   - dropped
+
 dead_unsent_reasons:
   - expired
   - target_gone
   - failed
   - sender_name_cutover
+
 dead_possibly_delivered_reasons:
   - interrupted_during_send
   - send_failed
@@ -277,3 +285,235 @@ deliverer_events:
   - killed
   - target_gone
   - error
+
+# The outcome codes of an `ack` event (docs/specs/agent-fleet.md#wake-identity and #outcome-checks).
+ack_outcomes:
+  - acted
+  - acting
+  - declined
+  - deferred
+  - escalated
+  - none_needed
+  - read
+
+# The conditions of a degraded component of the monitor state file (docs/specs/state-machines-agent-fleet.md#daemon-health).
+degraded_conditions:
+  - board_unparsable
+  - heartbeat_stale
+  - herdr_unreachable
+  - notifier_failing
+  - notifier_missing
+  - notifier_session_unreachable
+  - old_format_file
+  - policy_invalid_reload
+  - seat_watch_stream_dropped
+  - state_file_unwritable
+
+budget_record_types:
+  - cap
+  - ceiling
+  - cost_hint
+  - day_target
+  - grant
+  - hold
+  - target
+  - warn
+
+# The state of a pool window's drift; `early_reset` is its own field of the window, not a drift state.
+drift_states:
+  - mismatch
+  - moved
+  - none
+
+# The level of an agent note (docs/specs/fleet-notifications.md#levels).
+note_levels:
+  - fyi
+  - urgent
+
+# The type of a meter reading's value key (docs/specs/fleet-budget.md#windows-and-readings).
+reading_types:
+  - balance_amount
+  - used_amount
+  - used_percent
+
+# The named outcomes of one delivery of a message to one recipient; an error code is the other value
+# (docs/specs/fleet-budget.md#delivery-book).
+recipient_outcomes:
+  - blocked
+  - delivered
+  - missing
+  - refused
+  - unknown
+
+# The role of the caller that wrote a budget record.
+record_roles:
+  - admiral
+  - operator
+  - quartermaster
+
+# The delivery steps an alert has done besides reaching its recipients.
+alert_steps:
+  - inbox
+  - logged
+
+# The cause that holds a note (docs/specs/fleet-notifications.md#levels).
+held_causes:
+  - quiet_hours
+  - rate_limit
+
+# The error codes of a meter reading (docs/specs/file-formats.md#closed-lists).
+meter_error_codes:
+  - command_failed
+  - command_timeout
+  - invalid_output
+
+# The outcome codes that end a no-idle check (docs/specs/state-machines-agent-fleet.md#captain-no-idle-check).
+reset_outcomes:
+  - blocked_card
+  - board
+  - duty_acted
+  - duty_escalated
+  - duty_none_needed
+  - fleet_full
+  - minimum_working
+  - motion
+  - notional
+
+# The remedy codes of a wake log entry (docs/specs/state-machines-agent-fleet.md#skip-codes).
+remedy_codes:
+  - fix_policy
+  - rename_pane
+  - restart_agent
+  - trust_agent
+  - update_captain_name
+
+# The skip codes of a wake log entry (docs/specs/state-machines-agent-fleet.md#skip-codes).
+skip_codes:
+  - board_unreadable
+  - captain_missing
+  - captain_missing_backoff
+  - captain_not_wakeable
+  - compacting
+  - cooldown
+  - herdr_unreachable
+  - input_not_empty
+  - input_unverified
+  - no_idle_admiral_pinged
+  - no_idle_cleared
+  - no_idle_miss_written
+  - no_idle_operator_card_open
+  - no_reason
+  - rate_limit
+  - role_missing
+  - send_ambiguous
+  - send_missing_backoff
+  - send_refused
+  - stopping
+
+# The reason codes of a wake log entry (docs/specs/state-machines-agent-fleet.md#wake-log-warnings-and-alarms).
+wake_reason_codes:
+  - blocked
+  - delay_bound
+  - duty_flagged
+  - no_idle_violation
+  - routine_duties
+  - stall_likely
+  - work_pending
+
+# The warning codes of a wake log entry (docs/specs/state-machines-agent-fleet.md#wake-log-warnings-and-alarms).
+wake_warning_codes:
+  - compacting_unverified
+  - degraded
+  - duty_missed
+  - heartbeat_stale
+  - hang_batched
+  - pool_low
+  - seat_fix
+  - seat_name_unrestored
+  - tail_unreadable
+  - watch_drop
+  - watch_miss
+
+# The event names with the typed `data` of each (docs/specs/file-formats-agent-fleet.md#event-log and
+# #event-data-keys). Read by agent_fleet_skill.event_names. A tool never adds a name at run time.
+#
+# `required` and `optional` map a data key to its type. A type is `string`, `integer`, `number`, `boolean`,
+# `instant` (stored time form), `address` (name@fleet), `addresses` (a list of addresses), `scalar` (a string,
+# a number or a boolean), `any` (any value, null and collections included), `enum:a,b,c`, or `closed:<name>` (a
+# list of this file); a trailing `?` also allows null. `when` names a required key and, for each of its values, the
+# keys that must then be present. An event with no keys has only its detail.
+event_names:
+  ack: {required: {wake_id: string}, optional: {outcome: "closed:ack_outcomes"}}
+  agent_entry_change: {optional: {agent: address, key: string, old: any, new: any}}
+  agent_lane_board: {optional: {agent: address, old: string?, new: string?}}
+  agent_lane_map: {optional: {agent: address, old: string?, new: string?}}
+  agent_lane_move: {optional: {agent: address, old: string?, new: string?}}
+  agent_lane_watch: {optional: {agent: address, old: string?, new: string?}}
+  agent_launch: {required: {outcome: "enum:ok,failed,pending"}, optional: {agent: string, action: "enum:launch,relaunch,stop", pane: string, session_kind: "enum:resumed,clean", old_session: string?, new_session: string?, step: "enum:start,stop,exit_sent,recorded,checked"}}
+  agent_relaunch: {required: {outcome: "enum:ok,failed,pending"}, optional: {agent: string, action: "enum:launch,relaunch,stop", pane: string, session_kind: "enum:resumed,clean", old_session: string?, new_session: string?, step: "enum:start,stop,exit_sent,recorded,checked"}}
+  agent_rename_board: {optional: {old: string?, new: string?, count: integer}}
+  agent_rename_map: {optional: {old: string?, new: string?, count: integer}}
+  agent_rename_move: {optional: {old: string?, new: string?, count: integer}}
+  agent_rename_policy: {optional: {old: string?, new: string?, count: integer}}
+  agent_rename_watch: {optional: {old: string?, new: string?, count: integer}}
+  agent_stop: {required: {outcome: "enum:ok,failed,pending"}, optional: {agent: string, action: "enum:launch,relaunch,stop", pane: string, session_kind: "enum:resumed,clean", old_session: string?, new_session: string?, step: "enum:start,stop,exit_sent,recorded,checked"}}
+  agent_trust: {required: {agent: string, home: string, record: string}}
+  alert_closed: {optional: {alert: string, class: string, reason: string}}
+  alert_opened: {optional: {alert: string, class: string, subject: string}}
+  amount: {required: {pool: string, percent: number, spent: number}}
+  amount_stop: {required: {pool: string}, optional: {cap: number?, spent: number}}
+  amount_warn: {required: {pool: string, warn: number, spent: number}}
+  backend_add: {optional: {backend: string, type: string}}
+  backend_check: {required: {backend: string, result: "enum:passed,failed,skipped"}, optional: {cause: "enum:seat_working,no_slot"}}
+  backend_limit_move: {optional: {backend: string, fleet: string, old: any, new: any}}
+  backend_limit_remove: {optional: {backend: string, fleet: string, old: any, new: any}}
+  backend_limit_set: {optional: {backend: string, fleet: string, old: any, new: any}}
+  backend_remove: {optional: {backend: string, type: string}}
+  backend_set: {optional: {backend: string, field: string, old: any, new: any}}
+  backend_unset: {optional: {backend: string, field: string, old: any, new: any}}
+  breach: {required: {pool: string}, optional: {used: number, day_target: number, cap: number?}}
+  budget_add: {required: {id: string, type: string, pool: string, value: scalar, name: string}}
+  budget_end: {required: {id: string, name: string}}
+  budget_override: {required: {fleet: string, agent: string, pool: string, reason: string}}
+  burn: {required: {pool: string, model: string, effort: string, points_per_hour: number}}
+  carried: {required: {pool: string, used: number, day_target: number}}
+  checked: {required: {captain: string, reason: string, outcome: "enum:board,notional,blocked_card,motion,minimum_working,quartermaster_line"}, optional: {agent: address}}
+  day_end: {required: {pool: string, used: number}, optional: {day_target: number}}
+  degraded: {required: {component: string, condition: string}}
+  delivery: {required: {recipient: address, outcome: string}, optional: {pool: string, alert: string, topic: string}}
+  early_reset: {required: {pool: string, used_before: number, read_at: instant}}
+  floor: {required: {pool: string}, optional: {used: number, day_target: number}}
+  grant_start: {required: {pool: string, grant: string, read_at: instant, used: number}}
+  jump: {required: {pool: string, from: number, to: number, minutes: number}}
+  meter: {required: {pool: string, read_at: instant, result: "enum:ok,unreadable"}, optional: {used: number, start: instant?, resets: instant?, error: "closed:meter_error_codes", free_resets: integer, applicable: boolean, free_expires: instant}, when: {result: {ok: [used, start, resets], unreadable: [error]}}}
+  meter_command: {required: {pool: string, name: string}}
+  meter_down: {required: {pool: string, reason: string}}
+  meter_up: {required: {pool: string}}
+  miss: {required: {count: integer, captain: string, reason: string, rung: "enum:reprompt,admiral,operator"}, optional: {agent: address}}
+  note: {}
+  notify: {required: {key: string, result: "enum:sent,failed,skipped"}, optional: {cause: string}}
+  notional_start: {required: {pool: string, seat: string, tui: string, model: string, effort: string, read_at: instant, used: number}}
+  over_allocation: {required: {fleet: string, agent: string, backend: string}}
+  recovered: {required: {component: string, condition: string}}
+  reset_expiring: {required: {pool: string, available: number, expires: instant}}
+  reset_usable: {required: {pool: string, used: number, available: number, resets: instant}}
+  review_retry: {required: {captain: string, wake_id: string}}
+  review_wake: {required: {captain: string, reason: string, wake_id: string}, optional: {agent: address}}
+  seat_gone: {optional: {agent: address, pane: string}}
+  seat_new: {optional: {agent: address, pane: string}}
+  send_exception: {required: {id: string, target: string, wrapper_error: string, result: string}}
+  spill: {required: {pool: string, used: number, spills_to: string}}
+  stop: {required: {pool: string, used: number, day_target: number, cap: number?, prompted: addresses, relays: address}}
+  wake_delayed: {required: {wake: "enum:routine_duties", reason: "enum:captain_working", due_at: instant}}
+  wake_read: {required: {wake_id: string, reason: "enum:read,superseded,expired"}}
+  watch_drop: {optional: {agent: address, misses: integer}}
+  watch_drop_failed: {optional: {agent: address, misses: integer, error: string}}
+  watch_miss: {optional: {agent: address, misses: integer}}
+  window_drift: {required: {pool: string, drift: string, start: instant, resets: instant}}
+  window_end: {required: {pool: string, used: number, target: number, short: number}}
+
+# The result of a notification, as the notify event records it.
+notify_results:
+  - failed
+  - sent
+  - skipped

@@ -1,0 +1,112 @@
+"""Shared helpers of the agent-fleet tests: a scratch work root with a fleet configuration, a clock, a runner."""
+
+import importlib
+import io
+import shutil
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from agent_fleet_lib import fleet_config, yaml_subset
+
+
+def load(name):
+    """Return the module `agent_fleet_skill.<name>`; imported by name because the package path is set at run time."""
+    return importlib.import_module(f"agent_fleet_skill.{name}")
+
+
+SCRIPTS_TOOL = Path(__file__).resolve().parents[2] / "skills" / "agent-fleet" / "scripts"
+mail, mail_cli, inbox = load("mail"), load("mail_cli"), load("inbox")
+entry_cli, entries, roles, tuis = load("entry_cli"), load("entries"), load("roles"), load("tuis")
+wakes, duties = load("wakes"), load("duties")
+
+ZONE = timezone(timedelta(hours=-5))
+START = datetime(2026, 12, 27, 10, 0, 0, tzinfo=ZONE)
+CONFIG = """schema: 1
+kind: agent-fleet-config
+fleet: demo
+agents:
+  Captain:
+    purpose: Leads.
+    tui: claude
+  worker1:
+    purpose: Builds.
+    tui: claude
+  worker2:
+    purpose: Builds.
+    tui: claude
+    lane: crew
+  worker3:
+    purpose: Builds.
+    tui: claude
+    lane: crew
+"""
+
+
+class Run:
+    """What one command printed and its exit status."""
+
+    def __init__(self, status, out, err):
+        self.status, self.out, self.err = status, out, err
+
+    @property
+    def doc(self):
+        """The YAML document on standard output."""
+        return yaml_subset.loads(self.out)
+
+    @property
+    def notes(self):
+        """The note records of the document."""
+        return self.doc.get("notes", [])
+
+    @property
+    def error(self):
+        """The error record of the document."""
+        return self.doc["error"]
+
+
+class FleetCase(unittest.TestCase):
+    """A scratch work root with a fleet configuration, a clock the test moves, and a runner for `agent_mail`."""
+
+    config_text = CONFIG
+
+    def setUp(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        self.dir = Path(tmp).resolve()
+        (self.dir / "agents").mkdir()
+        (self.dir / "agents" / "fleet-config.yaml").write_text(self.config_text, encoding="utf-8")
+        self.now = START
+        self.env = {"HOME": str(self.dir), "XDG_CONFIG_HOME": str(self.dir / "xdg"), "AGENT_WORK_ROOT": str(self.dir)}
+        self.config = fleet_config.load(None, self.env, self.dir)
+
+    def tick(self, **delta):
+        """Move the clock forward."""
+        self.now += timedelta(**delta)
+
+    def entry(self, *argv, **kwargs):
+        """Run `fleet_agents.py` with the fixed clock and return the run."""
+        return self.call("entry", *argv, tool=entry_cli, **kwargs)
+
+    def call(self, *argv, env=None, cwd=None, stdin=None, pane_name=lambda pane: None, tool=mail_cli):
+        """Run a tool's command line, `agent_mail.py` unless `tool` says otherwise, with the fixed clock."""
+        out, err = io.StringIO(), io.StringIO()
+        process = mail_cli.Process(self.env if env is None else env, cwd or self.dir, lambda: self.now,
+                                   stdin or io.StringIO(), pane_name)
+        status = tool.main(list(argv), out, err, process)
+        return Run(status, out.getvalue(), err.getvalue())
+
+    def ok(self, *argv, **kwargs):
+        """Run a command that must succeed and return the run."""
+        run = self.call(*argv, **kwargs)
+        self.assertEqual(run.status, 0, run.out)
+        return run
+
+    def send(self, to="worker1", text="hello", more=(), **kwargs):
+        """Send a message from the captain and return the run."""
+        return self.ok("send", to, "--text", text, "--from", "Captain", *more, **kwargs)
+
+    def home(self, name="worker1"):
+        """Return the inbox folder of an agent."""
+        return inbox.locate(self.config, name).inbox
