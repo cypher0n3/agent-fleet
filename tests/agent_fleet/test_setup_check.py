@@ -4,13 +4,14 @@ Cites R-SETUP-001 to R-SETUP-004, R-SETUP-007, R-SETUP-010, R-FLEET-222, R-FLEET
 """
 
 import unittest
+from datetime import datetime, timezone
 
 from agent_fleet_lib import yaml_subset
 
 from .setup_support import FakeHost, SetupCase, herdr_answer
 from .support import load
 
-probe = load("setup_probe")
+probe, temp_agents = load("setup_probe"), load("temp_agents")
 SPACES = ({"workspace_id": "w1", "label": "Demo"}, {"workspace_id": "w2", "label": "other"})
 FIXED = "relays: []\nagents:"
 
@@ -106,37 +107,56 @@ class HerdrAreaTests(SetupCase):
             self.assertEqual(status(found, "agent-list"), "wrong", answer)
         self.assertEqual(self.fake.calls[0][1], 30.0)
 
-    def test_a_detected_persistent_agent_is_registered_without_a_role_and_noted(self):
-        found = self.seats([seat("Scout", "codex"), seat("codex-u12", "codex"), seat("", "claude"), seat("worker1")])
-        self.assertEqual(status(found, "role.Scout"), "missing")
-        body = yaml_subset.loads((self.dir / "agents" / "fleet-config.yaml").read_text())
-        self.assertEqual(body["agents"]["Scout"], {"purpose": "Detected codex agent.", "tui": "codex",
-                                                   "lifetime": "persistent"})
-        self.assertNotIn("codex-u12", body["agents"])
-        self.assertIn({"code": "created", "file": str(self.dir / "agents" / "fleet-config.yaml"), "agent": "Scout"},
-                      self.ctx.notes)
+    def temp_rows(self):
+        """Return the rows of temp-agents.yaml, or none when it does not exist."""
+        return temp_agents.load(temp_agents.path(self.env))
+
+    def test_a_detected_agent_is_recorded_as_a_temporary_agent_and_never_written_to_the_map(self):
+        before = (self.dir / "agents" / "fleet-config.yaml").read_text()
+        found = self.seats([seat("Scout", "codex", pane="7"), seat("codex-u12", "codex"), seat("", "claude"),
+                            seat("worker1")])
+        self.assertEqual((self.dir / "agents" / "fleet-config.yaml").read_text(), before)
+        self.assertNotIn("Scout", self.ctx.config.agents)
+        self.assertFalse((self.dir / "agents" / "scout").exists())
+        rows = self.temp_rows()
+        self.assertEqual([(row["fleet"], row["agent"], row["pane"]) for row in rows], [("demo", "Scout", "w1:7")])
+        self.assertRegex(rows[0]["started_at"], r"^\d{4}-\d\d-\d\dT")
+        self.assertEqual(status(found, "seat.Scout"), "info")
+        self.assertEqual(found["seat.Scout"]["step"]["command"], "entry add Scout --role ROLE --purpose TEXT --tui TUI")
+        self.assertIn({"code": "created", "file": str(temp_agents.path(self.env)), "agent": "Scout"}, self.ctx.notes)
         self.assertEqual(status(found, "seat.codex-u12"), "info")
         self.assertIn("ephemeral", found["seat.codex-u12"]["detail"])
-        self.assertTrue((self.dir / "agents" / "scout" / "_inbox").is_dir())
+        self.assertNotIn("step", found["seat.codex-u12"])
+
+    def test_a_recorded_row_is_kept_and_a_row_whose_seat_is_gone_is_pruned(self):
+        self.seats([seat("Scout", "codex", pane="7"), seat("Gone", "codex", pane="8")])
+        started = {row["agent"]: row["started_at"] for row in self.temp_rows()}
+        later = FakeHost(answers=herdr_answer([seat("Scout", "codex", pane="7")], SPACES))
+        later.now = datetime(2030, 1, 1, tzinfo=timezone.utc)
+        self.items(fake=later)
+        self.assertEqual({row["agent"]: row["started_at"] for row in self.temp_rows()},
+                         {"Scout": started["Scout"]})
 
     def test_a_dry_run_reports_would_create_and_writes_nothing(self):
-        before = (self.dir / "agents" / "fleet-config.yaml").read_text()
         found = self.seats([seat("Scout", "codex")], dry_run=True)
-        self.assertEqual((self.dir / "agents" / "fleet-config.yaml").read_text(), before)
-        self.assertIn({"code": "would_create", "file": str(self.dir / "agents" / "fleet-config.yaml"),
-                       "agent": "Scout"}, self.ctx.notes)
-        self.assertNotIn("seat.Scout", found)
+        self.assertFalse(temp_agents.path(self.env).exists())
+        self.assertIn({"code": "would_create", "file": str(temp_agents.path(self.env)), "agent": "Scout"},
+                      self.ctx.notes)
+        self.assertEqual(status(found, "seat.Scout"), "info")
 
-    def test_a_name_that_cannot_be_registered_is_wrong_and_the_rest_still_register(self):
-        found = self.seats([seat("Bad Name"), seat("Dup"), seat("dup"), seat("odd", "nokind"), seat("Fine", "codex")])
+    def test_a_name_that_cannot_be_recorded_is_wrong_and_the_rest_are_recorded(self):
+        found = self.seats([seat("Bad Name"), seat("Dup"), seat("dup"), seat("odd", ""), seat("Fine", "codex")])
         self.assertEqual(status(found, "register.Bad Name"), "wrong")
         self.assertIn("differ only in case", found["register.Dup"]["detail"])
-        self.assertIn("not a defined TUI", found["register.odd"]["detail"])
-        self.assertIn("Fine", yaml_subset.loads((self.dir / "agents" / "fleet-config.yaml").read_text())["agents"])
+        self.assertIn("no herdr kind", found["register.odd"]["detail"])
+        self.assertEqual([row["agent"] for row in self.temp_rows()], ["Fine"])
 
-    def test_a_name_that_is_a_lane_is_refused(self):
-        found = self.seats([seat("crew")])
-        self.assertEqual(status(found, "register.crew"), "wrong")
+    def test_no_row_is_recorded_without_a_fleet_name_and_no_file_is_made_for_no_seat(self):
+        self.write_config(self.config_text.replace("fleet: demo\n", ""))
+        self.seats([seat("Scout", "codex", workspace="w2")], env={**self.env, "HERDR_WORKSPACE_ID": "w2"})
+        self.assertFalse(temp_agents.path(self.env).exists())
+        self.seats([seat("worker1")])
+        self.assertFalse(temp_agents.path(self.env).exists())
 
     def test_seats_in_other_workspaces_are_counted_in_one_line_and_not_registered(self):
         found = self.seats([seat("Far", workspace="w2"), seat("Farther", workspace="w2")])
@@ -162,7 +182,6 @@ class HerdrAreaTests(SetupCase):
         self.write_config(self.config_text.replace("fleet: demo\n", ""))
         env = {**self.env, "HERDR_WORKSPACE_ID": "w2"}
         found = self.seats([seat("Mine", workspace="w2"), seat("Not", workspace="w1")], env=env)
-        self.assertIn("Mine", self.ctx.config.agents)
         self.assertEqual(status(found, "other-workspaces"), "info")
         none = self.seats([seat("Other", workspace="w2")], env=self.env)
         self.assertEqual(status(none, "fleet-workspace"), "missing")
@@ -178,8 +197,8 @@ class HerdrAreaTests(SetupCase):
 
     def test_a_seat_row_without_a_workspace_id_uses_its_pane_and_a_bare_row_is_unset(self):
         row = {"name": "Pane", "agent": "codex", "pane_id": "w1:3"}
-        self.seats([row])
-        self.assertIn("Pane", self.ctx.config.agents)
+        found = self.seats([row])
+        self.assertIn("Pane", found["seat.Pane"]["detail"])
         bare = self.seats([{"name": "Bare", "agent": "codex"}], spaces=[])
         self.assertIn("(no workspace)", bare["seat.Bare"]["detail"])
 

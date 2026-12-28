@@ -275,6 +275,14 @@ class TempTests(RelaunchCase):
         self.go("temp", "scratch", rows=[self.row("scratch", "w9:p3")])
         self.assertEqual([(item["agent"], item["pane"]) for item in self.rows()], [("scratch", "w9:p3")])
 
+    def test_a_row_the_setup_check_recorded_in_the_herdr_spelling_is_kept_while_its_seat_lives_and_replaced(self):
+        detected = {"fleet": "demo", "agent": "Scratch", "pane": "w9:p1", "started_at": "2026-12-27T10:00:00-05:00"}
+        temp_agents.update(temp_agents.path(self.env), lambda found: found.append(detected))
+        self.go("temp", "other", rows=[self.row("Scratch", "w9:p1"), self.row("other", "w9:p2")])
+        self.assertEqual([item["agent"] for item in self.rows()], ["Scratch", "other"])
+        self.go("temp", "scratch", rows=[self.row("Scratch", "w9:p1")])
+        self.assertEqual([item["agent"] for item in self.rows()], ["scratch"])
+
     def test_a_row_of_another_fleet_moves_only_for_the_operator_or_quartermaster(self):
         path = temp_agents.path(self.env)
         other = {"fleet": "elsewhere", "agent": "scratch", "pane": "w9:p1", "started_at": "2026-12-27T10:00:00-05:00"}

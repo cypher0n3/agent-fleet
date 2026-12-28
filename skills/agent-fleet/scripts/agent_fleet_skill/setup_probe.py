@@ -11,6 +11,7 @@ import shutil
 import subprocess
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from datetime import datetime
 
 HERDR_LIMIT = 30.0
 QUERY_LIMIT = 10.0
@@ -51,8 +52,9 @@ def find(command: str, environ: Mapping[str, str]) -> str | None:
 
 @dataclass(frozen=True)
 class Host:
-    """The host seams of one check."""
+    """The host seams of one check: the command runner, the path lookup, the system name, and the clock."""
 
     runner: Runner = run
     finder: Callable[[str, Mapping[str, str]], str | None] = find
     system: Callable[[], str] = field(default=platform.system)
+    clock: Callable[[], datetime] = field(default=lambda: datetime.now().astimezone())

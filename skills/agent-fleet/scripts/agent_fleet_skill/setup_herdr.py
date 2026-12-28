@@ -1,9 +1,10 @@
 """The `herdr` and `agent-clis` areas of the setup check.
 
 Satisfies R-SETUP-002 (herdr and the agent command line tools), R-SETUP-010 (seats scoped to the fleet's
-workspaces), and docs/specs/fleet-config.md#detected-agents (a detected persistent agent is registered in the
-selected configuration with `lifetime: persistent`, `purpose: "Detected <kind> agent."`, and no role; an ephemeral
-seat is skipped; a dry run reports `would_create` and writes nothing).
+workspaces), and docs/specs/fleet-config.md#detected-agents (Q-REG: a detected agent with no entry is never written to
+the agents map; it is recorded as a row of `temp-agents.yaml` and listed as an informational ephemeral finding with the
+step `entry add NAME --role ROLE --purpose TEXT --tui TUI`; a seat whose name matches the ephemeral pattern is recorded
+nowhere; a dry run reports `would_create` and writes nothing).
 """
 
 from __future__ import annotations
@@ -12,11 +13,11 @@ import json
 import re
 from collections.abc import Mapping
 
-from agent_fleet_lib import identity
+from agent_fleet_lib import identity, time_forms
 from agent_fleet_lib.errors import FleetError
 from agent_fleet_lib.records import note
 
-from . import entries, setup_policy, tuis
+from . import setup_policy, temp_agents, tuis
 from .setup_context import Context
 from .setup_probe import HERDR_LIMIT, QUERY_LIMIT
 from .setup_report import item, step
@@ -59,56 +60,79 @@ def _resolved(ctx: Context, labels: list[dict]) -> set[str]:
     return {own} if own else set()
 
 
-def _problem_of(ctx: Context, name: str, kind: str) -> str | None:
-    """Return why this detected agent cannot be registered, or None."""
+def _problem_of(name: str, kind: str) -> str | None:
+    """Return why this detected agent cannot be recorded, or None."""
     try:
         identity.check_agent_name(name.lower())
     except FleetError as error:
         return error.message
-    if kind not in tuis.merged(ctx.config):
-        return f"the herdr kind {kind!r} is not a defined TUI"
-    return None
+    return None if kind else "the seat has no herdr kind"
 
 
-def register(ctx: Context, rows: list[dict], scope: set[str]) -> tuple[list[dict], set[str]]:
-    """Register the detected persistent agents of `scope`; return the items for the ones that cannot be, and the
-    lowercase names that were registered, or would be on a dry run."""
-    seats = [row for row in rows if row.get("name") and workspace_of(row) in scope and not is_ephemeral(row)]
+def _record(ctx: Context, rows: list[dict], seats: list[dict]) -> None:
+    """Record the seats as temporary agents of the fleet and prune the rows whose seat is gone, under the file's lock."""
+    file = temp_agents.path(ctx.environ)
+    if not seats and not file.is_file():
+        return
+    if ctx.dry_run:
+        ctx.notes.extend({**note("would_create", file=str(file)), "agent": str(row["name"])} for row in seats)
+        return
+    live = {(str(row.get("name") or "").lower(), str(row.get("pane_id"))) for row in rows}
+    at = time_forms.format_instant(ctx.host.clock())
+
+    def change(found: list[dict]) -> None:
+        found[:] = [item for item in found if (item["agent"].lower(), item["pane"]) in live]
+        for row in seats:
+            agent, pane = str(row["name"]), str(row.get("pane_id"))
+            if not any((item["agent"].lower(), item["pane"]) == (agent.lower(), pane) for item in found):
+                found.append({"fleet": ctx.fleet, "agent": agent, "pane": pane, "started_at": at})
+
+    temp_agents.update(file, change)
+    ctx.notes.extend({**note("created", file=str(file)), "agent": str(row["name"])} for row in seats)
+
+
+def register(ctx: Context, rows: list[dict], scope: set[str]) -> list[dict]:
+    """Record the detected agents of `scope` that have no entry as temporary agents (Q-REG); return the items for the
+    ones that cannot be recorded. Nothing is written to the configuration."""
+    seats = [row for row in rows if row.get("name") and workspace_of(row) in scope and not is_ephemeral(row)
+             and ctx.config.entry_key(str(row["name"])) is None]
     names = [str(row["name"]).lower() for row in seats]
     found: list[dict] = []
-    done: set[str] = set()
+    keep: list[dict] = []
     for row in seats:
         name, kind = str(row["name"]), str(row.get("agent") or "")
-        if ctx.config.entry_key(name) is not None:
-            continue
-        problem = "detected names differ only in case" if names.count(name.lower()) > 1 else \
-            _problem_of(ctx, name, kind)
-        fields = {"purpose": f"Detected {kind} agent.", "tui": kind, "lifetime": "persistent"}
-        try:
-            if problem:
-                raise FleetError("config_invalid", problem, subject=name)
-            entries.write(ctx.config, "add", name, fields, None, ctx.dry_run)
-        except FleetError as error:
-            found.append(item("herdr", f"register.{name}", "wrong", f"{name} was not registered: {error.message}"))
-            continue
-        ctx.notes.append({**note("would_create" if ctx.dry_run else "created", file=str(ctx.config.path)),
-                          "agent": name})
-        done.add(name.lower())
-    return found, done
+        problem = "detected names differ only in case" if names.count(name.lower()) > 1 else _problem_of(name, kind)
+        if problem:
+            found.append(item("herdr", f"register.{name}", "wrong", f"{name} was not recorded: {problem}"))
+        else:
+            keep.append(row)
+    if ctx.fleet:
+        _record(ctx, rows, keep)
+    return found
 
 
-def _seat_items(ctx: Context, rows: list[dict], scope: set[str], done: set[str]) -> list[dict]:
-    known = {key.lower() for key in ctx.config.agents} | done
+def _permanent(name: str) -> dict:
+    """Return the step that makes a detected agent permanent."""
+    return step(f"{name} has no entry, so it is a temporary agent; an entry makes it permanent.",
+                f"Make {name} permanent?", ["No, leave it temporary", "Yes, add the entry"], 0,
+                command=f"entry add {name} --role ROLE --purpose TEXT --tui TUI")
+
+
+def _seat_items(ctx: Context, rows: list[dict], scope: set[str]) -> list[dict]:
+    known = {key.lower() for key in ctx.config.agents}
     seats = sorted((row for row in rows if row.get("name") and str(row["name"]).lower() not in known),
                    key=lambda row: (workspace_of(row), str(row["name"])))
     mine = [row for row in seats if not scope or workspace_of(row) in scope]
     owner = f"fleet {ctx.fleet}" if scope and ctx.fleet else "fleet unresolved"
     found = []
     for row in mine:
-        state = "ephemeral" if is_ephemeral(row) else "unconfigured persistent"
-        found.append(item("herdr", f"seat.{row['name']}", "info",
-                          f"{state} seat {row['name']} (pane {row.get('pane_id')}, workspace {workspace_of(row)}, "
-                          f"{owner})"))
+        where = f"(pane {row.get('pane_id')}, workspace {workspace_of(row)}, {owner})"
+        if is_ephemeral(row):
+            found.append(item("herdr", f"seat.{row['name']}", "info", f"ephemeral seat {row['name']} {where}"))
+        else:
+            found.append(item("herdr", f"seat.{row['name']}", "info",
+                              f"ephemeral agent {row['name']} {where}, recorded as a temporary agent",
+                              step=_permanent(str(row["name"]))))
     others = sorted({workspace_of(row) for row in seats} - scope) if scope else []
     if scope and others:
         count = sum(workspace_of(row) in others for row in seats)
@@ -145,11 +169,11 @@ def check(ctx: Context) -> list[dict]:
     spaces, _reason = _json(ctx, ["herdr", "workspace", "list"], QUERY_LIMIT)
     labels = [row for row in (spaces or {}).get("workspaces", []) if isinstance(row, dict)]
     scope = _resolved(ctx, labels)
-    problems, done = register(ctx, rows, scope)
+    problems = register(ctx, rows, scope)
     found += problems
     body, _unread = setup_policy.read(ctx)
     scope |= setup_policy.worker_workspaces(body, ctx.config.work_root) if body else set()
-    return found + _seat_items(ctx, rows, scope, done)
+    return found + _seat_items(ctx, rows, scope)
 
 
 def clis(ctx: Context) -> list[dict]:

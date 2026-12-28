@@ -2,6 +2,7 @@
 
 import io
 import json
+from datetime import datetime, timezone
 
 from agent_fleet_lib import yaml_subset
 
@@ -20,6 +21,7 @@ class FakeHost:
 
     def __init__(self, found=("herdr", "systemctl", "systemd-analyze", "claude"), system="Linux", answers=None):
         self.found, self.system, self.answers, self.calls = set(found), system, dict(answers or {}), []
+        self.now = datetime(2026, 12, 27, 10, 0, tzinfo=timezone.utc)
 
     def run(self, argv, limit, _environ):
         """Record the call and return the scripted outcome, or a failure."""
@@ -33,7 +35,7 @@ class FakeHost:
     @property
     def host(self):
         """The seams as the check takes them."""
-        return setup_probe.Host(self.run, self.find, lambda: self.system)
+        return setup_probe.Host(self.run, self.find, lambda: self.system, lambda: self.now)
 
 
 def herdr_answer(agents=(), spaces=()):

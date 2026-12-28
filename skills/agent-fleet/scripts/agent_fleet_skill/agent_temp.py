@@ -45,12 +45,12 @@ def temp(config: FleetConfig, process: object, name: str) -> dict:
 
     def change(found: list[dict]) -> None:
         live = {(str(item.get("name") or "").lower(), str(item.get("pane_id"))) for item in rows}
-        found[:] = [item for item in found if (item["agent"], item["pane"]) in live]
-        old = next((item for item in found if item["agent"] == agent), None)
+        found[:] = [item for item in found if (item["agent"].lower(), item["pane"]) in live]
+        old = next((item for item in found if item["agent"].lower() == agent), None)
         if old and old["fleet"] != config.fleet and not senior:
             raise FleetError("caller_not_allowed", f"{agent} is recorded for the fleet {old['fleet']}; only the "
                              "quartermaster or the operator may move it", subject=agent)
-        found[:] = [item for item in found if item["agent"] != agent] + [row]
+        found[:] = [item for item in found if item["agent"].lower() != agent] + [row]
 
     temp_agents.update(temp_agents.path(process.environ), change)
     return {"result": {"agent": agent, "row": row, "outcome": "recorded"}}
