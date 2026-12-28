@@ -68,6 +68,7 @@ Beside the list the daemon watches every non-captain seat in the captain's `work
 Each tick it checks each listed name against the live listing and flags a missing name with a `watch_miss` warning (subject the name or `pane:<id>`); after `hang_watch.miss_ticks` consecutive misses it drops it (`watch_drop`, or `watch_drop_failed` with `error`, written once per episode and retried each tick).
 A persistent watcher and an on-call agent are excluded from miss counting.
 The reasons are `stall_likely` (a working pane's output tail unchanged for `stall.seconds` after removing the kind's `stall_ignore` patterns and hashing; a pane that looks idle is read first; only verified kinds are evaluated) and `blocked` (herdr reports `blocked`, or an idle or done pane matches the kind's `blocked_pattern`); hang wakes follow `hang_watch.min_minutes_between_wakes` and are exempt from `max_prompts_per_hour`.
+An agent's `in_progress` claim on the board is its expected state (Q-EXPECT): when its seat ends, or it idles past `stall.seconds` while it still holds the claim, the captain's next wake lists `seat_ended_early` with the task id; it adds no record and no limit of its own.
 Wakes are batched per captain: every stall and blocked reason in a tick goes into one wake, at most one per captain per `hang_watch.min_minutes_between_wakes` (default 30); a stall wake carries the last 12 non-blank lines of each agent's output tail; peers are tracked separately.
 The seat state machine and its causes are in the shared library; the `seats` records and `watch` records here are the stored form.
 Watch membership states: `watched`, `missing` (consecutive `watch.misses`), `dropped` (at `miss_ticks`, removed from the list), `released` (the daemon reads a `seat_gone` of reason `released`, or the seat record `unknown` with cause `pane_without_agent` while the pane is live), `forgotten` (pane vanished, removed); a drop that fails keeps the count at the limit and retries.
@@ -76,7 +77,7 @@ A seat that is gone from herdr is simply no longer watched; ephemeral seats are 
 
 ## Wake Preconditions and Reasons
 
-Traces To: R-MON-005, R-MON-006, R-MON-007
+Traces To: R-MON-005, R-MON-006, R-MON-007, R-MON-029
 
 The preconditions, in order, are these.
 
@@ -139,7 +140,7 @@ Each tick appends one entry to `wake_log.yaml` (kind `agent-fleet-wake-log`, `en
 A remedy's display text is made from its code and never stored.
 A wake log entry also holds these.
 - `reasons` (`code`, `subject`).
-- `warnings` (only `code` is required, with `subject`, `count`, `limit`, `age_seconds`, `message` optional; `degraded` carries an active degraded condition with the component as `subject` and the condition as `message`; codes include `watch_miss`, `watch_drop`, `tail_unreadable`, `hang_batched`, `compacting_unverified`, `heartbeat_stale`, `pool_low`, `seat_name_unrestored`, `malformed_tags`, `duty_missed`, `degraded`, `reload_pending`).
+- `warnings` (only `code` is required, with `subject`, `count`, `limit`, `age_seconds`, `message` optional; `degraded` carries an active degraded condition with the component as `subject` and the condition as `message`; codes include `watch_miss`, `watch_drop`, `seat_ended_early`, `tail_unreadable`, `hang_batched`, `compacting_unverified`, `heartbeat_stale`, `pool_low`, `seat_name_unrestored`, `malformed_tags`, `duty_missed`, `degraded`, `reload_pending`).
 - `alarm` (`code` `under_dispatch`, `message`).
 - `delivery_form`.
 - `wake_file`.
