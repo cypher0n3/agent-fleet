@@ -226,7 +226,7 @@ def schema_for(kind: str, body: dict) -> Schema:
     from the schema index.
     """
     version = SCHEMA_VERSIONS[check_kind(kind)]
-    properties = {**body.get("properties", {}), "schema": {"const": version}, "kind": {"const": kind}}
+    properties = {"schema": {"const": version}, "kind": {"const": kind}, **body.get("properties", {})}
     root = {**body, "type": "object", "properties": properties,
             "required": ["schema", "kind", *body.get("required", [])]}
     return Schema(kind, version, root)
