@@ -12,7 +12,7 @@ import contextlib
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 
-from agent_fleet_lib import envelope, file_check, file_kinds, file_repair, fileio, repair_copy, schema_lite, yaml_subset
+from agent_fleet_lib import file_check, file_kinds, file_repair, fileio, repair_copy, schema_lite, yaml_subset
 from agent_fleet_lib.errors import FleetError, remedy
 from agent_fleet_lib.locked_file import locked
 from agent_fleet_lib.repair_copy import RepairCopy
@@ -117,8 +117,10 @@ def keep_original(session: Session, path: Path) -> None:
 
 
 def write_file(path: Path, body: dict) -> None:
-    """Write the whole file atomically: the header, then the body."""
-    fileio.write_text_atomic(path, envelope.dumps_text(body, SCHEMA_FILE, path))
+    """Write the whole file atomically: the header, then the body; the caller has checked it against the schema."""
+    header = {"schema": SCHEMA_FILE.version, "kind": SCHEMA_FILE.kind}
+    document = body.attach(header) if isinstance(body, yaml_subset.CommentedMap) else {**header, **body}
+    fileio.write_text_atomic(path, yaml_subset.dumps(document))
 
 
 def commit(session: Session, body: dict, dry_run: bool = False) -> None:
@@ -127,6 +129,9 @@ def commit(session: Session, body: dict, dry_run: bool = False) -> None:
     file_repair.order_keys(SCHEMA, body)
     validate_body(body, session.path, frozenset(session.repairs.conflicts))
     if not dry_run:
+        for task, _ in models.walk(body["todos"]):
+            if session.repairs.conflicts.get(task["id"], {}).get("injected"):
+                del task["status_history"]  # the file never had one; the check above needed a stand-in
         if session.repairs.repaired:
             keep_original(session, session.path)
         write_file(session.path, body)

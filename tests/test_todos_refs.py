@@ -269,7 +269,11 @@ class ConfigTests(BoardCase):
         self.user.write_text("schema: 1\nkind: agent-fleet-todo-settings\nref_kinds:\n  - saga\nref_types:\n  - epos\n",
                              encoding="utf-8")
         self.assertIn("source_ignored", [note["code"] for note in self.todos("config").notes])
-        self.assertEqual(self.refused("config", "--user", "--ref-type", "k").error["code"], "settings_invalid")
+        error = self.refused("config", "--user", "--ref-type", "k").error
+        self.assertEqual(error["code"], "settings_invalid")
+        self.assertIn("fix or remove", error["remedies"][0]["label"])
+        self.assertTrue(self.refused("config", "--remove-ref-type", "zzz").error["remedies"])
+        self.assertTrue(self.refused("config", "--remove-tracker", "zzz").error["remedies"])
 
     def test_a_user_file_without_its_header_is_ignored_with_a_note(self):
         self.user.parent.mkdir(parents=True)

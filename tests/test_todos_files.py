@@ -220,8 +220,14 @@ class RepairTests(FileCase):
         error = self.refused("update", "b", "--priority", "low").error
         self.assertEqual(error["code"], "field_conflict")
         self.assertIn("status_history", error["remedies"][0]["label"])
-        self.todos("update", "a", "--priority", "high")
+        written = self.todos("update", "a", "--priority", "high")
+        self.assertEqual([note["code"] for note in written.notes], ["field_conflict"])
+        text = self.board.read_text(encoding="utf-8")
+        self.assertIn("  - id: b\n    title: B\n    status: done\n", text)
+        self.assertNotIn("[]", text)
         self.assertEqual(self.refused("update", "b", "--priority", "low").error["code"], "field_conflict")
+        self.todos("update", "a", "--priority", "low", "--dry-run")
+        self.assertEqual(self.board.read_text(encoding="utf-8").count("status_history"), 1)
 
     def test_odd_shapes_are_left_to_the_schema_check(self):
         self.tasks(TASK.replace("status_history:", "status_history_x:") + "    status_history: 5\n")

@@ -11,7 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from agent_fleet_lib import fileio, records, schema_lite, yaml_subset
-from agent_fleet_lib.errors import UsageError
+from agent_fleet_lib.errors import UsageError, remedy
 from agent_fleet_lib.locked_file import locked
 
 from . import settings, store
@@ -39,14 +39,16 @@ def change(target: dict, args: dict, where: str) -> list[dict]:
     for name in map(valid_name, args.get("remove_ref_type", [])):
         if name not in kinds:
             extra = "; built-in kinds cannot be removed" if name in BUILT_IN_KINDS else ""
-            raise refuse("settings_invalid", f"the kind {name!r} is not in {where}{extra}", subject=name)
+            raise refuse("settings_invalid", f"the kind {name!r} is not in {where}{extra}", subject=name,
+                         remedies=[remedy("show what is set with todos.py config, and name one of those")])
         kinds.remove(name)
     for name in map(valid_name, args.get("ref_type", [])):
         if name not in kinds:
             kinds.append(name)
     for name in map(valid_name, args.get("remove_tracker", [])):
         if name not in trackers:
-            raise refuse("settings_invalid", f"the tracker {name!r} is not in {where}", subject=name)
+            raise refuse("settings_invalid", f"the tracker {name!r} is not in {where}", subject=name,
+                         remedies=[remedy("show what is set with todos.py config, and name one of those")])
         del trackers[name]
     if any(key in args for key in ("tracker", "type", "url")):
         name = _tracker_name(args)
@@ -85,7 +87,8 @@ def _read_user(path: Path, session: Session) -> dict:
         settings.repair_user(data, session)
         schema_lite.validate(data or settings.header(), settings.USER_SCHEMA)
     except (yaml_subset.YamlError, schema_lite.SchemaValidationError) as error:
-        raise refuse("settings_invalid", f"{path} is not a valid settings file: {error}", subject=str(path)) from error
+        raise refuse("settings_invalid", f"{path} is not a valid settings file: {error}", subject=str(path),
+                     remedies=[remedy(f"fix or remove the key the message names in {path}")]) from error
     return data or settings.header()
 
 

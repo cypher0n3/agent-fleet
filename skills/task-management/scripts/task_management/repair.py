@@ -133,7 +133,8 @@ def _conflict(task: dict, session: Session) -> None:
     remedies = [remedy(f"hand-edit the status of task {task_id!r} in the file back to {last!r}") if last else
                 remedy(f"hand-edit the status_history of task {task_id!r} in the file to hold an entry"),
                 remedy(f"or add the missing entry with status {task.get('status')!r} to its status_history")]
-    session.repairs.conflicts[task_id] = {"message": message, "remedies": remedies}
+    session.repairs.conflicts[task_id] = {"message": message, "remedies": remedies,
+                                          "injected": task.get("status_history") is None}
     session.notes.append({**records.note("field_conflict", file=str(session.path)), "subject": task_id})
 
 
