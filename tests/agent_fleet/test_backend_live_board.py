@@ -40,9 +40,9 @@ class Live(unittest.TestCase):
         self.assertIsNone(backend_live.seats({}, kit(FleetError("internal_error", "no herdr"))))
 
     def test_the_herdr_skill_is_loaded_when_no_kit_is_given(self):
-        sentinel = (kit([]), None)
+        loaded_kit = (kit([]), None)
         original = backend_live.load_kit
-        backend_live.load_kit = lambda: sentinel
+        backend_live.load_kit = lambda: loaded_kit
         try:
             self.assertEqual(backend_live.seats({}), [])
         finally:
