@@ -40,7 +40,7 @@ def _record(ctx: Context, rows: list[dict], seats: list[dict]) -> None:
     if ctx.dry_run:
         ctx.notes.extend({**note("would_create", file=str(file)), "agent": str(row["name"])} for row in seats)
         return
-    created, unchanged = detected_agents.record(ctx.environ, ctx.fleet, rows, seats, ctx.host.clock())
+    created, unchanged = detected_agents.record(ctx.config, ctx.environ, rows, seats, ctx.host.clock())
     ctx.notes.extend({**note("created", file=str(file)), "agent": name} for name in created)
     ctx.notes.extend({**note("returned_existing", file=str(file)), "agent": name} for name in unchanged)
 

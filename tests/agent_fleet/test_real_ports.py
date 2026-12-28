@@ -380,6 +380,29 @@ class AssemblyTests(DaemonCase):
         self.assertEqual([row["agent"] for row in temp_agents.load(file)], ["Scout"])
         self.assertEqual(real_ports.detector(kit, self.env, "demo", self.dir, set(), self.clock)(), {})
 
+    def test_a_row_is_left_alone_when_nothing_changed_and_dropped_once_the_name_is_in_the_map(self):
+        rows = [{"name": "Scout", "agent": "codex", "pane_id": "w1:p1", "workspace_id": "w1"},
+                {"name": "worker1", "agent": "claude", "pane_id": "w1:p2", "workspace_id": "w1"}]
+        kit = SimpleNamespace(runner=SimpleNamespace(HerdrRunner=lambda environ: None,
+                                                     list_agents=lambda runner: rows))
+        file = temp_agents.path(self.env)
+        detect = real_ports.detector(kit, self.env, "demo", self.dir, {"w1"}, self.clock)
+        detect()
+        temp_agents.update(file, lambda found: found.append(
+            {"fleet": "demo", "agent": "worker1", "pane": "w1:p2", "started_at": "2026-01-01T00:00:00-05:00"}))
+        before = file.stat().st_mtime_ns
+        detect()
+        self.assertEqual([row["agent"] for row in temp_agents.load(file)], ["Scout"])
+        after = file.stat().st_mtime_ns
+        self.assertNotEqual(before, after)
+        detect()
+        self.assertEqual(file.stat().st_mtime_ns, after)
+
+    def test_the_detector_scans_the_workspaces_the_captains_name(self):
+        document = {"captains": [{"name": "one", "workspace_id": "w1", "worker_workspace_id": "w2"},
+                                 {"name": "two", "workspace_id": "w3"}, {"name": "three"}]}
+        self.assertEqual(real_ports.captain_workspaces(document), {"w1", "w2", "w3"})
+
     def test_the_cards_know_each_captains_work_area(self):
         self.policy.write_text("captains:\n  - name: captain\n    work_area: /w\n  - name: other\n  - name: odd\n"
                                "    work_area: 3\nwork:\n  todos: b.yaml\n", encoding="utf-8")

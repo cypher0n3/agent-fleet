@@ -78,30 +78,49 @@ def candidates(config: FleetConfig, rows: list[dict], scope: set[str]) -> tuple[
     return keep, refused
 
 
-def record(environ: Mapping[str, str], fleet: str, rows: list[dict], seats: list[dict],
-           now: datetime) -> tuple[list[str], list[str]]:
-    """Record the seats as temporary agents of `fleet` and prune the rows of gone seats, under the file's lock.
+def _apply(found: list[dict], config: FleetConfig, fleet: str, rows: list[dict], seats: list[dict],
+           at: str) -> tuple[list[str], list[str]]:
+    """Change the rows: drop those of seats that are gone or whose name has an entry now, and add the seats'.
 
-    `rows` are all the herdr rows read, which say what is still live. Return the names newly recorded and the names
-    that already had their row.
+    Return the names newly recorded and the names that already had their row.
+    """
+    live = {(str(row.get("name") or "").lower(), str(row.get("pane_id"))) for row in rows}
+    created: list[str] = []
+    unchanged: list[str] = []
+    found[:] = [item for item in found if (item["agent"].lower(), item["pane"]) in live
+                and config.entry_key(item["agent"]) is None]
+    for row in seats:
+        agent, pane = str(row["name"]), str(row.get("pane_id"))
+        if any((item["agent"].lower(), item["pane"]) == (agent.lower(), pane) for item in found):
+            unchanged.append(agent)
+        else:
+            found.append({"fleet": fleet, "agent": agent, "pane": pane, "started_at": at})
+            created.append(agent)
+    return created, unchanged
+
+
+def record(config: FleetConfig, environ: Mapping[str, str], rows: list[dict], seats: list[dict],
+           now: datetime) -> tuple[list[str], list[str]]:
+    """Record the seats as temporary agents of the fleet and prune the rows that no longer hold, under the file's lock.
+
+    `rows` are all the herdr rows read, which say what is still live. The file is written only when its rows change.
+    Return the names newly recorded and the names that already had their row.
     """
     file = temp_agents.path(environ)
     if not seats and not file.is_file():
         return [], []
-    live = {(str(row.get("name") or "").lower(), str(row.get("pane_id"))) for row in rows}
     at = time_forms.format_instant(now)
-    created: list[str] = []
-    unchanged: list[str] = []
+    fleet = str(config.fleet)
+    current = temp_agents.load(file)
+    probe = [dict(item) for item in current]
+    _, unchanged = _apply(probe, config, fleet, rows, seats, at)
+    if probe == current:
+        return [], unchanged
+    result: tuple[list[str], list[str]] = ([], [])
 
     def change(found: list[dict]) -> None:
-        found[:] = [item for item in found if (item["agent"].lower(), item["pane"]) in live]
-        for row in seats:
-            agent, pane = str(row["name"]), str(row.get("pane_id"))
-            if any((item["agent"].lower(), item["pane"]) == (agent.lower(), pane) for item in found):
-                unchanged.append(agent)
-            else:
-                found.append({"fleet": fleet, "agent": agent, "pane": pane, "started_at": at})
-                created.append(agent)
+        nonlocal result
+        result = _apply(found, config, fleet, rows, seats, at)
 
     temp_agents.update(file, change)
-    return created, unchanged
+    return result

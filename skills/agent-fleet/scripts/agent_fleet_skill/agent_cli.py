@@ -44,7 +44,7 @@ def _register(config: FleetConfig, process: Process, rows: list[dict], labels: l
     if not config.fleet:
         return []
     keep, _refused = detected_agents.candidates(config, rows, detected_agents.scope_of(config, process.environ, labels))
-    created, unchanged = detected_agents.record(process.environ, config.fleet, rows, keep, process.clock())
+    created, unchanged = detected_agents.record(config, process.environ, rows, keep, process.clock())
     file = str(temp_agents.path(process.environ))
     return [*({**note("created", file=file), "agent": name} for name in created),
             *({**note("returned_existing", file=file), "agent": name} for name in unchanged)]

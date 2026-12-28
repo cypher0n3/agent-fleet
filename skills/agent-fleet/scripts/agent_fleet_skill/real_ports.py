@@ -113,12 +113,18 @@ def assemble(environ: Mapping[str, str], fleet: str, clock: Clock, tool_file: st
                     HerdrSeatRestorer(kit, environ, names, config.agents),
                     TodosPool(TodosBoard(todos, board.board, environ, filters=PENDING),
                               [boards.get(name, board.board) for name in names]), capacity,
-                    detector=detector(kit, environ, fleet, root, set(worker_workspaces(document).values()), clock))
+                    detector=detector(kit, environ, fleet, root, captain_workspaces(document), clock))
     lists = FileLists(environ, fleet, Path(__file__).parents[1] / "fleet_monitor_policy.py")
     sender = HerdrSender(herdr_scripts, environ, fleet, config, configs=captain_configs(environ, fleet, document))
     return Ports(HerdrFleetReader(kit, environ), board, sender, clock,
                  watcher=HerdrWatcher(kit, environ, worker_workspaces(document), config.tuis, names, lists),
                  escalation=escalation, upkeep=upkeep)
+
+
+def captain_workspaces(document: Mapping) -> set[str]:
+    """Return every workspace a captain names: its own `workspace_id` and its `worker_workspace_id`."""
+    return {item[key] for item in captains_of(document) for key in ("workspace_id", "worker_workspace_id")
+            if isinstance(item.get(key), str)}
 
 
 def captain_configs(environ: Mapping[str, str], fleet: str, document: Mapping) -> dict:
@@ -142,7 +148,7 @@ def detector(kit: Kit, environ: Mapping[str, str], fleet: str, cwd: Path, scope:
         config = fleet_config.load(None, environ, cwd, fleet)
         rows = kit.runner.list_agents(runner)
         keep, refused = detected_agents.candidates(config, rows, scope)
-        detected_agents.record(environ, fleet, rows, keep, clock.now())
+        detected_agents.record(config, environ, rows, keep, clock.now())
         return refused
 
     return detect
