@@ -62,16 +62,33 @@ def _tasks(items: object) -> list[dict]:
     return found
 
 
-def _board(config: FleetConfig, policy: dict) -> Path:
+def _work_area(config: FleetConfig, policy: dict, key: str) -> Path:
+    """Return the work area of the agent's captain in the policy (its own when it is one), else the work root."""
+    captain = str(config.agents.get(key, {}).get("captain") or key)
+    for item in policy.get("captains") or []:
+        if isinstance(item, dict) and _same(item.get("name"), captain) and item.get("work_area"):
+            return Path(str(item["work_area"]))
+    return config.work_root
+
+
+def _board(config: FleetConfig, policy: dict, key: str) -> Path:
     work = policy.get("work")
     given = work.get("todos") if isinstance(work, dict) else None
-    return Path(str(given)) if given else config.work_root / config.root / "_data" / "todos.yaml"
+    if not given:
+        return config.work_root / config.root / "_data" / "todos.yaml"
+    return _work_area(config, policy, key) / str(given)
 
 
 def _open_tasks(board: Path, old: str) -> list[dict]:
     """Return the open tasks and subtasks of the board whose assignee is `old`."""
     return [task for task in _tasks(_read(board).get("todos")) if task.get("status") not in FINAL
             and isinstance(task.get("assignee"), dict) and _same(task["assignee"].get("name"), old)]
+
+
+def _claims(board: Path, old: str) -> list[object]:
+    """Return the ids of the in-progress tasks and subtasks whose `claim.by` is `old`."""
+    return [task.get("id") for task in _tasks(_read(board).get("todos")) if task.get("status") == "in_progress"
+            and isinstance(task.get("claim"), dict) and _same(task["claim"].get("by"), old)]
 
 
 def _policy_sets(policy: dict, old: str, new: str, old_inbox: Path, new_inbox: Path) -> list[tuple[str, str]]:
@@ -136,7 +153,7 @@ def _checks(config: FleetConfig, process: object, key: str, new: str, policy: di
     if agent_launch.running(process.herdr(), key) is not None:
         raise FleetError("agent_already_running", f"{key} is running; a running agent is not renamed", subject=key,
                          remedies=[remedy("stop it first", ["fleet_agents.py", "agent", "stop", key])])
-    claimed = [task["id"] for task in _open_tasks(_board(config, policy), key) if task.get("status") == "in_progress"]
+    claimed = _claims(_board(config, policy, key), key)
     if claimed:
         raise FleetError("rename_refused", f"{key} has claimed tasks in progress: {', '.join(map(str, claimed))}",
                          subject=key, tasks=claimed,
@@ -144,32 +161,45 @@ def _checks(config: FleetConfig, process: object, key: str, new: str, policy: di
     return renamed
 
 
+def _resumed(config: FleetConfig, name: str, new: str) -> FleetConfig | None:
+    """Return the configuration as it was before the map step when `new` is listed and `name` is not, else None."""
+    held = config.entry_key(new)
+    if held is None or config.entry_key(name) is not None:
+        return None
+    before = copy.deepcopy(config.body)
+    entries.apply(config, before, "rename", held, {"new": name}, None)
+    return FleetConfig(config.work_root, config.path, config.fleet, before)
+
+
 def rename(config: FleetConfig, process: object, name: str, new: str, dry_run: bool, notes: list[dict]) -> dict:
-    """Rename the agent `name` to `new`; return the plan's steps, and with no `dry_run` after they ran."""
+    """Rename the agent `name` to `new`, or finish a rename whose map step is done; return the steps and the result."""
     key = config.entry_key(name)
-    if key is None:
+    earlier = _resumed(config, name, new) if key is None else None
+    if key is None and earlier is None:
         raise FleetError("agent_not_found", f"{name!r} is not in the agents map", subject=name,
                          candidates=sorted(config.agents)[:8])
     policy = _read(fleet_config.config_folder(process.environ) / "fleets" / config.fleet / "policy.yaml")
-    renamed = _checks(config, process, key, new, policy)
-    old_paths, new_paths = inbox.locate(config, key), inbox.locate(renamed, new)
-    steps = _steps(config, process, key, new, (old_paths, new_paths), policy, notes)
+    old_config, renamed = (earlier, config) if earlier else (config, _checks(config, process, key or name, new, policy))
+    key = key or name
+    old_paths, new_paths = inbox.locate(old_config, key), inbox.locate(renamed, new)
+    steps = _steps(old_config, process, key, new, (old_paths, new_paths), policy, notes, earlier is not None)
     if not dry_run:
         for step in steps:
             step.run()
             event_writer.record(process.environ, config.fleet, process.clock(),
                                 (step.event, identity.format_address(new.lower(), config.fleet),
                                  agent_auth.actor(config, process.cwd)),
-                                {"agent": key.lower(), "step": step.step, "old": step.old, "new": step.new},
+                                {"agent": key.lower(), "step": step.step, "old": step.old, "new": step.new,
+                                 "count": 1},
                                 notes=notes)
     document: dict = {"agent": key, "new_name": new, "dry_run": dry_run, "steps": [step.text for step in steps],
                       "relaunch": f"fleet_agents.py agent launch {new}"}
-    sessions = _sessions(config, key, old_paths.home, new_paths.home)
+    sessions = _sessions(old_config, key, old_paths.home, new_paths.home)
     return {**document, **({"sessions": sessions} if sessions else {})}
 
 
 def _steps(config: FleetConfig, process: object, key: str, new: str, paths: tuple, policy: dict,
-           notes: list[dict]) -> list[Step]:
+           notes: list[dict], resumed: bool) -> list[Step]:
     old_paths, new_paths = paths
     steps: list[Step] = []
     env = process.environ
@@ -181,9 +211,12 @@ def _steps(config: FleetConfig, process: object, key: str, new: str, paths: tupl
     def write_map() -> None:
         try:
             entries.write(config, "rename", key, {"new": new}, None, False)
-        except FleetError:
+        except (FleetError, OSError) as error:
             if new_paths.home.exists() and not old_paths.home.exists():
                 os.rename(new_paths.home, old_paths.home)
+            if isinstance(error, OSError):
+                raise FleetError("tool_failed", f"the agents map could not be written: {error}",
+                                 subject=str(config.path)) from error
             raise
 
     def complete() -> None:
@@ -197,10 +230,12 @@ def _steps(config: FleetConfig, process: object, key: str, new: str, paths: tupl
     if old_paths.home.exists() and old_paths.home != new_paths.home:
         steps.append(Step("agent_rename_move", "home", f"rename the home {old_paths.home} to {new_paths.home}",
                           str(old_paths.home), str(new_paths.home), move_home))
-    steps.append(Step("agent_rename_map", "map", f"rename the entry {key} to {new} in the agents map", key, new,
-                      write_map))
-    steps.append(Step("agent_rename_move", "inbox", f"move the inbox to {new_paths.inbox} and complete the home",
-                      str(old_paths.inbox), str(new_paths.inbox), complete))
+    if not resumed:
+        steps.append(Step("agent_rename_map", "map", f"rename the entry {key} to {new} in the agents map", key, new,
+                          write_map))
+    if not (resumed and (new_paths.inbox / "read").is_dir() and not old_paths.inbox.exists()):
+        steps.append(Step("agent_rename_move", "inbox", f"move the inbox to {new_paths.inbox} and complete the home",
+                          str(old_paths.inbox), str(new_paths.inbox), complete))
     steps += _policy_steps(process, config, key, new, policy, paths)
     steps += _board_steps(process, config, key, new, policy)
     steps += _watch_steps(process, config, key, new)
@@ -223,13 +258,13 @@ def _policy_steps(process: object, config: FleetConfig, key: str, new: str, poli
 
 
 def _board_steps(process: object, config: FleetConfig, key: str, new: str, policy: dict) -> list[Step]:
-    board = _board(config, policy)
+    board = _board(config, policy, key)
     steps = []
     for task in _open_tasks(board, key):
         script = require_skill("task-management") / "todos.py"
         argv = ["update", str(task["id"]), "--file", str(board), "--assignee", new, "--assignee-type",
                 str(task["assignee"].get("type") or "agent")]
-        steps.append(Step("agent_rename_move", "board", f"reassign the task {task['id']} to {new}", key, new,
+        steps.append(Step("agent_rename_board", "board", f"reassign the task {task['id']} to {new}", key, new,
                           _tool(process, script, argv)))
     return steps
 

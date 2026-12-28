@@ -116,7 +116,8 @@ class RenameTests(RenameCase):
         self.assertEqual(self.rename("bob", "crew").error["code"], "config_conflict")
 
     def test_a_task_in_progress_claimed_by_the_agent_is_refused_and_an_open_one_is_reassigned(self):
-        self.board([{"id": "t1", "status": "in_progress", "assignee": {"name": "ada", "type": "coder"}}])
+        self.board([{"id": "t1", "status": "in_progress", "claim": {"by": "ada"},
+                     "assignee": {"name": "ada", "type": "coder"}}])
         run = self.rename()
         self.assertEqual((run.status, run.error["code"], run.error["tasks"]), (10, "rename_refused", ["t1"]))
         self.assertTrue(self.home().exists())
@@ -131,7 +132,10 @@ class RenameTests(RenameCase):
         self.assertEqual(self.tool_calls, [
             ("todos.py", ["update", "t1", "--file", str(board), "--assignee", "zed", "--assignee-type", "coder"]),
             ("todos.py", ["update", "t1.1", "--file", str(board), "--assignee", "zed", "--assignee-type", "coder"])])
-        self.assertEqual([item for item in self.events() if item[1] == "board"], [("agent_rename_move", "board")] * 2)
+        log = yaml_subset.loads(state_paths.event_log_file(self.env, "demo").read_text(encoding="utf-8"))["events"]
+        board_event = [item for item in log if item["event"] == "agent_rename_board"][0]["data"]
+        self.assertEqual((board_event["old"], board_event["new"], board_event["count"]), ("ada", "zed", 1))
+        self.assertEqual([item for item in self.events() if item[1] == "board"], [("agent_rename_board", "board")] * 2)
 
     def test_the_board_comes_from_the_policy_when_it_names_one(self):
         elsewhere = self.dir / "other.yaml"
@@ -215,6 +219,74 @@ class RenameTests(RenameCase):
     def test_both_names_are_needed(self):
         self.assertEqual(self.entry("rename").status, 2)
         self.assertEqual(self.entry("rename", "ada").status, 2)
+
+
+class ResumeTests(RenameCase):
+    """A rename that stopped part way is finished by running it again; the board reads follow the task file."""
+
+    def fail_event_at(self, number):
+        """Return a patch of the event writer that fails on its `number`th call only."""
+        calls = []
+        real = agent_rename.event_writer.record
+
+        def record(*args, **kwargs):
+            calls.append(1)
+            if len(calls) == number:
+                raise FleetError("file_unreadable", "the log cannot be read", subject="log")
+            return real(*args, **kwargs)
+
+        return mock.patch.object(agent_rename.event_writer, "record", side_effect=record)
+
+    def test_an_event_that_fails_after_any_step_leaves_a_rename_the_next_run_finishes(self):
+        self.fleet_file("policy.yaml", {"captains": [{"name": "ada"}]})
+        self.fleet_file("hang_watch.yaml", {"captains": {"Captain": [{"name": "ada"}]}})
+        for number in range(1, 6):
+            with self.subTest(step=number):
+                with self.fail_event_at(number):
+                    self.assertEqual(self.rename().error["code"], "file_unreadable")
+                self.tool_calls.clear()
+                run = self.rename()
+                self.assertEqual(run.status, 0, run.out)
+                self.assertEqual(self.tool_calls[0][1][2:], ["set", "captains.0.name", "zed"])
+                self.assertEqual(self.tool_calls[-1][1][2:], ["watch", "remove", "Captain", "ada"])
+                self.assertTrue((self.home("zed") / "AGENTS.md").is_file())
+                self.assertIn("zed", fleet_config.load(None, self.env, self.dir).agents)
+                self.assertEqual(self.rename("zed", "ada").status, 0)
+
+    def test_a_rerun_after_the_map_step_does_not_redo_it(self):
+        with self.fail_event_at(2):
+            self.rename()
+        run = self.rename()
+        self.assertNotIn("agents map", " ".join(run.doc["steps"]))
+        self.assertEqual(self.rename("ghost", "zed2").error["code"], "agent_not_found")
+
+    def test_a_write_error_on_the_map_renames_the_home_back(self):
+        with mock.patch.object(entries, "write", side_effect=OSError("disk full")):
+            run = self.rename()
+        self.assertEqual(run.error["code"], "tool_failed")
+        self.assertTrue((self.home() / "AGENTS.md").is_file())
+        self.assertFalse(self.home("zed").exists())
+
+    def test_the_claim_check_reads_claim_by_and_a_relative_board_follows_the_captains_work_area(self):
+        area = self.dir / "area"
+        area.mkdir()
+        board = {"todos": [{"id": "t1", "status": "in_progress", "claim": {"by": "Ada"},
+                            "assignee": {"name": "bob"}}]}
+        (area / "t.yaml").write_text(yaml_subset.dumps(board), encoding="utf-8")
+        captains = [{"name": "Other", "work_area": "/x"}, {"name": "Captain", "work_area": str(area)}]
+        self.fleet_file("policy.yaml", {"captains": captains, "work": {"todos": "t.yaml"}})
+        run = self.rename()
+        self.assertEqual((run.status, run.error["tasks"]), (10, ["t1"]))
+        board["todos"][0]["claim"] = {"by": "bob"}
+        (area / "t.yaml").write_text(yaml_subset.dumps(board), encoding="utf-8")
+        self.assertEqual(self.rename().status, 0)
+        (area / "t.yaml").write_text(yaml_subset.dumps({"todos": [
+            {"id": "t9", "status": "pending", "assignee": {"name": "ada"}}]}), encoding="utf-8")
+        with mock.patch.object(agent_rename, "require_skill", return_value=Path("/s")):
+            self.assertEqual(self.rename("zed", "ada").status, 0)
+            self.assertEqual(self.rename("ada", "zed").status, 0)
+        self.assertEqual(self.tool_calls[-1][1][3], str(area / "t.yaml"))
+        self.assertEqual(self.tool_calls[-1][1][1], "t9")
 
 
 class DelegateTests(unittest.TestCase):

@@ -15,11 +15,11 @@ events:
   agent_lane_watch: {optional: {agent: string, lane: string, old: scalar?, new: scalar?}}
   agent_launch: {required: {outcome: "enum:ok,failed,pending"}, optional: {agent: string, action: "enum:launch,relaunch,stop", pane: string, session_kind: "enum:resumed,clean", old_session: string?, new_session: string?, step: "enum:start,stop,exit_sent,recorded,checked"}}
   agent_relaunch: {required: {outcome: "enum:ok,failed,pending"}, optional: {agent: string, action: "enum:launch,relaunch,stop", pane: string, session_kind: "enum:resumed,clean", old_session: string?, new_session: string?, step: "enum:start,stop,exit_sent,recorded,checked"}}
-  agent_rename_board: {optional: {agent: string, step: string, old: scalar?, new: scalar?}}
-  agent_rename_map: {optional: {agent: string, step: string, old: scalar?, new: scalar?}}
-  agent_rename_move: {optional: {agent: string, step: string, old: scalar?, new: scalar?}}
-  agent_rename_policy: {optional: {agent: string, step: string, old: scalar?, new: scalar?}}
-  agent_rename_watch: {optional: {agent: string, step: string, old: scalar?, new: scalar?}}
+  agent_rename_board: {optional: {agent: string, step: string, old: scalar?, new: scalar?, count: integer}}
+  agent_rename_map: {optional: {agent: string, step: string, old: scalar?, new: scalar?, count: integer}}
+  agent_rename_move: {optional: {agent: string, step: string, old: scalar?, new: scalar?, count: integer}}
+  agent_rename_policy: {optional: {agent: string, step: string, old: scalar?, new: scalar?, count: integer}}
+  agent_rename_watch: {optional: {agent: string, step: string, old: scalar?, new: scalar?, count: integer}}
   agent_stop: {required: {outcome: "enum:ok,failed,pending"}, optional: {agent: string, action: "enum:launch,relaunch,stop", pane: string, session_kind: "enum:resumed,clean", old_session: string?, new_session: string?, step: "enum:start,stop,exit_sent,recorded,checked"}}
   agent_trust: {required: {agent: string, home: string, record: string}}
   ack: {required: {wake_id: string}, optional: {outcome: "closed:ack_outcomes"}}
