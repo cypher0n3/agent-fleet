@@ -441,7 +441,7 @@ The `status-note` duty goes to the admiral; other duties go to the admiral, or t
 A missing assigned role is logged as a skip instead of giving its duties to the other role.
 A duty with `every_minutes` is due that long after its last wake; a duty with `at` times is due when the most recent occurrence of any of them at or before now, on whatever day it falls, came after its last wake, so a duty missed across midnight still fires.
 An `at` time is local wall-clock time: a time the spring DST change skips fires just after the gap, and a time the autumn change repeats fires on its first pass only.
-A result file older than its duty's `max_age_minutes` is a missed run: when the duty is due, the daemon adds a `<duty>: missed` warning to that tick's `wake_log.yaml` entry and names it in the next wake.
+A result file older than its duty's `max_age_minutes` is a missed run: when the duty is due, the daemon adds a `duty_missed` warning (subject the duty name, message `<duty>: missed`) to that tick's `wake_log.yaml` entry and names it in the next wake.
 
 Evergreen pool size is policy: `evergreen.min_units` defaults to 3, which suits most fleets, and fleets of other sizes or workloads tune it.
 Each tick the daemon counts the unstarted pool units, which are open tasks tagged `pool` (`tags: [pool]`) with no assignee.
@@ -588,7 +588,8 @@ The low-work reason is held while full, as [Full Fleets](backend-capacity.md#ful
 - `stall_likely`, with the agent as its subject: a working pane's output tail is unchanged for `stall.seconds` (default 1800), after removing its kind's `stall_ignore` patterns; evidence ships in the wake as the last 12 non-blank lines of each agent's output tail.
   Only verified kinds are evaluated, and hang wakes follow `hang_watch.min_minutes_between_wakes`.
 - `blocked`, with the agent as its subject: herdr reports `blocked`, or an idle or done pane matches its kind's `blocked_pattern`; this shares the hang cadence and reaches a working captain.
-- `stuck-input` is an operator-facing signal, never a delivered wake reason: an unchanged draft held for `prompting.stuck_input_ticks` ticks (integer, minimum 1, default 5) opens one decision-log card, which closes when the input box is empty.
+- `stuck-input` is an operator-facing signal, never a delivered wake reason: an unchanged draft held for `prompting.stuck_input_ticks` ticks (integer, minimum 1, default 5) opens one decision-log card, keyed `stuck-input:<captain>:<first 12 hex of the draft hash>`, which closes when the input box is empty.
+  The draft hash is the SHA-256 of the visible screen lines, since herdr does not expose the draft text.
   The CLI uses `--strict`, the captain's `AGENT_WORK_ROOT`, and no `DECISION_LOG_FILE` override.
   Unverified Cursor reflow is neither an empty input box nor a draft and opens no card.
 
@@ -927,7 +928,7 @@ The daemon reads the flags from the result files' own fields, and never from the
   For the existing duty-result reader, a flagged pool also carries `flag`, the first item in `flags`; a pool with no flags omits `flag`.
 - Hygiene count: a repository entry with `over_cap: true`.
 - Hang watch: a stalled or missing captain, shown by the captain entries the daemon writes to `wake_log.yaml` in the same tick as the duty wake, which carry a `stall_likely` or `blocked` reason for the captain's watched agents, or a `watch_miss` warning, or a `hang_batched` warning, which marks `stall_likely` or `blocked` reasons batched while the hang window is closed, so a stalled captain batched on that tick still flags the duty wake.
-- Missing or stale result: a `<duty>: missed` warning in the tick's `wake_log.yaml` entry.
+- Missing or stale result: a `duty_missed` warning (message `<duty>: missed`) in the tick's `wake_log.yaml` entry.
 
 Each duty names its result file in `schedule.duties[].result_file`, and the daemon reads only these fields of it: for the budget pace check, `pools`, a list of records with `pool` and `flags`, and optionally `flag`; for the hygiene count, `repositories`, a list of records with `repository` and `over_cap` (a boolean); and the file's own age for the `max_age_minutes` rule.
 
@@ -1342,6 +1343,11 @@ The daemon's state writes go through the daemon's writer with the same steps.
 No fleet code writes either file any other way.
 
 A board that fails to parse raises one operator card per episode, keyed `board-unparsable:<captain>`, and ends the episode with a recovery note when the board parses again.
+The episode is stored in the `board_unparsable` group of the `episodes` map, keyed by the captain's name.
+The card's question names the captain and says the board does not parse and the daemon is using the last good copy.
+Its options are A `Inspect it` (recommended: open the captain's board file and fix the part that does not parse) and B `Leave it` (the daemon keeps using the last good copy).
+The question also states what happens with no answer: the daemon keeps checking the board each tick and closes the card itself when the board parses.
+That statement is card wording, not a stored default, because R-STATE-050 removes the `silent_default` field.
 While it does not parse, the daemon keeps using the last good copy, kept in the state directory above, and every wake it writes carries the warning `degraded: board unparsable, using last good copy`.
 When there is no last good copy, the captain's tick is logged as a skip with the reason `board-unparsable`, and the card is still raised, so a bad board is never silently skipped.
 

@@ -64,6 +64,10 @@ These choices fill a gap that the requirements leave, and each can change withou
 25. The retryable error `template_unconfirmed`, exit `refused_retryable` (10), for a launch of a TUI that is not `verified`.
 26. Readiness counts `depends_on`: a task is ready when it is `pending` and each task it depends on is `done`, and `todos.py list --ready` is the one filter that decides it (R-TODOS-113, R-TODOS-114).
 27. A hang watch entry for a seat with no herdr name is the `pane` record, shown as `pane:<id>` on the command line, with its miss counter in the seat record keyed `pane:<id>@<fleet>`.
+28. The stuck-input card key is `stuck-input:<captain>:<first 12 hex of the draft hash>`, with the draft hash the SHA-256 of the visible screen lines, as the code does.
+29. A missed duty is the warning code `duty_missed`, with the duty name as `subject` and `<duty>: missed` as `message`.
+30. Board-unparsable episodes have their own `board_unparsable` group in `episodes`, keyed by the captain name, in place of borrowing `hung_pane` with a `board:<captain>` key.
+31. The board-unparsable card offers A `Inspect it` (recommended) and B `Leave it`, and its question states that the daemon keeps checking, as wording only, because R-STATE-050 removed stored silent defaults.
 
 ## Carried Material
 

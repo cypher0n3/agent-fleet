@@ -35,7 +35,7 @@ The top-level keys are these.
   Owner: `fleet_monitor.py`, except the four fields `state`, `outcome`, `flagged`, and `reset_outcome` of a check record, which `event_log.py` owns because its `ack` command writes them.
 - `wakes`: the uncertain wakes, a map from wake id to the record of [Uncertain Wake](state-machines-agent-fleet.md#uncertain-wake).
   Owner: `fleet_monitor.py`, except the record's `state` and `outcome` fields, which `event_log.py` owns because its `ack` command writes them.
-- `episodes`: the groups `hung_pane` and `missing_captain`, each a map from a name to the episode record of [Episodes](state-machines-agent-fleet.md#episodes).
+- `episodes`: the groups `hung_pane`, `missing_captain`, and `board_unparsable`, each a map from a name to the episode record of [Episodes](state-machines-agent-fleet.md#episodes).
   Owner: `fleet_monitor.py`.
 - `degraded`: the active degraded conditions, a map from `<component>.<condition>` to its record.
   Owner: `fleet_monitor.py` for the conditions of the component `fleet-monitor`, `seat_watch.py` for those of the component `seat-watch`, and `fleet_notify.py` for those of the component `notifier`.
@@ -121,6 +121,7 @@ wakes: {}
 episodes:
   hung_pane: {}
   missing_captain: {}
+  board_unparsable: {}
 degraded: {}
 notifications: {}
 readings: {}
