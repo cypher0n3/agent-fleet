@@ -93,7 +93,7 @@ class EntryCommandTests(FleetCase):
     def test_list_is_capped_at_twenty_and_all_lists_every_entry(self):
         path = self.dir / "agents" / "fleet-config.yaml"
         extra = "".join(f"  extra{number:02d}: {{purpose: p, tui: claude}}\n" for number in range(20))
-        path.write_text(path.read_text(encoding="utf-8") + extra, encoding="utf-8")
+        path.write_text(path.read_text(encoding="utf-8").replace("agent_types:", extra + "agent_types:"), encoding="utf-8")
         capped = self.ok_entry("list").doc
         self.assertEqual((len(capped["items"]), capped["left_out"]), (20, 4))
         self.assertEqual(capped["summary"]["counts"], {"agents": 24})

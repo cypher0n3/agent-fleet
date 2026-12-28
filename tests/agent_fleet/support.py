@@ -23,7 +23,7 @@ wakes, duties = load("wakes"), load("duties")
 
 ZONE = timezone(timedelta(hours=-5))
 START = datetime(2026, 12, 27, 10, 0, 0, tzinfo=ZONE)
-HEADER = "schema: 1\nkind: agent-fleet-config\nfleet: demo\nagent_types:\n  source: DEFS\n"
+HEADER = "schema: 1\nkind: agent-fleet-config\nfleet: demo\n"
 CONFIG = HEADER + """agents:
   Captain:
     purpose: Leads.
@@ -36,13 +36,15 @@ CONFIG = HEADER + """agents:
   worker2:
     purpose: Builds.
     tui: claude
-    role: builder
     lane: crew
+    role: builder
   worker3:
     purpose: Builds.
     tui: claude
-    role: builder
     lane: crew
+    role: builder
+agent_types:
+  source: DEFS
 """
 
 
