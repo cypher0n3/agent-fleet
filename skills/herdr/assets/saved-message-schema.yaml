@@ -10,6 +10,15 @@ properties:
     type: string
   state:
     $ref: closed-lists#/saved_message_states
+  dead_reason:
+    type: string
+  refusal_reason:
+    $ref: closed-lists#/send_reasons
+  ended_at:
+    type:
+      - string
+      - "null"
+    x-format: instant
   target:
     type: string
   pane:
@@ -63,10 +72,6 @@ properties:
       - reason
       - detail
     additionalProperties: false
-  dead_reason:
-    type: string
-  refusal_reason:
-    $ref: closed-lists#/send_reasons
   reported_at:
     type:
       - string
@@ -88,11 +93,6 @@ properties:
     type:
       - string
       - "null"
-  ended_at:
-    type:
-      - string
-      - "null"
-    x-format: instant
 required:
   - schema
   - kind
@@ -112,6 +112,8 @@ required:
   - reported_at
   - tier
 additionalProperties: false
+# Each branch lists `schema`, `kind` and `id` first, because the lib's key-order repair puts a branch's keys first and
+# the stored order is the order of the top-level properties.
 # The end fields belong to the state. A live message has no dead reason, no refusal reason (absent: `enum: []` bans a value), and a null `ended_at`. The first branch has no `enum`, because the lib's file repair reads the
 # first object branch and an enum there would be repaired toward.
 # A sent or dropped message has a time in `ended_at`. A dead message has a time and a dead reason of its own list, and
@@ -120,6 +122,9 @@ additionalProperties: false
 # without `failed` is the list `dead_unsent_reasons` minus `failed`, which a test keeps equal.
 oneOf:
   - properties:
+      schema: {}
+      kind: {}
+      id: {}
       state:
         const: waiting
       dead_reason:
@@ -129,6 +134,9 @@ oneOf:
       ended_at:
         type: "null"
   - properties:
+      schema: {}
+      kind: {}
+      id: {}
       state:
         const: claimed
       dead_reason:
@@ -138,6 +146,9 @@ oneOf:
       ended_at:
         type: "null"
   - properties:
+      schema: {}
+      kind: {}
+      id: {}
       state:
         enum: [sent, dropped]
       dead_reason:
@@ -147,6 +158,9 @@ oneOf:
       ended_at:
         type: string
   - properties:
+      schema: {}
+      kind: {}
+      id: {}
       state:
         const: dead_unsent
       dead_reason:
@@ -157,6 +171,9 @@ oneOf:
       - dead_reason
       - refusal_reason
   - properties:
+      schema: {}
+      kind: {}
+      id: {}
       state:
         const: dead_unsent
       dead_reason:
@@ -168,6 +185,9 @@ oneOf:
     required:
       - dead_reason
   - properties:
+      schema: {}
+      kind: {}
+      id: {}
       state:
         const: dead_possibly_delivered
       dead_reason:

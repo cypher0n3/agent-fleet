@@ -277,6 +277,13 @@ class RepairTests(StoreCase):
         self.assertEqual([(n["code"], n["step"]) for n in self.store.notes], [("defaulted", "default_filled")])
         self.assertEqual(self.store.warnings, [])
 
+    def test_what_the_store_writes_reads_back_with_no_note_of_key_order(self):
+        self.saved("a")
+        self.store.claim("a", EPOCH + 1)
+        self.store.kill("a", EPOCH + 2, "send_failed")
+        self.assertEqual(len(self.store.records()), 1)
+        self.assertEqual(self.store.notes, [])
+
     def _without_ended_at(self):
         path = self.state / "saved-messages.ndjson"
         document = json.loads(path.read_text(encoding="utf-8"))

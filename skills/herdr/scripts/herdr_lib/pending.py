@@ -57,6 +57,12 @@ def pane_of(name: str) -> str:
     return f"{match.group(1)}:{match.group(2)}" if match else name
 
 
+def in_schema_order(record: dict) -> dict:
+    """Return the record with its keys in the order of the schema, the order a stored file is kept in."""
+    order = [key for key in schema().root["properties"] if key in record]
+    return {**{key: record[key] for key in order}, **{key: value for key, value in record.items() if key not in order}}
+
+
 def digest_of(text: str, pointer: str | None = None) -> str:
     """Return the digest of the message text and its pointer, for the repeat check."""
     return hashlib.sha256(f"{text}\0{pointer or ''}".encode()).hexdigest()[:16]
@@ -153,7 +159,7 @@ class Store:
         """Replace the file with `records`, each checked, in one atomic write under the held lock."""
         lines = []
         for record in records:
-            document = {"schema": 1, "kind": KIND, **record}
+            document = {"schema": 1, "kind": KIND, **in_schema_order(record)}
             schema_lite.check(schema(), document, str(self.file))
             lines.append(ndjson.dumps_line(document) + "\n")
         write_text_atomic(self.file, "".join(lines), 0o600)
@@ -174,7 +180,7 @@ class Store:
             taken = {item["id"] for item in self._load()}
             if record["id"] in taken:
                 record["id"] = unique_compact(moment(seconds_of(record["created_at"])), taken)
-            envelope.append_record(self.file, schema(), record)
+            envelope.append_record(self.file, schema(), in_schema_order(record))
         self.file.chmod(0o600)
 
     def change(self, message_id: str, fields: dict, *, state: str | None = None,
