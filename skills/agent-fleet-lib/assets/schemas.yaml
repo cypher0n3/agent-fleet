@@ -29,3 +29,5 @@ schemas:
 schema_files:
   agent-fleet-event-log: skills/agent-fleet/assets/event-log-schema.yaml
   agent-fleet-monitor-state: skills/agent-fleet/assets/monitor-state-schema.yaml
+  agent-fleet-saved-message: skills/herdr/assets/saved-message-schema.yaml
+  agent-fleet-deliverer-log: skills/herdr/assets/deliverer-log-schema.yaml

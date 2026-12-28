@@ -1,0 +1,33 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: agent-fleet deliverer log
+type: object
+properties:
+  schema:
+    const: 1
+  kind:
+    const: agent-fleet-deliverer-log
+  records:
+    type: array
+    items:
+      type: object
+      properties:
+        at:
+          type: string
+          x-format: instant
+        pane:
+          type: string
+        event:
+          $ref: closed-lists#/deliverer_events
+        detail:
+          type: object
+      required:
+        - at
+        - pane
+        - event
+        - detail
+      additionalProperties: false
+required:
+  - schema
+  - kind
+  - records
+additionalProperties: false
