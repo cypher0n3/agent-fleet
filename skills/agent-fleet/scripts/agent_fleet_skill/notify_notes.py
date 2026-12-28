@@ -188,6 +188,14 @@ def submit(access: StateAccess, config: Config, facts: Facts, now: datetime, qui
     return {"action": decision.action, "shown": result == SHOWN, "cause": decision.cause, "line": decision.line}
 
 
+def counts(notes: dict, now: datetime) -> dict:
+    """Return the notes shown (`sent`) and not shown (`held`) in the last 24 hours, for `fleet-monitor status`."""
+    cutoff = now - DAY
+    recent = [item for item in notes["recent"] if time_forms.parse(item["at"]) >= cutoff]
+    return {"sent": sum(item["result"] == SHOWN for item in recent),
+            "held": sum(item["result"] == SKIPPED for item in recent)}
+
+
 def _record_release(access: StateAccess, facts: Facts, decision: Decision, result: str | None,
                     now: datetime) -> None:
     at = time_forms.format_instant(now)

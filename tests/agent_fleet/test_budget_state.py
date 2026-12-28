@@ -108,7 +108,8 @@ class PoolTaskTests(unittest.TestCase):
     @staticmethod
     def task(status="in_progress", tags=("notional", "budget:main"), assignee="w1", **extra):
         """Return a board task."""
-        return {"id": "t", "status": status, "tags": list(tags) if isinstance(tags, tuple) else tags, "assignee": assignee, **extra}
+        tags = list(tags) if isinstance(tags, tuple) else tags
+        return {"id": "t", "status": status, "tags": tags, "assignee": assignee, **extra}
 
     def test_tags_of(self):
         self.assertEqual(pool_tasks.tags_of({"tags": ["a"]}), (["a"], False))
@@ -147,7 +148,12 @@ class PoolTaskTests(unittest.TestCase):
         self.assertIsNone(pool_tasks.share(self.task(tags=("pool",)), "main", local))
 
     def test_a_notional_task_with_no_budget_tag_or_bad_tags_counts_unless_its_seat_is_local(self):
-        remote, near = (lambda _name: False), (lambda name: name is not None)
+        def remote(_name):
+            return False
+
+        def near(name):
+            return name is not None
+
         untagged, broken = self.task(tags=("notional",)), self.task(tags="oops")
         for task in (untagged, broken):
             self.assertEqual(pool_tasks.share(task, "any", remote), "running")

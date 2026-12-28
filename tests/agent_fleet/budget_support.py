@@ -1,4 +1,4 @@
-"""Shared helpers of the budget and notes tests: a scratch state root, a fixed zone and clock, a policy, a state file."""
+"""Shared helpers of the budget and notes tests: a scratch state root, a fixed zone and clock, a policy."""
 
 import os
 import shutil

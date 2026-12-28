@@ -5,6 +5,7 @@ R-FLEET-202, OQ-17c, OQ-17g, R-STATE-026.
 """
 
 import unittest
+from dataclasses import dataclass, field
 from datetime import timedelta
 
 from .budget_support import (START, BudgetCase, budget_policy, budget_records, instant, notional_gate as gate,
@@ -25,6 +26,18 @@ def task(name="w1", status="in_progress", tags=("notional", "budget:main")):
     return {"id": f"t-{name}", "status": status, "tags": list(tags), "assignee": name}
 
 
+@dataclass
+class World:
+    """What the gate asks of the outside, which a test changes: the meter, the board, the backend, the overrides."""
+
+    meter: tuple = field(default_factory=lambda: (ok_reading(), None))
+    tasks: list = field(default_factory=list)
+    events: list = field(default_factory=list)
+    local: set = field(default_factory=set)
+    backend: object = lambda seat: None
+    overrides: dict = field(default_factory=dict)
+
+
 class GateCase(BudgetCase):
     """A gate over the test's policy, records, state file, and meter."""
 
@@ -34,12 +47,7 @@ class GateCase(BudgetCase):
         self.make_state()
         self.path = self.dir / "state" / "quartermaster" / "budget-records.yaml"
         self.writer = budget_records.Writer(self.path, budget_records.Roles("qm"), self.budget, {}, None)
-        self.meter = (ok_reading(), None)
-        self.tasks = []
-        self.events = []
-        self.local = set()
-        self.backend = lambda seat: None
-        self.overrides = {}
+        self.world = World()
 
     def add(self, kind, pool="main", value=None, **fields):
         """Add a budget record."""
@@ -51,10 +59,10 @@ class GateCase(BudgetCase):
     def decide(self, seat=SMALL):
         """Run the gate."""
         records = budget_records.load(self.path) if self.path.exists() else []
-        outside = gate.Outside(self.backend, lambda pool: self.meter, lambda: list(self.tasks),
-                               lambda name: name in self.local)
-        sources = gate.Sources(self.budget, records, "qm", self.overrides)
-        return gate.decide(gate.Gate(sources, outside, self.state, lambda event, data: self.events.append(
+        outside = gate.Outside(self.world.backend, lambda pool: self.world.meter, lambda: list(self.world.tasks),
+                               lambda name: name in self.world.local)
+        sources = gate.Sources(self.budget, records, "qm", self.world.overrides)
+        return gate.decide(gate.Gate(sources, outside, self.state, lambda event, data: self.world.events.append(
             (event, data)), self.clock), seat)
 
     def notional(self):
@@ -66,9 +74,9 @@ class RuleTests(GateCase):
     """The rules in order."""
 
     def test_a_local_seat_gets_the_backends_answer(self):
-        self.backend = lambda seat: (True, "local is fine")
+        self.world.backend = lambda seat: (True, "local is fine")
         self.assertEqual(self.decide(), {"allowed": True, "reason": "local is fine"})
-        self.backend = lambda seat: (False, "no local backend")
+        self.world.backend = lambda seat: (False, "no local backend")
         self.assertFalse(self.decide()["allowed"])
 
     def test_a_cloud_seat_must_name_a_declared_pool(self):
@@ -119,8 +127,8 @@ class RuleTests(GateCase):
         self.assertTrue(self.decide()["allowed"])
 
     def test_an_unreadable_meter_opens_nothing(self):
-        self.meter = ({"read_at": instant(START), "result": "unreadable", "dry_run": False,
-                       "error": "command_timeout"}, "slow")
+        down = {"read_at": instant(START), "result": "unreadable", "dry_run": False, "error": "command_timeout"}
+        self.world.meter = (down, "slow")
         answer = self.decide()
         self.assertFalse(answer["allowed"])
         self.assertIn("command_timeout", answer["reason"])
@@ -131,7 +139,7 @@ class RuleTests(GateCase):
         self.assertTrue(self.decide(gate.Seat("w1", "claude", "tiny", "low", "main"))["allowed"])
 
     def test_the_fleet_override_narrows_the_cheap_models(self):
-        self.overrides = {"main": {"cheap_models": [{"model": "tiny", "effort": "low"}]}}
+        self.world.overrides = {"main": {"cheap_models": [{"model": "tiny", "effort": "low"}]}}
         self.assertFalse(self.decide()["allowed"])
 
 
@@ -143,33 +151,33 @@ class LineTests(GateCase):
         self.assertEqual((answer["allowed"], answer["reason"], answer["used"], answer["line"], answer["pool"]),
                          (True, "within the allowance", 30, 52.52, "main"))
         self.assertIsNone(answer["cost_hint"])
-        self.meter = (ok_reading(56), None)
+        self.world.meter = (ok_reading(56), None)
         self.assertIn("at or past the line", self.decide()["reason"])
 
     def test_over_pace_denies_first(self):
-        self.meter = (ok_reading(70), None)
+        self.world.meter = (ok_reading(70), None)
         self.assertIn("over pace", self.decide()["reason"])
 
     def test_in_the_reset_eve_window_the_line_is_the_target_less_the_reserve(self):
-        self.meter = (reading(used=80, start=START - 160 * HOUR, resets=START + 8 * HOUR, read_at=START), None)
+        self.world.meter = (reading(used=80, start=START - 160 * HOUR, resets=START + 8 * HOUR, read_at=START), None)
         answer = self.decide()
         self.assertEqual((answer["allowed"], answer["line"]), (True, 90))
 
     def test_the_target_record_moves_the_line(self):
         self.add("target", value=50)
-        self.meter = (ok_reading(30), None)
+        self.world.meter = (ok_reading(30), None)
         self.assertFalse(self.decide()["allowed"])
 
     def test_usage_above_100_is_just_a_number(self):
-        self.meter = (reading(used=120, start=START - 100 * HOUR, resets=START + 68 * HOUR), None)
+        self.world.meter = (reading(used=120, start=START - 100 * HOUR, resets=START + 68 * HOUR), None)
         self.assertFalse(self.decide()["allowed"])
 
     def test_a_drifting_window_uses_the_last_good_one(self):
         good = ok_reading(30)
         drifted = {**reading(used=30, start=START - 100 * HOUR, resets=START + 70 * HOUR), "drift": "moved"}
-        self.state.update("readings", lambda body: body.update(main={**owned_state.empty_pool_readings(),
-                                                                    "last_no_drift": good}))
-        self.meter = (drifted, None)
+        stored = {**owned_state.empty_pool_readings(), "last_no_drift": good}
+        self.state.update("readings", lambda body: body.update(main=stored))
+        self.world.meter = (drifted, None)
         self.assertEqual(self.decide()["line"], 52.52)
 
 
@@ -182,23 +190,23 @@ class GrantTests(GateCase):
         self.assertEqual((answer["allowed"], answer["line"], answer["grant"]), (True, 40, grant["id"]))
         self.assertEqual(self.state_body()["grants"][grant["id"]], {"status": "started", "started_at": instant(START),
                                                                     "baseline": 30})
-        self.assertEqual([event for event, _ in self.events], ["grant_start", "notional_start"])
-        self.events.clear()
-        self.meter = (ok_reading(35, START + HOUR), None)
+        self.assertEqual([event for event, _ in self.world.events], ["grant_start", "notional_start"])
+        self.world.events.clear()
+        self.world.meter = (ok_reading(35, START + HOUR), None)
         self.tick(hours=1)
         self.assertEqual(self.decide(gate.Seat("w2", "claude", "small", "high", "main"))["line"], 40)
-        self.assertNotIn("grant_start", [event for event, _ in self.events])
+        self.assertNotIn("grant_start", [event for event, _ in self.world.events])
 
     def test_a_grant_that_is_used_up_denies(self):
         self.add("grant", value=10, until=START + 5 * HOUR)
         self.decide()
-        self.meter = (ok_reading(40), None)
+        self.world.meter = (ok_reading(40), None)
         answer = self.decide(gate.Seat("w2", "claude", "small", "high", "main"))
         self.assertFalse(answer["allowed"])
         self.assertIn("at or past the line", answer["reason"])
 
     def test_a_grant_opens_a_money_pool_without_a_cheap_list_and_names_its_models(self):
-        self.meter = (ok_reading(30), None)
+        self.world.meter = (ok_reading(30), None)
         self.add("grant", pool="paid", value=100, until=START + 5 * HOUR)
         answer = self.decide(gate.Seat("w1", "claude", "anything", "high", "paid"))
         self.assertEqual((answer["allowed"], answer["line"]), (True, 130))
@@ -244,7 +252,7 @@ class CostHintTests(GateCase):
 
     def test_a_denial_carries_the_hint(self):
         self.add("cost_hint", value=4, scope={"model": ["small"]})
-        self.meter = (ok_reading(70), None)
+        self.world.meter = (ok_reading(70), None)
         self.assertEqual(self.decide()["cost_hint"], 4)
 
 
@@ -254,7 +262,7 @@ class BurnTests(GateCase):
     def open_first(self):
         """Open a first seat and record its task."""
         self.assertTrue(self.decide()["allowed"])
-        self.tasks.append(task("w1"))
+        self.world.tasks.append(task("w1"))
 
     def test_the_first_seat_is_stored(self):
         self.open_first()
@@ -266,23 +274,23 @@ class BurnTests(GateCase):
     def test_a_second_seat_waits_for_one_check_period_then_projects_the_burn(self):
         self.open_first()
         self.tick(minutes=5)
-        self.meter = (ok_reading(31, self.now), None)
+        self.world.meter = (ok_reading(31, self.now), None)
         answer = self.decide(gate.Seat("w2", "claude", "small", "high", "main"))
         self.assertFalse(answer["allowed"])
         self.assertIn("10 more minutes", answer["reason"])
         self.assertEqual(self.notional()["burn_check"]["used"], 30)
         self.tick(minutes=10)
-        self.meter = (ok_reading(32, self.now), None)
+        self.world.meter = (ok_reading(32, self.now), None)
         answer = self.decide(gate.Seat("w2", "claude", "small", "high", "main"))
         self.assertTrue(answer["allowed"], answer)
         self.assertEqual(set(self.notional()["seats"]), {"w1", "w2"})
         self.assertAlmostEqual(self.notional()["burn"]["small"]["high"][0], 8.0)
-        self.assertEqual(self.events[-2][0], "burn")
+        self.assertEqual(self.world.events[-2][0], "burn")
 
     def test_a_burn_that_would_reach_the_line_denies_and_still_learns(self):
         self.open_first()
         self.tick(minutes=15)
-        self.meter = (ok_reading(45, self.now), None)
+        self.world.meter = (ok_reading(45, self.now), None)
         answer = self.decide(gate.Seat("w2", "claude", "small", "high", "main"))
         self.assertFalse(answer["allowed"])
         self.assertIn("reaches the line", answer["reason"])
@@ -292,12 +300,12 @@ class BurnTests(GateCase):
     def test_no_rise_counts_one_step_and_a_fall_measures_nothing_negative(self):
         self.open_first()
         self.tick(minutes=15)
-        self.meter = (ok_reading(30, self.now), None)
+        self.world.meter = (ok_reading(30, self.now), None)
         self.assertTrue(self.decide(gate.Seat("w2", "claude", "small", "high", "main"))["allowed"])
         self.assertEqual(self.notional()["burn"]["small"]["high"], [0.0])
 
     def test_a_seat_without_a_stored_record_blocks_more(self):
-        self.tasks.append(task("ghost"))
+        self.world.tasks.append(task("ghost"))
         answer = self.decide()
         self.assertFalse(answer["allowed"])
         self.assertIn("no stored seat record", answer["reason"])
@@ -307,9 +315,9 @@ class BurnTests(GateCase):
         self.state.update("notional", lambda body: body["main"]["seats"].update(
             w3={"tui": "claude", "model": "tiny", "effort": "low", "started_at": instant(START), "used": 30,
                 "resets": instant(START + 68 * HOUR)}))
-        self.tasks.append(task("w3"))
+        self.world.tasks.append(task("w3"))
         self.tick(minutes=20)
-        self.meter = (ok_reading(32, self.now), None)
+        self.world.meter = (ok_reading(32, self.now), None)
         self.assertTrue(self.decide(gate.Seat("w2", "claude", "small", "high", "main"))["allowed"])
         self.assertEqual(self.notional()["burn"], {})
 
@@ -317,7 +325,7 @@ class BurnTests(GateCase):
         self.open_first()
         self.state.update("notional", lambda body: body["main"].update(burn={"small": {"high": [1.0] * 10}}))
         self.tick(minutes=15)
-        self.meter = (ok_reading(31, self.now), None)
+        self.world.meter = (ok_reading(31, self.now), None)
         self.decide(gate.Seat("w2", "claude", "small", "high", "main"))
         self.assertEqual(len(self.notional()["burn"]["small"]["high"]), 10)
 
@@ -331,7 +339,7 @@ class BurnTests(GateCase):
         self.state.update("notional", lambda body: body["main"].update(
             burn_check={**stored, "resets": instant(START + 300 * HOUR)}))
         self.tick(minutes=1)
-        self.meter = (ok_reading(30, self.now), None)
+        self.world.meter = (ok_reading(30, self.now), None)
         answer = self.decide(gate.Seat("w3", "claude", "small", "high", "main"))
         self.assertIn("more minutes", answer["reason"])
 
@@ -344,23 +352,23 @@ class BurnTests(GateCase):
 
     def test_closed_seats_are_dropped_and_paused_tasks_keep_the_check(self):
         self.open_first()
-        self.tasks[0]["status"] = "done"
-        self.tasks.append(task("w5"))
+        self.world.tasks[0]["status"] = "done"
+        self.world.tasks.append(task("w5"))
         self.state.update("notional", lambda body: body["main"].update(
             seats={**body["main"]["seats"], "w5": body["main"]["seats"]["w1"]}))
         self.tick(minutes=20)
-        self.meter = (ok_reading(31, self.now), None)
+        self.world.meter = (ok_reading(31, self.now), None)
         self.decide(gate.Seat("w6", "claude", "small", "high", "main"))
         self.assertNotIn("w1", self.notional()["seats"])
-        self.tasks[1]["status"] = "blocked"
+        self.world.tasks[1]["status"] = "blocked"
         self.state.update("notional", lambda body: body["main"].update(
             burn_check={"started_at": instant(START), "used": 1, "resets": instant(START + 68 * HOUR)}))
         self.decide(gate.Seat("w7", "claude", "small", "high", "main"))
         self.assertEqual(self.notional()["burn_check"]["used"], 1)
 
     def test_a_pool_task_of_a_local_seat_does_not_count(self):
-        self.local.add("w1")
-        self.tasks.append(task("w1", tags=("notional",)))
+        self.world.local.add("w1")
+        self.world.tasks.append(task("w1", tags=("notional",)))
         self.assertTrue(self.decide()["allowed"])
 
     def test_the_allowance_free_default_period(self):

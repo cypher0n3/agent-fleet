@@ -144,7 +144,7 @@ class ObserveTests(BudgetCase):
         self.assertEqual(len(self.events), 2)
 
     def test_an_unreadable_reading_is_stored_with_its_detail(self):
-        found, detail = meter.observe(self.pool, self.state, self.audit, START, run=printing("", 2), dry_run=True)
+        found, _ = meter.observe(self.pool, self.state, self.audit, START, run=printing("", 2), dry_run=True)
         self.assertEqual((found["error"], found["dry_run"]), ("command_failed", True))
         self.assertEqual(self.events[0][1]["error"], "command_failed")
         self.assertIn("exited 2", self.events[0][1]["detail"])

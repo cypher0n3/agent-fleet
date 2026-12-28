@@ -126,8 +126,8 @@ class AllowanceTests(unittest.TestCase):
         self.assertEqual((higher.reserve_percent, higher.reset_eve_hours, higher.burn_check_minutes), (10, 12, 15))
 
     def test_cheap_models_are_the_ones_both_list(self):
-        found = policy.effective_allowance(self.pool, {"cheap_models": [{"model": "a"}, {"model": "c"},
-                                                                       {"model": "b"}]})
+        both = [{"model": "a"}, {"model": "c"}, {"model": "b"}]
+        found = policy.effective_allowance(self.pool, {"cheap_models": both})
         self.assertEqual([item.model for item in found.cheap_models], ["a"])
         kept = policy.effective_allowance(self.pool, {"cheap_models": [{"model": "b", "effort": "low"}]})
         self.assertEqual([item.model for item in kept.cheap_models], ["b"])

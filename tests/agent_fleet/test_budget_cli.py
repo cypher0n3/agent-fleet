@@ -12,8 +12,6 @@ import unittest
 from datetime import timedelta
 from unittest import mock
 
-from agent_fleet_lib import yaml_subset
-
 from .budget_support import (GOOD_METER, START, BudgetCase, budget_cli as cli, budget_records, instant, meter_cli,
                              reading)
 from .support import SCRIPTS_TOOL, Run
@@ -282,7 +280,7 @@ class HelpTests(CliCase):
                          "/h/.local/state/fleet-monitor/f/state.yaml")
         self.assertEqual(cli.state_access(cli.Process({"XDG_STATE_HOME": "/s", "HOME": "/h"}), "f").path.as_posix(),
                          "/s/fleet-monitor/f/state.yaml")
-        cli._ignore_audit("e", {})
+        self.assertIsNone(cli.Seams().audit("e", {}))
 
     def test_main_reads_argv_and_the_real_streams(self):
         out = io.StringIO()
