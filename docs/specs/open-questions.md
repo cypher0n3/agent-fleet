@@ -62,8 +62,21 @@ These choices fill a gap that the requirements leave, and each can change withou
 23. The `ack` outcomes `read`, `acting`, `deferred`, and `declined` belong to a captain wake, and `acted`, `escalated`, and `none_needed` to a duty wake.
 24. The names of the TUI definition keys `ready`, `title`, `naming`, `quit`, and `trust`, with `trust.form` from `claude_json`, `codex_toml`, `grok_toml`, `cursor_marker`, and `trusted_list`, as [TUI Definitions](fleet-config.md#tui-definitions) defines them.
 25. The retryable error `template_unconfirmed`, exit `refused_retryable` (10), for a launch of a TUI that is not `verified`.
-26. Readiness counts `depends_on`: a task is ready when it is `pending` and each task it depends on is `done`, and `todos.py list --ready` is the one filter that decides it.
+26. Readiness counts `depends_on`: a task is ready when it is `pending` and each task it depends on is `done`, and `todos.py list --ready` is the one filter that decides it (R-TODOS-113, R-TODOS-114).
 27. A hang watch entry for a seat with no herdr name is the `pane` record, shown as `pane:<id>` on the command line, with its miss counter in the seat record keyed `pane:<id>@<fleet>`.
+28. The stuck-input card key is `stuck-input:<captain>:<first 12 hex of the draft hash>`, with the draft hash the SHA-256 of the visible screen lines, as the code does.
+29. A missed duty is the warning code `duty_missed`, with the duty name as `subject` and `<duty>: missed` as `message`.
+30. Board-unparsable episodes have their own `board_unparsable` group in `episodes`, keyed by the captain name, in place of borrowing `hung_pane` with a `board:<captain>` key.
+31. The board-unparsable card offers A `Inspect it` (recommended) and B `Leave it`, and its question states that the daemon keeps checking, as wording only, because R-STATE-050 removed stored silent defaults.
+32. Draft, pending an owner ruling: detected persistent agents are reported and not written to the map, so a role-free entry never exists; this departs from R-FLEET-172, R-FLEET-173, and R-FLEET-175, which stay unchanged until the owner rules.
+33. The setup check exits 1 for remaining steps and for a failed check, and 10 with `work_root_not_found` for no work root.
+34. `fleet-monitor-policy prompt [KEY]` is a read-only listing of the effective prompt text and its source.
+35. `urgent_push` is a command line run without a shell; `hygiene` holds `branch_cap` and `worktree_cap`; a duty item allows no extra key; and the captain keys required are `name` and `work_area`.
+36. The operator-only budget keys are `budget.small_adjustment_max_percent` and every pool entry key (`name`, `money`, `meter`, `allowance`, `fleet_override`); the pace percentages and `budget.quiet_hours` are not.
+37. The seat watcher's command is `seat_watch.py --fleet FLEET [--lease-minutes N]` with fixed intervals.
+    Only the daemon writes `watch.state` and `watch.misses`, `seat_gone` carries `reason`, and the seat-watch service log events are a closed list.
+    `normalize` takes its screen, process, and task inputs in `overrides`, and `identity_invalid` exits 2.
+    The `prompt` keys are `header`, five pointer keys, and `no_idle_violation`, with the built-in texts in the daemon code and their wording still to be quoted from it.
 
 ## Carried Material
 
@@ -72,3 +85,37 @@ These choices fill a gap that the requirements leave, and each can change withou
 2. The backend capacity requirements moved into their own document to keep the agent fleet requirements within the document length limit.
    No id changed.
 3. R-FLEET-118 is a removed requirement that keeps its number, so no specification traces to it, and the not-carried requirements of [Moved Requirements](../requirements/moved-requirements.md) are traced in [Moved Specifications](moved-specifications.md).
+
+## Agent Fleet Tool Inventory
+
+Traces To: R-FLEET-130
+
+This is a snapshot of the scripts that the agent-fleet specifications define, and which origin branches hold them, taken on 2026-12-27.
+The branch `feat/agent-fleet-daemon-extras` does not exist on origin, so nothing is marked for it.
+The abbreviations are `fleet` for `feat/agent-fleet`, `state` for `feat/agent-fleet-state`, and `budget` for `feat/agent-fleet-budget`.
+Every script is under `skills/agent-fleet/scripts/` unless it says otherwise.
+
+These scripts are present.
+
+- `agent_mail.py`, with its library `mail.py` and the `mail` shim: [Agent Mail](agent-mail.md); on fleet, state, and budget.
+- `event_log.py`: [File Formats](file-formats-agent-fleet.md#event-log) and [Agent Fleet](agent-fleet.md); on fleet, state, and budget.
+- `fleet_agents.py`: [Fleet Configuration](fleet-config.md); on fleet, state, and budget.
+- `fleet_monitor.py`, the daemon: [Agent Fleet](agent-fleet.md); on state and budget.
+- `meter_reader.py`: [Agent Fleet](agent-fleet.md#meter-reader); on state and budget.
+- `fleet_budget.py`: [Fleet Budget](fleet-budget.md); on state and budget.
+- `fleet_notify.py`: [Fleet Notifications](fleet-notifications.md); on budget only.
+
+These scripts are missing from every branch.
+
+- `fleet_monitor_policy.py`, the policy tool with its `set`, `check`, `watch`, and `notional-gate` commands: [Agent Fleet](agent-fleet.md).
+  The notional gate's command line lives here as `fleet-monitor-policy notional-gate`, and the module `notional_gate.py` of the package `agent_fleet_skill` has the gate's logic on state and budget, but no script calls it.
+- `seat_watch.py`, the seat watcher: [Agent Fleet](agent-fleet.md#fleet-monitor-daemon).
+- `fleet_monitor_watchdog.py`, the outside watchdog: [Agent Fleet](agent-fleet.md).
+- `fleet_setup_check.py`, including the finding for a pool with no running watch timer (R-FLEET-193): [Fleet Setup Check](fleet-setup-check.md).
+- `kickoff.py`: [Agent Fleet](agent-fleet.md).
+- `fleet_backends.py`: [Backend Capacity](backend-capacity.md).
+- `fleet_meta.py` and `repo_hygiene.py`: [Meta Repositories](meta-repos.md).
+- `fleet_search.py`: [Fleet Search](fleet-search.md).
+- `skills_sync.py` and `fleet_unit_move.py`: [Moved Specifications](moved-specifications.md).
+
+The scripts of the other skills, `herdr_send.py`, `todos.py`, `decision_log.py`, `work_log.py`, and `refresh_timezone_codes.py`, belong to their own skills and branches and are not in this list.

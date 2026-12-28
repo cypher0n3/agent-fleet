@@ -297,9 +297,9 @@ Register the raw named Herdr rows before the agent check filters panes that have
 Reject an unsafe persistent name, a missing Herdr kind, or detected names differing only in case before writing, including ephemeral names.
 A name matching an existing key case-insensitively keeps that entry and its spelling unchanged.
 
-For each new persistent name, preserve its Herdr spelling as the map key, copy its kind, set `lifetime: persistent`, and supply `purpose: "Detected <kind> agent."` to satisfy the required purpose field.
-Do not assign a role.
-The setup check reports the missing role with a question until the user sets it.
+Draft, pending an owner ruling, because it departs from R-FLEET-172, R-FLEET-173, and R-FLEET-175: a detected persistent name is not written to the map, because an entry with no `role` makes a map of only such entries an old format (Q-ROLES), and no role is guessed.
+The tool instead reports each such name, with its Herdr spelling, kind, pane, and workspace, so the setup check can raise a `missing` item with the step `entry add NAME --role ROLE --purpose TEXT --tui TUI`, and the entry is written when the operator gives the role.
+Nothing about an ephemeral name is reported or stored.
 
 The shared registration helper writes only the existing selected configuration; with no selected file, it creates neither a configuration nor agent paths.
 Lock that file, reload its latest contents, check names and schema, and validate lane semantics and each new agent's planned paths before writing.
@@ -307,7 +307,7 @@ A detected name that clashes with a lane is refused without changing the map or 
 When planning additions before homes exist, use absent peers' declared lanes for grouping and clashes; compare a declared lane to a folder only when that home exists.
 A missing configured root is allowed while planning new known-agent paths; an existing non-directory or unreadable root remains an error.
 For `fleets.yaml`, change only the selected fleet mapping and keep the other fleets intact.
-Report a note record of code `created`, naming the agent, for each new entry, then complete its paths through [Missing Inboxes](#missing-inboxes).
+The `entry add` that follows reports its own `created` note and completes the new entry's paths through [Missing Inboxes](#missing-inboxes).
 Setup dry runs write nothing and report a note record of code `would_create`, naming the agent.
 
 ## Schema File
@@ -413,6 +413,8 @@ A definition holds these keys.
 - `naming`: mapping with `command`, the text that names the session, with the placeholder `{name}`, such as `/name {name}`, and optionally `confirm`, a regular expression of the line the TUI prints when it took the name.
   A TUI with no `naming` is named by `herdr agent rename` alone.
 - `quit`: string, the exit line that the relaunch types to end the TUI, such as `/quit` or `/exit`.
+- `quit_line`: optional mapping that says what the TUI prints when it ends, with `session`, a regular expression with the named group `id`, matched against the line the TUI prints after its exit and echoed command, which yields the session id for a relaunch (see [Relaunch Into the Configured Home](#relaunch-into-the-configured-home)), and `herdr`, a boolean, true by default, which says whether herdr's `agent_session` may be used for the session; `false` makes the quit line the only source.
+- `exit_prompt`: optional string, a regular expression over the visible screen that matches a prompt the TUI opens in answer to its exit command, as [A Prompt the Exit Opens](#a-prompt-the-exit-opens) defines.
 - `trust`: mapping with `step`, one of `none`, `prompt_per_folder`, and `trusted_workspaces`, which says how the TUI treats a new folder (see [The Trust Switch](#the-trust-switch)), and `record`, the path of the file where the TUI keeps its trust, with `~` for the user's home, and `form`, one of `claude_json`, `codex_toml`, `grok_toml`, `cursor_marker`, and `trusted_list`, which says how the proof and the grant read and write that file.
   A TUI with step `none` and no flag in `start_args` has no `record` and no `form`.
 - `verified`: boolean, true only after a live check on a fresh start and on a resume, and a TUI may be `true` only when its `stall_ignore` list is non-empty or a `stall_ignore_reason` says why none is needed.
@@ -600,7 +602,7 @@ An up relaunch takes herdr's agent_session when the kind trusts herdr and herdr 
   When the line is missing or does not parse, the seat's `session.state` is `unknown`, and the tool starts clean with the `clean_fallback` note.
   The note says the agent was down, names its pane, includes the pane's last lines, and names both `agent relaunch NAME --session ID` and `agent relaunch NAME --clean`.
   A kind whose `quit_line` sets `herdr: false` does not resume herdr's agent_session, including the session read after `--wait`.
-  Claude takes its session from `--session` or from that quit line.
+  Claude takes its session from `--session`, then from herdr's `agent_session` when herdr has one, and then from that quit line, because its definition does not set `quit_line.herdr` to `false`.
 
 A failed check exits nonzero and changes nothing (R-FLEET-134).
 All input goes through `herdr_send.py`.
@@ -784,7 +786,7 @@ The plan has these steps, in order; a step already in its end state is left out:
    An inbox field beside a renamed name that held the old inbox path is set to the new one.
 5. Rewrite the assignee and `claimed_by` of each open task and subtask on the board, as the lane conversion does.
 6. Move the agent's hang watch entry under each captain to the new name, and move a captain's own watch list to the new captain name, through the policy tool's watch edit.
-7. Append one event-log entry per step.
+7. Append one event-log entry per step: `agent_rename_move`, `agent_rename_map`, `agent_rename_policy`, `agent_rename_board`, and `agent_rename_watch`, as [Event Data Keys](file-formats-agent-fleet.md#event-data-keys) names their data.
 
 Output is a YAML mapping of `agent`, `new_name`, `dry_run`, `steps`, `relaunch`, and, for a kind whose `session_scope` is `start_folder`, `sessions`.
 `relaunch` is the command `fleet_agents.py agent launch NEW` that starts the agent in its new home.

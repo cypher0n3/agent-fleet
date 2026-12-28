@@ -143,6 +143,7 @@ When standard error is a terminal, the one-line error ends with `exit <code> (<r
 The classification of every error code follows R-OUT-022.
 An error code caused by bad input is retryable and carries its remedy, as `unknown_switch` does for a switch that a command which changes something does not declare (BR-02).
 The error code `template_unconfirmed` is retryable and exits `refused_retryable` (10), because a live check of the TUI clears it.
+The error code `identity_invalid`, raised for a fleet name or an agent name that is not valid, exits `usage_error` (2) in every tool, because the command line is wrong; it is not a refusal that a later call clears.
 The error code `field_conflict` is retryable and exits `refused_retryable` (10), because the operator or an agent can hand-edit the file to clear it.
 The permanent codes are those of an integrity failure, `old_format`, `unsupported_file`, `registry_unreadable`, and `config_fatal`, and those of a condition only the operator can clear, such as `lock_held` by a dead process and `force_required`, which waits for the operator's explicit approval and so exits with `approval_required` (BR-01).
 

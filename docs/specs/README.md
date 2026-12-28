@@ -22,7 +22,7 @@ The specifications are a draft for the owner's review until the owner approves t
 - [Old-Format Refusal](old-format-refusal.md): how an old file is told from a new one and refused.
 - [Safe-Send Behavior](safe-send.md): the checks, tiers, and saved messages of the send tool.
 - [Kept Behaviors](kept-behaviors.md): the behaviors that stay as they are.
-- [Agent Fleet Coordination](agent-fleet.md), [Fleet Configuration and Agent File Layout](fleet-config.md), [Backend Capacity](backend-capacity.md), [Fleet Budget](fleet-budget.md), [Fleet Notifications](fleet-notifications.md), [Fleet Search](fleet-search.md), [Fleet Rename](fleet-rename.md), and [Fleet Configuration Folder](config-paths.md): the carried fleet specifications.
+- [Agent Fleet Coordination](agent-fleet.md), [Policy Key Index](policy-key-index.md), [Fleet Configuration and Agent File Layout](fleet-config.md), [Backend Capacity](backend-capacity.md), [Fleet Budget](fleet-budget.md), [Fleet Notifications](fleet-notifications.md), [Fleet Search](fleet-search.md), [Fleet Rename](fleet-rename.md), and [Fleet Configuration Folder](config-paths.md): the carried fleet specifications.
 - [Agent Mail](agent-mail.md), [Fleet Roles](fleet-roles.md), [Armada](armada.md), [Envoy Agents](envoy-agents.md), [Fleet Setup Check](fleet-setup-check.md), and [Meta Repositories](meta-repos.md): the other carried fleet specifications.
 - [Tolerant CLI](cli-tolerance.md), [File Repair](file-repair.md), [YAML Subset and Schema Subset](yaml-lite.md): the carried shared-code specifications.
 - [Decision Log](decision-log.md), [Task Management](task-management.md), and [Work Log](work-log.md): the carried tool specifications.

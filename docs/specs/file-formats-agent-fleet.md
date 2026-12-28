@@ -26,14 +26,16 @@ The top-level keys are these.
 - `daemon`: `state` (see [Daemon Health](state-machines-agent-fleet.md#daemon-health)), `backoff_seconds`, and `since`.
   Owner: `fleet_monitor.py`.
 - `seats`: a map from `name@fleet` to the seat record below.
-  Owner: `seat_watch.py`, except the seat record's `session`, which `fleet_agents.py` owns because the launch and relaunch commands write it, and the fields `output_hash`, `since`, `pane`, and `watch`, which `fleet_monitor.py` owns because the daemon's stall hash and watch counter write them.
+  Owner: `seat_watch.py`, except the seat record's `session`, which `fleet_agents.py` owns because the launch and relaunch commands write it, and which it may create as a record holding only `state: unknown` and `session` when no seat record exists yet, because a launch or a relaunch can come before `seat_watch.py` has seen the seat, and the fields `output_hash`, `since`, `pane`, and `watch`, which `fleet_monitor.py` owns because the daemon's stall hash and watch counter write them.
+- `seat_anchor`: a map from an agent's name to its anchor, a record of `server_instance`, `pane_id`, `terminal_id`, `tui`, `cwd`, and `session`, the seat's identity for restoring its name, and an optional `unrestored` string holding the cause while the name is reported as not restored.
+  Owner: `fleet_monitor.py`, which alone creates, refreshes, and drops the entries, because the anchor belongs to the daemon's lookup; no seat record holds it, and the seat's owner, `seat_watch.py`, never writes it.
 - `captains`: a map from a captain's name to the captain record below.
   Owner: `fleet_monitor.py`.
 - `checks`: the no-idle checks, a map from `<scope>:<subject>` to the check record of [Captain No-Idle Check](state-machines-agent-fleet.md#captain-no-idle-check).
   Owner: `fleet_monitor.py`, except the four fields `state`, `outcome`, `flagged`, and `reset_outcome` of a check record, which `event_log.py` owns because its `ack` command writes them.
 - `wakes`: the uncertain wakes, a map from wake id to the record of [Uncertain Wake](state-machines-agent-fleet.md#uncertain-wake).
   Owner: `fleet_monitor.py`, except the record's `state` and `outcome` fields, which `event_log.py` owns because its `ack` command writes them.
-- `episodes`: the groups `hung_pane` and `missing_captain`, each a map from a name to the episode record of [Episodes](state-machines-agent-fleet.md#episodes).
+- `episodes`: the groups `hung_pane`, `missing_captain`, and `board_unparsable`, each a map from a name to the episode record of [Episodes](state-machines-agent-fleet.md#episodes).
   Owner: `fleet_monitor.py`.
 - `degraded`: the active degraded conditions, a map from `<component>.<condition>` to its record.
   Owner: `fleet_monitor.py` for the conditions of the component `fleet-monitor`, `seat_watch.py` for those of the component `seat-watch`, and `fleet_notify.py` for those of the component `notifier`.
@@ -57,7 +59,6 @@ The seat record holds the state of one watched seat (R-STATE-012) and the data t
 - `output_hash` and `since`: the hash of the seat's output and the time it was first seen.
 - `pane` and `tui`: the seat's herdr pane id and its TUI.
   The stall hash fields `output_hash`, `since`, and `pane`, and the whole `watch` record, are written by the daemon.
-- `anchor`: `server_instance`, `pane_id`, `terminal_id`, `tui`, `cwd`, and `session`, the seat's identity for restoring its name.
 - `session`: `state` (`known`, `pending`, or `unknown`) and `id`, the agent's last session id.
   This is the only stored record of an agent's session (R-STATE-057).
 - `watch`: `state` and `misses`, the one stored miss counter of the name (R-STATE-038).
@@ -120,6 +121,7 @@ wakes: {}
 episodes:
   hung_pane: {}
   missing_captain: {}
+  board_unparsable: {}
 degraded: {}
 notifications: {}
 readings: {}
@@ -152,7 +154,7 @@ The closed list is the key `event_names` of the data file `skills/agent-fleet-li
 The event names are these.
 
 - Budget: `meter`, `carried`, `jump`, `amount`, `amount_warn`, `amount_stop`, `spill`, `stop`, `breach`, `floor`, `early_reset`, `reset_usable`, `reset_expiring`, `window_drift`, `meter_up`, `meter_down`, `budget_add`, `meter_command`, `window_end`, `day_end`, `grant_start`, `notional_start`, `burn`, `budget_end`, and `budget_override`.
-- Agents lane and rename changes: `agent_lane_move`, `agent_lane_map`, `agent_lane_board`, `agent_lane_watch`, `agent_rename_move`, `agent_rename_map`, `agent_rename_policy`, `agent_rename_watch`, `agent_trust`, and `agent_entry_change`.
+- Agents lane and rename changes: `agent_lane_move`, `agent_lane_map`, `agent_lane_board`, `agent_lane_watch`, `agent_rename_move`, `agent_rename_map`, `agent_rename_policy`, `agent_rename_watch`, `agent_rename_board`, `agent_trust`, and `agent_entry_change`.
 - Backends: `backend_add`, `backend_set`, `backend_unset`, `backend_remove`, `backend_limit_set`, `backend_limit_move`, `backend_limit_remove`, and `over_allocation`.
 - Agents and seats: `agent_launch`, `agent_relaunch`, `agent_stop`, `seat_new`, `seat_gone`, `watch_miss`, `watch_drop`, and `watch_drop_failed`.
 - Wakes and checks: `miss`, `checked`, `review_wake`, `review_retry`, `ack`, `wake_read`, `wake_delayed`, and `backend_check`.
@@ -193,13 +195,14 @@ The events that another specification already describes keep their keys there: t
 These are the keys of the rest.
 
 - `agent_lane_move`, `agent_lane_map`, `agent_lane_board`, and `agent_lane_watch`: `agent` (an address), `old` and `new` (the lane names, null for none).
-- `agent_rename_move`, `agent_rename_map`, `agent_rename_policy`, and `agent_rename_watch`: `old` and `new` (the names), and `count` (how many places that step changed).
+- `agent_rename_move`, `agent_rename_map`, `agent_rename_board`, `agent_rename_policy`, and `agent_rename_watch`: `old` and `new` (the names), and `count` (how many places that step changed).
 - `agent_entry_change`: `agent`, `key`, `old`, and `new`.
 - `backend_add` and `backend_remove`: `backend` (the registry name) and `type`.
 - `backend_set` and `backend_unset`: `backend`, `field`, `old`, and `new`.
 - `backend_limit_set`, `backend_limit_move`, and `backend_limit_remove`: `backend`, `fleet`, `old`, and `new` (the limits, null for none).
 - `agent_launch`, `agent_relaunch`, and `agent_stop`: the relaunch event record of [Agent Life Cycle](state-machines-agent-fleet.md#agent-life-cycle), that is `action`, `outcome`, `session_kind`, `old_session`, `new_session`, `pane`, and `step`.
-- `seat_new` and `seat_gone`: `agent` and `pane`.
+- `seat_new`: `agent` and `pane`.
+- `seat_gone`: `agent`, `pane`, and `reason`, one of `closed`, `exited`, `released`, `pane_vanished`, or `missing`.
 - `watch_miss` and `watch_drop`: `agent` and `misses`, and `watch_drop_failed` adds `error`.
 - `alert_opened`: `alert` (the alert id), `class`, and `subject`; `alert_closed`: `alert`, `class`, and `reason`.
 - `ack`: `wake_id` and optionally `outcome`, as below.
@@ -214,7 +217,7 @@ Traces To: R-FMT-005, R-FMT-006, R-OUT-009, R-FMT-024
 The wake log, `wake_log.yaml`, kind `agent-fleet-wake-log`, holds one entry for each captain assessment, appended in time order under an `entries` list.
 An entry holds `at`, `captain`, `decision` (`wake`, `skip`, or `error`), and `result`, the tick result.
 For a skip or an error, it holds `reason`, a record of `code`, `subject`, and `detail`, and when a remedy exists it holds `remedy`, a separate record of `code` and `command`.
-It also holds `reasons`, `warnings`, and `alarm`, as records (P-01), and a `send` record with `wake_id`, which is absent when the send was refused before the wake was composed, and `outcome`, `reason`, `exit_code`, `retryable`, and `stop`, and `focused` for information only.
+It also holds `reasons`, `warnings`, and `alarm`, as records (P-01), `delivery_form` (`inline` or `file`) and `wake_file` (file delivery only) as entry fields, and a `send` record with `wake_id`, which is absent when the send was refused before the wake was composed, and `outcome`, `reason`, `exit_code`, `retryable`, and `stop`, and `focused` for information only.
 The codes and record shapes are in [Skip Codes](state-machines-agent-fleet.md#skip-codes) and [Wake Log Warnings and Alarms](state-machines-agent-fleet.md#wake-log-warnings-and-alarms).
 Every other field keeps its name and meaning.
 
@@ -353,7 +356,7 @@ captains:
     - pane: "w1:p4"
 ```
 
-The only writer is `fleet-monitor-policy watch add CAPTAIN NAME_OR_PANE`, `watch remove CAPTAIN NAME_OR_PANE`, and `watch show`, which take the shared lock, write a temporary file and rename it into place, copy the old file to `hang_watch.yaml.bak-<timestamp>-<tag>`, validate the result, and keep the last `backups.keep` backups, 10 by default.
+The only writer is `fleet-monitor-policy watch add CAPTAIN ENTRY`, `watch remove CAPTAIN ENTRY`, and `watch show`, each taking `--fleet FLEET`, where `ENTRY` is a herdr name or `pane:<id>`, and which take the shared lock, write a temporary file and rename it into place, copy the old file to `hang_watch.yaml.bak-<timestamp>-<tag>`, validate the result, and keep the last `backups.keep` backups, 10 by default.
 A `pane` entry has no herdr name, so the daemon looks it up in the live listing by its pane id, and its miss counter is in the seat record keyed `pane:<id>@<fleet>`.
 A missing pane is flagged and dropped like a missing name, with the subject `pane:<id>`.
 When the pane later has a herdr name, the daemon replaces the `pane` record with a `name` record through the writer.
