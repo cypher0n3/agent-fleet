@@ -68,7 +68,8 @@ The captain record holds the state of one captain the monitor wakes (R-STATE-013
 - `state`: the result of the last tick, one of the [wake cycle](state-machines-agent-fleet.md#captain-wake-cycle) results.
 - `backoff`, `pacing`, `hold`, and `dispatch`, as [Per-Captain Wake Record](state-machines-agent-fleet.md#per-captain-wake-record) lists.
 - `routine_duties`: `state` and `last_wake_at`.
-- `cadence`: `duty_at` and `hang_at`, the times of the last delivered duty and hang wakes.
+- `cadence`: `hang_at`, the time of the last delivered hang wake.
+- `duty_wakes`: a map from a duty name to a record of `last_wake_at`, the time of the last delivered wake of that duty.
 - `stuck`: `state`, `draft_hash`, `ticks`, and `card_key`.
 
 The reading record of a pool holds `latest`, the newest reading, `latest_ok`, the newest readable reading, `latest_live`, the newest reading that was not a dry run, `latest_settled`, the newest readable reading of a window that was not pending, `last_no_drift`, the newest reading whose window drift was `none`, `day_start`, the first reading of the local day, and `recent`, a list of the readings whose value changed in the last 24 hours, oldest first.
