@@ -43,18 +43,19 @@ def _object(properties: dict, required: tuple[str, ...] = ()) -> dict:
 
 
 _AGENT = {**_object({
-    "purpose": _STR, "tui": _STR, "model": _STR, "effort": _STR, "backend": _ANY, "captain": _STR,
+    "purpose": {"type": "string", "maxLength": 300}, "tui": _STR, "model": _STR, "effort": _STR,
+    "backend": _ANY, "captain": _STR,
     "args": {"type": "array", "items": _STR}, "lane": _STR, "lifetime": {"enum": ["persistent", "on-call"]},
     "role": _STR, "specializations": _ANY, "seat_dir": _STR, "type": _STR}, ("purpose", "tui")),
           "x-key-aliases": {"kind": "tui"}}
-CONFIG_NODE = _object({
+CONFIG_NODE = {**_object({
     "root": _STR, "layout": _object({"agents_file": _STR, "inbox": _STR}),
-    "kinds": {"type": "object", "additionalProperties": _ANY}, "roles": _ANY, "fleet": _STR, "setup": _ANY,
+    "tuis": {"type": "object", "additionalProperties": _ANY}, "roles": _ANY, "fleet": _STR, "setup": _ANY,
     "agents": {"type": "object", "additionalProperties": _AGENT}, "relays": _ANY, "routine_work": _ANY,
     "meta": _object({"path": _STR, "worktree_layout": {"enum": ["child-worktrees-in-meta", "siblings"]},
                      "pin_owner": _ANY, "owner_questions": _ANY, "gates": _ANY}, ("path",)),
     "mail": _object({"drain_limit": {"type": "integer"}}), "work_log": _object({"root": _STR}),
-    "agent_types": _object({"source": _STR})})
+    "agent_types": _object({"source": _STR})}), "x-key-aliases": {"kinds": "tuis"}}
 FLEET_SCHEMA = schema_for("agent-fleet-config", CONFIG_NODE)
 FLEETS_SCHEMA = schema_for("agent-fleet-config", _object(
     {"fleets": {"type": "object", "additionalProperties": CONFIG_NODE}}, ("fleets",)))
@@ -143,9 +144,9 @@ class FleetConfig:
         return self.body.get("agents", {})
 
     @property
-    def kinds(self) -> dict:
-        """The configured agent kinds, to be merged over the built-in ones."""
-        return self.body.get("kinds", {})
+    def tuis(self) -> dict:
+        """The configured TUIs, to be merged over the built-in ones."""
+        return self.body.get("tuis", {})
 
     def value(self, dotted: str, default: object = None) -> object:
         """Return the value of a dotted key such as `work_log.root`, or `default` when it is not set."""

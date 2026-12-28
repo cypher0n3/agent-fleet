@@ -173,6 +173,8 @@ class RefSiblingTests(unittest.TestCase):
         document = {}
         notes = file_repair.repair_document(schema, document)
         self.assertEqual(document, {"owner": None, "count": 0})
+        self.assertEqual(notes[0]["to"], None)
+        self.assertIn("to", notes[0])
         self.assertEqual([(n["step"], n["switch"]) for n in notes],
                          [("default_filled", "$.owner"), ("default_filled", "$.count")])
 
