@@ -16,7 +16,7 @@ Traces To: R-BUD-001
 `skills/agent-fleet/scripts/fleet_budget.py` (`fleet-budget`) is the one budget tool.
 Subcommands: `add TYPE POOL [VALUE]`, `end ID`, `list [--all|--full]`, `check-in`, `watch [--dry-run]`, `window POOL`, and `hints POOL`.
 `list` prints the active records under `records`; `--all` or `--full` prints the whole history.
-Every subcommand takes `--fleet NAME`, the quartermaster's fleet, defaulting to `$FLEET_MONITOR_FLEET`.
+Every subcommand derives the quartermaster's fleet from `$FLEET_MONITOR_FLEET` and takes no fleet switch.
 Every budget event goes to the quartermaster's event log as an audit trail only; no tool reads a value back from it, so a log rotation carries no budget line forward and changes no decision.
 Pools are declared once, in the quartermaster's policy.
 Three host-wide files live in the quartermaster's state folder (default `~/.local/state/quartermaster/`): `budget-records.yaml` (written only by `add` and `end`), `budget-watch.yaml` (written only by `watch`), and `budget-watch.lock`.
@@ -350,7 +350,7 @@ The mutating commands are these.
 - `limit NAME --move N --from F --to F --ruling` (atomic, total unchanged; refused when the source fleet has no limit or one below N).
 - `remove NAME [--ruling]` (refused while an agent entry names it, listing the agents).
 Each mutation validates before an atomic locked write, keeps comments and untouched keys, leaves the registry untouched when invalid, and logs an event (`backend_add`, `backend_set`, `backend_unset`, `backend_remove`, `backend_limit_set`, `backend_limit_move`, `backend_limit_remove`, with old and new values and any `ruling`, never the endpoint) to the `--fleet` fleet's log, else the first fleet with an admiral or quartermaster.
-Without `--fleet` or `--registry`, a mutation resolves every configured fleet's registry path: an invalid policy gives exit 16 naming the fleet, differing paths give exit 10 listing each and asking for `--fleet` or `--registry`; one path is used, and with no fleet the host default.
+Without a derived fleet or `--registry`, a mutation resolves every configured fleet's registry path: an invalid policy gives exit 16 naming the fleet, differing paths give exit 10 listing each and asking for `--registry` or `FLEET_MONITOR_FLEET`; one path is used, and with no fleet the host default.
 Read commands never refuse for that: differing paths are read per file with a `registry` tag, an invalid policy gives `unknown` values and a `warnings` record naming the fleet and its error, and `validate` reports both and exits 1 (`general_error`); an explicit `--registry` read keeps plain output with no tags or warnings, and a placement failure adds `seats_not_placed` with its reason.
 `validate` checks the schema and every configured fleet's agent entries for unknown backend names; every command except `add`, `list`, `validate`, and `usage` refuses an unknown backend name and lists the known ones.
 Caller guard (`HERDR_PANE_ID` against live herdr state; unset or empty is the outside operator): outside herdr is the operator and allowed; otherwise the caller's pane must be the host's quartermaster role holder (the admiral, or the configured quartermaster); any other caller is refused `backend registry changes belong to the admiral or configured quartermaster (<name>)`.

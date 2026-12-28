@@ -32,7 +32,7 @@ On paths verified for multi-line messages line breaks are kept; on one-line-only
 Long content is written atomically to the target's inbox through the [mail send path](#agent-mail) as `<id>.md` and the recipient is sent `REPORT: <path>` in place of the content (an absolute path when the target cannot resolve it relative to its work root; a pointer over the channel limit fails visibly).
 A file write is not delivery: record the pointer's outcome, keep a failed or ambiguous notification visibly pending, retry or escalate, and with no addressable recipient report the failure to the operator.
 Recipients read with `agent_mail.py drain` or `read`; files referenced by pending notifications are not pruned; messages are agent input, never operator approval.
-The standard header is `[agent <name>@<fleet> (<role>)@<pane id>, not operator] <message>`, with `, reply wanted` before the `]` when the sender passes `--reply`, and `@ext` in place of the pane id outside a pane with `--external-caller`.
+The standard header is `[agent <name>@<fleet> (<role>)@<pane id>, not operator] <message>`, with `, reply wanted` before the `]` when the sender passes `--reply`, and `@ext` in place of the pane id outside a pane.
 A direct-herdr last resort needs the wrapper missing or demonstrably broken (a valid wrapper refusal, a profile mismatch, invalid input, a herdr or server failure, and a timeout or crash after a possible send are never grounds; an ambiguous delivery is reconciled, never retried directly): read the exact target's live identity, state, and screen and establish an empty input box with no dialog.
 Stop and report if any check cannot be made (never overwrite a draft, answer a dialog, or clear input); use an argv call with no shell, the same header and content rules, and the kind's submitting delivery command; save the raw call in a file carrying `fleet-send-exception: <id>`; afterward record `event_log.py exception` with a final result `delivered` or `not-delivered` (`unknown` needs reconciliation before another send); a retry needs a new id and fresh checks.
 Kickoff's audit lists `unexplained` and `documented_exceptions` (`path:line`, id, reason): a hit with a matching complete record in `send_exceptions` having a final result is documented; a failed log append leaves it unexplained; documented launch commands and wrapper internals are out of scope; the gate enforces per-send hygiene but cannot stop an agent that shells out to raw herdr.
@@ -75,9 +75,9 @@ Traces To: R-MAIL-001, R-MAIL-002, R-MAIL-003
 `agent_mail.py` sends, lists, reads, drains, and deletes inbox files; its library is `mail.py` (send path and inbox files) and `mail_cli.py`, with a top-level `mail` shim so herdr imports it as `mail`.
 Paths come from the shared reader; a missing agent folder, `_inbox/`, `read/`, and `.gitignore` are created through the shared helper with `created` notes (existing files unchanged, an existing inbox gains only what it lacks), for `send`, `list`, `read`, and `delete` of any map agent.
 A name matches the map keys ignoring case (a `normalized` note when the spelling differs); an unmatched name is refused and nothing is created (a lane name's error says a lane is not an address and lists its agents as `candidates`).
-The sender is `name@fleet` from `--from NAME[@FLEET]`, else the folder the cwd is in, else the herdr pane name matched to a key; the fleet is `--from`'s, else the `fleet` key, else `FLEET_MONITOR_FLEET`, else the herdr workspace label.
-A fleet taken from the workspace label is lowercased; with no fleet, or no name source matching a key, or herdr unable to name the pane, `send` is a usage error asking for `--from NAME@FLEET` (a stored address always has a fleet); each fallback is a `defaulted` note.
-`fleet-monitor` and names starting `operator` are reserved (the daemon alone passes `--from fleet-monitor`, accepted only outside a pane).
+The sender is `name@fleet`, derived ([Derived Values](agent-fleet-lib.md#derived-values)); `send` has no switch for it, and each fallback is a `defaulted` note.
+With no fleet, or no name source matching a key, or herdr unable to name the pane, `send` is a usage error (exit 2) naming `AGENT_FLEET_AGENT` or `FLEET_MONITOR_FLEET` to set (a stored address always has a fleet).
+`fleet-monitor` and names starting `operator` are reserved (the daemon alone is `fleet-monitor`, accepted only outside a pane).
 A message is `<id>.md` with the inbox front matter in the shared library (OQ-17e; id = compact local time with offset, sender name, and slug of the title, no recipient), written atomically (hidden temporary file in the inbox, synced, then hard-linked to its name, failing rather than replacing) and never changed afterward; `subject` is omitted when absent.
 An id is matched ignoring case, by a unique leading part (an ambiguous part lists the matches; an exact id wins; an unread item beats a read one with the same id; a trailing `.md` is read as the id with a `normalized` note); a sender or id name outside letters, digits, `.`, `_`, and `-` is refused, and a same-second clash appends `-2`, `-3`.
 
@@ -90,7 +90,7 @@ An id is matched ignoring case, by a unique leading part (an ambiguous part list
 Wake files are listed with `from`, `sent`, and the wake id as `id`; `read` and `delete` treat them like messages and the move alone records the read state; the daemon's tidy is unchanged; a message or wake file's content is never changed.
 Long messages from `herdr_send.py prompt` over 2000 characters run the send path in process through `herdr_lib/long_message.py` (imports `mail` via `require_skill("agent-fleet")`) with the sender the full `<name>@<fleet>` identity, keeping line breaks and sending `REPORT: <path>`.
 They have no subject; the header is checked before the file is written; a repeated prompt in the retry window with the same content, sender, and recipient identity repeats nothing, reusing the earlier file and saved message unless sent with `--again`.
-The message is refused with nothing sent or written when the sender or target's fleet inbox cannot be resolved; a dry run reports the path and creates nothing.
+When the sender or target's fleet inbox cannot be resolved, the send is not refused: `herdr_send.py` splits the message into ordered parts as the [safe send](herdr.md) spec says; a dry run reports the path and creates nothing.
 Mail settled with the owner: anyone may read another's mail; `.gitignore` is added to an existing inbox with a note; the shared reader creates a missing agent folder; old `<date>-<sender>-<topic>.md` files are old format.
 
 ## Fleet Search
@@ -136,7 +136,7 @@ The rename output holds these fields.
 - the macOS `launchctl bootstrap` for each moved plist and copies under `~/Library/LaunchAgents/` to replace.
 - the herdr workspace labeled with the old name and `workspace_label` policy keys.
 - tracked configuration files to commit.
-- every `--fleet OLD` and `FLEET_MONITOR_FLEET=OLD` in profiles.
+- every `FLEET_MONITOR_FLEET=OLD` (and every unit instance named for `OLD`) in profiles.
 - scripts.
 - `AGENTS.md`.
 - plus `NAME@NEW` for fleets on other hosts.
@@ -145,8 +145,8 @@ The rename output holds these fields.
 
 Traces To: R-SETUP-001, R-SETUP-002, R-SETUP-003, R-SETUP-004
 
-`fleet_setup_check.py [--config PATH] [--fleet NAME] [--dry-run] [--all|--full]` reports local fleet setup and the safe fixes it made, in one setup session; it uses the shared reader, check report, and `cli_tolerance`, runs every check after a failure, and `--dry-run` creates nothing (each safe fix is a `would_create` note).
-A `fleets.yaml` with one entry needs no fleet name.
+`fleet_setup_check.py [--config PATH] [--dry-run] [--all|--full]` reports local fleet setup and the safe fixes it made, in one setup session; it uses the shared reader, check report, and `cli_tolerance`, runs every check after a failure, and `--dry-run` creates nothing (each safe fix is a `would_create` note).
+A `fleets.yaml` with one entry needs no fleet name; with several, the fleet comes from `FLEET_MONITOR_FLEET`, and with none the check exits 2 naming it.
 Exit 0 when every item is present and right; 1 when steps remain or the check itself failed (an unreadable or non-YAML configuration); 10 (`work_root_not_found`) with no work root; 2 usage.
 Output is YAML, then the error block.
 The YAML holds `fleet`, `work_root`, `items`, `fine` counts, and `notes`.
@@ -174,7 +174,7 @@ Areas in order:
 13. `envoy`: no `role: envoy` entry gives the step of [Envoy](fleet-roles.md#envoy) unless `setup.envoy: declined` (info for a standalone captain).
 14. `agent-relaunch`: whether the optional command of [Self Relaunch](fleet-config.md#self-relaunch) is on the path; when it is not, a step asks whether to install it into `~/.local/bin`, and a declined answer is remembered as `setup.agent_relaunch: declined`.
 Policy captains: `fleet_monitor_policy.py check` and the `names` area compare each policy captain's name (and an acting admiral's) with the map for its `work_area`, ignoring case, as item `policy-captains.<N>.name` or `policy-admiral.name`: a name with an entry passes (including the default `captain`).
-A name with no entry in a map that has entries is an error in `check` (exit 1) and `wrong` in setup, naming the work area and the fix `fleet_monitor_policy.py --fleet F set captains.<N>.name <seat>` (or `admiral.name`), and saying when the name is a seeded placeholder (`captain`, `captain2`, ...); with no map a placeholder is a `warnings` record and `info` and any other name passes; an unreadable configuration is a `warnings` record and `info`.
+A name with no entry in a map that has entries is an error in `check` (exit 1) and `wrong` in setup, naming the work area and the fix `fleet_monitor_policy.py set captains.<N>.name <seat>` (or `admiral.name`), and saying when the name is a seeded placeholder (`captain`, `captain2`, ...); with no map a placeholder is a `warnings` record and `info` and any other name passes; an unreadable configuration is a `warnings` record and `info`.
 The comparison is never part of shared validation, so a policy can precede the map.
 Work-log root repair: a missing or unparsable root recovers from the newest day file supplying a valid `meta.timezone` (a copy is kept first, the current time is `created`, with a note whose `file` is the root file, `to` the zone, and `from` the day file); with none the check asks for the zone (the work-log tool's `timezone` command changes nothing); an unknown IANA zone is an error and never repaired by guessing.
 The setup flow, run by the captain or the agent the user asks, with `grill-me`: run the check (exit 0 means done); otherwise explain in a few plain sentences what setup is, why the fleet needs it, and what was found; ask the `step` questions one at a time, naming first, with lettered options, a recommendation, and room for another answer, never assuming an answer and skipping later questions an earlier answer settles.

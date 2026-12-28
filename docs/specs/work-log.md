@@ -21,9 +21,9 @@ Traces To: R-WL-002, R-WL-003
 
 - One YAML file per day, `<root>/YYYY-MM-<code>/YYYY-MM-DD.yaml`, dated in the root's time zone, with `<code>` the lowercase zone code.
   The tool creates folders and files, picks today's file, and never takes a file name; only `add-history` names a date.
-- The root is `--root PATH`, else `WORK_LOG_ROOT`, else `work_log.root` in the fleet configuration (absolute or starting `~/`, else `invalid_work_root`, exit 1), else `{root}/_data/worklog/` inside a fleet work root, else `work-log/` under `$XDG_DATA_HOME`.
-  A root set by flag, variable, or key is a root override.
-  `--fleet` or a non-empty `WORK_LOG_FLEET` is strict mode: with no work root and no override a command refuses `no_work_root` (exit 1).
+- The root is `WORK_LOG_ROOT`, else `work_log.root` in the fleet configuration (absolute or starting `~/`, else `invalid_work_root`, exit 1), else `{root}/_data/worklog/` inside a fleet work root, else `work-log/` under `$XDG_DATA_HOME`.
+  A root set by variable or key is a root override.
+  A non-empty `WORK_LOG_FLEET` is strict mode: with no work root and no override a command refuses `no_work_root` (exit 1).
 - Day file: kind `agent-fleet-work-log-day`, `meta` (`created`, `updated`, `last_entry`, an id counter from 0) and `entries`, oldest first.
   The file stores neither its date (its name) nor its zone (its folder suffix, Q-WLTZ); `meta.id` and `meta.timezone` are removed.
   A valid header that still holds them is a damaged file: `file_invalid`, exit 16.
@@ -68,21 +68,21 @@ Any agent may append, with `by` recording who.
 
 Traces To: R-WL-007, R-WL-008
 
-All commands take `--root`, `--config`, `--fleet`; there is no `init`.
+All commands take `--config`; there is no `init`.
 
-- `add TITLE --type TYPE [--body] [--task] [--repo NAME ...] [--ref REF ...] [--key] [--agent]` adds to today's file and prints the citation and `created: true`, or `created: false` with the existing citation for a repeated key or an entry in today's file with no key and equal `type`, `title`, `body`, `agent`, `task`, `repos`, `refs`.
+- `add TITLE --type TYPE [--body] [--task] [--repo NAME ...] [--ref REF ...] [--key]` adds (the `agent` is the derived caller) to today's file and prints the citation and `created: true`, or `created: false` with the existing citation for a repeated key or an entry in today's file with no key and equal `type`, `title`, `body`, `agent`, `task`, `repos`, `refs`.
 - `add-history DATE TITLE --type TYPE [--time HH:MM] [...]` (`DATE` and `--time` are read after stripping surrounding whitespace) takes every `add` switch and backfills a past day (backfill only; the help says so).
   `DATE` is `YYYY-MM-DD` (other text is a usage error); a date after today in the root zone is `date_in_future`; the entry goes into the file of `DATE` in the current zone's folder (created if absent), after existing entries with the next number; `created` is `DATE` at `--time` (24-hour, root zone) or midnight; `historical: true` and `recorded_at` now; a repeated-request match is only another historical entry.
-- `append ID --text TEXT [--type] [--agent]` adds to the entry's own file with the current time and prints the citation and `at`; `by` is `--agent` or the inferred agent, else a usage error; an append earlier than the last time is an error writing nothing.
+- `append ID --text TEXT [--type]` adds to the entry's own file with the current time and prints the citation and `at`; `by` is the derived caller, else a usage error naming `AGENT_FLEET_AGENT`; an append earlier than the last time is an error writing nothing.
 - `list` (default today; `--date`, or `--from DATE --to DATE` inclusive, `today` and `yesterday` accepted; `--from` alone ends today with a `defaulted` note; `--to` alone or `--date` with either is a usage error; a day with no file adds nothing): citation, `type`, `title`, `agent`, `task`, `created`, `changed_at`, appends as a count, `timezone`, and `historical` and `recorded_at` when historical.
   Filters `--agent`, `--task`, `--repo`, `--type`, `--append-type`, `--search` (the shared matcher), `--limit N` (newest).
 - `show ID [--date]`, and `export [--format markdown] [--date | --from --to] [filters]` (Markdown lists, one heading per entry, a `Historical: recorded <recorded_at>` line when historical).
 - `delete ID [ID ...] --force` removes entries; `delete --log [--date] --force` removes one day's file (today's, under its lock, without `--date`) but keeps its lock file and month folder; it leaves `last_entry` unchanged; an unknown ID deletes nothing.
   Without `--force` it refuses `force_required` (exit 17, `approval_required`) with the corrected command, to run only after the user approves; the tool never adds `--force` itself (the one exception to fixing clear intent).
 - `timezone [NAME --force]` as above.
-- Synonyms: `--dir` is `--root`; for `add`, `add-history`, `append`, `--kind` is `--type` (and for `list` `--append-kind` is `--append-type`); for `append`, `--message` and `--note` are `--text`; for `list` and `export`, `--query` is `--search`, `--since` is `--from`, `--until` is `--to`, `--day` is `--date`; for `show` and `delete`, `--day` is `--date`.
+- Synonyms: for `add`, `add-history`, `append`, `--kind` is `--type` (and for `list` `--append-kind` is `--append-type`); for `append`, `--message` and `--note` are `--text`; for `list` and `export`, `--query` is `--search`, `--since` is `--from`, `--until` is `--to`, `--day` is `--date`; for `show` and `delete`, `--day` is `--date`.
   Free-text switches: the title, `--body`, `--text`.
-  `--to` defaults to today in the root zone when `--from` is given; `agent` and `by` default from the agent home.
+  `--to` defaults to today in the root zone when `--from` is given; `agent` and `by` are the derived caller.
 - Output is one YAML document: one day prints `file` and `log` (the date), several days print `files`; `export` prints Markdown.
 
 ## Skill Instructions

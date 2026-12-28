@@ -69,7 +69,7 @@ Traces To: R-SEND-008, R-SEND-009
   A caller that a check refuses for an idle agent reports it and never bypasses the gate.
 - An identical `prompt` within 60 seconds returns the existing `message_id`; `--again` sends a new copy.
   Saved messages change only through `herdr_send.py`.
-- `pending list` shows saved and dead messages and sweeps old ones; `pending drop ID` and `pending drop --target T --all` cancel them (a bulk drop skips a message another caller is sending); `--from NAME` limits both to one sender (a bare name matches in the target's fleet).
+- `pending list` shows saved and dead messages and sweeps old ones; `pending drop ID` and `pending drop --target T --all` cancel them (a bulk drop skips a message another caller is sending); `--from NAME` filters both to one sender, which is a different party from the caller (a bare name matches in the target's fleet).
 - Saved messages keep the options a later attempt needs (`tui`, `disable_working`, `raw_fallback`).
 
 The deliverer sends a pane's saved messages oldest first with every check and the steer method on every attempt, and keeps no queue of its own.
@@ -85,16 +85,17 @@ The pending commands never require the caller to be inside herdr; the caller che
 Traces To: R-SEND-010, R-SEND-011, R-SEND-012
 
 - The header is `[agent <name>@<fleet> (<role>)@<pane>, not operator]`, with `, reply wanted` before the bracket under `--reply`.
-  The fleet is the configuration's `fleet`, else the selected fleet's name, else the lowercase workspace name.
-  `--from` defaults to the caller pane's configured agent name and workspace fleet.
-- A caller outside any pane (a service) uses `--external-caller --from NAME`, shown as `<name>@<fleet> (<role>)@ext`; the flag skips only the in-herdr check (the own-pane check does not apply to it; every other check and saved-message rule still does), and is a usage error when `HERDR_ENV=1` or `HERDR_PANE_ID` is set.
-  `fleet-monitor` is accepted only with `--external-caller`; `operator` and names beginning `operator` are refused for every sender; names compare ignoring case.
+  The sender name and fleet are derived ([Derived Values](agent-fleet-lib.md#derived-values)); the tool has no switch for either.
+- A caller outside any pane (a service) has no `HERDR_PANE_ID`, so the in-herdr check and the own-pane check do not apply to it, every other check and saved-message rule still does, and its header shows `<name>@<fleet> (<role>)@ext`.
+  The service's unit sets `AGENT_FLEET_AGENT` and `FLEET_MONITOR_FLEET`.
+  `fleet-monitor` is accepted only outside a pane; `operator` and names beginning `operator` are refused for every sender; names compare ignoring case.
 - A later message line that starts like the header is refused `header_lookalike` (usage error, exit 2, retryable: reword it or send one line).
 - `--no-header` takes exactly one slash command line (one trailing newline removed) starting `/`, a letter, then letters, digits, `_`, `:`, `.`, or `-`; anything else is a usage error.
   The arguments arrive unlabelled, so skill instructions tell the sender to keep instructions out of them.
-- An unnamed caller pane fails `caller_unnamed` with a remedy `command: [herdr, agent, rename, <pane id>, <name>]` (the name left to the caller).
-- A prompt over 2000 characters (measured on its delivery path after folding) is written as an inbox message through the agent-fleet mail module (`require_skill("agent-fleet")`) with no subject, and `REPORT: <path>` is sent instead; a repeat within 60 seconds with the same content, sender, and recipient reuses the earlier file and saved message (a digest keeps the check).
-  It is refused with nothing sent or written when the sender or recipient cannot be resolved or the mail skill is missing; a dry run reports the would-be path.
+- A caller pane with no name from any source fails `caller_unnamed` (exit 2) naming `AGENT_FLEET_AGENT` to set, with a second remedy `command: [herdr, agent, rename, <pane id>, <name>]` (the name left to the caller).
+- A prompt over 2000 characters (measured on its delivery path after folding) is delivered in the same call: it is written as an inbox message through the agent-fleet mail module (`require_skill("agent-fleet")`) with no subject, and `REPORT: <path>` is sent instead; a repeat within 60 seconds with the same content, sender, and recipient reuses the earlier file and saved message (a digest keeps the check).
+  When the sender or recipient inbox cannot be resolved or the mail skill is missing, the message is instead split at line or word breaks into ordered parts of at most 2000 characters each, labelled `(part N of M)`, sent in order to the same target through the saved-message queue with a `split_message` note naming the count and why the inbox route was not used; a dry run reports the would-be path or the part count.
+  Nothing is sent when the target itself cannot be resolved.
 
 ## Send Outcomes
 
@@ -156,6 +157,6 @@ The log `deliverer.yaml` (kind `agent-fleet-deliverer-log`, one file for every p
 
 Traces To: R-SEND-016
 
-Synonyms: for `check`, `prompt`, `run`, `--profile` is `--tui`; for `prompt` and `run`, `--message` and `--msg` are `--text`, `--text-file` is `--file`; for `check` and `prompt`, `--kind` and `--expect-kind` are `--expect-tui`, `--timeout` is `--wait`; for `prompt`, `pending list`, `pending drop`, `--sender` and `--name` are `--from`.
-`--from-role` and `--role` are removed and are usage errors.
+Synonyms: for `check`, `prompt`, `run`, `--profile` is `--tui`; for `prompt` and `run`, `--message` and `--msg` are `--text`, `--text-file` is `--file`; for `check` and `prompt`, `--kind` and `--expect-kind` are `--expect-tui`, `--timeout` is `--wait`.
+The send tools have no `--from-role`, `--role`, `--external-caller`, or sender switch; the sender is derived.
 `-` reads standard input as a positional.

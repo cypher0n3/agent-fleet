@@ -129,7 +129,7 @@ When standard error is a terminal, a failed command also prints `Error: <message
 A tool writes no banner, colour, or progress except to a terminal; the tools write none.
 
 Notes record every value the tool defaulted, normalized, folded, repaired, or created: `code`, `switch` or `file`, `from`, `to`, and for repairs `step`.
-Note codes: `defaulted`, `normalized`, `folded_breaks`, `repaired`, `would_repair`, `saved_original`, `created`, `would_create`, `dropped`, `ignored`, `skipped_locked`, `no_captains`, `claim_skipped_no_fleet`, `clean_fallback`, `unknown_key_stripped`, `source_ignored` (an invalid setting fell back to its default), `output_not_saved` (long output could not be saved and was printed whole), `field_conflict`, `returned_existing`.
+Note codes: `defaulted`, `normalized`, `folded_breaks`, `repaired`, `would_repair`, `saved_original`, `created`, `would_create`, `dropped`, `ignored`, `skipped_locked`, `no_captains`, `claim_skipped_no_fleet`, `split_message`, `clean_fallback`, `unknown_key_stripped`, `source_ignored` (an invalid setting fell back to its default), `output_not_saved` (long output could not be saved and was printed whole), `field_conflict`, `returned_existing`.
 Notes ride in the document; nothing goes to standard error.
 
 Service logs: each line is one YAML flow mapping on one line with `component`, `event` (closed list of the tool), named fields, and optional `message`.
@@ -176,6 +176,35 @@ Finer detail stays in the error record's `code`.
 Error classification (OQ-05): an error from bad input is retryable and names the input and the remedy; permanent errors are integrity failures and conditions only the operator can clear (`old_format`, `unsupported_file`, `file_invalid`, `registry_unreadable`, `config_fatal`, `force_required`).
 A command that reads many files collects each refusal, reports what it read, and exits 11 when any file was old.
 A check command whose findings need attention exits 1 with the findings in the document and no error record.
+
+## One Call per Action
+
+Traces To: R-LIB-066
+
+One intended action is one call.
+A tool resolves what it can and refuses only a real contradiction or an integrity risk.
+What it resolves, each reported as a note: switch aliases and case, implied state changes, values the environment provides, defaults, and oversized input (a message over the inline limit is delivered in the same call, as an inbox file with a pointer or as ordered parts to the same target).
+A refusal that a corrected call from the same caller always clears is a defect in the tool, except where the check protects stored data or authority.
+The remaining refusals are listed in each tool's spec with the contradiction or risk they guard.
+
+## Derived Values
+
+Traces To: R-LIB-067
+
+A tool takes no switch for a value the environment provides.
+A timer, unit, or plain shell supplies the environment instead, such as `export HERDR_PANE_ID=...` or the fleet name; model-facing text never mentions these values.
+Each value comes from the first source below that has it, and a fallback is a `defaulted` note.
+
+- Caller pane: `HERDR_PANE_ID`; none means the caller is outside a pane (a service), shown as `@ext`.
+- Caller name: `AGENT_FLEET_AGENT`, else the agent home the working directory is in, else the herdr name of the caller's pane matched ignoring case to an `agents` key.
+- Fleet: `FLEET_MONITOR_FLEET`, else the `fleet` key of the loaded configuration, else the lowercased herdr workspace `label` of the caller's pane.
+- Work root: `AGENT_WORK_ROOT`, else found by walking up from the working directory.
+- Configuration file: `AGENT_FLEET_CONFIG`, else the discovered file (the `--config` switch stays, since it names a file and not the caller).
+- Caller session: the session id herdr reports for the caller's pane.
+- Work log root: `WORK_LOG_ROOT`, else `work_log.root` in the configuration, else the default under the work root.
+A unit sets `FLEET_MONITOR_FLEET` and `AGENT_FLEET_AGENT` in its environment; a systemd template unit uses its instance name for the fleet.
+When no source gives a value, the tool exits 2 with an error whose `subject` names the environment variable to set.
+A switch stays only where it names a different target the environment cannot know, such as the agent being launched, another agent's inbox, or a filter on other senders.
 
 ## Tolerant Input
 
@@ -353,11 +382,11 @@ Lock states: `free`, `held`, `stale` (sidecar mode only), `breaking`; transition
 Traces To: R-LIB-064
 
 A long-running tool picks up changes to its policy and configuration files without a restart.
-It checks each file's modification time and size once a second (the standard library has no portable file watch), and reloads once a changed file has stayed unchanged for one further check, so a burst of writes gives one reload.
+Just before any action would fire, such as each tick's decisions, a wake, or a send, the tool checks each file's modification time and size and reloads then if either changed.
+There is no timer and no quiet period.
 A reload reads and validates the whole new content first and applies it as one generation, so no reader sees a half-applied change.
 A file that fails validation changes nothing: the last good generation keeps running and the error is reported (a `degraded` condition and a log entry naming the file and the cause) until a later valid edit clears it.
 A setting that only takes effect at start (the schema marks it `restart_only`) is not applied; the tool reports it as pending a restart, naming the key, until the restart.
-The one-second check is not a policy key.
 
 ## State Machines
 

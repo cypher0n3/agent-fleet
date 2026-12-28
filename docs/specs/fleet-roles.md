@@ -95,15 +95,15 @@ An architect ruling made without an operator decision is recorded as a card's re
 
 Traces To: R-ROLE-009, R-ROLE-010
 
-- A fleet's name defaults to its herdr workspace name lowercased (a multi-workspace fleet takes the captain's workspace); the top-level `fleet` key overrides.
+- A fleet's name defaults to its herdr workspace `label` lowercased (a multi-workspace fleet takes the captain's workspace); the top-level `fleet` key overrides.
 - An identity is `<name>@<fleet>` stored lowercase (OQ-12); `@` is forbidden in agent and fleet names (setup replaces it with `_` and notes it); every agent in a fleet's map belongs to that fleet; a bare name works inside one fleet and `<name>@<fleet>` is required across fleets.
-- `herdr_send.py --from NAME[@FLEET]` names the sender: the `agents` map key as written plus the fleet.
-  Without `--from`, a caller inside a pane is its herdr pane name matched ignoring case to a key (the key's spelling is used) plus the fleet from the pane's workspace; `--external-caller` has no pane and needs `--from`.
-  `--from-role` and `--role` are removed (a usage error naming `--from`); `--sender` and `--name` resolve to `--from`.
+- `herdr_send.py` names the sender from [Derived Values](agent-fleet-lib.md#derived-values): the `agents` map key as written plus the fleet.
+  A caller inside a pane with no `AGENT_FLEET_AGENT` is its herdr pane name matched ignoring case to a key (the key's spelling is used) plus the fleet from the pane's workspace; a caller outside a pane sets `AGENT_FLEET_AGENT`.
+  `--from`, `--from-role`, `--role`, `--sender`, `--name`, and `--external-caller` do not exist on the send tools (a usage error naming `AGENT_FLEET_AGENT`).
 - The header is `[agent <name>@<fleet> (<role>)@<pane id>, not operator]` with `, reply wanted` before the `]` and `@ext` for the pane when external; the role comes from the map by name, never typed by the sender; a nonprintable role label is refused.
-- `fleet-monitor` is reserved and accepted for `--from` only with `--external-caller`; `operator` and any name starting with it are reserved for no sender; setup and the config check refuse map keys that are reserved; both compare ignoring case.
+- `fleet-monitor` is reserved and accepted as a sender only outside a pane; `operator` and any name starting with it are reserved for no sender; setup and the config check refuse map keys that are reserved; both compare ignoring case.
 - Saved messages store the sender name; `pending list` and `pending drop` take `--target` and `--from NAME`; a name-filtered drop grants nothing beyond `pending drop --target NAME --all`.
-- The daemon sends `--from fleet-monitor@<fleet> --external-caller` and drops with `--from fleet-monitor@<fleet>`.
+- The daemon's unit sets `AGENT_FLEET_AGENT=fleet-monitor` and `FLEET_MONITOR_FLEET`, and its drops filter with `--from fleet-monitor@<fleet>`.
 - A saved message that holds a role is an old format; `agent-fleet-migrate` moves such queued messages to `dead` (OQ-SKILL-MIGRATE).
 
 ## Channels

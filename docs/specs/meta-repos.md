@@ -29,7 +29,7 @@ The shared reader validates it, so every tool reports it the same way.
 
 Traces To: R-META-002
 
-`fleet_meta.py` follows the tolerant command-line rules and takes `--config` and `--fleet` on every subcommand: `inventory`, `hygiene`, `wt-add CHILD NAME BRANCH`, `evidence`, `landing`, `pin`, `check`, and `commit`.
+`fleet_meta.py` follows the tolerant command-line rules and takes `--config` on every subcommand and derives the fleet: `inventory`, `hygiene`, `wt-add CHILD NAME BRANCH`, `evidence`, `landing`, `pin`, `check`, and `commit`.
 Exit codes are the shared ones: 0 success (including `landing` `land` or `ready_to_pin`), 1 any finding or error (including `landing` `blocked`), 2 usage, 10 a refusal a corrected call or later state can clear (pin steps 1 to 4, a `wt-add` refusal, `landing` `hold`).
 
 ## Inventory

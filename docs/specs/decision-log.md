@@ -17,7 +17,7 @@ Traces To: R-DL-001, R-DL-002
 - The work root is `AGENT_WORK_ROOT` when set (it must hold the configured root directory, or a command that needs it fails; a command whose file `--file` or the variable names reads it unchecked), else the first directory at or above the current one that fleet discovery selects, else none.
 - Strict mode (`--strict` or a non-empty `DECISION_LOG_STRICT`) refuses the per-user fallback with `no_work_root` (exit 1); `--file` and the variable still work.
   The monitor and fleet agents run strict.
-- Every command accepts `--file`, `--config`, `--fleet`, and `--strict` before or after the command name, and prints `file` (the resolved path) and `log` (the identifier) first.
+- Every command accepts `--file`, `--config`, and `--strict` before or after the command name, and prints `file` (the resolved path) and `log` (the identifier) first.
   `init` creates missing parent directories and fails if the file exists (checked under the lock).
 - The log identifier is set at `init` (`--log-id`): lowercase letters, digits, `.`, `_`, `-`, starting with a letter or digit.
   The default is `quartermaster` for the per-user log; otherwise the fleet name (`FLEET_MONITOR_FLEET`), else the work root's folder name, else the file's folder name, lowercased with runs of other characters turned into `-` and edge `-._` stripped; an empty result asks for `--log-id`.
