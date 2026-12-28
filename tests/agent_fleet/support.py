@@ -48,6 +48,11 @@ agent_types:
 """
 
 
+def with_block(block, text=CONFIG):
+    """Return the configuration `text` with `block` (top-level keys) placed before `agent_types`, the schema's last."""
+    return text.replace("agent_types:", block + "agent_types:")
+
+
 class FakeHerdr:
     """A stand-in for the live herdr seam: a real one needs a server, so a test says what herdr answers."""
 

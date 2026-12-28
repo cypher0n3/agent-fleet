@@ -1,0 +1,37 @@
+# The standing rules kickoff prints (docs/specs/agent-fleet.md#kickoff-ritual), one step to an item.
+# The send rules are not copied here: they live in the fleet rules, and `fleet_rules` points to them.
+rules:
+  submitted_messages:
+    - Every message you send lands submitted, as your kind's delivery command sends it, so it shows in pane history.
+    - Never leave unsubmitted text in an input box.
+  todo_hygiene:
+    - Start a board task with `todos.py start ID` before you work on it; a task claimed by a peer is refused.
+    - Mark the task done, or blocked with its reason, as soon as that is true.
+    - Ask your captain about an unclear item instead of guessing at it.
+  reporting:
+    - Report back to your captain with artifact paths or commit hashes plus evidence, never a bare "done".
+  pane_send_gate:
+    - Send to another agent's pane only through `herdr_send.py`; its checks run on every send.
+    - Read the safe-send rules named in `fleet_rules` before you act on a refusal; no other way to send exists.
+  persistence:
+    - State lives in files, herdr, and git, not in your memory; run this script again after a compaction, a long idle period, or an approval dialog.
+    - No status mirror file exists; a second copy of state is a stale copy.
+  commit_style:
+    - Follow the commit rules of your instruction files.
+    - Add no trailer (co-author, session link, or generated-with notice) unless the owner authorizes it.
+    - Never force-push, and push only when your task says so.
+  gates:
+    - Run the gate your instruction files name, for a child repository its own gate, before every push.
+    - Never push while the gate is red, and never weaken the gate to get it green.
+  task_start_ritual:
+    - Run this script at the start of every task and after any compaction, instead of trusting memory.
+    - The first time you use the skill in a work area, run `fleet_setup_check.py` and follow its setup flow until it exits 0.
+    - Read the files of `kickoff.instructions` in order, skipping any that is missing; the later file wins a conflict.
+    - "Act on alarms before new work: agents blocked or of unknown status, unclear todo items, old unread reports, conflicts or unexpected changes in a repository, and, for a captain, an empty board while the fleet is idle."
+  captain_wake_discipline:
+    - Run `fleet_agents.py agent check` at kickoff and act on its differences.
+    - A wake ends with no action only after you mined the board, the markers, and the evergreen pool, decomposed gated parents, and dispatched what is ungated.
+    - Each item left over names a specific existing blocker; an item with no nameable blocker is dispatched now.
+    - Dispatch, queue, and refill within backend limits; ready work waiting for a thread is queued work, not idleness.
+    - Keep at least `evergreen.min_units` pool tasks open and unassigned, and give the top one to an idle eligible agent in the same wake.
+    - Never invent directed work; label speculative work as notional work.

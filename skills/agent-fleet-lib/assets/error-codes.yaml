@@ -44,6 +44,12 @@ codes:
   - code: card_unknown
     retryable: true
     exit: refused_retryable
+  - code: child_not_landed
+    retryable: true
+    exit: refused_retryable
+  - code: child_uninitialized
+    retryable: true
+    exit: general_error
   - code: claim_held
     retryable: true
     exit: refused_retryable
@@ -89,6 +95,12 @@ codes:
   - code: event_stream_error
     retryable: true
     exit: general_error
+  - code: evidence_mismatch
+    retryable: true
+    exit: refused_retryable
+  - code: evidence_missing
+    retryable: true
+    exit: refused_retryable
   - code: exit_failed
     retryable: true
     exit: target_not_ready
@@ -119,6 +131,12 @@ codes:
   - code: force_required
     retryable: false
     exit: approval_required
+  - code: gate_missing
+    retryable: true
+    exit: general_error
+  - code: git_failed
+    retryable: true
+    exit: general_error
   - code: header_lookalike
     retryable: true
     exit: usage_error
@@ -140,6 +158,9 @@ codes:
   - code: interrupted
     retryable: true
     exit: interrupted
+  - code: invalid_branch
+    retryable: true
+    exit: general_error
   - code: invalid_input
     retryable: true
     exit: general_error
@@ -165,6 +186,9 @@ codes:
     retryable: true
     exit: general_error
   - code: message_unknown
+    retryable: true
+    exit: refused_retryable
+  - code: meta_not_clean
     retryable: true
     exit: refused_retryable
   - code: meter_unreadable
@@ -218,6 +242,9 @@ codes:
   - code: not_offline
     retryable: true
     exit: target_not_ready
+  - code: not_pin_owner
+    retryable: true
+    exit: general_error
   - code: not_ready
     retryable: true
     exit: target_not_ready
@@ -347,6 +374,9 @@ codes:
   - code: typed_text
     retryable: true
     exit: refused_retryable
+  - code: unit_not_found
+    retryable: true
+    exit: general_error
   - code: unknown_ref_type
     retryable: true
     exit: refused_retryable
@@ -383,6 +413,9 @@ codes:
   - code: working
     retryable: true
     exit: target_not_ready
+  - code: worktree_refused
+    retryable: true
+    exit: general_error
   - code: wrong_kind
     retryable: true
     exit: general_error
