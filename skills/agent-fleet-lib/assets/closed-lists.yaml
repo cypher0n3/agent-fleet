@@ -13,6 +13,7 @@ kinds:
   - agent-fleet-backend-registry
   - agent-fleet-budget-watch
   - agent-fleet-todo
+  - agent-fleet-todo-settings
   - agent-fleet-decision-log
   - agent-fleet-work-log-root
   - agent-fleet-work-log-day
@@ -45,6 +46,10 @@ outcomes:
   - removed
   - unchanged
   - refused
+  - would_create
+  - would_update
+  - would_remove
+  - would_repair
 
 # Notes about a value the tool defaulted, corrected, repaired, or created (R-OUT-011).
 note_codes:
@@ -52,10 +57,12 @@ note_codes:
   - created
   - defaulted
   - dropped
+  - field_conflict
   - folded_breaks
   - normalized
   - output_not_saved
   - repaired
+  - saved_original
   - source_ignored
   - would_create
 
@@ -63,7 +70,10 @@ note_codes:
 repair_steps:
   - alias_dictionary
   - case_fold
+  - close_match
   - default_filled
+  - derived
+  - key_order
   - key_synonym
   - null_stripped
   - punctuation_strip

@@ -13,11 +13,14 @@ from dataclasses import dataclass
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
+from . import yaml_subset
+from .address import check_name, format_address, parse_address
 from .closed_lists import BUILTIN_TYPES, RESERVED_NAMES
 from .errors import FleetError, UsageError
+from .file_repair import repair_document
 from .input_repair import fold
+from .records import note
 
-NAME_PATTERN = re.compile(r"[a-z][a-z0-9_-]{0,31}")
 RECORD_KEYS = ("name", "fleet", "type", "tui")
 TUI_PATTERN = re.compile(r"[a-z][a-z0-9_-]{0,31}")
 # The schema of a stored identity record; a stored `kind` is a synonym of `tui` (owner ruling Q-KIND).
@@ -35,14 +38,44 @@ def definitions_folder(skills_root: Path, configured: str | None = None) -> Path
     return Path(configured) if configured else skills_root.parent / DEFAULT_SOURCE_FOLDER
 
 
-def definitions_source(folder: Path) -> TypeSource:
-    """Return a source that lists the agent types defined in `folder`, one per `<type>.md` file stem."""
+def _front_matter(path: Path) -> dict | None:
+    """Return the YAML front matter between the `---` lines at the top of a file, or None when it has none."""
+    lines = path.read_text(encoding="utf-8").splitlines()
+    if not lines or lines[0].strip() != "---":
+        return None
+    for end, line in enumerate(lines[1:], 1):
+        if line.strip() == "---":
+            try:
+                block = yaml_subset.loads("\n".join(lines[1:end]) + "\n")
+            except yaml_subset.YamlError:
+                return None
+            return block if isinstance(block, dict) else None
+    return None
+
+
+def definitions_source(folder: Path, notes: list[dict] | None = None) -> TypeSource:
+    """Return a source that lists the agent types defined in `folder`.
+
+    A type is a `<type>.md` file whose YAML front matter has `name` equal to the file stem (owner ruling Q-TYPESRC).
+    A file with no front matter, such as `README.md`, is ignored. A file whose `name` differs from its stem is
+    skipped, with a `source_ignored` note appended to `notes`.
+    """
 
     def read() -> list[str]:
         if not folder.is_dir():
             raise FleetError("agent_types_unavailable", f"the agent definitions folder {folder} does not exist",
                              subject=str(folder))
-        return sorted(path.stem for path in folder.glob("*.md"))
+        types = []
+        for path in sorted(folder.glob("*.md")):
+            matter = _front_matter(path)
+            if matter is None:
+                continue
+            if matter.get("name") == path.stem:
+                types.append(path.stem)
+            elif notes is not None:
+                notes.append({**note("source_ignored", file=str(path)),
+                              "what": f"its name {matter.get('name')!r} is not its file stem"})
+        return types
 
     return read
 
@@ -54,13 +87,6 @@ def agent_types(source: TypeSource) -> frozenset[str]:
     Tests pass a fake source; tools pass `definitions_source(definitions_folder(...))`.
     """
     return frozenset(source()) | BUILTIN_TYPES
-
-
-def check_name(name: object, what: str = "name") -> str:
-    """Return `name` when it is a valid agent, fleet, or lane name; else raise `identity_invalid`."""
-    if not isinstance(name, str) or not NAME_PATTERN.fullmatch(name):
-        raise FleetError("identity_invalid", f"{what} {name!r} must match {NAME_PATTERN.pattern}", subject=name)
-    return name
 
 
 def is_reserved(name: str) -> bool:
@@ -78,19 +104,6 @@ def check_agent_name(name: str) -> str:
     if is_reserved(name):
         raise FleetError("reserved_name", f"the agent name {name!r} is reserved", subject=name)
     return name
-
-
-def format_address(name: str, fleet: str) -> str:
-    """Return `name@fleet` after checking both parts."""
-    return f"{check_name(name)}@{check_name(fleet, 'fleet')}"
-
-
-def parse_address(text: str) -> tuple[str, str]:
-    """Split a stored or typed `name@fleet` into its name and fleet."""
-    name, separator, fleet = text.partition("@")
-    if not separator:
-        raise FleetError("identity_invalid", f"{text!r} is not a name@fleet address", subject=text)
-    return check_name(name), check_name(fleet, "fleet")
 
 
 def resolve(text: str, fleet: str | None) -> str:
@@ -136,8 +149,14 @@ def make_identity(name: str, fleet: str, agent_type: str, types: frozenset[str],
     return Identity(name, fleet, agent_type, tui)
 
 
-def from_record(record: object, types: frozenset[str]) -> Identity:
-    """Read a stored identity record, refusing a missing, extra, or invalid field."""
+def from_record(record: object, types: frozenset[str], notes: list[dict] | None = None) -> Identity:
+    """Read a stored identity record, refusing a missing, extra, or invalid field.
+
+    A stored `kind` is read as `tui` (Q-KIND); the repair is appended to `notes`. The caller's record is not changed.
+    """
+    if isinstance(record, dict):
+        record = dict(record)
+        (notes if notes is not None else []).extend(repair_document(RECORD_SCHEMA, record))
     if not isinstance(record, dict) or not {"name", "fleet", "type"} <= record.keys() <= set(RECORD_KEYS):
         raise FleetError("identity_invalid", f"an identity record holds name, fleet, type, optional tui: {record!r}",
                          subject=record)

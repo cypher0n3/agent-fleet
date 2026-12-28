@@ -14,9 +14,10 @@ A schema describes the whole file: `schema` is a `const` integer and `kind` a `c
 validation reaches it.
 
 Extensions, all with an `x-` prefix: `x-format` asserts `instant` or `address`; `x-id-counter`, `x-aliases`
-(the alias dictionary domain of a closed value), and `x-key-aliases` (stored key synonyms of an object, synonym to
-key) annotate. `$ref` also takes `closed-lists#/<name>`, which is an enum of that list in
-`assets/closed-lists.yaml`, so no schema copies a closed list.
+(the alias dictionary domain of a closed value), `x-key-aliases` (stored key synonyms of an object, synonym to
+key), and `x-exact` (a closed value that repair never corrects by a close match) annotate. `$ref` also takes
+`closed-lists#/<name>`, which is an enum of that list in `assets/closed-lists.yaml`, so no schema copies a closed
+list.
 """
 
 from __future__ import annotations
@@ -27,16 +28,16 @@ from pathlib import Path
 
 from . import yaml_subset
 from .closed_lists import ALL
-from .errors import FleetError
+from .errors import FleetError, remedy
 from .file_kinds import SCHEMA_VERSIONS, check_kind
 from .fileio import read_text
-from .identity import parse_address
+from .address import parse_address
 from .time_forms import parse
 
 MAX_PROBLEMS = 20
 CLOSED_REF = "closed-lists#/"
 ANNOTATIONS = frozenset({"$schema", "$id", "$comment", "title", "description", "default", "examples", "format",
-                         "$defs", "x-id-counter", "x-aliases", "x-key-aliases"})
+                         "$defs", "x-id-counter", "x-aliases", "x-key-aliases", "x-exact"})
 KEYWORDS = ANNOTATIONS | {"type", "enum", "const", "properties", "required", "additionalProperties", "items",
                           "uniqueItems", "minLength", "maxLength", "pattern", "minimum", "maximum", "oneOf", "$ref",
                           "x-format"}
@@ -157,7 +158,9 @@ def _object_problems(schema: dict, value: dict, path: str, root: dict) -> list[d
         if name in properties:
             found.extend(_problems(properties[name], item, where, root))
         elif schema.get("additionalProperties") is False:
-            found.append(_problem(where, "unknown_field"))
+            twin = schema.get("x-key-aliases", {}).get(name)
+            found.append(_problem(where, "unknown_field", same_as=f"{path}.{twin}") if twin in value
+                         else _problem(where, "unknown_field"))
         elif isinstance(schema.get("additionalProperties"), dict):
             found.extend(_problems(schema["additionalProperties"], item, where, root))
     return found
@@ -190,9 +193,9 @@ def _problems(schema: dict, value: object, path: str, root: dict) -> list[dict]:
     if "x-format" in schema:
         found.extend(_format_problems(schema["x-format"], value, path))
     if "oneOf" in schema:
-        matches = sum(not _problems(option, value, path, root) for option in schema["oneOf"])
-        if matches != 1:
-            found.append(_problem(path, "one_of", matched=matches))
+        matched = sum(not _problems(option, value, path, root) for option in schema["oneOf"])
+        if matched != 1:
+            found.append(_problem(path, "one_of", matched=matched))
     if isinstance(value, str):
         found.extend(_text_problems(schema, value, path))
     if isinstance(value, (int, float)) and not isinstance(value, bool):
@@ -202,6 +205,11 @@ def _problems(schema: dict, value: object, path: str, root: dict) -> list[dict]:
     if isinstance(value, list):
         found.extend(_array_problems(schema, value, path, root))
     return found
+
+
+def matches(schema: dict, value: object, root: dict) -> bool:
+    """Return whether `value` has no failure against `schema`, whose references are read from `root`."""
+    return not _problems(schema, value, "$", root)
 
 
 def iter_errors(instance: object, schema: dict) -> list[dict]:
@@ -223,7 +231,7 @@ def schema_for(kind: str, body: dict) -> Schema:
     from the schema index.
     """
     version = SCHEMA_VERSIONS[check_kind(kind)]
-    properties = {**body.get("properties", {}), "schema": {"const": version}, "kind": {"const": kind}}
+    properties = {"schema": {"const": version}, "kind": {"const": kind}, **body.get("properties", {})}
     root = {**body, "type": "object", "properties": properties,
             "required": ["schema", "kind", *body.get("required", [])]}
     return Schema(kind, version, root)
@@ -248,5 +256,7 @@ def check(schema: Schema, document: object, subject: str, code: str = "validatio
     """
     found = iter_errors(document, schema.root)
     if found:
+        twins = [remedy(f"remove one of the keys {item['path']} and {item['same_as']}")
+                 for item in found if "same_as" in item]
         raise FleetError(code, f"{subject} does not match the {schema.kind} schema", subject=subject,
-                         problem_count=len(found), problems=found[:MAX_PROBLEMS])
+                         problem_count=len(found), problems=found[:MAX_PROBLEMS], remedies=twins)

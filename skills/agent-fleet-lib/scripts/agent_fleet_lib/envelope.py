@@ -17,6 +17,7 @@ from .errors import FleetError
 from .file_check import check_fields, check_text, read_header
 from .fileio import read_text, write_text_atomic
 from .locked_file import locked
+from .repair_copy import RepairCopy, save_original
 from .file_repair import repair_document
 from .schema_lite import Schema, check
 
@@ -63,15 +64,24 @@ def save(path: Path, schema: Schema, body: dict) -> None:
 
 
 def update(path: Path, schema: Schema, change: Callable[[dict], None], create: Callable[[], dict] | None = None,
-           notes: list[dict] | None = None) -> dict:
+           notes: list[dict] | None = None, copying: RepairCopy | None = None) -> dict:
     """Read, change, and write one file under its lock; return the new body.
 
     A missing file is started from `create()` when given, else `file_missing` is raised. A repaired file is
-    written back by this save. A failed check leaves the file as it was.
+    written back by this save, and when `copying` is given its original is first copied to the repair folder
+    (`repair_copy.save_original`) and the `saved_original` note is added to `notes`. A failed check leaves the file
+    as it was.
     """
     with locked(path) as real:
-        body = load(real, schema, notes) if real.exists() or create is None else create()
+        found: list[dict] = []
+        body = load(real, schema, found) if real.exists() or create is None else create()
+        if notes is not None:
+            notes.extend(found)
         change(body)
+        if found and copying is not None:
+            copied = save_original(real, copying)
+            if notes is not None:
+                notes.append(copied)
         write_text_atomic(real, dumps_text(body, schema, path))
     return body
 
@@ -85,7 +95,7 @@ def load_records(path: Path, schema: Schema, notes: list[dict] | None = None) ->
     bodies = []
     for number, record in enumerate(records, 1):
         check_fields(path, schema.kind, record.get("schema"), record.get("kind"))
-        found = repair_document(schema.root, record)
+        found = repair_document(schema.root, record, prefix=f"$[{number - 1}]")
         check(schema, record, f"{path} record {number}", "file_invalid")
         if notes is not None:
             notes.extend(found)

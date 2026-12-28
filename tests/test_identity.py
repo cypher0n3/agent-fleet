@@ -69,8 +69,18 @@ class IdentityTests(unittest.TestCase):
         self.assertEqual(identity.from_record(record, TYPES).tui, "pi")
         self.assertEqual([(n["step"], n["from"], n["to"]) for n in notes], [("key_synonym", "kind", "tui")])
         both = {"name": "worker1", "fleet": "alpha", "type": "coder", "kind": "pi", "tui": "pi"}
-        self.assertEqual(file_repair.repair_document(identity.RECORD_SCHEMA, both), [])
+        self.assertEqual([n for n in file_repair.repair_document(identity.RECORD_SCHEMA, both) if "step" in n], [])
         self.assertIn("kind", both)
+
+    def test_from_record_forwards_the_notes_and_leaves_the_record_alone(self):
+        record = {"name": "worker1", "fleet": "alpha", "type": "coder", "kind": "pi"}
+        notes = []
+        self.assertEqual(identity.from_record(record, TYPES, notes).tui, "pi")
+        self.assertEqual([n["step"] for n in notes], ["key_synonym"])
+        self.assertIn("kind", record)
+        self.assertEqual(identity.from_record(record, TYPES).tui, "pi")
+        with self.assertRaises(FleetError):
+            identity.from_record("worker1", TYPES)
 
     def test_refusals(self):
         with self.assertRaises(FleetError) as caught:
@@ -92,9 +102,22 @@ class IdentityTests(unittest.TestCase):
                 identity.definitions_source(folder)()
             self.assertEqual(caught.exception.code, "agent_types_unavailable")
             folder.mkdir()
-            (folder / "reviewer.md").write_text("x")
-            (folder / "coder.md").write_text("x")
-            (folder / "notes.txt").write_text("x")
+            definition = "---\nschema: 1\nname: {}\n---\nbody\n"
+            (folder / "reviewer.md").write_text(definition.format("reviewer"))
+            (folder / "coder.md").write_text(definition.format("coder"))
+            (folder / "notes.txt").write_text(definition.format("notes"))
+            (folder / "other.md").write_text(definition.format("different"))
+            (folder / "broken.md").write_text("---\nname: [\n---\n")
+            (folder / "list.md").write_text("---\n- a\n---\n")
+            (folder / "README.md").write_text("# Agent Index\n\nEach file is one agent.\n")
+            (folder / "empty.md").write_text("")
+            (folder / "nameless.md").write_text("---\nschema: 1\n---\nbody\n")
+            (folder / "unclosed.md").write_text("---\nschema: 1\nbody\n")
+            (folder / "blank.md").write_text("---\nname:\n---\n")
+            skipped = []
+            self.assertEqual(identity.definitions_source(folder, skipped)(), ["coder", "reviewer"])
+            self.assertEqual([(n["code"], Path(n["file"]).name) for n in skipped],
+                             [("source_ignored", name) for name in ("blank.md", "nameless.md", "other.md")])
             self.assertEqual(identity.definitions_source(folder)(), ["coder", "reviewer"])
             self.assertEqual(identity.agent_types(identity.definitions_source(folder)),
                              {"coder", "reviewer", "human", "lane", "captain", "admiral", "watcher"})

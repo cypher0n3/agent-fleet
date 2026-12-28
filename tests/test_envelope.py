@@ -12,11 +12,13 @@ import tempfile
 import threading
 import time
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
 from agent_fleet_lib import envelope, file_check, fileio, locked_file, ndjson, schema_lite
 from agent_fleet_lib.errors import FleetError
+from agent_fleet_lib.repair_copy import RepairCopy
 
 KIND = "agent-fleet-todo"
 SCHEMA = schema_lite.schema_for(KIND, {"required": ["n"], "additionalProperties": False, "properties": {
@@ -219,6 +221,56 @@ class RepairTests(TempCase):
         notes = []
         self.assertEqual(envelope.load_records(path, schema, notes), [{"status": "done"}])
         self.assertEqual(len(notes), 1)
+
+    def test_each_record_note_names_its_record(self):
+        schema = schema_lite.schema_for("agent-fleet-saved-message", {"required": ["status"], "properties": {
+            "status": {"enum": ["pending", "done"], "x-aliases": "task_status"}}})
+        header = '"schema":1,"kind":"agent-fleet-saved-message"'
+        path = self.write("r2.ndjson", f'{{{header},"status":"done"}}\n{{{header},"status":"complete"}}\n'
+                                       f'{{{header},"status":"complete"}}\n')
+        notes = []
+        envelope.load_records(path, schema, notes)
+        self.assertEqual([n["switch"] for n in notes], ["$[1].status", "$[2].status"])
+
+
+class RepairCopyTests(TempCase):
+    """A repaired file's original is kept in the user's temporary folder before the save writes it back."""
+
+    def test_the_original_is_copied_with_a_note_and_a_clean_file_is_not(self):
+        schema = schema_lite.schema_for("agent-fleet-saved-message", {"required": ["status"], "properties": {
+            "status": {"enum": ["pending", "done"], "x-aliases": "task_status"}}})
+        path = self.write("c.yaml", "schema: 1\nkind: agent-fleet-saved-message\nstatus: complete\n")
+        original = path.read_text()
+        moment = datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
+        notes = []
+        place = RepairCopy("demo", {"TMPDIR": str(self.dir)}, moment)
+        envelope.update(path, schema, lambda body: None, notes=notes, copying=place)
+        saved = [n for n in notes if n["code"] == "saved_original"]
+        copy = Path(saved[0]["file"])
+        self.assertEqual((copy.parent, copy.name), (self.dir / "agent-tool-repair" / "demo",
+                                                    "20260102T030405+0000-c.yaml"))
+        self.assertEqual((copy.read_text(encoding="utf-8"), copy.stat().st_mode & 0o777), (original, 0o600))
+        self.assertEqual(saved[0]["remedies"][0]["label"][:8], "move the")
+        self.assertIn("status: done", path.read_text())
+        again = []
+        envelope.update(path, schema, lambda body: None, notes=again, copying=RepairCopy("demo", place.env))
+        self.assertEqual(again, [])
+        path.write_text(original)
+        envelope.update(path, schema, lambda body: None, copying=RepairCopy("demo", {"TMPDIR": str(self.dir)}, moment))
+        self.assertEqual(sorted(p.name for p in copy.parent.iterdir()),
+                         ["20260102T030405+0000-c.yaml", "20260102T030405+0000-c.yaml-1"])
+
+    def test_the_process_environment_and_clock_are_the_defaults_and_no_tool_means_no_copy(self):
+        schema = schema_lite.schema_for("agent-fleet-saved-message", {"properties": {
+            "status": {"enum": ["pending", "done"], "x-aliases": "task_status"}}})
+        path = self.write("d.yaml", "schema: 1\nkind: agent-fleet-saved-message\nstatus: complete\n")
+        notes = []
+        envelope.update(path, schema, lambda body: None, notes=notes)
+        self.assertNotIn("saved_original", [n["code"] for n in notes])
+        path.write_text("schema: 1\nkind: agent-fleet-saved-message\nstatus: complete\n")
+        with mock.patch.dict(os.environ, {"TMPDIR": str(self.dir)}):
+            envelope.update(path, schema, lambda body: None, notes=notes, copying=RepairCopy("demo"))
+        self.assertEqual(len(list((self.dir / "agent-tool-repair" / "demo").iterdir())), 1)
 
 
 class NdjsonTests(TempCase):

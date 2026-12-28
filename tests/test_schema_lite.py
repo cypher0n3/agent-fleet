@@ -10,6 +10,7 @@ from pathlib import Path
 
 from agent_fleet_lib import file_repair
 from agent_fleet_lib import schema_lite as lite
+from agent_fleet_lib import yaml_subset
 from agent_fleet_lib.closed_lists import ALL
 from agent_fleet_lib.errors import FleetError
 
@@ -165,6 +166,124 @@ class RefSiblingTests(unittest.TestCase):
         local = lite.resolve({"$ref": "#/$defs/s", "x-aliases": "outer"}, root)
         self.assertEqual((local["enum"], local["x-aliases"]), (["a"], "outer"))
         self.assertEqual(lite.resolve({"$ref": "#/$defs/s"}, root), root["$defs"]["s"])
+
+    def test_a_missing_property_takes_any_declared_default_null_included(self):
+        schema = {"type": "object", "properties": {"owner": {"type": ["string", "null"], "default": None},
+                                                   "count": {"type": "integer", "default": 0}, "plain": {}}}
+        document = {}
+        notes = file_repair.repair_document(schema, document)
+        self.assertEqual(document, {"owner": None, "count": 0})
+        self.assertEqual(notes[0]["to"], None)
+        self.assertIn("to", notes[0])
+        self.assertEqual([(n["step"], n["switch"]) for n in notes],
+                         [("default_filled", "$.owner"), ("default_filled", "$.count")])
+
+    def test_a_key_synonym_is_repaired_inside_a_record_or_null(self):
+        record = {"type": "object", "additionalProperties": False, "properties": {"tui": {"type": "string"}},
+                  "x-key-aliases": {"kind": "tui"}}
+        schema = {"type": "object", "properties": {"by": {"oneOf": [{"type": "null"}, record]}}}
+        document = {"by": {"kind": "pi"}}
+        notes = file_repair.repair_document(schema, document)
+        self.assertEqual(document, {"by": {"tui": "pi"}})
+        self.assertEqual([note["step"] for note in notes], ["key_synonym"])
+        empty = {"by": None}
+        self.assertEqual(file_repair.repair_document(schema, empty), [])
+        self.assertEqual(empty, {"by": None})
+        odd = {"oneOf": [{"enum": ["a"]}, {"type": "string"}]}
+        self.assertEqual(file_repair.repair_document({"type": "object", "properties": {"x": odd}}, {"x": 3}), [])
+
+    def test_a_closed_list_branch_and_a_nested_branch_are_chosen_by_the_value_type(self):
+        listed = {"type": "object", "properties": {
+            "o": {"oneOf": [{"$ref": "closed-lists#/outcomes"}, {"type": "null"}]}}}
+        document = {"o": "UPDATED"}
+        notes = file_repair.repair_document(listed, document)
+        self.assertEqual((document, [n["step"] for n in notes]), ({"o": "updated"}, ["case_fold"]))
+        nested = {"type": "object", "properties": {"s": {"oneOf": [
+            {"oneOf": [{"enum": ["pending", "done"]}, {"type": "null"}]}, {"type": "integer"}]}}}
+        document = {"s": "Pendng"}
+        file_repair.repair_document(nested, document)
+        self.assertEqual(document, {"s": "pending"})
+        for stored in (None, 5):
+            self.assertEqual(file_repair.repair_document(nested, {"s": stored}), [])
+        const = {"type": "object", "properties": {"c": {"oneOf": [{"const": "a"}, {"type": "null"}]}}}
+        self.assertEqual(file_repair.repair_document(const, {"c": "a"}), [])
+        listy = {"type": "object", "properties": {"l": {"oneOf": [{"items": {"enum": ["x"]}}, {"type": "null"}]}}}
+        self.assertEqual(file_repair.repair_document(listy, {"l": ["x"]}), [])
+        mapping = {"type": "object", "properties": {"m": {"oneOf": [{"properties": {}}, {"type": "null"}]}}}
+        self.assertEqual(file_repair.repair_document(mapping, {"m": {}}), [])
+        multi = {"type": "object", "properties": {"n": {"oneOf": [{"type": ["string", "null"]}, {"type": "boolean"}]}}}
+        self.assertEqual(file_repair.repair_document(multi, {"n": None}), [])
+
+    def test_x_exact_stops_a_close_match_but_not_a_case_fold(self):
+        schema = {"type": "object", "properties": {"id": {"enum": ["alphabet"], "x-exact": True},
+                                                   "tag": {"enum": ["alphabet"]}}}
+        document = {"id": "alphabt", "tag": "alphabt"}
+        notes = file_repair.repair_document(schema, document)
+        self.assertEqual(document, {"id": "alphabt", "tag": "alphabet"})
+        self.assertEqual([(n["step"], n["switch"]) for n in notes], [("close_match", "$.tag")])
+        document = {"id": "ALPHABET"}
+        file_repair.repair_document(schema, document)
+        self.assertEqual(document["id"], "alphabet")
+
+    def test_a_renamed_key_keeps_its_place_and_comments(self):
+        schema = {"type": "object", "x-key-aliases": {"kind": "tui"},
+                  "properties": {"name": {}, "tui": {}, "type": {}}}
+        text = "name: a\n# about the kind\nkind: pi  # trailing\ntype: coder\n"
+        document = yaml_subset.loads(text)
+        file_repair.repair_document(schema, document)
+        self.assertEqual(list(document), ["name", "tui", "type"])
+        self.assertEqual(yaml_subset.dumps(document), text.replace("kind: pi", "tui: pi"))
+        plain = {"name": "a", "kind": "pi", "type": "coder"}
+        file_repair.repair_document(schema, plain)
+        self.assertEqual(list(plain), ["name", "tui", "type"])
+
+    def test_keys_are_put_in_the_schema_order_with_comments_kept(self):
+        schema = {"type": "object", "properties": {"a": {}, "b": {"type": "object", "properties": {"x": {}, "y": {}}},
+                                                   "c": {}}}
+        text = "c: 3  # last\nb:\n  # lead\n  y: 2\n  x: 1\nz: 9\na: 1\n"
+        document = yaml_subset.loads(text)
+        notes = file_repair.repair_document(schema, document)
+        self.assertEqual([(n["code"], n["switch"]) for n in notes], [("repaired", "$"), ("repaired", "$.b")])
+        # a comment above an entry stays with that entry
+        self.assertEqual(yaml_subset.dumps(document), "a: 1\nb:\n  x: 1\n  # lead\n  y: 2\nz: 9\nc: 3  # last\n")
+        self.assertEqual(file_repair.repair_document(schema, document), [])
+        self.assertEqual({n.get("step") for n in notes}, {"key_order"})
+
+    def test_keys_are_ordered_by_the_branch_the_record_matches(self):
+        first = {"type": "object", "required": ["id"], "additionalProperties": False,
+                 "properties": {"id": {}, "a": {}, "b": {}}}
+        second = {"type": "object", "required": ["name"], "additionalProperties": False,
+                  "properties": {"name": {}, "z": {}, "y": {}}}
+        schema = {"oneOf": [first, second]}
+        document = {"name": "n", "z": 1, "y": 2}
+        self.assertEqual(file_repair.repair_document(schema, document), [])
+        document = {"y": 2, "name": "n", "z": 1}
+        notes = file_repair.repair_document(schema, document)
+        self.assertEqual((list(document), len(notes)), (["name", "z", "y"], 1))
+        neither = {"zz": 1, "b": 2, "a": 3}
+        self.assertEqual(file_repair.repair_document({"oneOf": [first, second], "properties": {"a": {}, "b": {}}},
+                                                     neither)[0]["step"], "key_order")
+        self.assertEqual(list(neither), ["zz", "a", "b"])
+
+    def test_a_synonym_beside_its_key_is_refused_with_a_remedy(self):
+        schema = lite.schema_for("agent-fleet-config", {
+            "type": "object", "x-key-aliases": {"extra": "tui"}, "additionalProperties": False,
+            "properties": {"tui": {"type": "string"}}})
+        with self.assertRaises(FleetError) as caught:
+            lite.check(schema, {"schema": 1, "kind": "agent-fleet-config", "tui": "a", "extra": "b"}, "x",
+                       "file_invalid")
+        self.assertEqual([r["label"] for r in caught.exception.remedies],
+                         ["remove one of the keys $.extra and $.tui"])
+        with self.assertRaises(FleetError) as caught:
+            lite.check(schema, {"schema": 1, "kind": "agent-fleet-config", "stray": "b"}, "x", "file_invalid")
+        self.assertEqual(caught.exception.remedies, [])
+
+    def test_a_one_edit_closed_value_is_applied_with_a_close_match_note(self):
+        schema = {"type": "object", "properties": {"outcome": {"$ref": "closed-lists#/outcomes"}}}
+        document = {"outcome": "updatd"}
+        notes = file_repair.repair_document(schema, document)
+        self.assertEqual(document, {"outcome": "updated"})
+        self.assertEqual([note["step"] for note in notes], ["close_match"])
 
     def test_an_alias_repair_applies_through_a_closed_list_ref(self):
         schema = {"type": "object",
