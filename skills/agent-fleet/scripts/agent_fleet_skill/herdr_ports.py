@@ -114,7 +114,7 @@ class HerdrSender:
     def _compose(self, captain: str, reasons: list[dict], moment: datetime, retry_id: str | None,
                  body: Body) -> wakes.Composed:
         key = self.config.entry_key(captain) or captain
-        draft = wakes.Draft(reasons, body.text, body.ttl_seconds)
+        draft = wakes.Draft(reasons, body.text, body.ttl_seconds, body.header)
         paths = inbox.ensure(self.config, key, False, [])
         return wakes.compose(paths, moment, "fleet-monitor", f"{key.lower()}@{self.fleet}", draft, wake_id=retry_id)
 

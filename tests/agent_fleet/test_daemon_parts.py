@@ -149,6 +149,17 @@ class PolicyTests(DaemonCase):
                    "captains:\n  - name: captain\n")
         self.assertEqual(daemon_policy.read(self.env, "demo").hang, daemon_policy.hang_watch.Settings(600, 2, 5))
 
+    def test_the_prompt_texts_are_read_and_an_empty_one_is_the_built_in(self):
+        self.write("captains:\n  - name: captain\n")
+        self.assertEqual(daemon_policy.read(self.env, "demo").pacing.prompts, {})
+        self.write("prompt:\n  header: Hi\n  verify_pointer: ''\ncaptains:\n  - name: captain\n")
+        self.assertEqual(daemon_policy.read(self.env, "demo").pacing.prompts, {"header": "Hi"})
+        for text in ("prompt: nope\n", "prompt:\n  header: 3\n"):
+            with self.subTest(text=text):
+                self.write(text + "captains:\n  - name: captain\n")
+                with self.assertRaises(daemon_loop.PolicyInvalid):
+                    daemon_policy.read(self.env, "demo")
+
     def test_a_missing_unreadable_or_invalid_policy_is_refused(self):
         with self.assertRaises(daemon_loop.PolicyInvalid):
             daemon_policy.read(self.env, "demo")

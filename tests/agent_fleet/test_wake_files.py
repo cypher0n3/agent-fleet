@@ -37,9 +37,28 @@ class TextTests(DaemonCase):
             "Evidence:", " | w1 (stall_likely), last output:", " | out",
             "Warnings:", " | watch_miss subject=w3 count=2 message=gone now"])
 
+    def test_the_policy_texts_replace_the_pointer_and_add_the_pointers_of_the_sections_that_apply(self):
+        prompts = {"verify_pointer": "Read X.", "evidence_pointer": "About evidence.", "duties_pointer": "Duties.",
+                   "review_pointer": "Review.", "backend_pointer": "Backend."}
+        text = wake_text.draft(REASONS, {"w1": "out\n"}, prompts=prompts)
+        self.assertEqual(text.splitlines()[:3], ["Read X.", "About evidence.", "Evidence:"])
+        routine = [{"code": "routine_duties", "subject": "captain"}]
+        self.assertEqual(wake_text.draft(routine, {}, prompts=prompts).splitlines(),
+                         ["Read X.", "Duties.", "Backend.", "Review."])
+        flagged = [{"code": "duty_flagged", "subject": "captain"}]
+        self.assertEqual(wake_text.draft(flagged, {}, prompts=prompts).splitlines(), ["Read X.", "Duties."])
+        self.assertEqual(wake_text.draft(REASONS, {}, prompts={"header": "H"}), wake_text.POINTER + "\n")
+
 
 class ComposeTests(DaemonCase):
-    """A retry keeps its id and the file under it."""
+    """A retry keeps its id and the file under it, and a header rides above the wake line."""
+
+    def test_a_header_sits_above_the_wake_line_on_one_line(self):
+        paths = inbox.ensure(self.config, "Captain", False, [])
+        draft = wakes.Draft(wakes.reasons_of([("work_pending", "t1")]), "x\n", 600, "Hi\nthere")
+        lines = wakes.compose(paths, self.now, "fleet-monitor", "captain@demo", draft).text.splitlines()
+        self.assertEqual(lines[0], "Hi there")
+        self.assertTrue(lines[1].startswith("WAKE: "))
 
     def test_a_retry_points_again_to_the_file_it_wrote_and_never_rewrites_it(self):
         paths = inbox.ensure(self.config, "Captain", False, [])

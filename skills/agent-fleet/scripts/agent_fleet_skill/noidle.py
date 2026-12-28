@@ -89,10 +89,10 @@ def delivered(checks: dict, captain: str, wake: Delivery, now: datetime, window:
         record["wake_ids"].append(wake.wake_id)
 
 
-def reminder(checks: dict, captain: str) -> str:
-    """Return the firmer reminder owed on the next captain wake, or an empty text."""
+def reminder(checks: dict, captain: str, text: str = REMINDER) -> str:
+    """Return the firmer reminder owed on the next captain wake, or an empty text; `text` is the policy's wording."""
     record = checks.get(key(captain))
-    return REMINDER if record is not None and record["state"] == "reprompt_owed" else ""
+    return text if record is not None and record["state"] == "reprompt_owed" else ""
 
 
 def _reset(record: dict, outcome: str, captain: str, verdict: Verdict, event: bool = True) -> None:

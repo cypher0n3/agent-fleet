@@ -493,17 +493,18 @@ class Daemon:
 
     def _send(self, work: Assessment, captain: str, policy: Policy, now: datetime, body: dict) -> None:
         reasons = work.entry["reasons"]
+        prompts = policy.pacing.prompts
         pending = next((key for key, item in body["wakes"].items()
                         if item["actor"] == captain and item["state"] == "ambiguous"), None)
         retry = pending if pending and wakes.same_reasons(body["wakes"][pending]["reasons"], reasons) else None
-        reminder = noidle.reminder(body["checks"], captain)
+        reminder = noidle.reminder(body["checks"], captain, prompts.get("no_idle_violation", noidle.REMINDER))
         self._tidy(captain, now)
         restorer = self.ports.upkeep.restorer
         owed = restorer.owed(captain) if restorer else seat_restore.Restoration()
         if owed.warnings:
             work.entry.setdefault("warnings", []).extend(owed.warnings)
-        text = wake_text.draft(reasons, work.hang.evidence, work.entry.get("warnings", []))
-        wording = Body(text, policy.pacing.wake_file_ttl_seconds)
+        text = wake_text.draft(reasons, work.hang.evidence, work.entry.get("warnings", []), prompts)
+        wording = Body(text, policy.pacing.wake_file_ttl_seconds, prompts.get("header", ""))
         report = self.ports.sender.send(captain, reasons, now, retry, reminder, wording)
         work.entry["send"] = {"outcome": report.outcome, "retryable": report.retryable, "stop": report.stop,
                               "exit_code": report.exit_code}

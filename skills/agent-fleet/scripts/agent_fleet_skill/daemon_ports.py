@@ -51,13 +51,15 @@ class Duties:
 @dataclass(frozen=True)
 class Pacing:
     """The wake pacing: the cooldown, the hourly cap, the ticks an unchanged draft is held before a card, and the
-    seconds an unread wake file lives and the days a read one is kept."""
+    seconds an unread wake file lives and the days a read one is kept, and the policy's `prompt.*` wake texts, by
+    key, where a key not set uses the built-in text."""
 
     cooldown_seconds: int = 300
     max_prompts_per_hour: int = 6
     stuck_input_ticks: int = 5
     wake_file_ttl_seconds: int = 86400
     wake_file_retention_days: int = 7
+    prompts: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -116,10 +118,11 @@ class Reasons:
 
 @dataclass(frozen=True)
 class Body:
-    """What a wake says beyond its reasons: the draft text, and how long an unread wake file lives."""
+    """What a wake says beyond its reasons: the draft text, the policy's header line, and how long a file lives."""
 
     text: str = ""
     ttl_seconds: int = 86400
+    header: str = ""
 
 
 @dataclass(frozen=True)

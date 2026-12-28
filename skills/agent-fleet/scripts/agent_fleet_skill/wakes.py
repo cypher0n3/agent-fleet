@@ -23,6 +23,7 @@ from agent_fleet_lib import time_forms
 from agent_fleet_lib.errors import FleetError, UsageError
 from agent_fleet_lib.machine_tables import WAKE_RECORD
 from agent_fleet_lib.records import note
+from agent_fleet_lib.single_line import one_line
 
 from . import inbox
 
@@ -70,6 +71,7 @@ class Draft:
     reasons: list[dict]
     text: str
     ttl_seconds: int
+    header: str = ""
 
 
 def compose(paths: inbox.Paths, moment: datetime, sender: str, recipient: str, draft: Draft,
@@ -86,7 +88,8 @@ def compose(paths: inbox.Paths, moment: datetime, sender: str, recipient: str, d
     reasons = draft.reasons
     tokens = ", ".join(token(item) for item in reasons)
     wake_id = wake_id or inbox.allocate(paths, moment, sender, reasons[0]["code"] if reasons else None, taken)
-    body = f"WAKE: {tokens}\nWake id: {wake_id}\n{draft.text}"
+    body = f"{one_line(draft.header)}\n" if draft.header else ""
+    body += f"WAKE: {tokens}\nWake id: {wake_id}\n{draft.text}"
     if len(body) <= INLINE_LIMIT:
         return Composed(wake_id, "inline", None, body, reasons)
     front = {"message_kind": "wake", "from": f"{sender}@{recipient.partition('@')[2]}", "to": recipient,

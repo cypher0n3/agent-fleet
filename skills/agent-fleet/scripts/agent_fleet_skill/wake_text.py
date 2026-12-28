@@ -12,6 +12,7 @@ sent inline or written to a wake file.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from types import MappingProxyType
 
 from agent_fleet_lib.single_line import one_line
 
@@ -47,9 +48,26 @@ def _section(title: str, lines: list[str]) -> list[str]:
     return [title, *lines] if lines else []
 
 
-def draft(reasons: Sequence[Mapping], tails: Mapping[str, str], warnings: Sequence[Mapping] = ()) -> str:
-    """Return the wake text after the `WAKE:` and `Wake id:` lines, each line ending in a line feed."""
-    lines = [POINTER]
-    lines += _section("Evidence:", evidence(reasons, tails))
+def _pointers(reasons: Sequence[Mapping], has_evidence: bool) -> dict[str, bool]:
+    """Return which section pointers of the policy apply to a wake: its evidence, the duties, and the review."""
+    codes = {item["code"] for item in reasons}
+    routine = "routine_duties" in codes
+    return {"evidence_pointer": has_evidence, "duties_pointer": routine or "duty_flagged" in codes,
+            "backend_pointer": routine, "review_pointer": routine}
+
+
+def draft(reasons: Sequence[Mapping], tails: Mapping[str, str], warnings: Sequence[Mapping] = (),
+          prompts: Mapping[str, str] = MappingProxyType({})) -> str:
+    """Return the wake text after the `WAKE:` and `Wake id:` lines, each line ending in a line feed.
+
+    The policy's `prompts` replace the built-in pointer; a section pointer the policy sets is added when its section
+    applies, and a key the policy leaves empty adds nothing.
+    """
+    lines = [one_line(prompts.get("verify_pointer", POINTER))]
+    found = evidence(reasons, tails)
+    for name, applies in _pointers(reasons, bool(found)).items():
+        if applies and name in prompts:
+            lines.append(one_line(prompts[name]))
+    lines += _section("Evidence:", found)
     lines += _section("Warnings:", [_inert(_record(item)) for item in warnings])
     return "\n".join(lines) + "\n"

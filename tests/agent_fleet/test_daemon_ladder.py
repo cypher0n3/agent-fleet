@@ -98,6 +98,18 @@ class WindowTests(LadderCase):
         self.assertEqual(self.sender.reminders[-1][:13], "No idleness (")
         self.assertEqual((self.stored_check()["state"], self.stored_check()["wake_ids"]), ("window_open", ["w1", "w2"]))
 
+    def test_the_policys_header_and_violation_text_ride_the_wake(self):
+        self.policy = daemon_ports.Policy(tick_seconds=60, pacing=daemon_ports.Pacing(
+            300, 2, prompts={"header": "Ahoy", "no_idle_violation": "Work."}),
+                                          duties=daemon_ports.Duties(100000), captains=("captain",))
+        self.go(sent("w1"))
+        self.assertEqual(self.sender.bodies[-1].header, "Ahoy")
+        self.board.given = {}
+        self.go(minutes=11)
+        self.board.given = WORK
+        self.go(sent("w2"), minutes=1)
+        self.assertEqual(self.sender.reminders[-1], "Work.")
+
     def test_miss_two_notifies_the_admiral_and_retries_a_failed_note(self):
         self.go(sent("w1"))
         self.board.given = {}

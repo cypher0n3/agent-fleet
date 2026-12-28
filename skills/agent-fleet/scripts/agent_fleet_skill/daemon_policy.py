@@ -42,6 +42,14 @@ def _text(value: object, where: str) -> str:
     return value
 
 
+def _prompts(document: object) -> dict[str, str]:
+    """Return the non-empty `prompt.*` texts the policy holds; a value that is not a string is invalid."""
+    held = lookup(document, ("prompt",)) or {}
+    if not isinstance(held, dict) or not all(isinstance(value, str) for value in held.values()):
+        raise PolicyInvalid("prompt must be a record of strings")
+    return {name: value for name, value in held.items() if value}
+
+
 def _clock(value: object, where: str) -> str:
     try:
         duty_schedule.clock_time(_text(value, where))
@@ -135,7 +143,8 @@ def read(environ: Mapping[str, str], fleet: str) -> Policy:
                       _integer(document, ("prompting", "stuck_input_ticks"), defaults.pacing.stuck_input_ticks),
                       _integer(document, ("prompting", "wake_file_ttl_seconds"), defaults.pacing.wake_file_ttl_seconds),
                       _integer(document, ("prompting", "wake_file_retention_days"),
-                               defaults.pacing.wake_file_retention_days)),
+                               defaults.pacing.wake_file_retention_days),
+                      _prompts(document)),
         no_idle=NoIdle(
             _integer(document, ("no_idle", "outcome_window_minutes"), defaults.no_idle.window_minutes),
             _integer(document, ("no_idle", "missing_captain_refire_hours"), defaults.no_idle.refire_hours),
