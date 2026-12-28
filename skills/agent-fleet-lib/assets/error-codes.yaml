@@ -1,0 +1,430 @@
+# Error record codes (R-OUT-008) with the exit reason of each and whether a corrected call can succeed
+# (owner ruling OQ-05). Retryable means bad input or a passing condition; permanent is reserved for
+# integrity failures and conditions only the operator can clear. A tool adds its own codes here.
+codes:
+  - code: agent_already_running
+    retryable: true
+    exit: general_error
+  - code: agent_not_found
+    retryable: true
+    exit: general_error
+  - code: agent_owned_run_target
+    retryable: true
+    exit: general_error
+  - code: agent_type_unknown
+    retryable: true
+    exit: refused_retryable
+  - code: agent_types_unavailable
+    retryable: false
+    exit: general_error
+  - code: allocation_refused
+    retryable: true
+    exit: target_not_ready
+  - code: ambiguous_target
+    retryable: true
+    exit: general_error
+  - code: blocked
+    retryable: true
+    exit: target_not_ready
+  - code: budget_decision_refused
+    retryable: true
+    exit: refused_retryable
+  - code: budget_refused
+    retryable: true
+    exit: budget_refused
+  - code: caller_not_allowed
+    retryable: true
+    exit: approval_required
+  - code: caller_unknown
+    retryable: true
+    exit: refused_retryable
+  - code: card_failed
+    retryable: true
+    exit: general_error
+  - code: card_unknown
+    retryable: true
+    exit: refused_retryable
+  - code: child_not_landed
+    retryable: true
+    exit: refused_retryable
+  - code: child_uninitialized
+    retryable: true
+    exit: general_error
+  - code: claim_held
+    retryable: true
+    exit: refused_retryable
+  - code: claimed_elsewhere
+    retryable: true
+    exit: refused_retryable
+  - code: clock_moved_back
+    retryable: true
+    exit: refused_retryable
+  - code: config_conflict
+    retryable: false
+    exit: general_error
+  - code: config_invalid
+    retryable: false
+    exit: integrity_failure
+  - code: config_missing
+    retryable: true
+    exit: refused_retryable
+  - code: count_failed
+    retryable: true
+    exit: general_error
+  - code: date_in_future
+    retryable: true
+    exit: refused_retryable
+  - code: day_missing
+    retryable: true
+    exit: refused_retryable
+  - code: dependency_invalid
+    retryable: true
+    exit: refused_retryable
+  - code: dependency_loop
+    retryable: true
+    exit: refused_retryable
+  - code: entry_ambiguous
+    retryable: true
+    exit: refused_retryable
+  - code: entry_missing
+    retryable: true
+    exit: refused_retryable
+  - code: event_stream_error
+    retryable: true
+    exit: general_error
+  - code: evidence_mismatch
+    retryable: true
+    exit: refused_retryable
+  - code: evidence_missing
+    retryable: true
+    exit: refused_retryable
+  - code: exit_failed
+    retryable: true
+    exit: target_not_ready
+  - code: external_caller_misuse
+    retryable: true
+    exit: usage_error
+  - code: field_conflict
+    retryable: true
+    exit: refused_retryable
+  - code: field_invalid
+    retryable: true
+    exit: refused_retryable
+  - code: field_missing
+    retryable: true
+    exit: refused_retryable
+  - code: file_exists
+    retryable: true
+    exit: refused_retryable
+  - code: file_invalid
+    retryable: false
+    exit: integrity_failure
+  - code: file_missing
+    retryable: true
+    exit: refused_retryable
+  - code: file_unreadable
+    retryable: false
+    exit: general_error
+  - code: force_required
+    retryable: false
+    exit: approval_required
+  - code: gate_missing
+    retryable: true
+    exit: general_error
+  - code: git_failed
+    retryable: true
+    exit: general_error
+  - code: header_lookalike
+    retryable: true
+    exit: usage_error
+  - code: herdr_error
+    retryable: true
+    exit: general_error
+  - code: identity_invalid
+    retryable: true
+    exit: usage_error
+  - code: input_invalid
+    retryable: true
+    exit: refused_retryable
+  - code: input_unrecognized
+    retryable: true
+    exit: refused_retryable
+  - code: internal_error
+    retryable: false
+    exit: general_error
+  - code: interrupted
+    retryable: true
+    exit: interrupted
+  - code: invalid_branch
+    retryable: true
+    exit: general_error
+  - code: invalid_input
+    retryable: true
+    exit: general_error
+  - code: invalid_work_root
+    retryable: true
+    exit: general_error
+  - code: lane_not_address
+    retryable: true
+    exit: general_error
+  - code: lock_timeout
+    retryable: true
+    exit: lock_held
+  - code: log_mismatch
+    retryable: true
+    exit: refused_retryable
+  - code: message_ambiguous
+    retryable: true
+    exit: general_error
+  - code: message_dead
+    retryable: true
+    exit: general_error
+  - code: message_not_found
+    retryable: true
+    exit: general_error
+  - code: message_unknown
+    retryable: true
+    exit: refused_retryable
+  - code: meta_not_clean
+    retryable: true
+    exit: refused_retryable
+  - code: meter_unreadable
+    retryable: true
+    exit: target_not_ready
+  - code: missing_field
+    retryable: true
+    exit: target_not_ready
+  - code: missing_header_part
+    retryable: true
+    exit: general_error
+  - code: move_invalid
+    retryable: true
+    exit: refused_retryable
+  - code: naming_failed
+    retryable: true
+    exit: target_not_ready
+  - code: ndjson_invalid
+    retryable: false
+    exit: integrity_failure
+  - code: needs_trust
+    retryable: true
+    exit: target_not_ready
+  - code: no_agents_found
+    retryable: true
+    exit: general_error
+  - code: no_header_not_slash_command
+    retryable: true
+    exit: usage_error
+  - code: no_input_frame
+    retryable: true
+    exit: refused_retryable
+  - code: no_profile
+    retryable: true
+    exit: refused_retryable
+  - code: no_prompt_row
+    retryable: true
+    exit: refused_retryable
+  - code: no_work_root
+    retryable: true
+    exit: general_error
+  - code: not_assignee
+    retryable: true
+    exit: refused_retryable
+  - code: not_in_herdr
+    retryable: true
+    exit: general_error
+  - code: not_interactive_ready
+    retryable: true
+    exit: target_not_ready
+  - code: not_offline
+    retryable: true
+    exit: target_not_ready
+  - code: not_pin_owner
+    retryable: true
+    exit: general_error
+  - code: not_ready
+    retryable: true
+    exit: target_not_ready
+  - code: old_format
+    retryable: false
+    exit: old_format
+  - code: option_ambiguous
+    retryable: true
+    exit: refused_retryable
+  - code: option_unknown
+    retryable: true
+    exit: refused_retryable
+  - code: output_folder_unsafe
+    retryable: false
+    exit: integrity_failure
+  - code: own_pane
+    retryable: true
+    exit: general_error
+  - code: pane_not_at_prompt
+    retryable: true
+    exit: target_not_ready
+  - code: pattern_invalid
+    retryable: true
+    exit: refused_retryable
+  - code: policy_invalid
+    retryable: false
+    exit: integrity_failure
+  - code: pool_unknown
+    retryable: true
+    exit: usage_error
+  - code: quit_unknown
+    retryable: true
+    exit: refused_retryable
+  - code: raw_unsafe
+    retryable: true
+    exit: refused_retryable
+  - code: ready_timeout
+    retryable: true
+    exit: target_not_ready
+  - code: recheck
+    retryable: true
+    exit: refused_retryable
+  - code: record_not_found
+    retryable: true
+    exit: usage_error
+  - code: ref_ambiguous
+    retryable: true
+    exit: refused_retryable
+  - code: ref_invalid
+    retryable: true
+    exit: refused_retryable
+  - code: registry_ambiguous
+    retryable: true
+    exit: refused_retryable
+  - code: registry_change_refused
+    retryable: true
+    exit: refused_retryable
+  - code: registry_unreadable
+    retryable: false
+    exit: integrity_failure
+  - code: rename_refused
+    retryable: true
+    exit: refused_retryable
+  - code: reserved_name
+    retryable: true
+    exit: refused_retryable
+  - code: reserved_sender
+    retryable: true
+    exit: usage_error
+  - code: send_failed_after_typing
+    retryable: true
+    exit: general_error
+  - code: session_pending
+    retryable: true
+    exit: refused_retryable
+  - code: settings_invalid
+    retryable: true
+    exit: refused_retryable
+  - code: skill_missing
+    retryable: false
+    exit: missing_skill
+  - code: state_changed
+    retryable: true
+    exit: refused_retryable
+  - code: state_unknown_value
+    retryable: true
+    exit: refused_retryable
+  - code: status_not_allowed
+    retryable: true
+    exit: refused_retryable
+  - code: subtasks_present
+    retryable: true
+    exit: refused_retryable
+  - code: target_error
+    retryable: true
+    exit: general_error
+  - code: target_not_ready
+    retryable: true
+    exit: target_not_ready
+  - code: target_missing
+    retryable: true
+    exit: general_error
+  - code: task_id_taken
+    retryable: true
+    exit: refused_retryable
+  - code: task_not_found
+    retryable: true
+    exit: refused_retryable
+  - code: template_unconfirmed
+    retryable: true
+    exit: refused_retryable
+  - code: terminated
+    retryable: true
+    exit: terminated
+  - code: time_invalid
+    retryable: true
+    exit: refused_retryable
+  - code: timezone_unknown
+    retryable: true
+    exit: refused_retryable
+  - code: tool_failed
+    retryable: true
+    exit: general_error
+  - code: transition_refused
+    retryable: true
+    exit: refused_retryable
+  - code: trust_refused
+    retryable: true
+    exit: refused_retryable
+  - code: typed_text
+    retryable: true
+    exit: refused_retryable
+  - code: unit_not_found
+    retryable: true
+    exit: general_error
+  - code: unknown_ref_type
+    retryable: true
+    exit: refused_retryable
+  - code: unknown_state
+    retryable: true
+    exit: target_not_ready
+  - code: unknown_switch
+    retryable: true
+    exit: usage_error
+  - code: unreadable_file
+    retryable: true
+    exit: general_error
+  - code: unrecognized_chrome
+    retryable: true
+    exit: refused_retryable
+  - code: unsafe_submit
+    retryable: true
+    exit: refused_retryable
+  - code: unsupported_file
+    retryable: false
+    exit: general_error
+  - code: usage
+    retryable: true
+    exit: usage_error
+  - code: validation_failed
+    retryable: true
+    exit: refused_retryable
+  - code: wake_not_found
+    retryable: true
+    exit: general_error
+  - code: work_root_not_found
+    retryable: true
+    exit: refused_retryable
+  - code: working
+    retryable: true
+    exit: target_not_ready
+  - code: worktree_refused
+    retryable: true
+    exit: general_error
+  - code: wrong_kind
+    retryable: true
+    exit: general_error
+  - code: yaml_invalid
+    retryable: false
+    exit: integrity_failure
+  - code: zone_code_invalid
+    retryable: false
+    exit: integrity_failure
+  - code: zone_table_unreadable
+    retryable: false
+    exit: integrity_failure

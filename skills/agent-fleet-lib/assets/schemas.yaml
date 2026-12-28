@@ -1,0 +1,42 @@
+# The schema index (docs/specs/file-formats.md#schemas): the current schema version of each kind.
+# A format change is a bump of the number here and a new schema file in the owning skill.
+# The unit that owns a file type adds the path of its schema file beside its version.
+schemas:
+  agent-fleet-config: 1
+  agent-fleet-policy: 1
+  agent-fleet-monitor-state: 1
+  agent-fleet-wake-log: 1
+  agent-fleet-event-log: 1
+  agent-fleet-message: 1
+  agent-fleet-backend-registry: 1
+  agent-fleet-budget-watch: 1
+  agent-fleet-hygiene: 1
+  agent-fleet-todo: 1
+  agent-fleet-todo-settings: 1
+  agent-fleet-decision-log: 1
+  agent-fleet-work-log-root: 1
+  agent-fleet-work-log-day: 1
+  agent-fleet-saved-message: 1
+  agent-fleet-deliverer-log: 1
+  agent-fleet-budget-records: 1
+  agent-fleet-backend-seats: 1
+  agent-fleet-pace: 1
+  agent-fleet-temp-agents: 1
+  agent-fleet-hang-watch: 1
+  agent-fleet-fleet-rename: 1
+
+# The path of each kind's schema file, relative to the repository root, under the one key `schema_files`. The unit
+# that owns a kind adds its line here when it writes the schema file; a kind with no line has no schema file yet.
+schema_files:
+  agent-fleet-deliverer-log: skills/herdr/assets/deliverer-log-schema.yaml
+  agent-fleet-event-log: skills/agent-fleet/assets/event-log-schema.yaml
+  agent-fleet-hygiene: skills/agent-fleet/assets/hygiene-schema.yaml
+  agent-fleet-monitor-state: skills/agent-fleet/assets/monitor-state-schema.yaml
+  agent-fleet-saved-message: skills/herdr/assets/saved-message-schema.yaml
+  agent-fleet-todo: skills/task-management/assets/todos-schema.yaml
+  agent-fleet-todo-settings: skills/task-management/assets/todos-settings-schema.yaml
+  agent-fleet-wake-log: skills/agent-fleet/assets/wake-log-schema.yaml
+  agent-fleet-work-log-day: skills/work-log/assets/work-log-day-schema.yaml
+  agent-fleet-work-log-root: skills/work-log/assets/work-log-root-schema.yaml
+
+agent-fleet-decision-log: {}
