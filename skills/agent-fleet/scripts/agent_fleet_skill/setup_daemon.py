@@ -69,11 +69,15 @@ def boot_order_item(ctx: Context) -> dict:
         return item("daemon", "boot-order", "info", "not applicable: systemd-analyze is not available here")
     unit = f"fleet-monitor@{ctx.fleet}.service"
     printed = _ask(ctx, ["systemd-analyze", "--user", "verify", "default.target", unit])
-    cycle = [line.strip() for line in printed.output.splitlines() if "ordering cycle" in line.lower()
-             or "deleted to break" in line.lower()]
+    cycle = [line.strip() for line in printed.output.splitlines() if "cycle" in line.lower()
+             or "dependency on" in line.lower() or "deleted to break" in line.lower()]
     if cycle:
         return item("daemon", "boot-order", "wrong", f"{unit} is in an ordering cycle among user units: "
-                    + "; ".join(cycle) + ". Remove the After= or Before= line that closes the cycle.")
+                    + "; ".join(cycle) + ". Remove the ordering line that closes it: a Before= on the monitor unit, "
+                    "or an After= on herdr.service that names the monitor unit.", step(
+                        "The monitor unit must stay ordered only After=herdr.service. The check edits no unit.",
+                        "May I run `systemctl --user edit` on the unit that holds the line, and then "
+                        "`systemctl --user daemon-reload`?", ["Yes, run them", "No, I will do it myself"]))
     return item("daemon", "boot-order", "present", "no ordering cycle among the user units")
 
 

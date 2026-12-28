@@ -271,6 +271,8 @@ class DaemonTests(SetupCase):
         found = self.items(fake=FakeHost(answers=self.answers(cycle=cycle)))
         self.assertEqual(status(found, "boot-order"), "wrong")
         self.assertIn("herdr.service", found["boot-order"]["detail"])
+        self.assertIn("Before=", found["boot-order"]["detail"])
+        self.assertIn("daemon-reload", found["boot-order"]["step"]["question"])
 
     def test_boot_order_is_not_applicable_without_linux_or_systemd_analyze(self):
         for fake in (FakeHost(found=("herdr", "systemctl"), answers=self.answers()),

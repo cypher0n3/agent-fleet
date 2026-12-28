@@ -10,6 +10,8 @@ from __future__ import annotations
 import string
 from collections.abc import Iterable
 
+from agent_fleet_lib import check_report, output
+
 AREAS = ("herdr", "agent-clis", "names", "config", "work-root", "agent-homes", "inboxes", "task-board",
          "decision-log", "work-log", "daemon", "skills-sync", "meta", "envoy")
 PROBLEMS = ("missing", "wrong")
@@ -46,23 +48,13 @@ def ordered(items: list[dict]) -> list[dict]:
 
 def split(items: list[dict], show_all: bool) -> tuple[list[dict], dict]:
     """Return the items to list, the problems first, and the count of the fine items by status."""
-    problems = [found for found in items if found["status"] in PROBLEMS]
-    fine = [found for found in items if found["status"] not in PROBLEMS]
-    counts: dict[str, int] = {}
-    for found in fine:
-        counts[found["status"]] = counts.get(found["status"], 0) + 1
-    return problems + (fine if show_all else []), counts
+    return output.triage(items, lambda found: found["status"] in PROBLEMS, lambda found: found["status"], show_all)
 
 
 def error_block(items: list[dict]) -> str:
     """Return one `error:` line for each problem and the summary line, which is last."""
-    lines: list[str] = []
-    areas: set[str] = set()
+    collector = check_report.Collector()
     for found in items:
         if found["status"] in PROBLEMS:
-            areas.add(found["area"])
-            first, *more = f"{found['id']}: {found['detail']}".splitlines() or [""]
-            lines += [f"error: [{found['area']}] {first}", *(f"  {line}" for line in more)]
-    errors = sum(found["status"] in PROBLEMS for found in items)
-    lines.append(f"Summary: {errors} errors in {len(areas)} checks; {len(lines)} error lines above")
-    return "\n".join(lines) + "\n"
+            collector.error(f"{found['id']}: {found['detail']}", found["area"])
+    return collector.text()
