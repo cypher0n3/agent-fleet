@@ -35,6 +35,9 @@ codes:
   - code: config_missing
     retryable: true
     exit: refused_retryable
+  - code: count_failed
+    retryable: true
+    exit: general_error
   - code: field_conflict
     retryable: true
     exit: refused_retryable
