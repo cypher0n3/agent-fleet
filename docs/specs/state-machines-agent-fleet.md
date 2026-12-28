@@ -130,8 +130,10 @@ The skip codes are:
 - `compacting`: the captain is compacting its context.
 - `board_unreadable`: the captain's task file could not be read; `detail.path` names it.
 - `no_reason`: no wake reason applies this tick.
+- `role_missing`: a duty's assigned role, `quartermaster` or `admiral`, is not configured; the subject is the role name.
 - `cooldown`: the minimum time between prompts has not passed.
 - `rate_limit`: the prompts-per-hour limit is reached.
+  A duty wake ignores both, since the duty's own cadence limits it.
 - `captain_missing`, `captain_missing_backoff`, and `send_missing_backoff`: the lookup and send results above.
 - `send_refused`: the send ended in a refusal; `detail.send_outcome` and `detail.exit_code` name it.
 - `send_ambiguous`: the send's delivery is uncertain.
@@ -215,7 +217,7 @@ The transitions are:
 
 The wake is delayed only while the captain works and only up to the bound, and it is never skipped (R-STATE-062, R-STATE-069, R-STATE-070), and there is one stamp and one gate.
 The backlog review is carried by this wake alone, so no second source exists, and the code `backlog_review` does not exist.
-The periodic clocks `cadence.duty_at` and `cadence.hang_at` stay as they are, and `clock.backlog` is removed.
+The periodic clock `cadence.hang_at` stays as it is, `cadence.duty_at` is replaced by the per-duty `duty_wakes` map, and `clock.backlog` is removed.
 Whether the hang window is open is derived each tick and is not stored.
 
 ## Uncertain Wake
@@ -352,6 +354,9 @@ One record shape serves a captain check and a duty check, with a `scope` field.
 The checks are in the `checks` map of the monitor state file, keyed by `<scope>:<subject>`.
 The ladder state lives only there, and the event log only mirrors it.
 The log's `MISS` and `CHECKED` lines are no longer read, so the miss count is a stored integer.
+
+A check's key subject is the role holder's name, so the keys are `captain:<name>`, `duty:<holder>`, and `admiral_duty:<holder>`.
+A flagged duty result gives the wake reason `duty_flagged`, which is the check's `trigger_reason`, with the duty name as the subject.
 
 A check record holds `scope` (`captain`, `duty`, or `admiral_duty`), `subject`, `state`, `trigger_reason` (a wake reason code), `wake_ids` (a list of ids), `wake_at`, `due_at`, `digest`, `outcome`, `flagged`, `reset_outcome`, `miss_count`, `rung` (`none`, `reprompt`, `admiral`, or `operator`), `card` (`none`, `pending`, or `open`), and `card_key`.
 The due time is stored as an absolute time, so a change to the outcome window affects only checks opened afterwards.
@@ -495,7 +500,7 @@ The registry's conditions are `herdr_unreachable`, `old_format_file`, `policy_in
 The seat watcher uses the same stored set and has no private flag beside it.
 An old-format file is a degraded condition that names the file and the migration skill, and the monitor keeps running unless the file is its own policy or state file (R-COMPAT-006).
 
-The outside watchdog's episodes are alerts (see [Operator Alert](#operator-alert)), classed `daemon_down`, `stale_heartbeat`, or `herdr_unreachable` when opened; an episode that changes class keeps its first class.
+The outside watchdog's episodes are alerts (see [Operator Alert](#operator-alert)), classed `daemon_down`, `stale_heartbeat`, or `herdr_unreachable` when opened, and the daemon's duty alerts are classed `duty_no_outcome` when the operator rung is reached by missed duty outcomes and `duty_pane_hung` when the duty holder's pane is hung or unreadable; an episode that changes class keeps its first class.
 
 ## Watch List Membership
 

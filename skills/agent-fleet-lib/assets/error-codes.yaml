@@ -2,12 +2,21 @@
 # (owner ruling OQ-05). Retryable means bad input or a passing condition; permanent is reserved for
 # integrity failures and conditions only the operator can clear. A tool adds its own codes here.
 codes:
+  - code: agent_owned_run_target
+    retryable: true
+    exit: general_error
   - code: agent_type_unknown
     retryable: true
     exit: refused_retryable
   - code: agent_types_unavailable
     retryable: false
     exit: general_error
+  - code: ambiguous_target
+    retryable: true
+    exit: general_error
+  - code: blocked
+    retryable: true
+    exit: target_not_ready
   - code: caller_unknown
     retryable: true
     exit: refused_retryable
@@ -15,6 +24,9 @@ codes:
     retryable: true
     exit: refused_retryable
   - code: claim_held
+    retryable: true
+    exit: refused_retryable
+  - code: claimed_elsewhere
     retryable: true
     exit: refused_retryable
   - code: clock_moved_back
@@ -50,6 +62,12 @@ codes:
   - code: entry_missing
     retryable: true
     exit: refused_retryable
+  - code: event_stream_error
+    retryable: true
+    exit: general_error
+  - code: external_caller_misuse
+    retryable: true
+    exit: usage_error
   - code: field_conflict
     retryable: true
     exit: refused_retryable
@@ -74,6 +92,12 @@ codes:
   - code: force_required
     retryable: false
     exit: approval_required
+  - code: header_lookalike
+    retryable: true
+    exit: usage_error
+  - code: herdr_error
+    retryable: true
+    exit: general_error
   - code: identity_invalid
     retryable: true
     exit: refused_retryable
@@ -89,6 +113,9 @@ codes:
   - code: interrupted
     retryable: true
     exit: interrupted
+  - code: invalid_input
+    retryable: true
+    exit: general_error
   - code: invalid_work_root
     retryable: true
     exit: general_error
@@ -98,18 +125,54 @@ codes:
   - code: log_mismatch
     retryable: true
     exit: refused_retryable
+  - code: message_dead
+    retryable: true
+    exit: general_error
+  - code: message_unknown
+    retryable: true
+    exit: refused_retryable
+  - code: missing_field
+    retryable: true
+    exit: target_not_ready
+  - code: missing_header_part
+    retryable: true
+    exit: general_error
   - code: move_invalid
     retryable: true
     exit: refused_retryable
   - code: ndjson_invalid
     retryable: false
     exit: integrity_failure
+  - code: no_agents_found
+    retryable: true
+    exit: general_error
+  - code: no_header_not_slash_command
+    retryable: true
+    exit: usage_error
+  - code: no_input_frame
+    retryable: true
+    exit: refused_retryable
+  - code: no_profile
+    retryable: true
+    exit: refused_retryable
+  - code: no_prompt_row
+    retryable: true
+    exit: refused_retryable
   - code: no_work_root
     retryable: true
     exit: general_error
   - code: not_assignee
     retryable: true
     exit: refused_retryable
+  - code: not_in_herdr
+    retryable: true
+    exit: general_error
+  - code: not_interactive_ready
+    retryable: true
+    exit: target_not_ready
+  - code: not_ready
+    retryable: true
+    exit: target_not_ready
   - code: old_format
     retryable: false
     exit: old_format
@@ -122,7 +185,16 @@ codes:
   - code: output_folder_unsafe
     retryable: false
     exit: integrity_failure
+  - code: own_pane
+    retryable: true
+    exit: general_error
   - code: pattern_invalid
+    retryable: true
+    exit: refused_retryable
+  - code: raw_unsafe
+    retryable: true
+    exit: refused_retryable
+  - code: recheck
     retryable: true
     exit: refused_retryable
   - code: ref_ambiguous
@@ -134,18 +206,33 @@ codes:
   - code: reserved_name
     retryable: true
     exit: refused_retryable
+  - code: reserved_sender
+    retryable: true
+    exit: usage_error
+  - code: send_failed_after_typing
+    retryable: true
+    exit: general_error
   - code: settings_invalid
     retryable: true
     exit: refused_retryable
   - code: skill_missing
     retryable: false
     exit: missing_skill
+  - code: state_changed
+    retryable: true
+    exit: refused_retryable
   - code: state_unknown_value
     retryable: true
     exit: refused_retryable
   - code: subtasks_present
     retryable: true
     exit: refused_retryable
+  - code: target_error
+    retryable: true
+    exit: general_error
+  - code: target_missing
+    retryable: true
+    exit: general_error
   - code: task_id_taken
     retryable: true
     exit: refused_retryable
@@ -164,12 +251,27 @@ codes:
   - code: transition_refused
     retryable: true
     exit: refused_retryable
+  - code: typed_text
+    retryable: true
+    exit: refused_retryable
   - code: unknown_ref_type
     retryable: true
     exit: refused_retryable
+  - code: unknown_state
+    retryable: true
+    exit: target_not_ready
   - code: unknown_switch
     retryable: true
     exit: usage_error
+  - code: unreadable_file
+    retryable: true
+    exit: general_error
+  - code: unrecognized_chrome
+    retryable: true
+    exit: refused_retryable
+  - code: unsafe_submit
+    retryable: true
+    exit: refused_retryable
   - code: unsupported_file
     retryable: false
     exit: general_error
@@ -182,6 +284,12 @@ codes:
   - code: work_root_not_found
     retryable: true
     exit: refused_retryable
+  - code: working
+    retryable: true
+    exit: target_not_ready
+  - code: wrong_kind
+    retryable: true
+    exit: general_error
   - code: yaml_invalid
     retryable: false
     exit: integrity_failure

@@ -4,7 +4,8 @@ Satisfies R-STATE-001 to R-STATE-004 and R-STATE-015 (closed states and transiti
 waiting states), R-STATE-007 (the published tables equal these, checked by tests/test_published_tables.py),
 R-STATE-023 and R-STATE-024 (decision card), R-STATE-053 to R-STATE-055 (task), R-STATE-041 (claim), R-STATE-044 to
 R-STATE-047 (backend), R-STATE-030 (uncertain wake), R-STATE-032 to R-STATE-035 (seat), R-STATE-001 to
-R-STATE-004 (lock and grant).
+R-STATE-004 (lock and grant), R-STATE-014 to R-STATE-021 (the herdr skill's send outcome, saved message, and
+deliverer).
 
 The specification names an owning module for each table (`models.TASK`, `states.CARD`, `backends.BACKEND`,
 `wake_delivery.WAKE_RECORD`, `seat_state.SEAT_STATE`, `locked_file.LOCK`, `grants.GRANT`); PUBLISHED maps
@@ -137,6 +138,64 @@ CARD = Machine(
     },
 )
 
+_SEND_OUTCOMES = ("sent", "queued", "refused_retryable", "refused_permanent", "target_missing", "target_invalid",
+                  "message_dead", "usage_error", "not_in_herdr", "herdr_error", "invalid_input", "uncertain")
+
+SEND_OUTCOME = Machine(
+    "send_outcome",
+    ("attempt", *_SEND_OUTCOMES),
+    _SEND_OUTCOMES,
+    [
+        rule("attempt", "sent", "claim_send_mark_sent"),
+        rule("attempt", "queued", "wait_ran_out_with_handoff"),
+        rule("attempt", "refused_retryable", "check_refused_retryable"),
+        rule("attempt", "refused_permanent", "check_refused_permanent"),
+        rule("attempt", "target_missing", "no_agent_found"),
+        rule("attempt", "target_invalid", "target_cannot_be_used"),
+        rule("attempt", "message_dead", "saved_message_died"),
+        rule("attempt", "usage_error", "bad_usage"),
+        rule("attempt", "not_in_herdr", "not_in_herdr"),
+        rule("attempt", "herdr_error", "herdr_command_failed"),
+        rule("attempt", "invalid_input", "bad_input"),
+        rule("attempt", "uncertain", "send_failed_after_typing_began"),
+    ],
+)
+
+_SAVED_FINAL = ("sent", "dead_unsent", "dead_possibly_delivered", "dropped")
+
+SAVED_MESSAGE = Machine(
+    "saved_message",
+    ("waiting", "claimed", *_SAVED_FINAL),
+    _SAVED_FINAL,
+    [
+        rule(ABSENT, "waiting", "save"),
+        rule("waiting", "claimed", "claim"),
+        rule("claimed", "sent", "send_ok"),
+        rule("claimed", "dead_possibly_delivered", "send_error"),
+        rule("claimed", "dead_possibly_delivered", "stale_claim"),
+        rule("waiting", "dead_unsent", "expired"),
+        rule("waiting", "dead_unsent", "target_gone"),
+        rule("waiting", "dead_unsent", "failed_hard"),
+        rule("waiting", "dead_unsent", "sender_name_cutover"),
+        rule("waiting", "dropped", "drop"),
+    ],
+    waiting={
+        "waiting": "the deliverer or the next prompt sends it, it expires, or it is dropped",
+        "claimed": "the claim is older than 60 seconds, after which a sweep applies interrupted_during_send",
+    },
+)
+
+DELIVERER = Machine(
+    "deliverer",
+    ("idle", "running"),
+    (),
+    [
+        rule("idle", "running", "handoff_started"),
+        rule("running", "idle", "nothing_waiting"),
+    ],
+    waiting={"running": "no message is waiting"},
+)
+
 PUBLISHED = {
     "seat_state.SEAT_STATE": SEAT_STATE,
     "locked_file.LOCK": LOCK,
@@ -146,4 +205,7 @@ PUBLISHED = {
     "models.TASK": TASK,
     "claims.CLAIM": CLAIM,
     "states.CARD": CARD,
+    "outcomes.SEND_OUTCOME": SEND_OUTCOME,
+    "pending.SAVED_MESSAGE": SAVED_MESSAGE,
+    "handoff.DELIVERER": DELIVERER,
 }

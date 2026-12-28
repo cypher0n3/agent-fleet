@@ -440,8 +440,10 @@ The hang watch reuses the stall hash with each kind's `stall_ignore`, the name m
 A duty wake instance has a `schedule` of duties and a `quartermaster` or `admiral` identity.
 Each timed duty's tool runs from a systemd user timer and writes its result file under an XDG state path; the daemon wakes the assigned role with pointers to the result files, which that role only reads.
 The `status-note` duty goes to the admiral; other duties go to the admiral, or to a configured quartermaster, with separate `admiral` and `quartermaster` duty state.
-A missing assigned role is logged as a skip instead of giving its duties to the other role.
-A duty with `every_minutes` is due that long after its last wake; a duty with `at` times is due when the most recent occurrence of any of them at or before now, on whatever day it falls, came after its last wake, so a duty missed across midnight still fires.
+A missing assigned role is logged as a skip with the code `role_missing`, whose subject is the role name, instead of giving its duties to the other role.
+A duty's last wake time is stored per duty as `duty_wakes.<duty>.last_wake_at` in the captain record of the instance's monitor state, which replaces the single `cadence.duty_at`.
+A duty with `every_minutes` is due that long after its last wake, and one never woken is due at once; a duty with `at` times is due when the most recent occurrence of any of them at or before now, on whatever day it falls, came after its last wake, so a duty missed across midnight still fires; a never-woken `at` duty is due at the first occurrence after the state file's `meta.created`.
+A relative `result_file` resolves under `$XDG_STATE_HOME/quartermaster` (default `~/.local/state/quartermaster`), and an absolute one is used as written.
 An `at` time is local wall-clock time: a time the spring DST change skips fires just after the gap, and a time the autumn change repeats fires on its first pass only.
 A result file older than its duty's `max_age_minutes` is a missed run: when the duty is due, the daemon adds a `duty_missed` warning (subject the duty name, message `<duty>: missed`) to that tick's `wake_log.yaml` entry and names it in the next wake.
 
@@ -1025,7 +1027,7 @@ The daemon runs the decision-log CLI the way it does for `stuck-input`, with `--
 The quartermaster ladder, by miss count `n`:
 
 1. `n = 1`: deliver a duty wake with the reason `no_idle_violation` through [Safe-Send Integration](#safe-send-integration).
-2. `n = 2`, or at any miss when the quartermaster's pane is hung or unreadable: alert the operator by writing an alert file to the quartermaster policy's `operator_inbox`, the existing operator path, and by running `urgent_push` only where the policy already uses it for a real emergency.
+2. `n = 2`, or at any miss when the quartermaster's pane is hung or unreadable: alert the operator by writing an alert file to the quartermaster policy's `operator_inbox`, the existing operator path, and by running `urgent_push` only where the policy already uses it for a real emergency; a failed `urgent_push` is only a `notify` event whose `data.result` is `failed`, and it never blocks the alert or the miss.
    The alert names the quartermaster, the duty wake id, and the miss count, and no decision-log card is opened for it.
    Every operator alert file carries its key in the `key` field of its front matter (see [Alert File](file-formats-agent-fleet.md#alert-file)) and never in its name, which is the alert's inbox id; the quartermaster's key is `quartermaster-alert:<quartermaster name>:<episode start stamp>`, with the stamp a compact local time such as `20261212T100000-0500`, and its `notify` events use that key as their `data.key`.
    Strategic duty alerts use `admiral-alert:<admiral name>:<episode start stamp>` instead, so simultaneous resource and strategic alerts from an admiral holding both duties keep separate files.

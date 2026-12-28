@@ -86,6 +86,8 @@ These choices fill a gap that the requirements leave, and each can change withou
     `gates.min_other_agents_working` has minimum 0, the hygiene worktree count includes the main worktree, and the hygiene result file has kind `agent-fleet-hygiene`.
 41. The search output reports cut hits as `left_out`, the field of the shared `cap` helper, in place of `omitted`.
 42. A sole captain with no `worker_workspace_id` is watched in its own `workspace_id`, and the seat watcher's service log has an `error` event for a failed list edit or event write.
+43. Duty wakes keep `duty_wakes.<duty>.last_wake_at` per duty, ignore the captain cooldown and hourly cap, and use the check keys `duty:<holder>` and `admiral_duty:<holder>`.
+    A flagged duty is the reason `duty_flagged`, the alert classes are `duty_no_outcome` and `duty_pane_hung`, the skip code is `role_missing`, and a relative `result_file` is under `$XDG_STATE_HOME/quartermaster`.
 
 ## Carried Material
 
