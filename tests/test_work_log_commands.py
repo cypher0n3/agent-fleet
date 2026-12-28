@@ -228,6 +228,20 @@ class ListTest(CommandCase):
         self.assertEqual([note["code"] for note in yaml_subset.loads(rest.removesuffix("-->\n"))["notes"]],
                          ["dropped", "defaulted"])
 
+    def test_a_range_read_collects_each_old_format_file_and_reads_the_rest(self) -> None:
+        good = self.ids("--date", "2026-05-04")
+        folder = self.root / "2026-05-usnyc"
+        for name in ("2026-05-05.yaml", "2026-05-06.yaml"):
+            (folder / name).write_text("entries: []\n", encoding="utf-8")
+        status, text = self.run_text("list", "--from", "2026-05-01", "--to", "2026-05-31")
+        self.assertEqual(status, 11, text)
+        document = yaml_subset.loads(text)
+        self.assertEqual([item["id"] for item in document["items"]], good)
+        self.assertEqual([(item["code"], Path(item["subject"]).name) for item in document["errors"]],
+                         [("old_format", "2026-05-05.yaml"), ("old_format", "2026-05-06.yaml")])
+        self.assertEqual(self.run_text("show", "2026-05-05:1")[0], 11)
+        self.assertEqual(self.run_text("list", "--date", "2026-05-04")[0], 0)
+
     def test_a_date_with_two_files_has_full_citations(self) -> None:
         self.ok("timezone", "Europe/Paris", "--force")
         self.now += timedelta(minutes=1)

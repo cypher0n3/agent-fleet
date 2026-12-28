@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from agent_fleet_lib import closed_lists, exit_help, fleet_config, records, tolerant_cli
+from agent_fleet_lib import closed_lists, exit_codes, exit_help, fleet_config, records, tolerant_cli
 from agent_fleet_lib.input_repair import CommandSpec, Field
 from agent_fleet_lib.tolerant_cli import Cli, Command, Parsed
 
@@ -93,6 +93,8 @@ def main(argv: list[str], host: Host) -> int:
         if len(resolved.operations) == 1:
             parsed = resolved.operations[0]
             document = _run(parsed, [*resolved.notes, *parsed.notes], host)
+            if document.get("errors"):
+                status[0] = exit_codes.CODES["old_format"]
             if parsed.command == "export":  # its one document is Markdown
                 host.stdout.write(document["markdown"] + export.comment(document.get("notes", [])))
                 return None
@@ -120,4 +122,5 @@ def _run(parsed: Parsed, notes: list[dict], host: Host) -> dict:
     document = getattr(commands, parsed.command.replace("-", "_"))(given)
     found = [*notes, *store.notes]
     once = [note for number, note in enumerate(found) if note not in found[:number]]
-    return {**document, **({"notes": once} if once else {})}
+    refused = [records.error_document(error)["error"] for error in store.refused]
+    return {**document, **({"notes": once} if once else {}), **({"errors": refused} if refused else {})}

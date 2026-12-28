@@ -189,7 +189,7 @@ class Commands:
     def _matching(self, arguments: Arguments) -> tuple[list[DayFile], list[tuple[DayFile, dict]]]:
         """Return the day files read and the entries in them that every filter lets through."""
         matcher = _matcher(arguments)
-        read = list(self.store.read(*self._range(arguments)))
+        read = list(self.store.read(*self._range(arguments), collect=True))
         return [file for file, _ in read], [
             (file, entry) for file, body in read for entry in body["entries"]
             if _passes(entry, arguments) and matcher(entry)]

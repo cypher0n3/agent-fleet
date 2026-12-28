@@ -33,6 +33,7 @@ class Store:
     table: zones.ZoneTable = field(default_factory=zones.ZoneTable.load)
     localtime: Path = zones.LOCALTIME
     notes: list[dict] = field(default_factory=list)
+    refused: list[FleetError] = field(default_factory=list)  # old-format files a range read went past
 
     @property
     def root_file(self) -> Path:
@@ -201,9 +202,21 @@ class Store:
             raise FleetError("validation_failed", f"{file.path}: {wrong}.", str(file.path))
         return body
 
-    def read(self, first: date, last: date, code: str | None = None) -> Iterator[tuple[DayFile, dict]]:
-        """Yield the day files of a range in date order; two files of one date come in the order they were created."""
-        loaded = [(file, self.load(file)) for file in days.day_files(self.root, first, last, code)]
+    def read(self, first: date, last: date, code: str | None = None,
+             collect: bool = False) -> Iterator[tuple[DayFile, dict]]:
+        """Yield the day files of a range in date order; two files of one date come in the order they were created.
+
+        With `collect`, a file in the old format is put in `refused` and the rest are read, as old-format-refusal.md
+        says of a command that reads many files.
+        """
+        loaded = []
+        for file in days.day_files(self.root, first, last, code):
+            try:
+                loaded.append((file, self.load(file)))
+            except FleetError as error:
+                if not collect or error.code != "old_format":
+                    raise
+                self.refused.append(error)
         yield from sorted(loaded, key=lambda item: (item[0].date, time_forms.parse(item[1]["meta"]["created"])))
 
     def locate(self, citation: Citation) -> tuple[DayFile, dict]:
