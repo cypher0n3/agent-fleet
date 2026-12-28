@@ -96,7 +96,6 @@ class FakeHerdr:
         self.calls.append(("tab_create", workspace, str(home), label))
         return "w1:p9", "w1:t9"
 
-
     def rename(self, name):
         """Record the rename and return its result."""
         self.calls.append(("rename", name))

@@ -20,6 +20,9 @@ state_paths, delegate, agent_rename, entries = (load(name) for name in (
     "state_paths", "delegate", "agent_rename", "entries"))
 
 
+ADA = {"name": "ada", "fleet": "demo", "type": "coder"}
+
+
 class RenameCase(LaunchCase):
     """The fleet of the launch tests, with `ada` at home."""
 
@@ -116,7 +119,7 @@ class RenameTests(RenameCase):
         self.assertEqual(self.rename("bob", "crew").error["code"], "config_conflict")
 
     def test_a_task_in_progress_claimed_by_the_agent_is_refused_and_an_open_one_is_reassigned(self):
-        self.board([{"id": "t1", "status": "in_progress", "claim": {"by": {"name": "ada", "fleet": "demo", "type": "coder"}},
+        self.board([{"id": "t1", "status": "in_progress", "claim": {"by": ADA},
                      "assignee": {"name": "ada", "type": "coder"}}])
         run = self.rename()
         self.assertEqual((run.status, run.error["code"], run.error["tasks"]), (10, "rename_refused", ["t1"]))
@@ -270,7 +273,7 @@ class ResumeTests(RenameCase):
     def test_the_claim_check_reads_claim_by_and_a_relative_board_follows_the_captains_work_area(self):
         area = self.dir / "area"
         area.mkdir()
-        board = {"todos": [{"id": "t1", "status": "in_progress", "claim": {"by": {"name": "Ada", "fleet": "demo", "type": "coder"}},
+        board = {"todos": [{"id": "t1", "status": "in_progress", "claim": {"by": {**ADA, "name": "Ada"}},
                             "assignee": {"name": "bob"}}]}
         (area / "t.yaml").write_text(yaml_subset.dumps(board), encoding="utf-8")
         captains = [{"name": "Other", "work_area": "/x"}, {"name": "Captain", "work_area": str(area)}]
@@ -287,7 +290,6 @@ class ResumeTests(RenameCase):
             self.assertEqual(self.rename("ada", "zed").status, 0)
         self.assertEqual(self.tool_calls[-1][1][3], str(area / "t.yaml"))
         self.assertEqual(self.tool_calls[-1][1][1], "t9")
-
 
     def test_a_claim_held_by_the_agent_refuses_even_when_another_agent_is_the_assignee(self):
         by = {"name": "ada", "fleet": "demo", "type": "coder"}

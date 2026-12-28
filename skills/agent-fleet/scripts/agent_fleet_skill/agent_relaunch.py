@@ -91,7 +91,7 @@ def _is_echo(line: str, echo: re.Pattern) -> bool:
 
 
 def quit_session(config: FleetConfig, key: str, definition: dict, pane: str,
-                  seen: tuple[list[str], str | None]) -> str | None:
+                 seen: tuple[list[str], str | None]) -> str | None:
     """Return the session the exit printed, read after the last echo of this tool's start command in the pane.
 
     The echo is the start command with no session (a fresh start) or with the stored session's arguments, or with any

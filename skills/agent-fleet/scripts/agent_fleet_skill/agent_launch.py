@@ -7,8 +7,8 @@ given pane, which must be at a shell prompt, or else a new tab made in the home 
 `needs_trust` when its dialog shows; (4) start the agent and wait until herdr
 reports it ready; (5) name the session with the TUI's `naming` command, where only a send reported `sent` counts, or
 with `herdr agent rename` alone when the TUI has no `naming`. `--dry-run` prints the generated commands and the checks'
-results and changes nothing (R-FLEET-133). The tool never answers a dialog or kills a process, and closes no tab: a tab it made
-stays open and an error names it. The home must exist, and the pane's folder is made the home
+results and changes nothing (R-FLEET-133). The tool never answers a dialog, kills a process, or closes a tab: a tab it
+made stays open and an error names it. The home must exist, and the pane's folder is made the home
 before the start.
 
 `begin` (the trust grant and the pending event) and `start` are the parts a relaunch shares.
