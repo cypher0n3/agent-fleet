@@ -1,0 +1,111 @@
+# One profile per supported harness (R-SEND-002, R-SEND-003, R-SEND-010, R-SEND-017, owner ruling OQ-15).
+# A profile says what the harness draws, so a rule is matched by shape and never by wording. Each profile is
+# pinned by screens captured from the real harness in tests/herdr/fixtures; change a profile only with a new capture.
+#
+# frame:            the rule lines that frame the input box. A rule starts with a `left` character after at most
+#                   `indent` spaces, ends with a `right` character, and holds an unbroken run of at least `min_run`
+#                   `rule_chars` anywhere between, so a changed label or padding still matches. A profile with no
+#                   `frame` and no `prompt_regex` uses the shared box-drawing rule (`─` and `━`, run of 20).
+# prompt_regex:     the prompt row of a harness with no framed box; the last match is the input.
+# footer:           the trailing block below the input, each piece anchored to one fixed word.
+# idle:             the exact empty shapes of the input; any other line is typed text.
+# unsafe_submit:    screen shapes that mean Enter would force a queued message and cancel the turn.
+# steer:            steer_methods of closed-lists.yaml; a method other than none_verified needs a live test first.
+# multi_line:       `herdr agent prompt` delivers a multi-line text as one bracketed paste (verified live).
+# faint_is_suggestion: the harness draws a suggested prompt in faint text (SGR 2) inside an empty box.
+
+claude:
+  steer: none_verified
+  multi_line: true
+  faint_is_suggestion: true
+  frame:
+    rule_chars: '─━'
+    left: '─━'
+    right: '─━'
+    min_run: 20
+    indent: 0
+  idle:
+    - '^\s*>\s*$'
+    - '^\s*❯\s*$'
+    - '^\s*❯\s+Try "[^"]+"\s*$'
+    - '^\s*Model:\s+[a-z0-9-]+\s*$'
+    - '^\s*Context:\s+\d+%\s+\|\s+[\d.]+k?/[\d.]+k?\s+tokens\s*$'
+
+codex:
+  steer: enter
+  multi_line: true
+  prompt_regex: '^\s*›(\s|$)'
+  footer:
+    model: '^\s*\S.* · Context \d+% used.*$'
+    wrap: '^\s*(\d+% )?left\s*$'
+    shortcuts: '^\s*← for agents.*$'
+  idle:
+    - '^\s*›\s+Ask Codex to do anything\s*$'
+    - '^\s*›\s*$'
+
+cursor:
+  steer: enter_then_enter
+  reflow_tail: 'ctrl+c to stop'
+  prompt_regex: '^\s*→(\s|$)'
+  footer:
+    status: '^\s*\d+ tasks?\s*$'
+    model: '^\s*\S.*\| models \d+% used.*$'
+    wrap: '^\s*(\d+% )?used(\s+\|\s+\S.*)?\s*$'
+  idle:
+    - '^\s*→\s+Add a follow-up(\s{2,}ctrl\+c to stop)?\s*$'
+    - '^\s*→\s+Plan, search, build anything\s*$'
+    - '^\s*→\s*$'
+
+agy:
+  steer: none_verified
+  frame:
+    rule_chars: '─━'
+    left: '─━'
+    right: '─━'
+    min_run: 20
+    indent: 0
+  idle:
+    - '^\s*>\s*$'
+    - '^\s*❯\s*$'
+    - '^\s*>\s+[\w-]+ mode: [^()]+ \(shift\+tab to cycle\)\s*$'
+
+pi:
+  steer: enter
+  multi_line: true
+  frame:
+    rule_chars: '─━'
+    left: '─━'
+    right: '─━'
+    min_run: 20
+    indent: 0
+  idle:
+    - '^\s*>\s*$'
+    - '^\s*❯\s*$'
+    - '^\s*Model:\s+[a-z0-9-]+\s*$'
+    - '^\s*Context:\s+\d+%\s+\|\s+[\d.]+k?/[\d.]+k?\s+tokens\s*$'
+
+xorc:
+  steer: enter
+  frame:
+    rule_chars: '─━'
+    left: '─━'
+    right: '─━'
+    min_run: 20
+    indent: 0
+  idle:
+    - '^\s*>\s*$'
+    - '^\s*❯\s*$'
+
+grok:
+  steer: none_verified
+  frame:
+    rule_chars: '─'
+    left: '╭╰'
+    right: '╮╯'
+    min_run: 20
+    indent: 4
+  idle:
+    - '^\s*│ ❯\s*│\s*$'
+  unsafe_submit:
+    - '^\s*▾ Queued [1-9]\d*\s*$'
+    - '^\s*Enter:send now(?:\s+│|\s*$)'
