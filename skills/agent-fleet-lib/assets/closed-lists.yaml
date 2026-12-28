@@ -77,6 +77,7 @@ repair_steps:
   - key_synonym
   - null_stripped
   - punctuation_strip
+  - renamed_unparsable
   - repeat_collapsed
   - separator_fold
   - unknown_key_stripped

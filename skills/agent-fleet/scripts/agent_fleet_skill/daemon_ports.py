@@ -8,10 +8,12 @@ adapter implements the same methods.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Protocol
 
+from .notifier_health import Found
 from .wakes import Composed
 
 
@@ -99,3 +101,14 @@ class Clock(Protocol):
 
     def sleep(self, seconds: float) -> None:
         """Wait."""
+
+
+@dataclass(frozen=True)
+class Ports:
+    """Everything the daemon reaches outside itself: herdr, the board, the sender, the clock, and the notifier."""
+
+    reader: FleetReader
+    board: Board
+    sender: Sender
+    clock: Clock
+    notifier: Callable[[], Found] | None = None

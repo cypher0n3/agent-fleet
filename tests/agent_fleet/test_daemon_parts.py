@@ -1,0 +1,149 @@
+"""The daemon's smaller parts: the wake log, the health helpers, and the policy reader."""
+
+import threading
+
+from agent_fleet_lib import yaml_subset
+from agent_fleet_lib.errors import FleetError
+
+from .daemon_support import (DaemonCase, daemon_health, daemon_loop, daemon_policy, daemon_ports, fleet_monitor_cli,
+                             wake_log)
+
+ENTRY = {"at": "2026-12-27T10:00:00-05:00", "captain": "captain", "decision": "skip", "result": "skipped",
+         "reason": {"code": "no_reason", "subject": "captain"}}
+
+
+class WakeLogTests(DaemonCase):
+    """The wake log file."""
+
+    def test_entries_are_appended_in_order_under_the_header(self):
+        wake_log.append(self.folder, ENTRY)
+        wake_log.append(self.folder, {**ENTRY, "at": "2026-12-27T10:01:00-05:00"})
+        text = wake_log.log_file(self.folder).read_text(encoding="utf-8")
+        self.assertIn("kind: agent-fleet-wake-log", text)
+        self.assertEqual([item["at"][11:16] for item in self.entries()], ["10:00", "10:01"])
+
+    def test_an_entry_outside_the_closed_lists_is_refused_and_changes_nothing(self):
+        wake_log.append(self.folder, ENTRY)
+        for bad in ({**ENTRY, "reason": {"code": "made_up"}}, {**ENTRY, "result": "made_up"},
+                    {**ENTRY, "warnings": [{"code": "made_up"}]}, {**ENTRY, "reasons": [{"code": "x", "subject": "s"}]},
+                    {**ENTRY, "remedy": {"code": "made_up", "command": []}}):
+            with self.subTest(bad=bad), self.assertRaises(FleetError):
+                wake_log.append(self.folder, bad)
+        self.assertEqual(len(self.entries()), 1)
+
+    def test_a_full_log_moves_to_the_first_rotation_replacing_the_one_before(self):
+        for number in range(5):
+            wake_log.append(self.folder, {**ENTRY, "at": f"2026-12-27T10:0{number}:00-05:00"}, max_entries=2)
+        rotated = yaml_subset.loads((self.folder / wake_log.ROTATED).read_text(encoding="utf-8"))["entries"]
+        self.assertEqual(([item["at"][14:16] for item in rotated], [item["at"][14:16] for item in self.entries()]),
+                         (["02", "03"], ["04"]))
+
+    def test_a_log_that_does_not_parse_is_renamed_aside_and_a_new_one_begun(self):
+        path = wake_log.log_file(self.folder)
+        path.parent.mkdir(parents=True)
+        header = "schema: 1\nkind: agent-fleet-wake-log\n"
+        for broken in ("entries: [unclosed\n", "entries: nope\n"):
+            path.write_text(header + broken, encoding="utf-8")
+            notes = []
+            wake_log.append(self.folder, ENTRY, notes=notes)
+            self.assertEqual(notes[0]["code"], "repaired")
+        bad = sorted(item.name for item in self.folder.glob("wake_log.bad-*.yaml"))
+        self.assertEqual(len(bad), 2)
+        self.assertTrue(bad[0].startswith("wake_log.bad-20261227T100000-0500"))
+        self.assertEqual(len(self.entries()), 1)
+
+    def test_an_error_that_is_not_a_bad_file_is_not_hidden(self):
+        wake_log.append(self.folder, ENTRY)
+        wake_log.log_file(self.folder).chmod(0)
+        self.addCleanup(wake_log.log_file(self.folder).chmod, 0o644)
+        with self.assertRaises(FleetError) as caught:
+            wake_log.append(self.folder, ENTRY)
+        self.assertEqual(caught.exception.code, "file_unreadable")
+
+
+class HealthTests(DaemonCase):
+    """The daemon's state helpers."""
+
+    def test_a_condition_is_set_once_and_cleared_once(self):
+        body = {"degraded": {}}
+        self.assertTrue(daemon_health.set_condition(body, "herdr_unreachable", "t", "why"))
+        self.assertFalse(daemon_health.set_condition(body, "herdr_unreachable", "t"))
+        self.assertEqual(daemon_health.active(body)[0]["detail"], "why")
+        self.assertTrue(daemon_health.clear_condition(body, "herdr_unreachable"))
+        self.assertFalse(daemon_health.clear_condition(body, "herdr_unreachable"))
+        self.assertEqual(daemon_health.active(body), [])
+
+    def test_the_backoff_starts_at_the_tick_doubles_and_stops_at_an_hour(self):
+        steps = [0]
+        for _ in range(8):
+            steps.append(daemon_health.next_backoff(steps[-1], 45))
+        self.assertEqual(steps[1:], [45, 90, 180, 360, 720, 1440, 2880, 3600])
+
+    def test_the_sleep_is_clamped_to_a_minute_and_an_hour(self):
+        self.assertEqual([daemon_health.sleep_seconds(5, 0), daemon_health.sleep_seconds(300, 0),
+                          daemon_health.sleep_seconds(300, 9000)], [60, 300, 3600])
+
+    def test_no_heartbeat_is_never_stale_and_a_fresh_one_is_not(self):
+        body = {}
+        self.assertIsNone(daemon_health.stale_age(body, self.now, 60))
+        daemon_health.beat(body, self.now, 60)
+        self.assertIsNone(daemon_health.stale_age(body, self.now, 60))
+
+    def test_the_daemon_moves_only_along_its_machine(self):
+        body = {}
+        daemon_health.move(body, "starting", "t")
+        daemon_health.move(body, "backing_off", "t", 60)
+        self.assertEqual(body["daemon"]["state"], "backing_off")
+        daemon_health.move(body, "starting", "t2")
+        self.assertEqual((body["daemon"]["state"], body["daemon"]["since"]), ("starting", "t2"))
+        with self.assertRaises(FleetError):
+            daemon_health.move({"daemon": {"state": "stopped", "backoff_seconds": 0, "since": "t"}}, "running", "t")
+
+
+class PolicyTests(DaemonCase):
+    """Reading the policy values."""
+
+    def write(self, text):
+        """Write the fleet's policy file."""
+        path = self.dir / "xdg" / "agent-fleet" / "fleets" / "demo" / "policy.yaml"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def test_the_values_are_read_and_the_rest_default(self):
+        self.write("tick_seconds: 90\nprompting:\n  cooldown_seconds: 10\n  check_in_delay_bound_seconds: 7\n"
+                   "log:\n  max_entries: 5\ncaptains:\n  - name: captain\n  - name: second\n")
+        policy = daemon_policy.read(self.env, "demo")
+        self.assertEqual((policy.tick_seconds, policy.cooldown_seconds, policy.delay_bound_seconds,
+                          policy.max_log_entries, policy.captains), (90, 10, 7, 5, ("captain", "second")))
+        self.assertEqual((policy.max_prompts_per_hour, policy.duty_seconds), (6, 14400))
+        self.assertEqual(daemon_policy.reader(self.env, "demo")().tick_seconds, 90)
+
+    def test_a_missing_unreadable_or_invalid_policy_is_refused(self):
+        with self.assertRaises(daemon_loop.PolicyInvalid):
+            daemon_policy.read(self.env, "demo")
+        for text in ("tick_seconds: 0\ncaptains: []\n", "tick_seconds: true\ncaptains: []\n",
+                     "tick_seconds: [\n", "captains: nope\n", "captains:\n  - nope\n", "- a\n"):
+            with self.subTest(text=text):
+                self.write(text)
+                with self.assertRaises(daemon_loop.PolicyInvalid):
+                    daemon_policy.read(self.env, "demo")
+
+
+class PortsTests(DaemonCase):
+    """The real clock and the refusal to start without ports."""
+
+    def test_the_waiting_clock_ends_its_sleep_when_a_stop_is_set(self):
+        stop = threading.Event()
+        clock = fleet_monitor_cli.WaitingClock(stop, lambda: self.now)
+        self.assertEqual(clock.now(), self.now)
+        stop.set()
+        clock.sleep(30)
+
+    def test_the_default_ports_refuse_to_start(self):
+        with self.assertRaises(FleetError) as caught:
+            fleet_monitor_cli.refuse_ports(self.env, "demo", self.clock)
+        self.assertEqual(caught.exception.code, "internal_error")
+
+    def test_the_policy_defaults_are_those_of_the_specification(self):
+        policy = daemon_ports.Policy()
+        self.assertEqual((policy.tick_seconds, policy.duty_seconds), (60, 14400))

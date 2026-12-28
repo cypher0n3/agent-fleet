@@ -23,8 +23,8 @@ from pathlib import Path
 from agent_fleet_lib import time_forms
 from agent_fleet_lib.errors import FleetError
 
-from . import daemon_health, duties, monitor_state, wake_log, wakes
-from .daemon_ports import Board, BoardUnreadable, Clock, FleetReader, HerdrDown, Observation, Policy, Sender
+from . import daemon_health, duties, monitor_state, notifier_health, wake_log, wakes
+from .daemon_ports import BoardUnreadable, HerdrDown, Observation, Policy, Ports
 
 OWNER = "fleet_monitor"
 WAKEABLE = ("ready", "working")
@@ -60,11 +60,10 @@ def _leg(delay: int, until: datetime) -> dict:
 class Daemon:
     """The daemon's tick loop over narrow ports."""
 
-    def __init__(self, folder: Path, policy: Callable[[], Policy], ports: tuple[FleetReader, Board, Sender],
-                 clock: Clock, emit: Emit, stopped: Callable[[], bool] = lambda: False) -> None:
+    def __init__(self, folder: Path, policy: Callable[[], Policy], ports: Ports, emit: Emit,
+                 stopped: Callable[[], bool] = lambda: False) -> None:
         self.folder, self.state = folder, folder / "state.yaml"
-        self.read_policy, (self.reader, self.board, self.sender) = policy, ports
-        self.clock, self.emit_event, self.stopped = clock, emit, stopped
+        self.read_policy, self.ports, self.emit_event, self.stopped = policy, ports, emit, stopped
         self.policy: Policy | None = None
 
     # -- state and log -----------------------------------------------------------------------------------------
@@ -72,7 +71,7 @@ class Daemon:
     def _body(self) -> dict:
         if self.state.exists():
             return monitor_state.plain(monitor_state.load(self.state))
-        return monitor_state.new_body(time_forms.format_instant(self.clock.now()))
+        return monitor_state.new_body(time_forms.format_instant(self.ports.clock.now()))
 
     def _save(self, change: Callable[[dict], None], at: str) -> None:
         monitor_state.update(self.state, OWNER, change, at)
@@ -120,12 +119,12 @@ class Daemon:
 
     def start(self) -> None:
         """Begin: read the policy (an invalid one is config-fatal), enter `starting`, and sweep saved messages."""
-        now = self.clock.now()
+        now = self.ports.clock.now()
         policy = self._policy(now)
         at = time_forms.format_instant(now)
         self._save(lambda body: daemon_health.move(body, "starting", at), at)
         for captain in policy.captains:
-            self.sender.sweep(captain)
+            self.ports.sender.sweep(captain)
 
     def run(self, max_ticks: int | None = None) -> None:
         """Tick until stopped (or `max_ticks`), sleeping between ticks, then stop cleanly."""
@@ -135,29 +134,30 @@ class Daemon:
             sleep = self.tick()
             ticks += 1
             if not self.stopped() and (max_ticks is None or ticks < max_ticks):
-                self.clock.sleep(sleep)
+                self.ports.clock.sleep(sleep)
         self.stop()
 
     def stop(self) -> None:
         """Record the stop: the state becomes `stopped`."""
-        at = time_forms.format_instant(self.clock.now())
+        at = time_forms.format_instant(self.ports.clock.now())
         self._save(lambda body: daemon_health.move(body, "stopped", at), at)
 
     def tick(self) -> int:
         """Run one tick and return the seconds to sleep before the next."""
-        now = self.clock.now()
+        now = self.ports.clock.now()
         policy = self._policy(now)
         body = self._body()
         late = daemon_health.stale_age(body, now, policy.tick_seconds)
         backoff = body["daemon"]["backoff_seconds"] if "daemon" in body else 0
         try:
-            seen = self.reader.read(policy.captains)
+            seen = self.ports.reader.read(policy.captains)
         except HerdrDown:
             return self._herdr_down(policy, now, backoff)
         if backoff:
             self._condition("herdr_unreachable", now, active=False)
             for captain in policy.captains:
-                self.sender.sweep(captain)
+                self.ports.sender.sweep(captain)
+        self._notifier(now)
         warnings = [] if late is None else [{"code": "heartbeat_stale", "age_seconds": late}]
         for number, captain in enumerate(policy.captains):
             if self.stopped():
@@ -165,6 +165,25 @@ class Daemon:
                 break
             self._cycle(captain, seen.get(captain), policy, now, warnings)
         return self._finish(policy, now, 0)
+
+    def _notifier(self, now: datetime) -> None:
+        """Settle the notifier's degraded conditions from what the notifier found, and write the events it returns."""
+        if self.ports.notifier is None:
+            return
+        at, found, events = time_forms.format_instant(now), self.ports.notifier(), []
+
+        def change(body: dict) -> None:
+            mine = {key: item for key, item in body["degraded"].items()
+                    if item["component"] == notifier_health.COMPONENT}
+            entries, new = notifier_health.reconcile({item["condition"]: item for item in mine.values()}, found, at)
+            events.extend(new)
+            for key in mine:
+                del body["degraded"][key]
+            body["degraded"].update({f"{notifier_health.COMPONENT}.{name}": item for name, item in entries.items()})
+
+        monitor_state.update(self.state, "fleet_notify", change, at)
+        for event, data in events:
+            self._emit(now, event, notifier_health.COMPONENT, data)
 
     def _finish(self, policy: Policy, now: datetime, backoff: int) -> int:
         """Save the daemon's state and the heartbeat, which end every completed tick; return the sleep."""
@@ -290,7 +309,7 @@ class Daemon:
         """Gather the reasons from the board and the duties; return False when none applies or the board fails."""
         working = seen.state == "working"
         try:
-            given = self.board.reasons(captain, now, working)
+            given = self.ports.board.reasons(captain, now, working)
         except BoardUnreadable:
             work.entry["result"] = "board_unreadable"
             return False
@@ -330,7 +349,7 @@ class Daemon:
         pending = next((key for key, item in body["wakes"].items()
                         if item["actor"] == captain and item["state"] == "ambiguous"), None)
         retry = pending if pending and wakes.same_reasons(body["wakes"][pending]["reasons"], reasons) else None
-        report = self.sender.send(captain, reasons, now, retry)
+        report = self.ports.sender.send(captain, reasons, now, retry)
         work.entry["send"] = {"outcome": report.outcome, "retryable": report.retryable, "stop": report.stop,
                               "exit_code": report.exit_code}
         if report.composed is not None:
@@ -338,7 +357,7 @@ class Daemon:
         if report.reason is not None:
             work.entry["send"]["reason"] = report.reason
         if report.kept:
-            self.sender.sweep(captain)
+            self.ports.sender.sweep(captain)
         if report.outcome == "sent":
             return self._delivered(work, captain, now, pending)
         if report.outcome in CONFIG_FATAL or (report.outcome == "refused_retryable" and report.reason == "no_profile"):

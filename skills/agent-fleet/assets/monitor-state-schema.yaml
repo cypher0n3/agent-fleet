@@ -1,6 +1,8 @@
 # The schema of the monitor state file, kind agent-fleet-monitor-state
 # (docs/specs/file-formats-agent-fleet.md#monitor-state-file). The owner of each top-level key is in
-# agent_fleet_skill/monitor_state.py. `heartbeat` and `daemon` are absent until the daemon first writes them.
+# agent_fleet_skill/monitor_state.py. The keys `readings`, `notional`, `notes`, `notifications` and `grants` are
+# defined in agent_fleet_skill/owned_state.py (STATE_PROPERTIES) and joined to this schema by monitor_state.py.
+# `heartbeat` and `daemon` are absent until the daemon first writes them.
 $schema: https://json-schema.org/draft/2020-12/schema
 title: Agent fleet monitor state
 type: object
@@ -53,41 +55,6 @@ properties:
   degraded:
     type: object
     additionalProperties: {$ref: "#/$defs/degraded"}
-  notifications:
-    type: object
-    additionalProperties: {$ref: "#/$defs/notification"}
-  readings:
-    type: object
-    additionalProperties: {$ref: "#/$defs/pool_readings"}
-  notional:
-    type: object
-    additionalProperties: {$ref: "#/$defs/notional_pool"}
-  notes:
-    type: object
-    additionalProperties: false
-    required: [last_shown, held, recent]
-    properties:
-      last_shown: {type: object, additionalProperties: {$ref: "#/$defs/instant"}}
-      held:
-        type: array
-        items:
-          type: object
-          additionalProperties: false
-          required: [key, at, cause]
-          properties:
-            key: {type: string}
-            at: {$ref: "#/$defs/instant"}
-            cause: {enum: [rate_limit, quiet_hours]}
-      recent:
-        type: array
-        items:
-          type: object
-          additionalProperties: false
-          required: [at, level, result]
-          properties:
-            at: {$ref: "#/$defs/instant"}
-            level: {type: string}
-            result: {enum: [sent, failed, skipped]}
   send_exceptions:
     type: object
     additionalProperties:
@@ -99,16 +66,6 @@ properties:
         wrapper_error: {type: string}
         result: {type: string}
         at: {$ref: "#/$defs/instant"}
-  grants:
-    type: object
-    additionalProperties:
-      type: object
-      additionalProperties: false
-      required: [status, started_at, baseline]
-      properties:
-        status: {enum: [granted, started, expired, revoked]}
-        started_at: {type: ["string", "null"], x-format: instant}
-        baseline: {type: ["number", "null"]}
 $defs:
   instant: {type: string, x-format: instant}
   nullable_instant: {type: ["string", "null"], x-format: instant}
@@ -275,85 +232,3 @@ $defs:
       since: {$ref: "#/$defs/instant"}
       subject: {type: string}
       detail: {type: string}
-  notification:
-    type: object
-    additionalProperties: false
-    required: [state, at]
-    properties:
-      state: {enum: [sent, failed, held_quiet_hours, held_rate_limit, dropped]}
-      at: {$ref: "#/$defs/instant"}
-      detail: {type: string}
-  reading:
-    oneOf:
-      - type: object
-        additionalProperties: false
-        required: [read_at, result, dry_run, type, used, start, resets, drift, early_reset]
-        properties:
-          read_at: {$ref: "#/$defs/instant"}
-          result: {const: ok}
-          dry_run: {type: boolean}
-          type: {enum: [used_percent, used_amount, balance_amount]}
-          used: {type: number}
-          start: {$ref: "#/$defs/instant"}
-          resets: {$ref: "#/$defs/instant"}
-          drift: {enum: [none, moved, mismatch]}
-          early_reset: {type: boolean}
-          free_resets: {type: integer, minimum: 0}
-          applicable: {type: boolean}
-          free_expires: {$ref: "#/$defs/instant"}
-      - type: object
-        additionalProperties: false
-        required: [read_at, result, dry_run, error]
-        properties:
-          read_at: {$ref: "#/$defs/instant"}
-          result: {const: unreadable}
-          dry_run: {type: boolean}
-          error: {$ref: "closed-lists#/meter_error_codes"}
-  nullable_reading:
-    oneOf:
-      - {type: "null"}
-      - {$ref: "#/$defs/reading"}
-  pool_readings:
-    type: object
-    additionalProperties: false
-    required: [latest, latest_ok, latest_live, latest_settled, last_no_drift, day_start, recent]
-    properties:
-      latest: {$ref: "#/$defs/nullable_reading"}
-      latest_ok: {$ref: "#/$defs/nullable_reading"}
-      latest_live: {$ref: "#/$defs/nullable_reading"}
-      latest_settled: {$ref: "#/$defs/nullable_reading"}
-      last_no_drift: {$ref: "#/$defs/nullable_reading"}
-      day_start: {$ref: "#/$defs/nullable_reading"}
-      recent: {type: array, items: {$ref: "#/$defs/reading"}}
-  seat_start:
-    type: object
-    additionalProperties: false
-    required: [tui, model, effort, started_at, used, resets]
-    properties:
-      tui: {type: string}
-      model: {type: string}
-      effort: {type: string}
-      started_at: {$ref: "#/$defs/instant"}
-      used: {type: number}
-      resets: {$ref: "#/$defs/instant"}
-  notional_pool:
-    type: object
-    additionalProperties: false
-    required: [seats, burn_check, burn]
-    properties:
-      seats: {type: object, additionalProperties: {$ref: "#/$defs/seat_start"}}
-      burn_check:
-        oneOf:
-          - {type: "null"}
-          - type: object
-            additionalProperties: false
-            required: [started_at, used, resets]
-            properties:
-              started_at: {$ref: "#/$defs/instant"}
-              used: {type: number}
-              resets: {$ref: "#/$defs/instant"}
-      burn:
-        type: object
-        additionalProperties:
-          type: object
-          additionalProperties: {type: array, items: {type: number}}

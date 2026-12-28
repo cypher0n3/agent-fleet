@@ -51,8 +51,11 @@ def move(body: dict, requested: str, at: str, backoff_seconds: int = 0) -> None:
     """Move the daemon to a state through its machine, starting the record when there is none."""
     daemon = body.get("daemon")
     if daemon is None:
-        daemon = body["daemon"] = {"state": "stopped", "backoff_seconds": 0, "since": at}
-        DAEMON.transition(daemon, "starting", subject="daemon")
+        daemon = body["daemon"] = {"state": "starting", "backoff_seconds": 0, "since": at}
+    if requested == "backing_off" and daemon["state"] == "starting":
+        DAEMON.transition(daemon, "running", subject="daemon")
+    if requested == "starting" and daemon["state"] != "stopped":
+        DAEMON.transition(daemon, "stopped", subject="daemon")
     if daemon["state"] != requested:
         DAEMON.transition(daemon, requested, subject="daemon")
         daemon["since"] = at

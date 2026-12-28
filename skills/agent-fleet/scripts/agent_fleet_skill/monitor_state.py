@@ -21,12 +21,14 @@ from pathlib import Path
 
 from agent_fleet_lib import envelope, file_kinds
 from agent_fleet_lib.errors import FleetError
-from agent_fleet_lib.schema_lite import load_schema
+from agent_fleet_lib.schema_lite import Schema, load_schema
 
-from . import state_paths
+from . import owned_state, state_paths
 
 KIND = "agent-fleet-monitor-state"
-SCHEMA = load_schema(file_kinds.schema_file(KIND))
+_BASE = load_schema(file_kinds.schema_file(KIND))
+SCHEMA = Schema(_BASE.kind, _BASE.version, {
+    **_BASE.root, "properties": {**_BASE.root["properties"], **owned_state.STATE_PROPERTIES}})
 
 WHOLE = {
     "heartbeat": "fleet_monitor", "daemon": "fleet_monitor", "seats": "seat_watch", "captains": "fleet_monitor",
@@ -134,3 +136,11 @@ def update(path: Path, owner: str, change: Callable[[dict], None], at: str, note
 
     state_paths.ensure_folder(path, notes)
     return envelope.update(path, SCHEMA, checked, lambda: new_body(at), notes)
+
+
+def access(path: Path, now: Callable[[], str]) -> owned_state.StateAccess:
+    """Return the budget and notifier modules' access to the state file: the full schema, a new file made on demand.
+
+    `now` gives the stored instant a new file's `meta` starts at.
+    """
+    return owned_state.StateAccess(path, SCHEMA, lambda: new_body(now()))
