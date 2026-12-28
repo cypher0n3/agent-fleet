@@ -504,7 +504,7 @@ Traces To: R-STATE-001, R-STATE-002, R-STATE-015, R-STATE-038
 Machine: `watchlist.WATCH`.
 Inventory machine 17.
 Membership and the miss counter are stored once, in the seat record as `watch.state` and `watch.misses`.
-The daemon and the seat watcher both read and write them there, and neither keeps a counter of its own.
+Only the daemon writes `watch.state` and `watch.misses`, as the monitor state file says; the seat watcher keeps its own count of listings that lacked a seat in memory only, and reports through the seat's `state` and the `seat_gone` event, which the daemon reads.
 A persistent watcher and an on-call agent are excluded from miss counting.
 
 The states are:
@@ -526,7 +526,7 @@ The transitions are:
 - `missing` to `watched` on `name_present`: set `watch.misses` to 0.
 - `missing` to `dropped` on `miss_ticks_reached`: remove the name from the list.
 - `dropped` to `watched` on `seat_new`.
-- `watched` to `released` on `seat_released`.
+- `watched` to `released` on `seat_released`: the daemon reads a `seat_gone` of reason `released`, or the seat record's `state` of `unknown` with cause `pane_without_agent` while the pane is live.
 - `released` to `forgotten` on `pane_vanished`: remove the name from the list.
 
 A failed drop leaves the count at the limit and retries on the next tick, with its warning written once for the episode.

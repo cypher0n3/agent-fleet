@@ -73,6 +73,10 @@ These choices fill a gap that the requirements leave, and each can change withou
 34. `fleet-monitor-policy prompt [KEY]` is a read-only listing of the effective prompt text and its source.
 35. `urgent_push` is a command line run without a shell; `hygiene` holds `branch_cap` and `worktree_cap`; a duty item allows no extra key; and the captain keys required are `name` and `work_area`.
 36. The operator-only budget keys are `budget.small_adjustment_max_percent` and every pool entry key (`name`, `money`, `meter`, `allowance`, `fleet_override`); the pace percentages and `budget.quiet_hours` are not.
+37. The seat watcher's command is `seat_watch.py --fleet FLEET [--lease-minutes N]` with fixed intervals.
+    Only the daemon writes `watch.state` and `watch.misses`, `seat_gone` carries `reason`, and the seat-watch service log events are a closed list.
+    `normalize` takes its screen, process, and task inputs in `overrides`, and `identity_invalid` exits 2.
+    The `prompt` keys are `header`, five pointer keys, and `no_idle_violation`, with the built-in texts in the daemon code and their wording still to be quoted from it.
 
 ## Carried Material
 

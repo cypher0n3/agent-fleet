@@ -28,7 +28,7 @@ The top-level keys are these.
 - `seats`: a map from `name@fleet` to the seat record below.
   Owner: `seat_watch.py`, except the seat record's `session`, which `fleet_agents.py` owns because the launch and relaunch commands write it, and which it may create as a record holding only `state: unknown` and `session` when no seat record exists yet, because a launch or a relaunch can come before `seat_watch.py` has seen the seat, and the fields `output_hash`, `since`, `pane`, and `watch`, which `fleet_monitor.py` owns because the daemon's stall hash and watch counter write them.
 - `seat_anchor`: a map from an agent's name to its anchor, a record of `server_instance`, `pane_id`, `terminal_id`, `tui`, `cwd`, and `session`, the seat's identity for restoring its name, and an optional `unrestored` string holding the cause while the name is reported as not restored.
-  Owner: `fleet_monitor.py`, which creates and drops the entries, because the anchor belongs to the daemon's lookup and not to a seat record.
+  Owner: `fleet_monitor.py`, which alone creates, refreshes, and drops the entries, because the anchor belongs to the daemon's lookup; no seat record holds it, and the seat's owner, `seat_watch.py`, never writes it.
 - `captains`: a map from a captain's name to the captain record below.
   Owner: `fleet_monitor.py`.
 - `checks`: the no-idle checks, a map from `<scope>:<subject>` to the check record of [Captain No-Idle Check](state-machines-agent-fleet.md#captain-no-idle-check).
@@ -201,7 +201,8 @@ These are the keys of the rest.
 - `backend_set` and `backend_unset`: `backend`, `field`, `old`, and `new`.
 - `backend_limit_set`, `backend_limit_move`, and `backend_limit_remove`: `backend`, `fleet`, `old`, and `new` (the limits, null for none).
 - `agent_launch`, `agent_relaunch`, and `agent_stop`: the relaunch event record of [Agent Life Cycle](state-machines-agent-fleet.md#agent-life-cycle), that is `action`, `outcome`, `session_kind`, `old_session`, `new_session`, `pane`, and `step`.
-- `seat_new` and `seat_gone`: `agent` and `pane`.
+- `seat_new`: `agent` and `pane`.
+- `seat_gone`: `agent`, `pane`, and `reason`, one of `closed`, `exited`, `released`, `pane_vanished`, or `missing`.
 - `watch_miss` and `watch_drop`: `agent` and `misses`, and `watch_drop_failed` adds `error`.
 - `alert_opened`: `alert` (the alert id), `class`, and `subject`; `alert_closed`: `alert`, `class`, and `reason`.
 - `ack`: `wake_id` and optionally `outcome`, as below.
