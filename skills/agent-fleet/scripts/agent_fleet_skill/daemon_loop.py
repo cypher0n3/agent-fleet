@@ -23,7 +23,8 @@ from pathlib import Path
 from agent_fleet_lib import time_forms
 from agent_fleet_lib.errors import FleetError
 
-from . import daemon_health, duties, hang_watch, monitor_state, notifier_health, wake_log, wakes
+from . import daemon_health, duties, hang_watch, monitor_state, noidle, notifier_health, wake_log, wakes
+from .daemon_ladder import Ladder
 from .daemon_ports import BoardUnreadable, HerdrDown, Observation, Policy, Ports
 
 OWNER = "fleet_monitor"
@@ -53,6 +54,7 @@ class Assessment:
     retired: tuple[str, list[dict]] | None = None
     events: list[tuple[str, str, dict, str | None]] = field(default_factory=list)
     hang: hang_watch.Found = field(default_factory=hang_watch.Found)
+    check: tuple[str, str, str] | None = None
 
 
 @dataclass(frozen=True)
@@ -74,9 +76,15 @@ class Daemon:
 
     def __init__(self, folder: Path, policy: Callable[[], Policy], ports: Ports, emit: Emit,
                  stopped: Callable[[], bool] = lambda: False) -> None:
-        self.folder, self.state = folder, folder / "state.yaml"
+        self.folder = folder
         self.read_policy, self.ports, self.emit_event, self.stopped = policy, ports, emit, stopped
         self.policy: Policy | None = None
+        self.ladder = Ladder(ports, self._body, self._save, self._emit)
+
+    @property
+    def state(self) -> Path:
+        """The monitor state file."""
+        return self.folder / "state.yaml"
 
     # -- state and log -----------------------------------------------------------------------------------------
 
@@ -272,7 +280,9 @@ class Daemon:
     # -- one captain -------------------------------------------------------------------------------------------
 
     def _cycle(self, captain: str, seen: Observation | None, shared: Round) -> None:
-        policy, now, body = shared.policy, shared.now, self._body()
+        policy, now = shared.policy, shared.now
+        self.ladder.tick(captain, seen, policy, now)
+        body = self._body()
         work = Assessment({"at": time_forms.format_instant(now), "captain": captain, "decision": "skip",
                            "result": "skipped"}, copy.deepcopy(body["captains"].get(captain, {"state": "skipped"})),
                           hang=shared.hangs.get(captain, hang_watch.Found()))
@@ -301,6 +311,9 @@ class Daemon:
                 body["wakes"][work.wake[0]] = work.wake[1]
             if work.retired is not None:
                 wakes.retried(body["wakes"], work.retired[0], work.retired[1])
+            if work.check is not None:
+                noidle.delivered(body["checks"], captain, *work.check[:2], now, timedelta(
+                    minutes=self.policy.no_idle.window_minutes), work.check[2])
 
         self._save(change, at)
         self._log(work.entry)
@@ -372,9 +385,11 @@ class Daemon:
         try:
             given = self.ports.board.reasons(captain, now, working)
         except BoardUnreadable as error:
+            self.ladder.board(captain, True, policy, now)
             self._condition("board_unparsable", now, active=True, detail=str(error))
             self._skip(work, "board_unreadable", "board_unreadable", captain, {"path": str(error)})
             return False
+        self.ladder.board(captain, given.stale, policy, now)
         self._condition("board_unparsable", now, active=given.stale)
         if given.stale:
             work.entry.setdefault("warnings", []).append(
@@ -423,7 +438,8 @@ class Daemon:
         pending = next((key for key, item in body["wakes"].items()
                         if item["actor"] == captain and item["state"] == "ambiguous"), None)
         retry = pending if pending and wakes.same_reasons(body["wakes"][pending]["reasons"], reasons) else None
-        report = self.ports.sender.send(captain, reasons, now, retry)
+        reminder = noidle.reminder(body["checks"], captain)
+        report = self.ports.sender.send(captain, reasons, now, retry, reminder)
         work.entry["send"] = {"outcome": report.outcome, "retryable": report.retryable, "stop": report.stop,
                               "exit_code": report.exit_code}
         if report.composed is not None:
@@ -444,10 +460,15 @@ class Daemon:
         detail = {"send_outcome": report.outcome, "exit_code": report.exit_code}
         return self._skip(work, "not_delivered", "send_refused", captain, detail)
 
-    @staticmethod
-    def _delivered(work: Assessment, captain: str, now: datetime, pending: str | None) -> None:
+    def _delivered(self, work: Assessment, captain: str, now: datetime, pending: str | None) -> None:
         at = time_forms.format_instant(now)
         work.entry.update(decision="wake", result="delivered")
+        wake_id, first = work.entry["send"]["wake_id"], work.entry["reasons"][0]["code"]
+        work.events.append(("review_retry", captain, {"captain": captain, "wake_id": wake_id}, None) if pending else (
+            "review_wake", captain, {"captain": captain, "reason": first, "wake_id": wake_id}, None))
+        escalation = self.ports.escalation
+        if escalation is not None and escalation.evidence.level(captain) == "below":
+            work.check = (first, wake_id, escalation.evidence.digest(captain))
         pacing = work.record.setdefault("pacing", {"last_wake_at": None, "wakes": []})
         pacing["wakes"] = [item for item in pacing["wakes"] if now - time_forms.parse(item) < HOUR] + [at]
         pacing["last_wake_at"] = at

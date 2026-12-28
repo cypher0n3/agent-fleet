@@ -281,7 +281,7 @@ class HealthTests(DaemonCase):
         self.assertEqual((self.stored()["daemon"]["state"], self.stored()["daemon"]["backoff_seconds"]),
                          ("running", 0))
         self.assertEqual(self.stored()["degraded"], {})
-        self.assertEqual([item[0] for item in self.events_written], ["degraded", "recovered"])
+        self.assertEqual([item[0] for item in self.events_written], ["degraded", "recovered", "review_wake"])
         self.assertEqual(self.sender.swept, ["captain"])
 
     def test_a_late_heartbeat_puts_a_stale_warning_in_the_next_entries(self):
@@ -343,11 +343,11 @@ class HealthTests(DaemonCase):
         state["bad"] = True
         daemon.tick()
         daemon.tick()
-        self.assertEqual([item[0] for item in self.events_written], ["degraded"])
+        self.assertEqual([item[0] for item in self.events_written], ["degraded", "review_wake"])
         self.assertEqual(self.stored()["degraded"]["fleet-monitor.policy_invalid_reload"]["detail"], "bad")
         state["bad"] = False
         daemon.tick()
-        self.assertEqual([item[0] for item in self.events_written], ["degraded", "recovered"])
+        self.assertEqual([item[0] for item in self.events_written], ["degraded", "review_wake", "recovered"])
 
     def test_a_tick_before_start_creates_the_state_file(self):
         self.reader.seen = {}

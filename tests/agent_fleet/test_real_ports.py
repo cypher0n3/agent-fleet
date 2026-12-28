@@ -164,6 +164,21 @@ class SenderTests(DaemonCase):
         self.assertEqual(report.composed.form, "file")
         self.assertTrue(self.calls[0][1].startswith("WAKE "))
 
+    def test_a_reminder_is_added_to_the_wake_text_and_to_a_retried_one(self):
+        self.sender.send("captain", self.reasons, self.now, None, "Be busy.")
+        self.assertTrue(self.calls[0][1].endswith("Be busy.\n"))
+        self.sender.send("captain", self.reasons, self.now, "earlier-id", "Be busy.")
+        self.assertEqual(self.calls[1][1], "WAKE: work_pending:t1\nWake id: earlier-id\nBe busy.\n")
+
+    def test_an_admiral_note_is_sent_as_a_prompt_and_a_failure_names_its_outcome(self):
+        self.assertIsNone(self.sender.notify("admiral", "Captain missed."))
+        self.assertEqual(self.calls[0][0][2:6], ["prompt", "admiral", "-", "--from"])
+        self.assertEqual(self.calls[0][1], "Captain missed.")
+        self.out = "outcome: refused_retryable\nreason: typed_text\n"
+        self.assertEqual(self.sender.notify("admiral", "x"), "refused_retryable")
+        self.out = "nonsense: [\n"
+        self.assertEqual(self.sender.notify("admiral", "x"), "herdr_error")
+
     def test_the_sweep_drops_what_the_daemon_left_saved(self):
         self.sender.sweep("captain")
         self.assertEqual(self.calls[0][0][2:],

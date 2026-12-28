@@ -107,27 +107,39 @@ class HerdrSender:
         self.environ, self.fleet, self.config, self.run = environ, fleet, config, run
         self.sender = f"fleet-monitor@{fleet}"
 
-    def _compose(self, captain: str, reasons: list[dict], moment: datetime, retry_id: str | None) -> wakes.Composed:
+    def _compose(self, captain: str, reasons: list[dict], moment: datetime, retry_id: str | None,
+                 reminder: str) -> wakes.Composed:
         key = self.config.entry_key(captain) or captain
-        draft = wakes.Draft(reasons, "", wakes.INLINE_LIMIT)
+        draft = wakes.Draft(reasons, reminder and reminder + "\n", wakes.INLINE_LIMIT)
         paths = inbox.ensure(self.config, key, False, [])
         composed = wakes.compose(paths, moment, "fleet-monitor", f"{key.lower()}@{self.fleet}", draft)
         if retry_id is None or composed.form == "file":
             return composed
         tokens = ", ".join(wakes.token(item) for item in reasons)
-        return wakes.Composed(retry_id, "inline", None, f"WAKE: {tokens}\nWake id: {retry_id}\n", reasons)
+        return wakes.Composed(retry_id, "inline", None, f"WAKE: {tokens}\nWake id: {retry_id}\n{draft.text}", reasons)
 
-    def send(self, captain: str, reasons: list[dict], moment: datetime, retry_id: str | None = None) -> SendReport:
-        """Compose the wake, send it, and turn the report into a `SendReport`."""
-        composed = self._compose(captain, reasons, moment, retry_id)
-        argv = [sys.executable, self.script, "prompt", captain, "-", "--from", self.sender, "--external-caller",
+    def _prompt(self, target: str, text: str) -> tuple[int, dict | None]:
+        argv = [sys.executable, self.script, "prompt", target, "-", "--from", self.sender, "--external-caller",
                 "--no-handoff", "--wait", "0"]
-        status, out = self.run(argv, composed.text, self.environ)
+        status, out = self.run(argv, text, self.environ)
         try:
             report = yaml_subset.loads(out)
         except yaml_subset.YamlError:
             report = None
-        if not isinstance(report, dict) or "outcome" not in report:
+        return status, report if isinstance(report, dict) and "outcome" in report else None
+
+    def notify(self, admiral: str, text: str) -> str | None:
+        """Send an admiral a note; return None when it was sent, else the outcome the send ended with."""
+        _, report = self._prompt(admiral, text)
+        return None if report is not None and report["outcome"] == "sent" else (
+            "herdr_error" if report is None else str(report["outcome"]))
+
+    def send(self, captain: str, reasons: list[dict], moment: datetime, retry_id: str | None = None,
+             reminder: str = "") -> SendReport:
+        """Compose the wake, send it, and turn the report into a `SendReport`."""
+        composed = self._compose(captain, reasons, moment, retry_id, reminder)
+        status, report = self._prompt(captain, composed.text)
+        if report is None:
             return SendReport("herdr_error", composed, exit_code=status)
         reason = report.get("reason")
         return SendReport(str(report["outcome"]), composed, reason if isinstance(reason, str) else None,

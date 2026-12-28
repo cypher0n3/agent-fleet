@@ -118,6 +118,14 @@ class PolicyTests(DaemonCase):
         self.assertEqual((policy.pacing.max_prompts_per_hour, policy.duties.seconds), (6, 14400))
         self.assertEqual(daemon_policy.reader(self.env, "demo")().tick_seconds, 90)
 
+    def test_the_no_idle_and_pacing_values_and_the_admirals_are_read(self):
+        self.write("prompting:\n  stuck_input_ticks: 2\nno_idle:\n  outcome_window_minutes: 3\n"
+                   "  missing_captain_refire_hours: 1\ncaptains:\n  - name: captain\n    admiral: adm\n"
+                   "    admiral_inbox: /i\n  - name: other\n    admiral: adm\n  - name: third\n    admiral_inbox: /i\n")
+        policy = daemon_policy.read(self.env, "demo")
+        self.assertEqual((policy.pacing.stuck_input_ticks, policy.no_idle.window_minutes, policy.no_idle.refire_hours,
+                          policy.no_idle.admirals), (2, 3, 1, {"captain": "adm"}))
+
     def test_the_hang_watch_values_are_read_and_default(self):
         self.write("captains:\n  - name: captain\n")
         self.assertEqual(daemon_policy.read(self.env, "demo").hang, daemon_policy.hang_watch.Settings())
