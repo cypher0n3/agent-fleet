@@ -7,6 +7,7 @@ import json
 import unittest
 
 from agent_fleet_lib import fleet_config, yaml_subset
+from agent_fleet_lib.errors import FleetError
 
 from .support import FakeHerdr, FleetCase, load
 
@@ -170,16 +171,23 @@ class LaunchTests(LaunchCase):
         dry = self.agent("launch", "ada", "--dry-run", herdr=FakeHerdr())
         self.assertEqual((dry.status, dry.doc["result"]["pane"]), (0, "<new tab>"))
 
-    def test_a_launch_in_a_new_tab_that_fails_before_the_start_closes_the_tab_and_a_started_one_stays(self):
+    def test_a_launch_in_a_new_tab_never_closes_it_and_the_error_names_it(self):
         self.home().mkdir()
         env = {**self.env, "HERDR_WORKSPACE_ID": "w3"}
         failed = FakeHerdr(home=False)
         run = self.agent("launch", "ada", herdr=failed, env=env)
         self.assertEqual(run.error["code"], "target_not_ready")
-        self.assertEqual(failed.calls[-1], ("tab_close", "w1:t9"))
+        self.assertEqual(run.error["tab"], "w1:t9")
+        self.assertIn("w1:t9", run.error["message"])
+        self.assertNotIn("tab_close", [call[0] for call in failed.calls])
         up = FakeHerdr(ready=False)
         self.assertEqual(self.agent("launch", "ada", herdr=up, env=env).error["code"], "ready_timeout")
         self.assertNotIn("tab_close", [call[0] for call in up.calls])
+        lost = FakeHerdr(start_error=FleetError("lock_timeout", "event log busy"))
+        late = self.agent("launch", "ada", herdr=lost, env=env)
+        self.assertEqual((late.error["code"], late.error["tab"]), ("lock_timeout", "w1:t9"))
+        self.assertEqual(late.error["remaining"][0]["argv"][0], "herdr_send.py")
+        self.assertEqual(self.events()[-1], ("agent_launch", "start", "failed"))
         self.assertEqual(self.agent("launch", "ada", herdr=FakeHerdr()).status, 2)
         pane = self.agent("launch", "ada", "w1:p1", herdr=FakeHerdr(home=False))
         self.assertEqual(pane.error["code"], "target_not_ready")

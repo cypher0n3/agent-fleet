@@ -167,8 +167,6 @@ class LiveTests(unittest.TestCase):
         live = seam(runner)
         self.assertEqual(live.tab_create("w3", Path("/tmp"), "ada"), ("w3:p4", "w3:t4"))
         self.assertEqual(runner.commands[0], ["tab", "create", "--workspace", "w3", "--cwd", "/tmp", "--label", "ada"])
-        live.tab_close("w3:t4")
-        self.assertEqual(runner.commands[1], ["tab", "close", "w3:t4"])
 
     def test_the_offline_wait_runs_the_watch_on_every_poll_and_a_raise_ends_it(self):
         shell = {"pane process-info": {"result": {"process_info": {"shell_pid": 1, "foreground_process_group_id": 1}}}}

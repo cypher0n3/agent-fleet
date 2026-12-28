@@ -26,7 +26,7 @@ from agent_fleet_lib.errors import FleetError, remedy
 from agent_fleet_lib.fleet_config import FleetConfig
 from agent_fleet_lib.skill_loader import require_skill
 
-from . import agent_auth, agent_launch, entries, event_writer, inbox, tuis
+from . import agent_auth, agent_launch, entries, event_writer, inbox, state_paths, tuis
 
 FINAL = ("done", "cancelled", "superseded", "duplicate")
 POLICY_TOOL = Path(__file__).resolve().parents[1] / "fleet_monitor_policy.py"
@@ -62,21 +62,22 @@ def _tasks(items: object) -> list[dict]:
     return found
 
 
-def _work_area(config: FleetConfig, policy: dict, key: str) -> Path:
-    """Return the work area of the agent's captain in the policy (its own when it is one), else the work root."""
-    captain = str(config.agents.get(key, {}).get("captain") or key)
+def _work_area(config: FleetConfig, policy: dict, names: tuple[str, ...]) -> Path:
+    """Return the work area of the policy captain named like the agent's captain, the agent, or its new name."""
+    captain = str(config.agents.get(names[0], {}).get("captain") or "")
     for item in policy.get("captains") or []:
-        if isinstance(item, dict) and _same(item.get("name"), captain) and item.get("work_area"):
+        if isinstance(item, dict) and item.get("work_area") and any(
+                _same(item.get("name"), name) for name in (captain, *names) if name):
             return Path(str(item["work_area"]))
     return config.work_root
 
 
-def _board(config: FleetConfig, policy: dict, key: str) -> Path:
+def _board(config: FleetConfig, policy: dict, names: tuple[str, ...]) -> Path:
     work = policy.get("work")
     given = work.get("todos") if isinstance(work, dict) else None
     if not given:
         return config.work_root / config.root / "_data" / "todos.yaml"
-    return _work_area(config, policy, key) / str(given)
+    return _work_area(config, policy, names) / str(given)
 
 
 def _open_tasks(board: Path, old: str) -> list[dict]:
@@ -86,9 +87,10 @@ def _open_tasks(board: Path, old: str) -> list[dict]:
 
 
 def _claims(board: Path, old: str) -> list[object]:
-    """Return the ids of the in-progress tasks and subtasks whose `claim.by` is `old`."""
+    """Return the ids of the in-progress tasks and subtasks whose claim is held by `old` (`claim.by.name`)."""
     return [task.get("id") for task in _tasks(_read(board).get("todos")) if task.get("status") == "in_progress"
-            and isinstance(task.get("claim"), dict) and _same(task["claim"].get("by"), old)]
+            and isinstance(task.get("claim"), dict) and isinstance(task["claim"].get("by"), dict)
+            and _same(task["claim"]["by"].get("name"), old)]
 
 
 def _policy_sets(policy: dict, old: str, new: str, old_inbox: Path, new_inbox: Path) -> list[tuple[str, str]]:
@@ -153,7 +155,7 @@ def _checks(config: FleetConfig, process: object, key: str, new: str, policy: di
     if agent_launch.running(process.herdr(), key) is not None:
         raise FleetError("agent_already_running", f"{key} is running; a running agent is not renamed", subject=key,
                          remedies=[remedy("stop it first", ["fleet_agents.py", "agent", "stop", key])])
-    claimed = _claims(_board(config, policy, key), key)
+    claimed = _claims(_board(config, policy, (key, new)), key)
     if claimed:
         raise FleetError("rename_refused", f"{key} has claimed tasks in progress: {', '.join(map(str, claimed))}",
                          subject=key, tasks=claimed,
@@ -161,11 +163,20 @@ def _checks(config: FleetConfig, process: object, key: str, new: str, policy: di
     return renamed
 
 
-def _resumed(config: FleetConfig, name: str, new: str) -> FleetConfig | None:
-    """Return the configuration as it was before the map step when `new` is listed and `name` is not, else None."""
+def _plan_file(process: object, fleet: str, name: str, new: str) -> Path:
+    """Return the stored plan of the rename `name` to `new`: written before its first step, removed after its last."""
+    return state_paths.event_log_file(process.environ, fleet).with_name(f"rename-{name.lower()}-{new.lower()}.yaml")
+
+
+def _resumed(config: FleetConfig, process: object, name: str, new: str) -> FleetConfig | None:
+    """Return the configuration as it was before the map step, when the stored plan of this very rename exists and
+    `new` is listed while `name` is not; a running `name` is refused. Else None."""
     held = config.entry_key(new)
-    if held is None or config.entry_key(name) is not None:
+    if held is None or config.entry_key(name) is not None or not _plan_file(process, config.fleet, name, new).is_file():
         return None
+    if agent_launch.running(process.herdr(), name) is not None:
+        raise FleetError("agent_already_running", f"{name} is running; a running agent is not renamed", subject=name,
+                         remedies=[remedy("stop it first", ["fleet_agents.py", "agent", "stop", name])])
     before = copy.deepcopy(config.body)
     entries.apply(config, before, "rename", held, {"new": name}, None)
     return FleetConfig(config.work_root, config.path, config.fleet, before)
@@ -174,7 +185,7 @@ def _resumed(config: FleetConfig, name: str, new: str) -> FleetConfig | None:
 def rename(config: FleetConfig, process: object, name: str, new: str, dry_run: bool, notes: list[dict]) -> dict:
     """Rename the agent `name` to `new`, or finish a rename whose map step is done; return the steps and the result."""
     key = config.entry_key(name)
-    earlier = _resumed(config, name, new) if key is None else None
+    earlier = _resumed(config, process, name, new) if key is None else None
     if key is None and earlier is None:
         raise FleetError("agent_not_found", f"{name!r} is not in the agents map", subject=name,
                          candidates=sorted(config.agents)[:8])
@@ -184,18 +195,34 @@ def rename(config: FleetConfig, process: object, name: str, new: str, dry_run: b
     old_paths, new_paths = inbox.locate(old_config, key), inbox.locate(renamed, new)
     steps = _steps(old_config, process, key, new, (old_paths, new_paths, earlier is not None), policy, notes)
     if not dry_run:
-        for step in steps:
-            step.run()
+        _run(config, process, steps, (key, new, (old_paths.home, new_paths.home)), notes)
+    document: dict = {"agent": key, "new_name": new, "dry_run": dry_run, "steps": [step.text for step in steps],
+                      "relaunch": f"fleet_agents.py agent launch {new}"}
+    sessions = _sessions(old_config, key, old_paths.home, new_paths.home)
+    return {**document, **({"sessions": sessions} if sessions else {})}
+
+
+def _run(config: FleetConfig, process: object, steps: list[Step], names: tuple, notes: list[dict]) -> None:
+    """Run each step and log it; a log that cannot be written after the home step puts the home back."""
+    key, new, (old_home, new_home) = names
+    plan = _plan_file(process, config.fleet, key, new)
+    state_paths.ensure_folder(plan, notes)
+    plan.write_text(yaml_subset.dumps({"old": key, "new": new}), encoding="utf-8")
+    for step in steps:
+        step.run()
+        try:
             event_writer.record(process.environ, config.fleet, process.clock(),
                                 (step.event, identity.format_address(new.lower(), config.fleet),
                                  agent_auth.actor(config, process.cwd)),
                                 {"agent": key.lower(), "step": step.step, "old": step.old, "new": step.new,
                                  "count": 1},
                                 notes=notes)
-    document: dict = {"agent": key, "new_name": new, "dry_run": dry_run, "steps": [step.text for step in steps],
-                      "relaunch": f"fleet_agents.py agent launch {new}"}
-    sessions = _sessions(old_config, key, old_paths.home, new_paths.home)
-    return {**document, **({"sessions": sessions} if sessions else {})}
+        except FleetError:
+            if step.step == "home":
+                os.rename(new_home, old_home)
+                plan.unlink()
+            raise
+    plan.unlink()
 
 
 def _steps(config: FleetConfig, process: object, key: str, new: str, paths: tuple, policy: dict,
@@ -237,7 +264,7 @@ def _steps(config: FleetConfig, process: object, key: str, new: str, paths: tupl
         steps.append(Step("agent_rename_move", "inbox", f"move the inbox to {new_paths.inbox} and complete the home",
                           str(old_paths.inbox), str(new_paths.inbox), complete))
     steps += _policy_steps(process, config, key, new, policy, paths)
-    steps += _board_steps(process, config, key, new, policy)
+    steps += _board_steps(process, config, (key, new), policy)
     steps += _watch_steps(process, config, key, new)
     return steps
 
@@ -257,8 +284,9 @@ def _policy_steps(process: object, config: FleetConfig, key: str, new: str, poli
             for field, value in _policy_sets(policy, key, new, paths[0].inbox, paths[1].inbox)]
 
 
-def _board_steps(process: object, config: FleetConfig, key: str, new: str, policy: dict) -> list[Step]:
-    board = _board(config, policy, key)
+def _board_steps(process: object, config: FleetConfig, names: tuple[str, str], policy: dict) -> list[Step]:
+    key, new = names
+    board = _board(config, policy, names)
     steps = []
     for task in _open_tasks(board, key):
         script = require_skill("task-management") / "todos.py"

@@ -71,6 +71,8 @@ class FakeHerdr:
     def start(self, name, tui, pane, args, timeout_ms):
         """Record the start and return whether the agent got ready."""
         self.calls.append(("start", name, tui, pane, args, timeout_ms))
+        if self.says.get("start_error"):
+            raise self.says["start_error"]
         return self.says["ready"]
 
     def send(self, name, text, external, *, exit_line=False, again=True):
@@ -94,9 +96,6 @@ class FakeHerdr:
         self.calls.append(("tab_create", workspace, str(home), label))
         return "w1:p9", "w1:t9"
 
-    def tab_close(self, tab):
-        """Record the close of a tab."""
-        self.calls.append(("tab_close", tab))
 
     def rename(self, name):
         """Record the rename and return its result."""

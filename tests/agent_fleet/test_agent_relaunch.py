@@ -283,6 +283,14 @@ class FailureTests(RelaunchCase):
         self.assertEqual(run.error["session"], "S1")
         self.assertEqual(self.stored(), {"state": "known", "id": "S1"})
 
+    def test_a_start_that_herdr_rejects_after_the_exit_carries_the_session_and_logs_the_failure(self):
+        error = load("agent_launch").FleetError("herdr_error", "no such pane")
+        run, _ = self.go("relaunch", "ada", fake=FakeHerdr([self.row()], start_error=error))
+        self.assertEqual((run.status, run.error["code"], run.error["session"]), (1, "herdr_error", "S1"))
+        self.assertEqual(run.error["remaining"][0]["argv"][0], "herdr_send.py")
+        self.assertEqual(self.events()[-1], ("agent_relaunch", "start", "failed"))
+        self.assertEqual(self.stored(), {"state": "known", "id": "S1"})
+
     def test_an_exit_that_never_clears_prints_the_start_commands_with_the_session(self):
         run, _ = self.go("relaunch", "ada", fake=FakeHerdr([self.row()], offline=False))
         self.assertEqual(run.error["code"], "ready_timeout")
@@ -324,9 +332,9 @@ class QuitLineTests(RelaunchCase):
                          {"state": "known", "id": "QID"})
 
     def read(self, lines, stored=None, name="hal"):
-        """Return the session `agent_relaunch._quit_session` reads from these pane lines."""
+        """Return the session `agent_relaunch.quit_session` reads from these pane lines."""
         definition = tuis.merged(self.config)["quitter"]
-        return load("agent_relaunch")._quit_session(self.config, name, definition, "w1:p1", (lines, stored))
+        return load("agent_relaunch").quit_session(self.config, name, definition, "w1:p1", (lines, stored))
 
     def test_the_anchor_is_the_last_echo_of_the_start_and_only_what_follows_it_counts(self):
         quit_line = "resume QID"
@@ -351,6 +359,16 @@ class QuitLineTests(RelaunchCase):
         self.assertEqual(self.read([self.RESUME.replace("ID1", "ID2"), "bye"], "ID1"), None)
         self.assertEqual(self.read([self.RESUME.replace("ID1", "ID2"), "bye"]), "ID2")
         self.assertEqual(self.read(["bye"], "ID1"), None)
+
+    def test_a_refused_exit_clears_the_pending_session_it_set(self):
+        row = self.row("hal", session=None)
+        run, _ = self.go("relaunch", "hal", fake=FakeHerdr([row], sent="refused", screen=[self.OLD]))
+        self.assertEqual(run.error["code"], "exit_failed")
+        self.assertEqual(self.stored_of("hal"), {"state": "unknown", "id": None})
+        self.seat_of("hal", {"state": "known", "id": "ID9"})
+        self.assertEqual(self.go("relaunch", "hal", fake=FakeHerdr([row], sent="refused"))[0].error["code"],
+                         "exit_failed")
+        self.assertEqual(self.stored_of("hal"), {"state": "known", "id": "ID9"})
 
     def test_a_stop_reads_the_stored_resume_when_the_exit_prints_nothing(self):
         self.seat_of("hal", {"state": "known", "id": "ID1"})

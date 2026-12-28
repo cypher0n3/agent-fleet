@@ -117,10 +117,6 @@ class Live:
         result = found.get("result", {})
         return str(result["root_pane"]["pane_id"]), str(result["tab"]["tab_id"])
 
-    def tab_close(self, tab: str) -> None:
-        """Close a tab this tool created, after its launch failed."""
-        self.herdr.run(["tab", "close", tab])
-
     def rename(self, name: str) -> str:
         """Name the agent with `herdr agent rename` (a TUI with no `naming`); return `renamed` or `failed`."""
         try:

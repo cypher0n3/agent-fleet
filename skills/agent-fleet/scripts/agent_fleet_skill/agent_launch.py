@@ -7,8 +7,8 @@ given pane, which must be at a shell prompt, or else a new tab made in the home 
 `needs_trust` when its dialog shows; (4) start the agent and wait until herdr
 reports it ready; (5) name the session with the TUI's `naming` command, where only a send reported `sent` counts, or
 with `herdr agent rename` alone when the TUI has no `naming`. `--dry-run` prints the generated commands and the checks'
-results and changes nothing (R-FLEET-133). The tool never answers a dialog or kills a process, and closes only a tab
-it made, when the launch fails before the agent started. The home must exist, and the pane's folder is made the home
+results and changes nothing (R-FLEET-133). The tool never answers a dialog or kills a process, and closes no tab: a tab it made
+stays open and an error names it. The home must exist, and the pane's folder is made the home
 before the start.
 
 `begin` (the trust grant and the pending event) and `start` are the parts a relaunch shares.
@@ -18,6 +18,7 @@ Not built: the `agent_not_ready` wait for a registered name.
 
 from __future__ import annotations
 
+import contextlib
 from pathlib import Path
 
 from agent_fleet_lib import identity
@@ -28,7 +29,6 @@ from . import agent_auth, agent_options, event_writer, seat_session, trust_grant
 
 START_TIMEOUT_MS = 60000
 NEW_TAB = "<new tab>"
-STARTED = ("needs_trust", "ready_timeout", "naming_failed")
 trusted = trust_records.trusted
 
 
@@ -131,10 +131,23 @@ def _unready(herdr: object, key: str, pane: str, plan: dict) -> FleetError:
 
 def start(config: FleetConfig, process: object, action: str, plan: dict) -> dict:
     """Run the start of a plan after `begin`: enter the home, start, wait for ready, and name the session."""
-    key, pane, herdr = plan["agent"], plan["pane"], process.herdr()
-    naming, remaining = plan["_naming"], plan["_remaining"]
+    key, pane = plan["agent"], plan["pane"]
     if plan["_session"] is None:
         seat_session.record(config, process, key, "unknown", None)
+    try:
+        return _start(config, process, action, plan)
+    except FleetError as error:
+        if "remaining" not in error.details:
+            with contextlib.suppress(FleetError):
+                event(config, process, action, key, "start", "failed", pane)
+            error.details.update(remaining=plan["_remaining"], session=plan["_session"])
+        raise
+
+
+def _start(config: FleetConfig, process: object, action: str, plan: dict) -> dict:
+    """Move into the home, start, wait for ready, and name the session; `start` adds what a raw error lacks."""
+    key, pane, herdr = plan["agent"], plan["pane"], process.herdr()
+    naming, remaining = plan["_naming"], plan["_remaining"]
     if not herdr.enter_home(pane, Path(plan["home"])):
         event(config, process, action, key, "start", "failed", pane)
         raise FleetError("target_not_ready", f"pane {pane} could not be moved into the home {plan['home']}",
@@ -196,7 +209,8 @@ def launch(config: FleetConfig, process: object, name: str, options: agent_optio
         begin(config, process, "launch", plan)
         done = start(config, process, "launch", plan)
     except FleetError as error:
-        if tab is not None and error.code not in STARTED:
-            herdr.tab_close(tab)
+        if tab is not None:
+            error.details["tab"] = tab
+            error.message += f" (the tab {tab} was left open)"
         raise
     return {"result": {**done, **({"tab": tab} if tab else {}), "outcome": "started"}}

@@ -90,7 +90,7 @@ def _is_echo(line: str, echo: re.Pattern) -> bool:
     return not before or not (SENTENCE.fullmatch(before) or re.search(r"\$ \S", before))
 
 
-def _quit_session(config: FleetConfig, key: str, definition: dict, pane: str,
+def quit_session(config: FleetConfig, key: str, definition: dict, pane: str,
                   seen: tuple[list[str], str | None]) -> str | None:
     """Return the session the exit printed, read after the last echo of this tool's start command in the pane.
 
@@ -176,7 +176,7 @@ def stop(config: FleetConfig, process: object, name: str, options: agent_options
     if reads:
         stored = seat_session.read(config, process.environ, key) or {}
         known = stored.get("id") if stored.get("state") == "known" else None
-        session = _quit_session(config, key, definition, pane, (herdr.screen(pane), known))
+        session = quit_session(config, key, definition, pane, (herdr.screen(pane), known))
     if session:
         seat_session.record(config, process, key, "known", session)
     return {"result": {**plan, "outcome": "stopped", "session": session}}
@@ -283,13 +283,19 @@ def _exit_up(config: FleetConfig, process: object, plan: dict, given: tuple, fou
     live = _live(definition, row)
     if live and not options.clean and not options.session:
         seat_session.record(config, process, key, "known", live)
+    prior = seat_session.read(config, process.environ, key) or {"state": "unknown", "id": None}
     if source == "exit_line":
         seat_session.record(config, process, key, "pending", None)
-    _exit(config, process, "relaunch", plan, definition, str(_quit(definition, key)))
+    try:
+        _exit(config, process, "relaunch", plan, definition, str(_quit(definition, key)))
+    except FleetError:
+        if source == "exit_line":
+            seat_session.record(config, process, key, prior["state"], prior["id"])
+        raise
     if source != "exit_line":
         return session, plan
     after = herdr.screen(pane)
-    session = _quit_session(config, key, definition, pane, (after, None))
+    session = quit_session(config, key, definition, pane, (after, None))
     if session is None:
         notes.append(_fallback(key, pane, after))
         return None, plan
