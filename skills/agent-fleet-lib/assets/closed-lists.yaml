@@ -140,3 +140,19 @@ ref_types:
   - encounter
   - build
   - other
+
+# Where an answer's evidence was given (R-FMT-029); the decision log's `--evidence-where` takes `KIND:REF`.
+evidence_types:
+  - channel
+  - file
+  - pane
+  - session
+  - url
+
+# The kinds of a typed reference to another item, such as a card's `blocks` (R-FMT-029).
+card_ref_types:
+  - card
+  - issue
+  - pull_request
+  - task
+  - url

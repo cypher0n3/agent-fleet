@@ -11,6 +11,9 @@ codes:
   - code: caller_unknown
     retryable: true
     exit: refused_retryable
+  - code: card_unknown
+    retryable: true
+    exit: refused_retryable
   - code: claim_held
     retryable: true
     exit: refused_retryable
@@ -56,6 +59,9 @@ codes:
   - code: identity_invalid
     retryable: true
     exit: refused_retryable
+  - code: input_invalid
+    retryable: true
+    exit: refused_retryable
   - code: input_unrecognized
     retryable: true
     exit: refused_retryable
@@ -71,18 +77,30 @@ codes:
   - code: lock_timeout
     retryable: true
     exit: lock_held
+  - code: log_mismatch
+    retryable: true
+    exit: refused_retryable
   - code: move_invalid
     retryable: true
     exit: refused_retryable
   - code: ndjson_invalid
     retryable: false
     exit: integrity_failure
+  - code: no_work_root
+    retryable: true
+    exit: general_error
   - code: not_assignee
     retryable: true
     exit: refused_retryable
   - code: old_format
     retryable: false
     exit: old_format
+  - code: option_ambiguous
+    retryable: true
+    exit: refused_retryable
+  - code: option_unknown
+    retryable: true
+    exit: refused_retryable
   - code: output_folder_unsafe
     retryable: false
     exit: integrity_failure

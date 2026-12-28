@@ -1,0 +1,373 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: agent-fleet decision log
+type: object
+properties:
+  meta:
+    type: object
+    properties:
+      id:
+        type: string
+      title:
+        type: string
+      created:
+        type: string
+        x-format: instant
+      updated:
+        type: string
+        x-format: instant
+      last_ruling:
+        type: integer
+        x-id-counter: true
+    required:
+      - id
+      - created
+      - updated
+      - last_ruling
+    additionalProperties: false
+  cards:
+    type: array
+    items:
+      type: object
+      properties:
+        letter:
+          type: string
+        type:
+          enum:
+            - decision
+            - question
+            - note
+        blocking:
+          type: boolean
+          default: false
+        key:
+          type: string
+        session:
+          type: string
+        ask:
+          type: string
+        parent:
+          type: string
+        follows:
+          type: string
+        supersedes:
+          type: array
+          items:
+            type: string
+            pattern: ^[A-Z]+$
+          uniqueItems: true
+        question:
+          type: string
+        context:
+          type: string
+        owner:
+          type: string
+          x-format: address
+        options:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              text:
+                type: string
+            required:
+              - id
+              - text
+            additionalProperties: false
+        option_history:
+          type: array
+          items:
+            type: object
+            properties:
+              at:
+                type: string
+                x-format: instant
+              options:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                    text:
+                      type: string
+                  required:
+                    - id
+                    - text
+                  additionalProperties: false
+              given:
+                type: string
+            required:
+              - at
+              - options
+              - given
+            additionalProperties: false
+        recommendation:
+          type: object
+          properties:
+            option:
+              type: string
+            reason:
+              type: string
+          required:
+            - option
+            - reason
+          additionalProperties: false
+        status:
+          enum:
+            - open
+            - interim
+            - deferred
+            - answered
+            - withdrawn
+            - superseded
+            - duplicate
+        requester:
+          type: string
+          x-format: address
+        blocks:
+          type: array
+          items:
+            type: object
+            properties:
+              type:
+                $ref: closed-lists#/card_ref_types
+              id:
+                type: string
+              tracker:
+                type: string
+              url:
+                type: string
+            required:
+              - type
+              - id
+            additionalProperties: false
+            x-key-aliases:
+              kind: type
+        note:
+          type: object
+          properties:
+            level:
+              enum:
+                - urgent
+                - fyi
+            link:
+              type: string
+            captain:
+              type: string
+              x-format: address
+          required:
+            - level
+          additionalProperties: false
+        created:
+          type: string
+          x-format: instant
+        historical:
+          type: boolean
+        recorded_at:
+          type: string
+          x-format: instant
+        interim:
+          type: object
+          properties:
+            option:
+              type: string
+            reason:
+              type: string
+            applied_by:
+              oneOf:
+                - type: object
+                  properties:
+                    name:
+                      type: string
+                      pattern: ^[a-z][a-z0-9_-]{0,31}$
+                    fleet:
+                      type: string
+                      pattern: ^[a-z][a-z0-9_-]{0,31}$
+                    type:
+                      type: string
+                      minLength: 1
+                    tui:
+                      type: string
+                      pattern: ^[a-z][a-z0-9_-]{0,31}$
+                  required:
+                    - name
+                    - fleet
+                    - type
+                  additionalProperties: false
+                  x-key-aliases:
+                    kind: tui
+                - type: 'null'
+            at:
+              type: string
+              x-format: instant
+          required:
+            - option
+            - reason
+            - applied_by
+            - at
+          additionalProperties: false
+        revisit_at:
+          type: string
+          x-format: instant
+        answer:
+          type: object
+          properties:
+            option:
+              type: string
+            note:
+              type: string
+            by:
+              type: string
+              x-format: address
+            ruling:
+              type: integer
+            record:
+              type: string
+            interim_result:
+              enum:
+                - confirms
+                - overrides
+            evidence:
+              type: object
+              properties:
+                quote:
+                  type: string
+                where:
+                  type: object
+                  properties:
+                    type:
+                      $ref: closed-lists#/evidence_types
+                    ref:
+                      type: string
+                  required:
+                    - type
+                    - ref
+                  additionalProperties: false
+                  x-key-aliases:
+                    kind: type
+                when:
+                  type: string
+                  x-format: instant
+              required:
+                - quote
+                - where
+                - when
+              additionalProperties: false
+            recorded_by:
+              type: object
+              properties:
+                agent:
+                  type: string
+                  x-format: address
+                pane:
+                  type:
+                    - string
+                    - "null"
+              required:
+                - pane
+              additionalProperties: false
+            at:
+              type: string
+              x-format: instant
+          required:
+            - evidence
+            - recorded_by
+            - at
+          additionalProperties: false
+        closed:
+          type: object
+          properties:
+            note:
+              type: string
+            at:
+              type: string
+              x-format: instant
+            superseded_by:
+              type: string
+            duplicate_of:
+              type: string
+          required:
+            - note
+            - at
+          additionalProperties: false
+        history:
+          type: array
+          items:
+            type: object
+            properties:
+              status:
+                enum:
+                  - open
+                  - interim
+                  - deferred
+                  - answered
+                  - withdrawn
+                  - superseded
+                  - duplicate
+              at:
+                type: string
+                x-format: instant
+              note:
+                type: string
+              actor:
+                oneOf:
+                  - type: object
+                    properties:
+                      name:
+                        type: string
+                        pattern: ^[a-z][a-z0-9_-]{0,31}$
+                      fleet:
+                        type: string
+                        pattern: ^[a-z][a-z0-9_-]{0,31}$
+                      type:
+                        type: string
+                        minLength: 1
+                      tui:
+                        type: string
+                        pattern: ^[a-z][a-z0-9_-]{0,31}$
+                    required:
+                      - name
+                      - fleet
+                      - type
+                    additionalProperties: false
+                    x-key-aliases:
+                      kind: tui
+                  - type: 'null'
+            required:
+              - status
+              - at
+              - actor
+            additionalProperties: false
+        archived_at:
+          type:
+            - string
+            - "null"
+          x-format: instant
+        followed_up_at:
+          type:
+            - string
+            - "null"
+          x-format: instant
+      required:
+        - letter
+        - type
+        - blocking
+        - question
+        - status
+        - created
+        - history
+        - archived_at
+        - followed_up_at
+      additionalProperties: false
+  schema:
+    const: 1
+  kind:
+    const: agent-fleet-decision-log
+required:
+  - schema
+  - kind
+  - meta
+  - cards
+additionalProperties: false
