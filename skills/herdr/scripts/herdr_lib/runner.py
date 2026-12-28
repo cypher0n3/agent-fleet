@@ -3,12 +3,19 @@
 Satisfies R-IMPL-005 (a test runs a fake of the herdr command line, never a server), R-STATE-016 (a failed herdr
 command is the outcome `herdr_error`), R-FLEET-005 (liveness comes from `herdr agent list`, never a cache).
 Control commands print JSON, which this module reads; it prints none.
+
+A herdr call that runs longer than 30 seconds is killed together with every process it started, and counts as herdr
+unreachable (`herdr_error`), for the daemon and the seat watcher alike (docs/specs/agent-fleet.md, the daemon's herdr
+reads).
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
+import os
 import shutil
+import signal
 import subprocess
 from collections.abc import Mapping
 
@@ -16,12 +23,15 @@ from agent_fleet_lib.errors import FleetError
 
 from .outcomes import refuse
 
+TIMEOUT_SECONDS = 30
+
 
 class HerdrRunner:
     """Run herdr commands and return what they print."""
 
-    def __init__(self, environ: Mapping[str, str] | None = None) -> None:
+    def __init__(self, environ: Mapping[str, str] | None = None, timeout: float = TIMEOUT_SECONDS) -> None:
         self.environ = dict(environ) if environ is not None else None
+        self.timeout = timeout
 
     def _exec(self, argv: list[str]) -> str:
         path = (self.environ or {}).get("PATH")
@@ -29,12 +39,27 @@ class HerdrRunner:
         if not herdr:
             raise refuse("herdr_error", "herdr is not on the PATH")
         try:
-            done = subprocess.run([herdr, *argv], capture_output=True, text=True, check=False, env=self.environ)
+            status, out, err = self._run([herdr, *argv])
         except (OSError, subprocess.SubprocessError) as error:
             raise refuse("herdr_error", f"failed to run herdr: {error}") from error
-        if done.returncode:
-            raise refuse("herdr_error", done.stderr.strip() or done.stdout.strip() or "the herdr command failed")
-        return done.stdout
+        if status is None:
+            raise refuse("herdr_error", f"herdr ran longer than {self.timeout:g} seconds and was killed")
+        if status:
+            raise refuse("herdr_error", err.strip() or out.strip() or "the herdr command failed")
+        return out
+
+    def _run(self, argv: list[str]) -> tuple[int | None, str, str]:
+        """Run argv in its own process group; return its status, output, and errors, or a None status when killed."""
+        with subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=self.environ,
+                              start_new_session=True) as process:
+            try:
+                out, err = process.communicate(timeout=self.timeout)
+            except subprocess.TimeoutExpired:
+                with contextlib.suppress(ProcessLookupError):
+                    os.killpg(process.pid, signal.SIGKILL)
+                process.communicate()
+                return None, "", ""
+            return process.returncode, out, err
 
     def run(self, argv: list[str]) -> dict:
         """Run a control command and return its parsed JSON result."""

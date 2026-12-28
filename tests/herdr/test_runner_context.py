@@ -7,6 +7,7 @@ one selected configuration), R-FMT-014 (stored times are ISO 8601 with the local
 """
 
 import contextlib
+import shutil
 import stat
 import sys
 import tempfile
@@ -65,6 +66,25 @@ class RunnerTests(unittest.TestCase):
         with self.assertRaises(FleetError) as caught:
             self.program("exit 2").send(["x"])
         self.assertEqual(caught.exception.message, "the herdr command failed")
+
+    def test_a_call_past_the_time_limit_is_killed_with_every_process_it_started(self):
+        marker = self.bin / "child.pid"
+        herdr = self.program(f"{shutil.which('sleep')} 60 &\necho $! > {marker}\nwait")
+        herdr.timeout = 1
+        with self.assertRaises(FleetError) as caught:
+            herdr.run(["agent", "list"])
+        self.assertEqual((caught.exception.code, caught.exception.message),
+                         ("herdr_error", "herdr ran longer than 1 seconds and was killed"))
+        child = int(marker.read_text(encoding="utf-8"))
+        deadline = time.time() + 10
+        while time.time() < deadline and Path(f"/proc/{child}/stat").exists() and \
+                " Z " not in Path(f"/proc/{child}/stat").read_text(encoding="utf-8"):
+            time.sleep(0.05)
+        self.assertTrue(not Path(f"/proc/{child}/stat").exists()
+                        or " Z " in Path(f"/proc/{child}/stat").read_text(encoding="utf-8"))
+
+    def test_the_time_limit_is_thirty_seconds(self):
+        self.assertEqual(runner.HerdrRunner().timeout, 30)
 
     def test_a_missing_herdr_is_a_herdr_error(self):
         self.assertEqual(self.code(runner.HerdrRunner({"PATH": str(self.bin)}).send, ["x"]), "herdr_error")
@@ -145,7 +165,8 @@ class ContextTests(HerdrCase):
 
     def test_a_detached_process_runs_on_and_its_error_output_is_appended(self):
         log = self.root / "run" / "err.log"
-        context.spawn_detached([sys.executable, "-c", "import sys; sys.stderr.write('oops')"], log)
+        process = context.spawn_detached([sys.executable, "-c", "import sys; sys.stderr.write('oops')"], log)
+        self.addCleanup(process.wait)
         deadline = time.time() + 10
         while time.time() < deadline and not (log.exists() and log.read_text(encoding="utf-8")):
             time.sleep(0.05)
