@@ -345,7 +345,8 @@ It holds `generated_at`, `records`, `pools`, and `alerts_today`, as [Check-In](f
 Traces To: R-FMT-024, R-FMT-025
 
 The hygiene count's result file, kind `agent-fleet-hygiene`, is the YAML document that `repo-hygiene` prints, with the header added, written to the quartermaster's state folder and replaced whole by each run.
-It holds `generated_at` and `repositories`, a list of records with `repository`, `branches`, `worktrees`, `branch_cap`, `worktree_cap`, and `over_cap`.
+The worktree count is the lines of `git worktree list`, so it includes the main worktree.
+It holds `generated_at` and `repositories`, a list of records with `work_area` (the captain's work area path, since the fleet counter loops over every captain's work area and two areas may hold same-named repositories), `repository`, `branches`, `worktrees`, `branch_cap`, `worktree_cap`, and `over_cap`.
 
 ## Hang Watch File
 
