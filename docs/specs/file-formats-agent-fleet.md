@@ -26,7 +26,7 @@ The top-level keys are these.
 - `daemon`: `state` (see [Daemon Health](state-machines-agent-fleet.md#daemon-health)), `backoff_seconds`, and `since`.
   Owner: `fleet_monitor.py`.
 - `seats`: a map from `name@fleet` to the seat record below.
-  Owner: `seat_watch.py`, except the seat record's `session`, which `fleet_agents.py` owns because the launch and relaunch commands write it, and the fields `output_hash`, `since`, `pane`, and `watch`, which `fleet_monitor.py` owns because the daemon's stall hash and watch counter write them.
+  Owner: `seat_watch.py`, except the seat record's `session`, which `fleet_agents.py` owns because the launch and relaunch commands write it, and which it may create as a record holding only `state: unknown` and `session` when no seat record exists yet, because a launch or a relaunch can come before `seat_watch.py` has seen the seat, and the fields `output_hash`, `since`, `pane`, and `watch`, which `fleet_monitor.py` owns because the daemon's stall hash and watch counter write them.
 - `captains`: a map from a captain's name to the captain record below.
   Owner: `fleet_monitor.py`.
 - `checks`: the no-idle checks, a map from `<scope>:<subject>` to the check record of [Captain No-Idle Check](state-machines-agent-fleet.md#captain-no-idle-check).
@@ -152,7 +152,7 @@ The closed list is the key `event_names` of the data file `skills/agent-fleet-li
 The event names are these.
 
 - Budget: `meter`, `carried`, `jump`, `amount`, `amount_warn`, `amount_stop`, `spill`, `stop`, `breach`, `floor`, `early_reset`, `reset_usable`, `reset_expiring`, `window_drift`, `meter_up`, `meter_down`, `budget_add`, `meter_command`, `window_end`, `day_end`, `grant_start`, `notional_start`, `burn`, `budget_end`, and `budget_override`.
-- Agents lane and rename changes: `agent_lane_move`, `agent_lane_map`, `agent_lane_board`, `agent_lane_watch`, `agent_rename_move`, `agent_rename_map`, `agent_rename_policy`, `agent_rename_watch`, `agent_trust`, and `agent_entry_change`.
+- Agents lane and rename changes: `agent_lane_move`, `agent_lane_map`, `agent_lane_board`, `agent_lane_watch`, `agent_rename_move`, `agent_rename_map`, `agent_rename_policy`, `agent_rename_watch`, `agent_rename_board`, `agent_trust`, and `agent_entry_change`.
 - Backends: `backend_add`, `backend_set`, `backend_unset`, `backend_remove`, `backend_limit_set`, `backend_limit_move`, `backend_limit_remove`, and `over_allocation`.
 - Agents and seats: `agent_launch`, `agent_relaunch`, `agent_stop`, `seat_new`, `seat_gone`, `watch_miss`, `watch_drop`, and `watch_drop_failed`.
 - Wakes and checks: `miss`, `checked`, `review_wake`, `review_retry`, `ack`, `wake_read`, `wake_delayed`, and `backend_check`.
@@ -193,7 +193,7 @@ The events that another specification already describes keep their keys there: t
 These are the keys of the rest.
 
 - `agent_lane_move`, `agent_lane_map`, `agent_lane_board`, and `agent_lane_watch`: `agent` (an address), `old` and `new` (the lane names, null for none).
-- `agent_rename_move`, `agent_rename_map`, `agent_rename_policy`, and `agent_rename_watch`: `old` and `new` (the names), and `count` (how many places that step changed).
+- `agent_rename_move`, `agent_rename_map`, `agent_rename_board`, `agent_rename_policy`, and `agent_rename_watch`: `old` and `new` (the names), and `count` (how many places that step changed).
 - `agent_entry_change`: `agent`, `key`, `old`, and `new`.
 - `backend_add` and `backend_remove`: `backend` (the registry name) and `type`.
 - `backend_set` and `backend_unset`: `backend`, `field`, `old`, and `new`.
