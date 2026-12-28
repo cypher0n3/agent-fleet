@@ -127,16 +127,19 @@ class HerdrSender:
     """Sends a wake through `herdr_send.py` and drops what the daemon left saved."""
 
     def __init__(self, scripts: Path, environ: Mapping[str, str], fleet: str, config: FleetConfig,
-                 run: Run = system_run) -> None:
+                 run: Run = system_run, configs: Mapping[str, FleetConfig] | None = None) -> None:
+        """`config` is the default; `configs` holds each captain's own, whose inbox a wake of that captain goes to."""
         self.script = str(scripts / "herdr_send.py")
         self.environ, self.fleet, self.config, self.run = environ, fleet, config, run
+        self.configs = configs or {}
         self.sender = f"fleet-monitor@{fleet}"
 
     def _compose(self, captain: str, reasons: list[dict], moment: datetime, retry_id: str | None,
                  body: Body) -> wakes.Composed:
-        key = self.config.entry_key(captain) or captain
+        config = self.configs.get(captain, self.config)
+        key = config.entry_key(captain) or captain
         draft = wakes.Draft(reasons, body.text, body.ttl_seconds, body.header)
-        paths = inbox.ensure(self.config, key, False, [])
+        paths = inbox.ensure(config, key, False, [])
         return wakes.compose(paths, moment, "fleet-monitor", f"{key.lower()}@{self.fleet}", draft, wake_id=retry_id)
 
     def _drop_file(self, file: Path, report: dict) -> bool:
@@ -179,7 +182,7 @@ class HerdrSender:
         uncertain, and it is deleted when the send is clean and not delivered.
         """
         text = f"{body.text}{reminder}\n" if reminder else body.text
-        composed = self._compose(captain, reasons, moment, retry_id, Body(text, body.ttl_seconds))
+        composed = self._compose(captain, reasons, moment, retry_id, replace(body, text=text))
         status, report = self._prompt(captain, composed.text)
         if report is None:
             return SendReport("herdr_error", composed, exit_code=status)

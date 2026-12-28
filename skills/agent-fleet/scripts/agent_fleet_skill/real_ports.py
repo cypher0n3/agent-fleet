@@ -115,9 +115,16 @@ def assemble(environ: Mapping[str, str], fleet: str, clock: Clock, tool_file: st
                               [boards.get(name, board.board) for name in names]), capacity,
                     detector=detector(kit, environ, fleet, root, set(worker_workspaces(document).values()), clock))
     lists = FileLists(environ, fleet, Path(__file__).parents[1] / "fleet_monitor_policy.py")
-    return Ports(HerdrFleetReader(kit, environ), board, HerdrSender(herdr_scripts, environ, fleet, config), clock,
+    sender = HerdrSender(herdr_scripts, environ, fleet, config, configs=captain_configs(environ, fleet, document))
+    return Ports(HerdrFleetReader(kit, environ), board, sender, clock,
                  watcher=HerdrWatcher(kit, environ, worker_workspaces(document), config.tuis, names, lists),
                  escalation=escalation, upkeep=upkeep)
+
+
+def captain_configs(environ: Mapping[str, str], fleet: str, document: Mapping) -> dict:
+    """Return each captain's own configuration, read from the work root of its `work_area`."""
+    return {name: fleet_config.load(None, environ, Path(area), fleet)
+            for name, area in work_areas(document).items()}
 
 
 def detector(kit: Kit, environ: Mapping[str, str], fleet: str, cwd: Path, scope: set[str],

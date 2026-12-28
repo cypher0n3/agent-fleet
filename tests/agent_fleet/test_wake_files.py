@@ -5,11 +5,15 @@ docs/specs/state-machines-agent-fleet.md#wake-file.
 """
 
 import re
+import shutil
+import tempfile
 from datetime import timedelta
 from pathlib import Path
 
+from agent_fleet_lib import fleet_config
 from agent_fleet_lib.errors import FleetError
 
+from . import support
 from .daemon_support import DaemonCase, FakeBoard, FakeWatcher, daemon_ports, hang_watch, sent
 from .event_support import monitor_state
 from .support import inbox, load, wakes
@@ -164,6 +168,19 @@ class SenderFileTests(DaemonCase):
         self.body = daemon_ports.Body("Evidence:\n", 600)
         report = self.sender.send("captain", self.reasons, self.now, reminder="Do not idle.", body=self.body)
         self.assertEqual(report.composed.text.splitlines()[2:], ["Evidence:", "Do not idle."])
+
+    def test_a_long_wake_lands_in_the_inbox_of_the_captains_own_work_root_and_keeps_its_header(self):
+        other = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, other)
+        (other / "agents").mkdir()
+        (other / "agents" / "fleet-config.yaml").write_text(support.CONFIG, encoding="utf-8")
+        mine = fleet_config.load(None, {**self.env, "AGENT_WORK_ROOT": str(other)}, other)
+        sender = herdr_ports.HerdrSender(Path("/skills/herdr/scripts"), self.env, "demo", self.config, self.execute,
+                                         {"captain": mine})
+        report = sender.send("captain", self.reasons, self.now, reminder="Go.",
+                             body=daemon_ports.Body("y" * 2100, 600, "HEAD"))
+        self.assertTrue(report.composed.file.is_relative_to(other), report.composed.file)
+        self.assertIn("HEAD", report.composed.file.read_text(encoding="utf-8"))
 
     def files(self):
         """Return the wake files in the captain's inbox."""
