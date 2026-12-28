@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TextIO
 
-from agent_fleet_lib import records, tolerant_cli
+from agent_fleet_lib import fleet_config, records, tolerant_cli
 from agent_fleet_lib.errors import FleetError, UsageError
 from agent_fleet_lib.input_repair import CommandSpec, Field
 from agent_fleet_lib.locked_file import locked
@@ -29,7 +29,8 @@ from agent_fleet_lib.tolerant_cli import Cli, Command
 
 from . import cli_run, daemon_policy, event_writer, real_ports, seat_ports, state_paths
 from .daemon_loop import PolicyInvalid
-from .seat_watch import Herdr, Lists, Ports, Scope, SeatWatcher, Timing
+from .herdr_watch import kind_of
+from .seat_watch import Herdr, Lists, Ports, Scope, SeatWatcher, Timing, service_line
 from .watch_list import FileLists
 
 DEFAULT_LEASE_MINUTES = 30
@@ -67,14 +68,22 @@ class Process(cli_run.Process):
 
 
 def load_scope(environ: Mapping[str, str], fleet: str) -> Scope:
-    """Return the captains, their worker workspaces, and the miss count of the fleet's policy; a bad one is fatal."""
+    """Return the captains, their worker workspaces, and the miss count of the fleet's policy; a bad one is fatal.
+
+    The only captain of a fleet that has no worker workspace owns the seats of its own workspace."""
     try:
         policy = daemon_policy.read(environ, fleet)
     except PolicyInvalid as error:
         raise FleetError("config_invalid", str(error), subject="policy") from error
-    workspaces = real_ports.worker_workspaces(real_ports.policy_document(environ, fleet))
-    return Scope({workspace: captain for captain, workspace in workspaces.items()}, policy.captains,
-                 policy.hang.miss_ticks)
+    captains = real_ports.captains_of(real_ports.policy_document(environ, fleet))
+    workspaces = {}
+    for entry in captains:
+        own = entry.get("worker_workspace_id")
+        if own is None and len(captains) == 1:
+            own = entry.get("workspace_id")
+        if isinstance(own, str):
+            workspaces[own] = entry["name"]
+    return Scope(workspaces, policy.captains, policy.hang.miss_ticks)
 
 
 def lease_seconds(given: object) -> int:
@@ -88,7 +97,7 @@ def lease_seconds(given: object) -> int:
     return int(text) * 60
 
 
-def _lock(folder: Path) -> contextlib.ExitStack:
+def _lock(folder: Path, log: Callable[[str], None]) -> contextlib.ExitStack:
     """Take the instance lock without waiting; a held lock is an error that says another watcher is running."""
     stack = contextlib.ExitStack()
     try:
@@ -96,6 +105,7 @@ def _lock(folder: Path) -> contextlib.ExitStack:
     except FleetError as error:
         if error.code != "lock_timeout":
             raise
+        log(service_line({"component": "seat-watch", "event": "lock_held"}))
         raise FleetError("lock_timeout", "another seat-watch already watches this fleet; this one exits without "
                                          "watching", subject=str(folder / "seat-watch.lock")) from error
     return stack
@@ -105,16 +115,18 @@ def _watch(operation: tolerant_cli.Parsed, process: Process, fleet: str) -> dict
     lease = lease_seconds(operation.arguments.get("lease_minutes"))
     folder = state_paths.state_folder(process.environ, fleet)
     state_paths.ensure_folder(folder / state_paths.STATE_FILE, None)
-    with _lock(folder):
+    with _lock(folder, process.log):
         scope = load_scope(process.environ, fleet)
         herdr, lists = process.ports(process.environ, fleet)
+        config = fleet_config.load(None, process.environ, process.cwd, fleet)
 
         def emit(event: str, subject: str, data: dict, detail: str | None) -> None:
             event_writer.record(process.environ, fleet, process.clock(), (event, subject, f"seat-watch@{fleet}"),
                                 data, detail)
 
         watcher = SeatWatcher(fleet, folder / state_paths.STATE_FILE, scope,
-                              Ports(herdr, lists, SystemClock(process.clock, process.sleep)), emit, process.log,
+                              Ports(herdr, lists, SystemClock(process.clock, process.sleep),
+                                    lambda tui: kind_of(config.tuis.get(tui or ""))), emit, process.log,
                               Timing(lease_seconds=lease))
         summary = watcher.run()
     return {"result": records.result_record("unchanged", "seat-watch", fleet, str(folder)), "summary": summary}
@@ -123,13 +135,8 @@ def _watch(operation: tolerant_cli.Parsed, process: Process, fleet: str) -> dict
 def handle(operation: tolerant_cli.Parsed, process: cli_run.Process, shared: list[dict]) -> cli_run.Handled:
     """Run one operation: resolve its fleet, then watch for one lease."""
     notes = [*shared, *operation.notes]
-    try:
-        fleet = state_paths.resolve_fleet(operation.arguments.get("fleet"), process.environ, process.cwd,
-                                          operation.arguments.get("config"), notes)
-    except FleetError as error:
-        if error.code != "identity_invalid":
-            raise
-        raise UsageError(error.message, subject=error.subject) from error
+    fleet = state_paths.resolve_fleet(operation.arguments.get("fleet"), process.environ, process.cwd,
+                                      operation.arguments.get("config"), notes)
     return {**_watch(operation, process, fleet), **({"notes": notes} if notes else {})}, []
 
 

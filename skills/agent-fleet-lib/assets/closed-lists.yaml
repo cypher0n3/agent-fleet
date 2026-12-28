@@ -290,7 +290,7 @@ event_names:
   reset_usable: {required: {pool: string, used: number, available: number, resets: instant}}
   review_retry: {required: {captain: string, wake_id: string}}
   review_wake: {required: {captain: string, reason: string, wake_id: string}, optional: {agent: address}}
-  seat_gone: {optional: {agent: address, pane: string}}
+  seat_gone: {required: {reason: "enum:closed,exited,released,pane_vanished,missing"}, optional: {agent: address, pane: string}}
   seat_new: {optional: {agent: address, pane: string}}
   send_exception: {required: {id: string, target: string, wrapper_error: string, result: string}}
   spill: {required: {pool: string, used: number, spills_to: string}}

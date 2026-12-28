@@ -43,7 +43,7 @@ codes:
     exit: approval_required
   - code: identity_invalid
     retryable: true
-    exit: refused_retryable
+    exit: usage_error
   - code: input_unrecognized
     retryable: true
     exit: refused_retryable

@@ -3,7 +3,9 @@
 Cites R-STATE-032, R-STATE-033, R-STATE-034, R-STATE-035, R-STATE-012.
 """
 
+import re
 import unittest
+from types import SimpleNamespace
 
 from agent_fleet_lib import seat_state
 
@@ -31,3 +33,33 @@ class NormalizeTests(unittest.TestCase):
         self.assertIsNone(seat_state.raw_status({"agent_status": 3}))
         self.assertIsNone(seat_state.raw_status({}))
         self.assertIn("unknown", seat_state.KNOWN_STATUSES)
+
+
+class OverrideTests(unittest.TestCase):
+    """Steps 7 to 9, from what the caller supplies; a key left out skips its step."""
+
+    ready = {"agent_status": "idle", "agent": "claude"}
+    kind = SimpleNamespace(blocked=re.compile("Allow\\?"))
+
+    def test_a_pane_with_no_agent_and_another_process_is_unknown_whatever_its_status(self):
+        for row in ({"agent_status": "unknown"}, {}):
+            with self.subTest(row=row):
+                self.assertEqual(seat_state.normalize(row, None, {"pane_process": "other"}),
+                                 ("unknown", None, "pane_without_agent"))
+        self.assertEqual(seat_state.normalize({"agent_status": "unknown"}, None, {"pane_process": "shell"}),
+                         ("unknown", None, "unclassified"))
+        self.assertEqual(seat_state.normalize(self.ready, None, {"pane_process": "other"})[0], "ready")
+
+    def test_a_ready_seat_whose_screen_matches_the_kinds_pattern_is_blocked(self):
+        self.assertEqual(seat_state.normalize(self.ready, self.kind, {"screen": "Allow?"}),
+                         ("blocked", "screen_pattern", None))
+        for kind, screen in ((self.kind, "fine"), (self.kind, None), (SimpleNamespace(blocked=None), "Allow?"), (None, "x")):
+            with self.subTest(screen=screen):
+                self.assertEqual(seat_state.normalize(self.ready, kind, {"screen": screen})[0], "ready")
+
+    def test_a_ready_seat_with_a_task_in_progress_is_blocked_idle_with_work(self):
+        self.assertEqual(seat_state.normalize(self.ready, None, {"in_progress_tasks": 2}),
+                         ("blocked", "idle_with_work", None))
+        self.assertEqual(seat_state.normalize(self.ready, None, {"in_progress_tasks": 0})[0], "ready")
+        self.assertEqual(seat_state.normalize({"agent_status": "working"}, self.kind,
+                                              {"screen": "Allow?", "in_progress_tasks": 2})[0], "working")

@@ -40,7 +40,9 @@ PREFIX = "seat-watch."
 UNREACHABLE = "herdr_unreachable"
 STREAM_DROPPED = "seat_watch_stream_dropped"
 RECORD_FIELDS = ("state", "blocked_cause", "unknown_cause", "herdr_status", "tui")
-LOG_EVENTS = ("seat_new", "seat_gone", "degraded", "recovered", "list_failed", "event_log_failed")
+LOG_EVENTS = ("seat_new", "seat_gone", "lease_start", "lease_end", "stream_up", "stream_down", "herdr_down",
+              "herdr_up", "lock_held")
+CONDITION_LOG = {STREAM_DROPPED: ("stream_down", "stream_up"), UNREACHABLE: ("herdr_down", "herdr_up")}
 PANE_PREFIX = "pane:"
 Emit = Callable[[str, str, dict, str | None], None]
 
@@ -67,6 +69,12 @@ class Herdr(Protocol):
     def subscribe(self) -> Stream:
         """Return an open subscription to the seat events; raise `StreamDown` when there is none."""
 
+    def process(self, pane: str) -> str | None:
+        """Return `shell` or `other` for the pane's foreground process, or None when it cannot be read."""
+
+    def screen(self, pane: str) -> str | None:
+        """Return the pane's visible screen text, or None when it cannot be read."""
+
 
 class Lists(Protocol):
     """The hang watch list and its one writer."""
@@ -91,13 +99,18 @@ class Clock(Protocol):
         """Wait `seconds`."""
 
 
+def no_kind(_tui: str | None) -> None:
+    """Return no stall settings for a kind: nothing is matched against its screen."""
+
+
 @dataclass(frozen=True)
 class Ports:
-    """Everything the watcher reaches outside itself."""
+    """Everything the watcher reaches outside itself; `kinds` gives the settings of a TUI kind (its `blocked`)."""
 
     herdr: Herdr
     lists: Lists
     clock: Clock
+    kinds: Callable[[str | None], object] = no_kind
 
 
 @dataclass(frozen=True)
@@ -148,9 +161,9 @@ def service_line(fields: Mapping[str, object]) -> str:
     return "{" + ", ".join(f"{name}: {_flow_scalar(value)}" for name, value in fields.items()) + "}"
 
 
-def record_fields(row: Mapping) -> dict[str, str]:
+def record_fields(row: Mapping, kind: object = None, overrides: Mapping | None = None) -> dict[str, str]:
     """Return the seat record fields of a herdr agent row: the state, its cause, an unknown status, and the kind."""
-    state, blocked, unknown = seat_state.normalize(row)
+    state, blocked, unknown = seat_state.normalize(row, kind, overrides)
     found = {"state": state, "blocked_cause": blocked, "unknown_cause": unknown, "tui": row.get("agent")}
     raw = seat_state.raw_status(row)
     if raw is not None and raw not in seat_state.KNOWN_STATUSES:
@@ -224,13 +237,16 @@ class SeatWatcher:
     def run(self) -> dict:
         """Watch until the lease ends; return what was found, as counts."""
         self._load()
+        self.log("lease_start", lease_seconds=self.timing.lease_seconds)
         try:
             while self._now() < self.lease.end:
                 self._step()
         finally:
             if self.lease.stream is not None:
                 self.lease.stream.close()
-        return {**self.memory.counts, "seats": len(self.memory.known)}
+        summary = {**self.memory.counts, "seats": len(self.memory.known)}
+        self.log("lease_end", **summary)
+        return summary
 
     def _step(self) -> None:
         now = self._now()
@@ -301,8 +317,16 @@ class SeatWatcher:
             if not isinstance(pane, str) or workspace not in self.owners or name in self.names:
                 continue
             key = f"{name or PANE_PREFIX + pane}@{self.setup.fleet}"
-            seats[key] = Seat(key, pane, workspace, self.owners[workspace], record_fields(row))
+            seats[key] = Seat(key, pane, workspace, self.owners[workspace], self._fields(row, pane))
         return seats
+
+    def _fields(self, row: dict, pane: str) -> dict[str, str]:
+        """Read the screen of a ready seat only when its kind has a blocked pattern to match against it."""
+        kind, overrides = self.ports.kinds(row.get("agent")), {}
+        if getattr(kind, "blocked", None) is not None and seat_state.normalize(row)[0] == "ready":
+            screen = self.ports.herdr.screen(pane)
+            overrides = {} if screen is None else {"screen": screen}
+        return record_fields(row, kind, overrides)
 
     def _reconcile(self, count: bool) -> None:
         """Diff the live listing against the stored seats; `count` says whether a listing without a seat is a miss."""
@@ -402,14 +426,14 @@ class SeatWatcher:
                      if item.pane == pane and item.key not in self.memory.hidden), None)
         if seat is None:
             return
-        fields = {**{name: value for name, value in seat.fields.items() if name == "tui"}, "state": "unknown",
-                  "unknown_cause": "pane_without_agent"}
+        process = self.ports.herdr.process(seat.pane)
+        fields = {**{name: value for name, value in seat.fields.items() if name == "tui"},
+                  **record_fields({}, None, {"pane_process": process} if process else {})}
         self._write(lambda body: self._set_fields(body, seat.key, fields))
         self.memory.known[seat.key] = Seat(seat.key, seat.pane, seat.workspace, seat.captain, fields)
         self.memory.hidden.add(seat.key)
         self.memory.counts["seats_gone"] += 1
-        status = final_status if isinstance(final_status, str) else None
-        self._announce("seat_gone", seat, "released", status)
+        self._announce("seat_gone", seat, "released", final_status if isinstance(final_status, str) else None)
 
     def _gone(self, key: str, reason: str) -> None:
         """Take a seat off every captain's list, out of the state file, and report it; a failed removal is retried."""
@@ -433,18 +457,19 @@ class SeatWatcher:
     # -- the record --------------------------------------------------------------------------------------------
 
     def _announce(self, event: str, seat: Seat, reason: str | None, final_status: str | None = None) -> None:
-        data = {name: value for name, value in (("agent", address_of(seat.key)), ("pane", seat.pane)) if value}
-        detail = None
-        if reason is not None:
-            detail = f"reason: {reason}" + (f", final_status: {final_status}" if final_status else "")
-        self._emit(event, seat.key, data, detail)
-        self.log(event, seat=seat.entry, pane=seat.pane, reason=reason, final_status=final_status)
+        data = {name: value for name, value in (("agent", address_of(seat.key)), ("pane", seat.pane),
+                                                ("reason", reason)) if value}
+        detail = f"final_status: {final_status}" if final_status else None
+        message = self._emit(event, seat.key, data, detail)
+        self.log(event, seat=seat.entry, pane=seat.pane, reason=reason, final_status=final_status, message=message)
 
-    def _emit(self, event: str, subject: str, data: dict, detail: str | None) -> None:
+    def _emit(self, event: str, subject: str, data: dict, detail: str | None) -> str | None:
+        """Write an event; return the text of the failure when the event log cannot be written."""
         try:
             self.setup.emit(event, subject, data, detail)
         except (FleetError, OSError) as error:
-            self.log("event_log_failed", seat=subject, error=str(error))
+            return f"event log not written: {error}"
+        return None
 
     def log(self, event: str, **fields: object) -> None:
         """Write one service log line of the closed list of events."""
@@ -457,7 +482,8 @@ class SeatWatcher:
         """Log a failed list edit once for each seat, action and text; the edit is tried again at the next listing."""
         if (seat.key + action, error) not in self.memory.warned:
             self.memory.warned.add((seat.key + action, error))
-            self.log("list_failed", seat=seat.entry, action=action, error=error)
+            self.log("seat_new" if action == "add" else "seat_gone", seat=seat.entry,
+                     message=f"list {action} failed: {error}")
 
     def _condition(self, name: str, active: bool, detail: str | None = None) -> None:
         """Start or end one degraded condition; each change writes the state file, one event, and one log line."""
@@ -469,6 +495,6 @@ class SeatWatcher:
         self._write(lambda body: body["degraded"].__setitem__(PREFIX + name, entry) if active
                     else body["degraded"].pop(PREFIX + name, None))
         (self.memory.active.add if active else self.memory.active.discard)(name)
-        self._emit("degraded" if active else "recovered", COMPONENT, {"component": COMPONENT, "condition": name},
-                   detail if active else None)
-        self.log("degraded" if active else "recovered", condition=name, error=detail if active else None)
+        message = self._emit("degraded" if active else "recovered", COMPONENT,
+                             {"component": COMPONENT, "condition": name}, detail if active else None)
+        self.log(CONDITION_LOG[name][not active], message=message or detail)
