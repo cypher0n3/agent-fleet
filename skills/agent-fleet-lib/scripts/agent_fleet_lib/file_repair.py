@@ -22,7 +22,7 @@ from collections.abc import Iterator
 from .errors import FleetError
 from .input_repair import DICTIONARY, Field, repair_value
 from .records import note
-from .schema_lite import resolve
+from .schema_lite import matches, resolve
 
 
 def _repair_enum(schema: dict, value: str, path: str, dictionary: dict, notes: list[dict]) -> str:
@@ -52,13 +52,12 @@ def _fits(option: dict, value: object, root: dict) -> bool:
             and isinstance(value, dict) or "items" in option and isinstance(value, list))
 
 
-def _branch(schema: dict, value: object, root: dict) -> dict:
-    """Return the schema the value is repaired by: the first `oneOf` branch its JSON type fits, chosen again inside
-    that branch, else the schema itself."""
-    for option in schema.get("oneOf", ()):
-        if _fits(option, value, root):
-            return _branch(resolve(option, root), value, root)
-    return schema
+def _branch(schema: dict, value: object, root: dict, strict: bool = False) -> dict:
+    """Return the schema the value is read by: of the `oneOf` branches its JSON type fits, the first it matches
+    entirely, else (unless `strict`) the first that fits; chosen again inside that branch. With none, the schema."""
+    fitting = [resolve(option, root) for option in schema.get("oneOf", ()) if _fits(option, value, root)]
+    chosen = [option for option in fitting if matches(option, value, root)] or ([] if strict else fitting)
+    return _branch(chosen[0], value, root, strict) if chosen else schema
 
 
 def _rename_key(value: dict, synonym: str, target: str) -> None:
@@ -107,8 +106,8 @@ def _repair_in_place(schema: dict, value: object, path: str, root: dict, diction
 
 
 def _mappings(schema: dict, value: object, path: str, root: dict) -> Iterator[tuple[dict, dict, str]]:
-    """Yield every mapping of a document with its schema and its place."""
-    schema = _branch(resolve(schema, root), value, root)
+    """Yield every mapping of a document with its schema, as the branch it matches, and its place."""
+    schema = _branch(resolve(schema, root), value, root, True)
     if isinstance(value, dict):
         yield schema, value, path
         others = schema.get("additionalProperties")
@@ -121,21 +120,26 @@ def _mappings(schema: dict, value: object, path: str, root: dict) -> Iterator[tu
 
 
 def order_keys(schema: dict, document: object, prefix: str = "$") -> list[dict]:
-    """Put each mapping's keys in the order its schema lists them, extra keys after, and return a note for each.
+    """Put the keys each mapping's schema names in its order, and return a note for each mapping that changed.
 
-    The document is changed where it stands, and the comments and spelling of each entry stay with it.
+    A mapping is ordered by the `oneOf` branch it matches, or by the schema itself when none does. A key the
+    schema does not name stays where it is. The document is changed where it stands, and the comments and
+    spelling of each entry stay with it.
     """
     notes: list[dict] = []
     for rules, mapping, place in list(_mappings(schema, document, prefix, schema)):
-        keys = [key for key in rules.get("properties", {}) if key in mapping]
-        keys += [key for key in mapping if key not in keys]
+        named = [key for key in rules.get("properties", {}) if key in mapping]
+        keys = list(mapping)
+        slots = [index for index, key in enumerate(keys) if key in named]
+        for index, key in zip(slots, named):
+            keys[index] = key
         if keys == list(mapping):
             continue
         items, entries = dict(mapping), dict(getattr(mapping, "entries", {}))
         mapping.clear()
         mapping.update({key: items[key] for key in keys})
         getattr(mapping, "entries", {}).update(entries)
-        notes.append({**note("repaired", switch=place), "what": "put the keys in the schema's order"})
+        notes.append({**note("repaired", switch=place, step="key_order"), "what": "put the keys in the schema's order"})
     return notes
 
 

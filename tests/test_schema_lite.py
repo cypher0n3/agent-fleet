@@ -245,8 +245,25 @@ class RefSiblingTests(unittest.TestCase):
         notes = file_repair.repair_document(schema, document)
         self.assertEqual([(n["code"], n["switch"]) for n in notes], [("repaired", "$"), ("repaired", "$.b")])
         # a comment above an entry stays with that entry
-        self.assertEqual(yaml_subset.dumps(document), "a: 1\nb:\n  x: 1\n  # lead\n  y: 2\nc: 3  # last\nz: 9\n")
+        self.assertEqual(yaml_subset.dumps(document), "a: 1\nb:\n  x: 1\n  # lead\n  y: 2\nz: 9\nc: 3  # last\n")
         self.assertEqual(file_repair.repair_document(schema, document), [])
+        self.assertEqual({n.get("step") for n in notes}, {"key_order"})
+
+    def test_keys_are_ordered_by_the_branch_the_record_matches(self):
+        first = {"type": "object", "required": ["id"], "additionalProperties": False,
+                 "properties": {"id": {}, "a": {}, "b": {}}}
+        second = {"type": "object", "required": ["name"], "additionalProperties": False,
+                  "properties": {"name": {}, "z": {}, "y": {}}}
+        schema = {"oneOf": [first, second]}
+        document = {"name": "n", "z": 1, "y": 2}
+        self.assertEqual(file_repair.repair_document(schema, document), [])
+        document = {"y": 2, "name": "n", "z": 1}
+        notes = file_repair.repair_document(schema, document)
+        self.assertEqual((list(document), len(notes)), (["name", "z", "y"], 1))
+        neither = {"zz": 1, "b": 2, "a": 3}
+        self.assertEqual(file_repair.repair_document({"oneOf": [first, second], "properties": {"a": {}, "b": {}}},
+                                                     neither)[0]["step"], "key_order")
+        self.assertEqual(list(neither), ["zz", "a", "b"])
 
     def test_a_synonym_beside_its_key_is_refused_with_a_remedy(self):
         schema = lite.schema_for("agent-fleet-config", {

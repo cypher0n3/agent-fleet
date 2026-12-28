@@ -101,7 +101,7 @@ def identify(config: FleetConfig, cwd: Path, types: frozenset[str] | None = None
     check_name(name)
     if types is None:
         source = definitions_folder(SKILLS_ROOT, config.body.get("agent_types", {}).get("source"))
-        types = agent_types(definitions_source(source))
+        types = agent_types(definitions_source(source, notes))
     tui = config.agents[key].get("tui")
     return Caller(name, config.fleet, f"{name}@{check_name(config.fleet, 'fleet')}", _type_of(config, key, types),
                   tui if isinstance(tui, str) and TUI_PATTERN.fullmatch(tui) else None)

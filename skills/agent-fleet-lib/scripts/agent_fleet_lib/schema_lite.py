@@ -193,9 +193,9 @@ def _problems(schema: dict, value: object, path: str, root: dict) -> list[dict]:
     if "x-format" in schema:
         found.extend(_format_problems(schema["x-format"], value, path))
     if "oneOf" in schema:
-        matches = sum(not _problems(option, value, path, root) for option in schema["oneOf"])
-        if matches != 1:
-            found.append(_problem(path, "one_of", matched=matches))
+        matched = sum(not _problems(option, value, path, root) for option in schema["oneOf"])
+        if matched != 1:
+            found.append(_problem(path, "one_of", matched=matched))
     if isinstance(value, str):
         found.extend(_text_problems(schema, value, path))
     if isinstance(value, (int, float)) and not isinstance(value, bool):
@@ -205,6 +205,11 @@ def _problems(schema: dict, value: object, path: str, root: dict) -> list[dict]:
     if isinstance(value, list):
         found.extend(_array_problems(schema, value, path, root))
     return found
+
+
+def matches(schema: dict, value: object, root: dict) -> bool:
+    """Return whether `value` has no failure against `schema`, whose references are read from `root`."""
+    return not _problems(schema, value, "$", root)
 
 
 def iter_errors(instance: object, schema: dict) -> list[dict]:
