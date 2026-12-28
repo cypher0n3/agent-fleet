@@ -15,6 +15,7 @@ skill reads no compacting sign, so `Observation.compacting` stays False here.
 
 from __future__ import annotations
 
+import hashlib
 import importlib
 import subprocess
 import sys
@@ -93,7 +94,8 @@ class HerdrFleetReader:
             self.kit.detect.classify(screen, profile)
         except FleetError as error:
             if error.code in DRAFT:
-                return Observation(state, "draft")
+                return Observation(state, "draft", draft_hash=hashlib.sha256(
+                    "\n".join(map(str, screen)).encode("utf-8")).hexdigest())
             return Observation(state, "unverified", "no_frame")
         return Observation(state)
 

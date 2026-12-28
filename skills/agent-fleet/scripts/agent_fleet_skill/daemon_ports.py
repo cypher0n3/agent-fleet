@@ -74,6 +74,7 @@ class Observation:
     input: str = "empty"
     input_cause: str | None = None
     compacting: bool = False
+    draft_hash: str = ""
 
 
 @dataclass(frozen=True)

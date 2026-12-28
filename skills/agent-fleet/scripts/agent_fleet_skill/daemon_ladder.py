@@ -16,6 +16,7 @@ from agent_fleet_lib import time_forms
 from agent_fleet_lib.machine_tables import EPISODE
 
 from . import noidle
+from .captain_cards import StuckInput
 from .daemon_ports import Observation, Policy, Ports
 
 Save = Callable[[Callable[[dict], None], str], None]
@@ -40,23 +41,24 @@ class Ladder:
 
     def __init__(self, ports: Ports, body: Callable[[], dict], save: Save, emit: Emit) -> None:
         self.ports, self.body, self.save, self.emit = ports, body, save, emit
-        self.hung_since: dict[str, datetime] = {}
-        self.missing_since: dict[str, datetime] = {}
+        self.stuck = StuckInput(ports, body, save)
+        self.since: dict[str, dict[str, datetime]] = {"hung": {}, "missing": {}}
         self.admiral_owed: set[str] = set()
 
     # -- the check ---------------------------------------------------------------------------------------------
 
     def _hung(self, captain: str, seen: Observation | None, now: datetime, window: timedelta) -> bool:
         if seen is None or seen.state not in ("blocked", "unknown"):
-            self.hung_since.pop(captain, None)
+            self.since["hung"].pop(captain, None)
             return False
-        return now - self.hung_since.setdefault(captain, now) >= window
+        return now - self.since["hung"].setdefault(captain, now) >= window
 
     def tick(self, captain: str, seen: Observation | None, policy: Policy, now: datetime) -> None:
         """Settle the captain's check, then its missing-captain episode."""
         escalation = self.ports.escalation
         if escalation is None:
             return
+        self.stuck.tick(captain, seen, policy, now)
         window = timedelta(minutes=policy.no_idle.window_minutes)
         hung = self._hung(captain, seen, now, window)
         record = self.body()["checks"].get(noidle.key(captain))
@@ -101,9 +103,9 @@ class Ladder:
     def _missing(self, captain: str, seen: Observation | None, policy: Policy, now: datetime) -> None:
         window = timedelta(minutes=policy.no_idle.window_minutes)
         if seen is None:
-            active = now - self.missing_since.setdefault(captain, now) >= window
+            active = now - self.since["missing"].setdefault(captain, now) >= window
         else:
-            self.missing_since.pop(captain, None)
+            self.since["missing"].pop(captain, None)
             active = False
         question = (f"herdr agent name {captain} not found in its workspace. Run `herdr agent rename <pane> {captain}` "
                     f"on the captain's pane, or update `captains[].name`.")

@@ -96,7 +96,8 @@ class ReaderTests(unittest.TestCase):
         self.assertEqual(seen["captain"], daemon_ports.Observation("ready", "unverified", "no_profile"))
 
     def test_typed_text_is_a_draft_and_other_refusals_an_unverified_box(self):
-        for refusal, expected in (("typed_text", daemon_ports.Observation("ready", "draft")),
+        for refusal, expected in (("typed_text", daemon_ports.Observation(
+            "ready", "draft", draft_hash=hashlib.sha256(b"screen\nFalse").hexdigest())),
                                   ("no_input_frame", daemon_ports.Observation("ready", "unverified", "no_frame"))):
             with self.subTest(refusal=refusal):
                 self.assertEqual(self.read(FakeKit(ROWS, {"p1": agent()}, refusal))["captain"], expected)
