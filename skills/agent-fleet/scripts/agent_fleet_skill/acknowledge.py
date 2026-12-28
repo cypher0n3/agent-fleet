@@ -27,6 +27,7 @@ from . import wakes
 
 DUTY_OUTCOMES = ("acted", "escalated", "none_needed")
 FLAG_REASONS = ("stall_likely", "blocked")
+DUTY_FLAGGED = "duty_flagged"
 
 
 @dataclass(frozen=True)
@@ -94,7 +95,7 @@ def apply(body: dict, wake_id: str, outcome: str | None, actor: str | None, mome
     at = time_forms.format_instant(moment)
     flag = stored is not None and any(item["code"] in FLAG_REASONS for item in stored["reasons"])
     for key, check in checks.items():
-        if flag:
+        if flag or check.get("trigger_reason") == DUTY_FLAGGED:
             check["flagged"] = True
         if outcome is not None:
             check["outcome"] = outcome

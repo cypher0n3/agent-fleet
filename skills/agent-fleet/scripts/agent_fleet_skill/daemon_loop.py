@@ -79,7 +79,7 @@ class Daemon:
         self.folder = folder
         self.read_policy, self.ports, self.emit_event, self.stopped = policy, ports, emit, stopped
         self.policy: Policy | None = None
-        self.ladder = Ladder(ports, self._body, self._save, self._emit)
+        self.ladder = Ladder(ports, self._body, self._save, self._emit, self._log)
 
     @property
     def state(self) -> Path:
@@ -98,6 +98,7 @@ class Daemon:
 
     def _log(self, entry: dict) -> None:
         limit = self.policy.max_log_entries if self.policy else wake_log.DEFAULT_MAX_ENTRIES
+        self.ladder.memory.entries.append(entry)
         wake_log.append(self.folder, entry, limit)
 
     def _emit(self, at: datetime, event: str, subject: str, data: dict, detail: str | None = None) -> None:
@@ -169,8 +170,10 @@ class Daemon:
         body = self._body()
         late = daemon_health.stale_age(body, now, policy.tick_seconds)
         backoff = body["daemon"]["backoff_seconds"] if "daemon" in body else 0
+        self.ladder.memory.entries.clear()
+        holders = [item.name for item in policy.duties.holders.values() if item.name not in policy.captains]
         try:
-            seen = self.ports.reader.read(policy.captains)
+            seen = self.ports.reader.read((*policy.captains, *holders))
         except HerdrDown:
             return self._herdr_down(policy, now, backoff)
         if backoff:
@@ -187,6 +190,7 @@ class Daemon:
                 self._stopping(policy.captains[number:], now)
                 break
             self._cycle(captain, seen.get(captain), shared)
+        self.ladder.duties(policy, seen, now)
         return self._finish(policy, now, 0)
 
     def _notifier(self, now: datetime) -> None:

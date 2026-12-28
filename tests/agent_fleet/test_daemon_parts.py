@@ -1,6 +1,7 @@
 """The daemon's smaller parts: the wake log, the health helpers, and the policy reader."""
 
 import threading
+from pathlib import Path
 
 from agent_fleet_lib import yaml_subset
 from agent_fleet_lib.errors import FleetError
@@ -157,3 +158,54 @@ class PortsTests(DaemonCase):
     def test_the_policy_defaults_are_those_of_the_specification(self):
         policy = daemon_ports.Policy()
         self.assertEqual((policy.tick_seconds, policy.duties.seconds), (60, 14400))
+
+
+class DutyPolicyTests(DaemonCase):
+    """Reading the duty schedule, the quiet hours and the role holders."""
+
+    write = PolicyTests.write
+
+    def read(self, text):
+        """Read a policy that lists no captains beside the given keys."""
+        self.write("captains: []\n" + text)
+        return daemon_policy.read(self.env, "demo")
+
+    def test_the_schedule_the_quiet_hours_and_the_holders_are_read(self):
+        policy = self.read(
+            "operator_inbox: /op\nschedule:\n  quiet_hours: {start: '22:00', end: '07:00'}\n  duties:\n"
+            "    - {name: pace, every_minutes: 60, result_file: pace.yaml, max_age_minutes: 90}\n"
+            "    - {name: status-note, at: ['09:00', '17:00'], result_file: /abs/n.yaml, max_age_minutes: 30}\n"
+            "quartermaster: {name: qm, urgent_push: [push, -x]}\nadmiral: {name: adm, operator_inbox: /own}\n")
+        duties = policy.duties
+        self.assertEqual([(item.name, item.every_minutes, item.at, item.max_age_minutes) for item in duties.schedule],
+                         [("pace", 60, (), 90), ("status-note", None, ("09:00", "17:00"), 30)])
+        self.assertEqual(duties.schedule[0].result_file, self.dir / "state" / "quartermaster" / "pace.yaml")
+        self.assertEqual(str(duties.schedule[1].result_file), "/abs/n.yaml")
+        self.assertEqual(duties.quiet_hours, ("22:00", "07:00"))
+        self.assertEqual(duties.holders, {"quartermaster": daemon_ports.Holder("qm", "/op", ("push", "-x")),
+                                          "admiral": daemon_ports.Holder("adm", "/own")})
+
+    def test_a_policy_with_none_of_it_has_no_duties_and_the_state_home_defaults(self):
+        policy = self.read("")
+        self.assertEqual((policy.duties.schedule, policy.duties.quiet_hours, dict(policy.duties.holders)),
+                         ((), None, {}))
+        self.assertEqual(daemon_policy.result_path({}, "x.yaml"),
+                         Path.home() / ".local" / "state" / "quartermaster" / "x.yaml")
+        self.read("schedule: {}\nquartermaster: null\n")
+
+    def test_a_malformed_schedule_or_holder_is_invalid(self):
+        duty = "name: d, result_file: r, max_age_minutes: 5"
+        for text in ("schedule: {duties: 3}\n", "schedule: {duties: [3]}\n",
+                     f"schedule: {{duties: [{{{duty}}}]}}\n",
+                     f"schedule: {{duties: [{{{duty}, every_minutes: 5, at: ['09:00']}}]}}\n",
+                     f"schedule: {{duties: [{{{duty}, at: []}}]}}\n",
+                     f"schedule: {{duties: [{{{duty}, at: ['9:00']}}]}}\n",
+                     "schedule: {duties: [{name: d, every_minutes: 5, max_age_minutes: 5}]}\n",
+                     "schedule: {duties: [{name: d, every_minutes: 5, result_file: r}]}\n",
+                     "schedule: {duties: [{result_file: r, every_minutes: 5, max_age_minutes: 5}]}\n",
+                     "schedule: {quiet_hours: 3}\n", "schedule: {quiet_hours: {start: '22:00'}}\n",
+                     "quartermaster: 3\n", "quartermaster: {urgent_push: [a]}\n",
+                     "admiral: {name: a, urgent_push: x}\n", "admiral: {name: a, urgent_push: [1]}\n",
+                     "admiral: {name: a, operator_inbox: 3}\n"):
+            with self.subTest(text=text), self.assertRaises(daemon_loop.PolicyInvalid):
+                self.read(text)

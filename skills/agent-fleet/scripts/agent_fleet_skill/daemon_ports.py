@@ -14,6 +14,7 @@ from datetime import datetime
 from typing import Protocol
 
 from . import hang_watch
+from .duty_schedule import Duty
 from .notifier_health import Found
 from .wakes import Composed
 
@@ -27,11 +28,24 @@ class BoardUnreadable(Exception):
 
 
 @dataclass(frozen=True)
+class Holder:
+    """The agent that holds a duty role: its name, the operator inbox its alerts go to, and its `urgent_push` argv."""
+
+    name: str
+    operator_inbox: str | None = None
+    urgent_push: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class Duties:
-    """The routine-duties cadence: the seconds between wakes and the bound on delaying one for a working captain."""
+    """The routine-duties cadence (the seconds between a captain's wakes and the bound on delaying one for a working
+    captain) and the duty wake instance's schedule, quiet hours, and role holders (`quartermaster`, `admiral`)."""
 
     seconds: int = 14400
     delay_bound_seconds: int | None = None
+    schedule: tuple[Duty, ...] = ()
+    quiet_hours: tuple[str, str] | None = None
+    holders: Mapping[str, Holder] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -172,12 +186,30 @@ class Cards(Protocol):
         """Close the open card with this key."""
 
 
+class Alerts(Protocol):
+    """The operator alert files of the duty ladder: write one by key, close it by key, and report the pushes made."""
+
+    def open(self, holder: Holder, key: str, text: str, kind: str) -> str | None:
+        """Write the alert of `key` (class `kind`) to the holder's operator inbox and run its `urgent_push`.
+
+        Return None when the file exists afterwards, else the error text. An alert already open under the key is
+        left as it is.
+        """
+
+    def close(self, holder: Holder, key: str, moment: datetime) -> str | None:
+        """Close the open alert of `key`; return None, or the error text. A key with no open alert is a no-op."""
+
+    def pushes(self) -> list[tuple[str, str, str | None]]:
+        """Return and forget the pushes made since the last call, each as `(key, sent|failed|skipped, cause)`."""
+
+
 @dataclass(frozen=True)
 class Escalation:
-    """What the no-idle ladder reaches outside the daemon for: its evidence and the operator's cards."""
+    """What the no-idle ladder reaches outside the daemon for: its evidence, the operator's cards, and alert files."""
 
     evidence: Evidence
     cards: Cards
+    alerts: Alerts | None = None
 
 
 class Clock(Protocol):

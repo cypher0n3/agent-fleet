@@ -297,6 +297,7 @@ class AssemblyTests(DaemonCase):
         self.assertEqual(ports.escalation.cards.script, self.tool.parents[2] / "decision-log" / "scripts"
                          / "decision_log.py")
         self.assertEqual(ports.escalation.evidence.board, ports.board.board)
+        self.assertEqual(ports.escalation.alerts.clock(), self.clock.now())
 
     def test_the_cards_know_each_captains_work_area(self):
         self.policy.write_text("captains:\n  - name: captain\n    work_area: /w\n  - name: other\n  - name: odd\n"

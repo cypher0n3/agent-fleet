@@ -16,23 +16,15 @@ The hang-watch evidence is the tick's wake-log entries: a `stall_likely` or `blo
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from agent_fleet_lib import yaml_subset
 
+from .duty_schedule import Duty
+
 HANG_REASONS = ("stall_likely", "blocked")
 HANG_WARNINGS = ("watch_miss", "hang_batched")
-
-
-@dataclass(frozen=True)
-class Duty:
-    """One scheduled duty: its name, result file, and the age past which the file is stale."""
-
-    name: str
-    result_file: Path
-    max_age_minutes: int
 
 
 def missed(duty: Duty, now: datetime) -> bool:

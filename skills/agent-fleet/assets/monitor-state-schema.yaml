@@ -173,6 +173,14 @@ $defs:
         properties:
           duty_at: {$ref: "#/$defs/nullable_instant"}
           hang_at: {$ref: "#/$defs/nullable_instant"}
+      duty_wakes:
+        type: object
+        additionalProperties:
+          type: object
+          additionalProperties: false
+          required: [last_wake_at]
+          properties:
+            last_wake_at: {$ref: "#/$defs/nullable_instant"}
       stuck:
         type: object
         additionalProperties: false

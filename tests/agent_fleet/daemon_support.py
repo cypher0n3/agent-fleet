@@ -166,6 +166,30 @@ class FakeCards:
         return self.close_error
 
 
+class FakeAlerts:
+    """Records the alert files the daemon writes and closes, and fails on demand."""
+
+    def __init__(self):
+        self.opened, self.closed, self.open_error, self.close_error = [], [], None, None
+        self.made = []
+
+    def open(self, holder, key, text, kind):
+        """Record the alert, or fail."""
+        self.opened.append((holder.name, key, text, kind))
+        self.made.append((key, "sent", None))
+        return self.open_error
+
+    def close(self, holder, key, moment):
+        """Record the close, or fail."""
+        self.closed.append((holder.name, key, moment))
+        return self.close_error
+
+    def pushes(self):
+        """Return and forget the pushes made."""
+        made, self.made = self.made, []
+        return made
+
+
 class DaemonCase(EventCase):
     """A daemon over the scratch state folder with fake ports and a policy for one captain."""
 

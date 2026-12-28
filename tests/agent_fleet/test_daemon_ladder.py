@@ -1,6 +1,6 @@
 """The no-idle ladder, missing-captain and board episodes inside the daemon."""
 
-from .daemon_support import READY, DaemonCase, FakeCards, FakeEvidence, daemon_ports, sent
+from .daemon_support import READY, DaemonCase, FakeAlerts, FakeCards, FakeEvidence, daemon_ports, sent
 
 WORK = {"captain": {"reasons": [{"code": "work_pending", "subject": "t1"}]}}
 
@@ -11,13 +11,18 @@ class LadderCase(DaemonCase):
     def setUp(self):
         super().setUp()
         self.evidence, self.cards = FakeEvidence(), FakeCards()
-        self.escalation = daemon_ports.Escalation(self.evidence, self.cards)
+        self.alerts = FakeAlerts()
+        self.escalation = daemon_ports.Escalation(self.evidence, self.cards, self.alerts)
         self.policy = daemon_ports.Policy(
             tick_seconds=60, pacing=daemon_ports.Pacing(1, 100), duties=daemon_ports.Duties(100000),
             captains=("captain",), no_idle=daemon_ports.NoIdle(10, 4, {"captain": "admiral"}))
         self.events = []
-        self.emit = lambda event, subject, data, detail: self.events.append((event, data))
         self.daemon_ = None
+
+    def emit(self, event, subject, data, detail):
+        """Record the event the daemon writes."""
+        del subject, detail
+        self.events.append((event, data))
 
     def go(self, *reports, minutes=0):
         """Run a tick `minutes` after the last, starting the daemon on the first."""

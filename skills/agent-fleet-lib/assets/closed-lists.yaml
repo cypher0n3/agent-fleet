@@ -200,6 +200,7 @@ skip_codes:
   - no_idle_operator_card_open
   - no_reason
   - rate_limit
+  - role_missing
   - send_ambiguous
   - send_missing_backoff
   - send_refused
@@ -209,6 +210,8 @@ skip_codes:
 wake_reason_codes:
   - blocked
   - delay_bound
+  - duty_flagged
+  - no_idle_violation
   - routine_duties
   - stall_likely
   - work_pending

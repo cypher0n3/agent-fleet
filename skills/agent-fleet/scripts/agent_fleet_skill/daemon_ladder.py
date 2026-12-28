@@ -8,8 +8,9 @@ does not parse, opens one operator card per episode (`noidle.EPISODE`), closed w
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from types import SimpleNamespace
 from datetime import datetime, timedelta
 
 from agent_fleet_lib import time_forms
@@ -17,6 +18,7 @@ from agent_fleet_lib.machine_tables import EPISODE
 
 from . import noidle
 from .captain_cards import StuckInput
+from .duty_wakes import DutyWakes
 from .daemon_ports import Observation, Policy, Ports
 
 Save = Callable[[Callable[[dict], None], str], None]
@@ -42,19 +44,24 @@ class Episode:
 class Ladder:
     """Runs the ladder and the episodes for every captain of one daemon."""
 
-    def __init__(self, ports: Ports, body: Callable[[], dict], save: Save, emit: Emit) -> None:
+    def __init__(self, ports: Ports, body: Callable[[], dict], save: Save, emit: Emit,
+                 log: Callable[[dict], None]) -> None:
         self.ports, self.body, self.save, self.emit = ports, body, save, emit
         self.stuck = StuckInput(ports, body, save)
-        self.since: dict[str, dict[str, datetime]] = {"hung": {}, "missing": {}}
-        self.admiral_owed: set[str] = set()
+        self.memory = SimpleNamespace(hung={}, missing={}, admiral_owed=set(), entries=[])
+        self.duty = DutyWakes(ports, body, save, emit, log, self.memory)
+
+    def duties(self, policy: Policy, seen: Mapping[str, Observation | None], now: datetime) -> None:
+        """Wake the duty holders whose duties are due and settle their checks."""
+        self.duty.tick(policy, seen, now)
 
     # -- the check ---------------------------------------------------------------------------------------------
 
     def _hung(self, captain: str, seen: Observation | None, now: datetime, window: timedelta) -> bool:
         if seen is None or seen.state not in ("blocked", "unknown"):
-            self.since["hung"].pop(captain, None)
+            self.memory.hung.pop(captain, None)
             return False
-        return now - self.since["hung"].setdefault(captain, now) >= window
+        return now - self.memory.hung.setdefault(captain, now) >= window
 
     def tick(self, captain: str, seen: Observation | None, policy: Policy, now: datetime) -> None:
         """Settle the captain's check, then its missing-captain episode."""
@@ -88,13 +95,13 @@ class Ladder:
         if record is None:
             return
         cards, at = self.ports.escalation.cards, time_forms.format_instant(now)
-        if verdict.admiral or (captain in self.admiral_owed and record["state"] == "admiral_notified"):
+        if verdict.admiral or (captain in self.memory.admiral_owed and record["state"] == "admiral_notified"):
             text = f"Captain {captain} missed {record['miss_count']} outcome windows for {record['trigger_reason']}."
             failed = self.ports.sender.notify(policy.no_idle.admirals[captain], text)
             if failed is None:
-                self.admiral_owed.discard(captain)
+                self.memory.admiral_owed.discard(captain)
             else:
-                self.admiral_owed.add(captain)
+                self.memory.admiral_owed.add(captain)
         question = noidle.card_question(captain, record)
         if verdict.card == "open" and cards.open(captain, record["card_key"], question) is None:
             self.save(lambda body: noidle.card_opened(body["checks"][noidle.key(captain)], captain), at)
@@ -106,9 +113,9 @@ class Ladder:
     def _missing(self, captain: str, seen: Observation | None, policy: Policy, now: datetime) -> None:
         window = timedelta(minutes=policy.no_idle.window_minutes)
         if seen is None:
-            active = now - self.since["missing"].setdefault(captain, now) >= window
+            active = now - self.memory.missing.setdefault(captain, now) >= window
         else:
-            self.since["missing"].pop(captain, None)
+            self.memory.missing.pop(captain, None)
             active = False
         question = (f"herdr agent name {captain} not found in its workspace. Run `herdr agent rename <pane> {captain}` "
                     f"on the captain's pane, or update `captains[].name`.")

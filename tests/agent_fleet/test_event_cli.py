@@ -266,6 +266,14 @@ class AckCheckTests(AckBase):
         self.ack("--outcome", "acted")
         self.assertEqual(self.stored()["checks"]["duty:b"]["reset_outcome"], "duty_acted")
 
+    def test_a_check_the_daemon_marked_duty_flagged_is_flagged_by_the_ack(self):
+        self.check(key="duty:a", wake_ids=["w1"], trigger_reason="duty_flagged")
+        self.check(key="duty:b", wake_ids=["w1"], trigger_reason="routine_duties")
+        self.ack("--outcome", "none_needed")
+        checks = self.stored()["checks"]
+        self.assertEqual((checks["duty:a"]["state"], checks["duty:a"]["flagged"]), ("window_open", True))
+        self.assertEqual(checks["duty:b"]["state"], "reset")
+
     def test_an_outcome_of_the_other_kind_of_wake_is_a_usage_error_that_lists_the_valid_ones(self):
         self.wake(code="routine_duties")
         run = self.call("ack", "w1", "--fleet", "demo", "--actor", "captain", "--outcome", "read")
