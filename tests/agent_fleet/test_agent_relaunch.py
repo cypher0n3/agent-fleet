@@ -331,35 +331,6 @@ class QuitLineTests(RelaunchCase):
         self.assertEqual(monitor_state.load(state_paths.state_file(self.env, "demo"))["seats"]["hal@demo"]["session"],
                          {"state": "known", "id": "QID"})
 
-    def read(self, lines, stored=None, name="hal"):
-        """Return the session `agent_relaunch.quit_session` reads from these pane lines."""
-        definition = tuis.merged(self.config)["quitter"]
-        return load("agent_relaunch").quit_session(self.config, name, definition, "w1:p1", (lines, stored))
-
-    def test_the_anchor_is_the_last_echo_of_the_start_and_only_what_follows_it_counts(self):
-        quit_line = "resume QID"
-        self.assertEqual(self.read(["resume OLD", self.ECHO, quit_line]), "QID")
-        self.assertEqual(self.read([self.ECHO, "resume OLD", self.ECHO, quit_line, "resume LAST"]), "LAST")
-        self.assertEqual(self.read([quit_line]), None)
-        self.assertEqual(self.read([quit_line, self.ECHO, "bye"]), None)
-        self.assertEqual(self.read([self.ECHO + "  ", "resume SAME"]), "SAME")
-        self.assertEqual(self.read(["resume SAME on " + self.ECHO]), None)
-
-    def test_a_prompt_in_front_of_the_echo_is_allowed_a_sentence_and_a_second_command_are_not(self):
-        self.assertEqual(self.read(["\u279c  home git:(main) " + self.ECHO, "resume A"]), "A")
-        self.assertEqual(self.read(["$ " + self.ECHO, "resume A"]), "A")
-        self.assertEqual(self.read(["To continue, run " + self.ECHO, "resume A"]), None)
-        self.assertEqual(self.read(["$ man " + self.ECHO, "resume A"]), None)
-        self.assertEqual(self.read([self.ECHO + " --more", "resume A"]), None)
-
-    def test_a_stored_resume_is_the_session_unless_a_later_quit_line_names_another(self):
-        self.assertEqual(self.read([self.RESUME, "bye"], "ID1"), "ID1")
-        self.assertEqual(self.read([self.RESUME, "resume NEW"], "ID1"), "NEW")
-        self.assertEqual(self.read([self.ECHO, "bye"], "ID1"), None)
-        self.assertEqual(self.read([self.RESUME.replace("ID1", "ID2"), "bye"], "ID1"), None)
-        self.assertEqual(self.read([self.RESUME.replace("ID1", "ID2"), "bye"]), "ID2")
-        self.assertEqual(self.read(["bye"], "ID1"), None)
-
     def test_a_refused_exit_clears_the_pending_session_it_set(self):
         row = self.row("hal", session=None)
         run, _ = self.go("relaunch", "hal", fake=FakeHerdr([row], sent="refused", screen=[self.OLD]))
@@ -369,12 +340,6 @@ class QuitLineTests(RelaunchCase):
         self.assertEqual(self.go("relaunch", "hal", fake=FakeHerdr([row], sent="refused"))[0].error["code"],
                          "exit_failed")
         self.assertEqual(self.stored_of("hal"), {"state": "known", "id": "ID9"})
-
-    def test_a_stop_reads_the_stored_resume_when_the_exit_prints_nothing(self):
-        self.seat_of("hal", {"state": "known", "id": "ID1"})
-        fake = FakeHerdr([self.row("hal", session=None)], screen=[self.OLD, self.OLD, [self.RESUME, "bye"]])
-        run, _ = self.go("stop", "hal", fake=fake)
-        self.assertEqual(run.doc["result"]["session"], "ID1")
 
     def seat_of(self, name, session):
         """Write a seat record of `name` with this session record."""
@@ -466,6 +431,45 @@ class QuitLineTests(RelaunchCase):
         self.assertEqual(self.go("stop", "ada", "--wait", "7")[1].calls[0], ("ready_to_exit", "ada", 7))
         for bad in ("x", "-1"):
             self.assertEqual(self.go("stop", "ada", "--wait", bad)[0].status, 2)
+
+
+class EchoTests(QuitLineTests):
+    """The start-echo anchor of the quit-line session."""
+
+    def read(self, lines, stored=None, name="hal"):
+        """Return the session `agent_relaunch.quit_session` reads from these pane lines."""
+        definition = tuis.merged(self.config)["quitter"]
+        return load("agent_relaunch").quit_session(self.config, name, definition, "w1:p1", (lines, stored))
+
+    def test_the_anchor_is_the_last_echo_of_the_start_and_only_what_follows_it_counts(self):
+        quit_line = "resume QID"
+        self.assertEqual(self.read(["resume OLD", self.ECHO, quit_line]), "QID")
+        self.assertEqual(self.read([self.ECHO, "resume OLD", self.ECHO, quit_line, "resume LAST"]), "LAST")
+        self.assertEqual(self.read([quit_line]), None)
+        self.assertEqual(self.read([quit_line, self.ECHO, "bye"]), None)
+        self.assertEqual(self.read([self.ECHO + "  ", "resume SAME"]), "SAME")
+        self.assertEqual(self.read(["resume SAME on " + self.ECHO]), None)
+
+    def test_a_prompt_in_front_of_the_echo_is_allowed_a_sentence_and_a_second_command_are_not(self):
+        self.assertEqual(self.read(["\u279c  home git:(main) " + self.ECHO, "resume A"]), "A")
+        self.assertEqual(self.read(["$ " + self.ECHO, "resume A"]), "A")
+        self.assertEqual(self.read(["To continue, run " + self.ECHO, "resume A"]), None)
+        self.assertEqual(self.read(["$ man " + self.ECHO, "resume A"]), None)
+        self.assertEqual(self.read([self.ECHO + " --more", "resume A"]), None)
+
+    def test_a_stored_resume_is_the_session_unless_a_later_quit_line_names_another(self):
+        self.assertEqual(self.read([self.RESUME, "bye"], "ID1"), "ID1")
+        self.assertEqual(self.read([self.RESUME, "resume NEW"], "ID1"), "NEW")
+        self.assertEqual(self.read([self.ECHO, "bye"], "ID1"), None)
+        self.assertEqual(self.read([self.RESUME.replace("ID1", "ID2"), "bye"], "ID1"), None)
+        self.assertEqual(self.read([self.RESUME.replace("ID1", "ID2"), "bye"]), "ID2")
+        self.assertEqual(self.read(["bye"], "ID1"), None)
+
+    def test_a_stop_reads_the_stored_resume_when_the_exit_prints_nothing(self):
+        self.seat_of("hal", {"state": "known", "id": "ID1"})
+        fake = FakeHerdr([self.row("hal", session=None)], screen=[self.OLD, self.OLD, [self.RESUME, "bye"]])
+        run, _ = self.go("stop", "hal", fake=fake)
+        self.assertEqual(run.doc["result"]["session"], "ID1")
 
 
 class DownRelaunchTests(RelaunchCase):
