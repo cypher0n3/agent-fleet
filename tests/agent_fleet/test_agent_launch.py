@@ -7,7 +7,7 @@ import json
 import unittest
 from unittest import mock
 
-from agent_fleet_lib import fleet_config, yaml_subset
+from agent_fleet_lib import yaml_subset
 from agent_fleet_lib.errors import FleetError
 
 from .support import FakeHerdr, FleetCase, load

@@ -14,8 +14,8 @@ from agent_fleet_lib import fleet_config, schema_lite, yaml_subset
 
 from .support import FleetCase, load
 
-policy_cli, hang_watch_file, policy_edit, backups = (load(name) for name in (
-    "policy_cli", "hang_watch_file", "policy_edit", "backups"))
+policy_cli, hang_watch_file, policy_edit, backups, cli_run, notional_gate_live = (load(name) for name in (
+    "policy_cli", "hang_watch_file", "policy_edit", "backups", "cli_run", "notional_gate_live"))
 
 POLICY = {"schema": 1, "kind": "agent-fleet-policy", "tick_seconds": 30,
           "captains": [{"name": "captain", "work_area": "agents", "inbox": "i"}], "backups": {"keep": 2}}
@@ -325,9 +325,8 @@ class GateTests(PolicyCase):
         self.assertEqual(self.gate({}, "w9", "--tui", "two words", "--fleet", "demo").status, 2)
         self.assertEqual(self.gate({}, "--fleet", "demo").status, 2)
 
-    def test_until_integration_wires_the_gate_the_default_refuses(self):
-        run = self.tool("notional-gate", "w9", "--fleet", "demo")
-        self.assertEqual(run.error["code"], "internal_error")
+    def test_the_default_gate_is_the_one_built_from_the_fleets_files(self):
+        self.assertIs(cli_run.Tools().notional_gate, notional_gate_live.answer)
 
 
 class HelperTests(unittest.TestCase):
