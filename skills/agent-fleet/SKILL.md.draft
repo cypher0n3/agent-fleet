@@ -35,6 +35,29 @@ Find the tools by their installed path, never by a relative path.
 - Fix a fault with the command the report gives; a `not_running` agent is information, and `--all` lists it.
 - Treat model and effort as unverified, because herdr reports neither.
 
+## Starting and Stopping Agents
+
+- Run `fleet_agents.py agent launch NAME` from your own pane to start an agent in a new tab pane; the tool picks the session, names the pane, and records the seat.
+- Add `--trust` to accept the TUI's folder-trust prompt through its own configuration file; no other form is allowed.
+- Run `agent relaunch NAME` to restart an agent, and `agent stop NAME` to close one; both leave the seat record in place.
+- Run `agent temp` to start a short-lived agent that is not in the map; it is removed when it stops.
+- Run `entry rename OLD NEW` to rename an agent everywhere it appears; the tool moves the policy and task entries too.
+- Treat a refused launch or `template_unconfirmed` as a stop: the TUI is not verified, so ask the operator.
+
+## The Policy
+
+- Run `fleet_monitor_policy.py show`, `get KEY`, `set KEY VALUE ...`, and `unset KEY ...` to read and change the fleet policy; keys are dotted, and a list item is its index.
+- A call with several keys is written whole or not at all, with a backup.
+- Run `check` to compare the policy's captain names with the agents map.
+- Run `watch add|remove|show CAPTAIN NAME` to change the hang watch list.
+- Run `notional-gate SEAT` before starting a seat on a metered model; exit 15 means the budget refuses it.
+- Never write a budget grant into the policy.
+
+## The Daemon, Budget, and Notices
+
+- The fleet-monitor daemon wakes captains; read `fleet_monitor.py help` for its commands.
+- Read and record spending with `fleet_budget.py`, and send an operator notice with `fleet_notify.py`; each prints its own `help`.
+
 ## Wakes
 
 - Treat a message that starts with `WAKE:` as the daemon's request, and handle a repeated wake id once.

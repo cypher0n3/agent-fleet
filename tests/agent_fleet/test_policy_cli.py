@@ -110,6 +110,36 @@ class SetTests(PolicyCase):
         self.assertEqual(self.tool("show").notes[0]["code"], "defaulted")
 
 
+class UnsetTests(PolicyCase):
+    """`unset` and `get`."""
+
+    def test_keys_are_removed_in_one_write_and_a_missing_key_is_an_ignored_note(self):
+        run = self.tool("unset", "captains.0.work_area", "nothing.here")
+        self.assertEqual(run.status, 0, run.out)
+        self.assertEqual(run.doc["result"]["outcome"], "updated")
+        self.assertEqual([item["field"] for item in run.doc["result"]["changes"]], ["captains.0.work_area"])
+        self.assertNotIn("work_area", self.stored()["captains"][0])
+        self.assertIn("ignored", [item["code"] for item in run.doc["notes"]])
+        self.assertEqual(len(self.backups_of("policy.yaml")), 1)
+
+    def test_a_list_item_goes_by_index_and_a_dry_run_or_a_miss_writes_nothing(self):
+        self.tool("set", "list", "[a, b]")
+        self.assertEqual(self.tool("unset", "list.0").status, 0)
+        self.assertEqual(self.stored()["list"], ["b"])
+        before = self.policy.read_text(encoding="utf-8")
+        self.assertEqual(self.tool("unset", "tick_seconds", "--dry-run").doc["result"]["outcome"], "unchanged")
+        self.assertEqual(self.tool("unset", "list.5").doc["result"]["outcome"], "unchanged")
+        self.assertEqual(self.policy.read_text(encoding="utf-8"), before)
+
+    def test_a_grant_key_and_a_call_without_keys_are_refused(self):
+        self.assertNotEqual(self.tool("unset", "budget.grants.x").status, 0)
+        self.assertNotEqual(self.tool("unset").status, 0)
+
+    def test_get_prints_one_key_and_wants_one(self):
+        self.assertEqual(self.tool("get", "tick_seconds").doc["value"], 30)
+        self.assertNotEqual(self.tool("get").status, 0)
+
+
 class WatchTests(PolicyCase):
     """`watch`."""
 

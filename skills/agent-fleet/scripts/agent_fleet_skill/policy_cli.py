@@ -12,7 +12,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TextIO
 
-from agent_fleet_lib import envelope, fleet_config, tolerant_cli
+from agent_fleet_lib import envelope, fleet_config, records, tolerant_cli
 from agent_fleet_lib.errors import UsageError
 from agent_fleet_lib.file_kinds import SCHEMA_VERSIONS
 from agent_fleet_lib.input_repair import CommandSpec, Field, fold
@@ -44,6 +44,8 @@ CLI = tolerant_cli.Cli((
     _command("set", "file", "items", "Set KEY VALUE pairs of the policy, all or nothing", "items", True),
     _command("show", "key", "key", "Show the policy, or one dotted key of it"),
     _command("watch", "action captain target", "action captain target", "Add, remove, or show hang watch entries"),
+    _command("get", "key", "key", "Print one dotted key of the policy"),
+    _command("unset", "", "items", "Remove dotted keys of the policy, all or nothing", "items", True),
     _command("check", "", "", "Compare the policy's captain names with the agents map"),
     _command("notional-gate", "seat tui model effort pool", "seat", "Ask whether a notional seat may open")))
 
@@ -84,6 +86,43 @@ def _set(given: dict, process: Process, fleet: str, notes: list[dict]) -> dict:
         envelope.update(file, SCHEMA, save, None, notes)
     return {"result": result_record("unchanged" if given.get("dry_run") else "updated", "policy", fleet, str(file),
                                     changes)}
+
+
+def _unset(given: dict, process: Process, fleet: str, notes: list[dict]) -> dict:
+    keys = list(given.get("items") or [])
+    if not keys:
+        raise UsageError("unset needs one or more dotted KEYs", subject="items")
+    file = _policy_file(process.environ, fleet)
+    changes: list[dict] = []
+    moment = process.clock()
+
+    def edit(body: dict) -> None:
+        for key in keys:
+            found = policy_edit.unset_key(body, key)
+            if found:
+                changes.append(found)
+            else:
+                notes.append(records.note("ignored", switch=key, file=str(file)))
+
+    if given.get("dry_run"):
+        edit(envelope.load(file, SCHEMA, notes))
+    else:
+        keep = _keep(process, fleet, notes)
+
+        def save(body: dict) -> None:
+            edit(body)
+            if changes:
+                backups.make(file, "unset", moment, keep)
+
+        envelope.update(file, SCHEMA, save, None, notes)
+    done = bool(changes) and not given.get("dry_run")
+    return {"result": result_record("updated" if done else "unchanged", "policy", fleet, str(file), changes)}
+
+
+def _get(given: dict, process: Process, fleet: str, notes: list[dict]) -> dict:
+    if given.get("key") is None:
+        raise UsageError("get needs the dotted KEY", subject="key")
+    return _show(given, process, fleet, notes)
 
 
 def _show(given: dict, process: Process, fleet: str, notes: list[dict]) -> dict:
@@ -134,7 +173,8 @@ def handle(operation: tolerant_cli.Parsed, process: Process, extra: list[dict]) 
     given = operation.arguments
     notes = [*extra, *operation.notes]
     fleet = state_paths.resolve_fleet(given.get("fleet"), process.environ, process.cwd, given.get("config"), notes)
-    handler = {"set": _set, "show": _show, "watch": _watch, "check": _check, "notional-gate": _gate}[operation.command]
+    handler = {"set": _set, "show": _show, "watch": _watch, "check": _check, "get": _get, "unset": _unset,
+               "notional-gate": _gate}[operation.command]
     document = handler(given, process, fleet, notes)
     return {**document, **({"notes": notes} if notes else {})}, []
 
