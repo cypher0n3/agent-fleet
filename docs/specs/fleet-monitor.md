@@ -14,7 +14,6 @@ Traces To: R-MON-001, R-MON-002
 
 `fleet_monitor.py` (`fleet-monitor`, the daemon) does one tick at a time: read the fleet, evaluate wake conditions, maybe deliver one prompt, always log the decision.
 The daemon holds `~/.local/state/fleet-monitor/<fleet>/daemon.lock` without waiting, so a second monitor for the same fleet writes nothing and exits `lock_held` 12 with an error saying another monitor already runs for the fleet; `status` takes no lock.
-`fleet_monitor.py` takes `--agents-root DIR`, the agent root folder under the work root (default `agents`), with `--agents-dir` as a synonym.
 `fleet_monitor_policy.py` (`fleet-monitor-policy`) is the one validating writer of `policy.yaml`: `show`, `get`, `set`, `unset`, `prompt`, `check`, `watch`, and `notional-gate`; a direct edit never takes effect because start and reload validate.
 
 - `set` takes one or more KEY VALUE pairs, applies them to one copy, validates once, and writes once (an odd count is a usage error); `set KEY --file PATH` (synonym `--from-file` for `--file`) takes one key and multi-line values; keys required together (such as `quartermaster` and `quartermaster_inbox`) are set in one call.
