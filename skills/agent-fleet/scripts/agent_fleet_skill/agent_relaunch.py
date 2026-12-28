@@ -40,9 +40,10 @@ def _check_ready(herdr: object, key: str) -> None:
                          result=found, remedies=[remedy("wait until the agent is idle with an empty input box")])
 
 
-def _exit(config: FleetConfig, process: object, action: str, key: str, pane: str, line: str) -> None:
+def _exit(config: FleetConfig, process: object, action: str, plan: dict, line: str) -> None:
     """Send the exit line, wait for the pane to be a shell with the name released, resend once, else stop."""
     herdr, external = process.herdr(), not process.in_pane()
+    key, pane = plan["agent"], plan["pane"]
     if herdr.send(key, line, external, exit_line=True, again=False) != "sent":
         agent_launch.event(config, process, action, key, "checked", "failed", pane)
         raise FleetError("exit_failed", f"the exit line to {key} was not sent; nothing was closed", subject=pane,
@@ -53,13 +54,15 @@ def _exit(config: FleetConfig, process: object, action: str, key: str, pane: str
         if not herdr.offline(key, pane):
             agent_launch.event(config, process, action, key, "exit_sent", "failed", pane)
             raise FleetError("ready_timeout", f"{key} did not leave pane {pane} after the exit line", subject=pane,
-                             remedies=[remedy("look at the pane; the tool never kills a process or closes a tab")])
+                             remaining=plan["commands"][1:], session=plan["_session"],
+                             remedies=[remedy("look at the pane; the tool never kills a process or closes a tab, "
+                                              "so run the remaining commands once the agent is gone")])
     agent_launch.event(config, process, action, key, "stop", "ok", pane)
 
 
 def _row(config: FleetConfig, process: object, name: str, action: str) -> tuple[str, dict, dict, dict | None]:
     key, entry, definition = agent_launch.find(config, name)
-    agent_auth.authorize(config, process.environ, process.cwd, action, key)
+    agent_auth.authorize(config, process.environ, process.herdr(), action, key)
     return key, entry, definition, agent_launch.running(process.herdr(), key)
 
 
@@ -73,7 +76,8 @@ def stop(config: FleetConfig, process: object, name: str, options: agent_options
     plan = {"agent": key, "pane": pane, "commands": [_exit_command(key, line)]}
     if options.dry_run:
         return {"result": {**plan, "outcome": "unchanged"}}
-    _exit(config, process, "stop", key, pane, line)
+    agent_launch.event(config, process, "stop", key, "checked", "pending", pane)
+    _exit(config, process, "stop", {**plan, "_session": None}, line)
     session = (row.get("agent_session") or {}).get("value")
     if session:
         seat_session.record(config, process, key, "known", str(session))
@@ -145,9 +149,15 @@ def relaunch(config: FleetConfig, process: object, name: str, options: agent_opt
     if options.dry_run:
         return {"result": {**visible, "session": session, "outcome": "unchanged"}}
     if row:
-        _exit(config, process, "relaunch", key, pane, str(line))
-    elif not herdr.offline(key, pane):
-        raise FleetError("not_offline", f"{key} is not offline in {pane}", subject=pane,
-                         remedies=[remedy("stop it first", ["fleet_agents.py", "agent", "stop", key])])
+        agent_launch.begin(config, process, "relaunch", plan)
+        live = (row.get("agent_session") or {}).get("value")
+        if live and not options.clean and not options.session:
+            seat_session.record(config, process, key, "known", str(live))
+        _exit(config, process, "relaunch", plan, str(line))
+    else:
+        if not herdr.offline(key, pane):
+            raise FleetError("not_offline", f"{key} is not offline in {pane}", subject=pane,
+                             remedies=[remedy("stop it first", ["fleet_agents.py", "agent", "stop", key])])
+        agent_launch.begin(config, process, "relaunch", plan)
     done = agent_launch.start(config, process, "relaunch", plan)
     return {"result": {**done, "session": session, **kind, "outcome": "relaunched"}}

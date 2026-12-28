@@ -182,7 +182,7 @@ def rename(config: FleetConfig, process: object, name: str, new: str, dry_run: b
     old_config, renamed = (earlier, config) if earlier else (config, _checks(config, process, key or name, new, policy))
     key = key or name
     old_paths, new_paths = inbox.locate(old_config, key), inbox.locate(renamed, new)
-    steps = _steps(old_config, process, key, new, (old_paths, new_paths), policy, notes, earlier is not None)
+    steps = _steps(old_config, process, key, new, (old_paths, new_paths, earlier is not None), policy, notes)
     if not dry_run:
         for step in steps:
             step.run()
@@ -199,8 +199,8 @@ def rename(config: FleetConfig, process: object, name: str, new: str, dry_run: b
 
 
 def _steps(config: FleetConfig, process: object, key: str, new: str, paths: tuple, policy: dict,
-           notes: list[dict], resumed: bool) -> list[Step]:
-    old_paths, new_paths = paths
+           notes: list[dict]) -> list[Step]:
+    old_paths, new_paths, resumed = paths
     steps: list[Step] = []
     env = process.environ
 

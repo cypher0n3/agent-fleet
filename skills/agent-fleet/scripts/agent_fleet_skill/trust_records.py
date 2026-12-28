@@ -1,7 +1,8 @@
 """Reading a TUI's own trust record: whether it trusts a home (the launch check) or a main checkout (the proof).
 
-Only the `claude_json` form is read: `projects."<folder>".hasTrustDialogAccepted` is `true`. A record of another form,
-a missing or unreadable file, or another shape is not a proof (docs/specs/fleet-config.md#the-trust-switch).
+Two forms are read: `claude_json`, where `projects."<folder>".hasTrustDialogAccepted` is `true`, and `trusted_list`,
+where `trustedWorkspaces` holds the folder itself. A record of another form, a missing or unreadable file, or another
+shape is not a proof (docs/specs/fleet-config.md#the-trust-switch).
 """
 
 from __future__ import annotations
@@ -17,10 +18,22 @@ def record_path(definition: dict, environ: Mapping[str, str]) -> Path | None:
     return Path(str(record).replace("~", environ.get("HOME", "~"), 1)) if record else None
 
 
+def _listed(path: Path, folders: list[Path]) -> bool:
+    """Return whether the `trustedWorkspaces` list of the JSON record at `path` holds one of the folders."""
+    try:
+        found = json.loads(path.read_text(encoding="utf-8")).get("trustedWorkspaces", [])
+    except (OSError, ValueError, AttributeError):
+        return False
+    return isinstance(found, list) and any(str(folder) in found for folder in folders)
+
+
 def _accepted(definition: dict, environ: Mapping[str, str], folders: list[Path]) -> bool:
     path = record_path(definition, environ)
-    if definition.get("trust", {}).get("form") != "claude_json" or path is None or not path.is_file():
+    form = definition.get("trust", {}).get("form")
+    if form not in ("claude_json", "trusted_list") or path is None or not path.is_file():
         return False
+    if form == "trusted_list":
+        return _listed(path, folders[:1])
     try:
         projects = json.loads(path.read_text(encoding="utf-8")).get("projects", {})
     except (OSError, ValueError, AttributeError):

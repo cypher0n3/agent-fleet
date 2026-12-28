@@ -49,10 +49,10 @@ CONFIG = HEADER + """agents:
 class FakeHerdr:
     """A stand-in for the live herdr seam: a real one needs a server, so a test says what herdr answers."""
 
-    def __init__(self, rows=(), prompt=True, ready=True, sent="sent", check="ready", offline=True, renamed="renamed"):
+    def __init__(self, rows=(), **says):
         self.rows, self.calls = list(rows), []
-        self.says = {"prompt": prompt, "ready": ready, "sent": sent, "check": check, "offline": offline,
-                     "renamed": renamed}
+        self.says = {"prompt": True, "ready": True, "sent": "sent", "check": "ready", "offline": True,
+                     "renamed": "renamed", "home": True, **says}
 
     def agents(self):
         """Return the rows herdr lists."""
@@ -62,6 +62,11 @@ class FakeHerdr:
         """Return whether the pane is at a shell prompt."""
         self.calls.append(("at_prompt", pane))
         return self.says["prompt"]
+
+    def enter_home(self, pane, home):
+        """Record the move into the home and return whether the pane's folder is now the home."""
+        self.calls.append(("enter_home", pane, str(home)))
+        return self.says["home"]
 
     def start(self, name, tui, pane, args, timeout_ms):
         """Record the start and return whether the agent got ready."""

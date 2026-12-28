@@ -19,7 +19,7 @@ SENIOR = ("quartermaster", "admiral")
 
 def _may(config: FleetConfig, process: object) -> tuple[str, bool]:
     """Return the caller and whether it may run `agent temp`."""
-    who = agent_auth.caller_of(config, process.environ, process.cwd)
+    who = agent_auth.caller_of(config, process.environ, process.herdr())
     senior = who == agent_auth.OPERATOR or roles.role_of(config, who) in SENIOR
     return who, senior or roles.role_of(config, who) == "captain"
 

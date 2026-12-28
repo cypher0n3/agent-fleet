@@ -67,7 +67,8 @@ class StopTests(RelaunchCase):
         self.assertEqual((result["outcome"], result["session"], result["pane"]), ("stopped", "S1", "w1:p1"))
         self.assertEqual(fake.calls, [("ready_to_exit", "ada"), ("send", "ada", "/quit", True, True, False),
                                       ("offline", "ada", "w1:p1")])
-        self.assertEqual([(item[1], item[2]) for item in self.events()], [("exit_sent", "pending"), ("stop", "ok")])
+        self.assertEqual([(item[1], item[2]) for item in self.events()],
+                         [("checked", "pending"), ("exit_sent", "pending"), ("stop", "ok")])
         self.assertEqual(self.stored(), {"state": "known", "id": "S1"})
 
     def test_a_dry_run_prints_the_command_and_changes_nothing(self):
@@ -115,17 +116,19 @@ class RelaunchTests(RelaunchCase):
         result = run.doc["result"]
         self.assertEqual((result["outcome"], result["session"], result["session_kind"]),
                          ("relaunched", "S1", "resumed"))
-        self.assertEqual([call[0] for call in fake.calls], ["ready_to_exit", "send", "offline", "start", "send"])
-        self.assertEqual(fake.calls[3][4], ["--fixed", "--resume", "S1", "--model", "big", "--x"])
+        self.assertEqual([call[0] for call in fake.calls],
+                         ["ready_to_exit", "send", "offline", "enter_home", "start", "send"])
+        self.assertEqual(fake.calls[3], ("enter_home", "w1:p1", str(self.home())))
+        self.assertEqual(fake.calls[4][4], ["--fixed", "--resume", "S1", "--model", "big", "--x"])
         self.assertEqual([(item[0], item[1]) for item in self.events()],
-                         [("agent_relaunch", "exit_sent"), ("agent_relaunch", "stop"), ("agent_relaunch", "checked"),
+                         [("agent_relaunch", "checked"), ("agent_relaunch", "exit_sent"), ("agent_relaunch", "stop"),
                           ("agent_relaunch", "start")])
 
     def test_clean_session_and_the_stored_record_choose_the_session(self):
         self.assertEqual(self.go("relaunch", "ada", "--clean")[0].doc["result"]["session"], None)
         run, fake = self.go("relaunch", "ada", "--session", "GIVEN")
         self.assertEqual(run.doc["result"]["session"], "GIVEN")
-        self.assertIn("GIVEN", fake.calls[3][4])
+        self.assertIn("GIVEN", next(call for call in fake.calls if call[0] == "start")[4])
         self.seat({"state": "known", "id": "STORED"})
         run, fake = self.go("relaunch", "ada", rows=[self.row(session=None)])
         self.assertEqual(run.doc["result"]["session"], "STORED")
@@ -156,6 +159,7 @@ class RelaunchTests(RelaunchCase):
         self.assertEqual(self.go("relaunch", "ada", "--clean", rows=[self.row(session=None)])[0].status, 0)
 
     def test_a_tui_with_no_trust_step_needs_no_record_check(self):
+        self.home("dee").mkdir()
         run, _ = self.go("relaunch", "dee", "--dry-run", rows=[self.row("dee")])
         self.assertEqual(run.doc["result"]["trust"], "trusted")
 
@@ -225,8 +229,8 @@ class TrustBeforeExitTests(RelaunchCase):
         projects = json.loads((self.dir / ".claude.json").read_text(encoding="utf-8"))["projects"]
         self.assertTrue(projects[str(self.home())]["hasTrustDialogAccepted"])
         log = yaml_subset.loads(state_paths.event_log_file(self.env, "demo").read_text(encoding="utf-8"))["events"]
-        self.assertEqual([item["event"] for item in log][:3], ["agent_relaunch", "agent_relaunch", "agent_trust"])
-        self.assertEqual(log[2]["data"]["home"], str(self.home()))
+        self.assertEqual([item["event"] for item in log][:3], ["agent_trust", "agent_relaunch", "agent_relaunch"])
+        self.assertEqual(log[0]["data"]["home"], str(self.home()))
 
     def test_an_unproven_switch_refuses_before_the_exit(self):
         self.distrust()
@@ -236,6 +240,59 @@ class TrustBeforeExitTests(RelaunchCase):
         self.assertEqual([call[0] for call in fake.calls], ["ready_to_exit"])
 
 
+class FailureTests(RelaunchCase):
+    """What a relaunch does when a step fails: nothing closes early, and the live session is kept."""
+
+    def test_an_unreadable_event_log_refuses_before_the_exit_is_sent(self):
+        path = state_paths.event_log_file(self.env, "demo")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("not: [valid", encoding="utf-8")
+        run, fake = self.go("relaunch", "ada")
+        self.assertNotEqual(run.status, 0)
+        self.assertEqual([call[0] for call in fake.calls], ["ready_to_exit"])
+        stop, fake = self.go("stop", "ada")
+        self.assertNotEqual(stop.status, 0)
+        self.assertEqual([call[0] for call in fake.calls], ["ready_to_exit"])
+
+    def test_the_pending_event_names_the_pane_and_comes_before_the_exit(self):
+        self.go("relaunch", "ada")
+        log = yaml_subset.loads(state_paths.event_log_file(self.env, "demo").read_text(encoding="utf-8"))["events"]
+        self.assertEqual((log[0]["event"], log[0]["data"]["step"], log[0]["data"]["outcome"], log[0]["data"]["pane"]),
+                         ("agent_relaunch", "checked", "pending", "w1:p1"))
+
+    def test_a_record_that_is_not_strict_json_refuses_the_trust_switch_before_anything_closes(self):
+        main = self.dir / "main"
+        text = '{"projects": {"%s": {"hasTrustDialogAccepted": true}}, "projects": {}}' % main
+        (self.dir / ".claude.json").write_text(text, encoding="utf-8")
+        with mock.patch.object(trust_grant.trust_repo, "main_checkout", return_value=main):
+            for argv in (("relaunch", "ada", "--trust"), ("relaunch", "ada", "--trust", "--dry-run")):
+                run, fake = self.go(*argv)
+                self.assertEqual((run.status, run.error["code"]), (10, "trust_refused"), argv)
+                self.assertEqual([call[0] for call in fake.calls], ["ready_to_exit"])
+        self.assertEqual(self.events(), [])
+        self.assertEqual((self.dir / ".claude.json").read_text(encoding="utf-8"), text)
+        (self.dir / ".claude.json").unlink()
+        with mock.patch.object(trust_grant.trust_repo, "main_checkout", return_value=main):
+            self.assertEqual(self.go("relaunch", "ada", "--trust", "--dry-run")[0].error["code"], "trust_refused")
+
+    def test_a_failed_start_keeps_the_live_session_and_lists_only_the_naming_command(self):
+        run, _ = self.go("relaunch", "ada", fake=FakeHerdr([self.row()], ready=False))
+        self.assertEqual((run.status, run.error["code"]), (14, "ready_timeout"))
+        self.assertEqual([item["argv"][0] for item in run.error["remaining"]], ["herdr_send.py"])
+        self.assertEqual(run.error["remedies"][0]["command"][:3], ["herdr_send.py", "prompt", "ada"])
+        self.assertEqual(run.error["session"], "S1")
+        self.assertEqual(self.stored(), {"state": "known", "id": "S1"})
+
+    def test_an_exit_that_never_clears_prints_the_start_commands_with_the_session(self):
+        run, _ = self.go("relaunch", "ada", fake=FakeHerdr([self.row()], offline=False))
+        self.assertEqual(run.error["code"], "ready_timeout")
+        self.assertEqual(run.error["session"], "S1")
+        start = run.error["remaining"][0]["argv"]
+        self.assertEqual(start[:3], ["herdr", "agent", "start"])
+        self.assertEqual(start[start.index("--resume") + 1], "S1")
+        self.assertEqual(self.stored(), {"state": "known", "id": "S1"})
+
+
 class DownRelaunchTests(RelaunchCase):
     """`agent relaunch` of an agent that is not running."""
 
@@ -243,8 +300,8 @@ class DownRelaunchTests(RelaunchCase):
         self.seat({"state": "known", "id": "LAST"})
         run, fake = self.go("relaunch", "ada", "w2:p2", rows=[])
         self.assertEqual(run.status, 0, run.out)
-        self.assertEqual([call[0] for call in fake.calls], ["at_prompt", "offline", "start", "send"])
-        self.assertEqual(fake.calls[2][3:5], ("w2:p2", ["--fixed", "--resume", "LAST", "--model", "big", "--x"]))
+        self.assertEqual([call[0] for call in fake.calls], ["at_prompt", "offline", "enter_home", "start", "send"])
+        self.assertEqual(fake.calls[3][3:5], ("w2:p2", ["--fixed", "--resume", "LAST", "--model", "big", "--x"]))
 
     def test_it_needs_a_pane_that_is_at_a_prompt_and_free_of_the_old_name(self):
         self.assertEqual(self.go("relaunch", "ada", rows=[])[0].status, 2)
@@ -279,10 +336,8 @@ class TempTests(RelaunchCase):
         path = temp_agents.path(self.env)
         other = {"fleet": "elsewhere", "agent": "scratch", "pane": "w9:p1", "started_at": "2026-12-27T10:00:00-05:00"}
         temp_agents.update(path, lambda found: found.append(other))
-        folder = self.dir / "agents" / "captain"
-        folder.mkdir()
-        run, _ = self.go("temp", "scratch", rows=[self.row("scratch", "w9:p1")], cwd=folder,
-                         env={**self.env, "HERDR_ENV": "1"})
+        run, _ = self.go("temp", "scratch", rows=[self.row("scratch", "w9:p1"), self.row("Captain", "w8:p1")],
+                         env={**self.env, "HERDR_PANE_ID": "w8:p1"})
         self.assertEqual((run.status, run.error["code"]), (17, "caller_not_allowed"))
         self.assertEqual(self.rows(), [other])
         self.assertEqual(self.go("temp", "scratch", rows=[self.row("scratch", "w9:p1")])[0].status, 0)
@@ -291,10 +346,8 @@ class TempTests(RelaunchCase):
     def test_the_refusals(self):
         self.assertEqual(self.go("temp", "ada")[0].error["code"], "invalid_input")
         self.assertEqual(self.go("temp", "scratch", rows=[])[0].error["code"], "target_missing")
-        folder = self.dir / "agents" / "bob"
-        folder.mkdir()
-        run, _ = self.go("temp", "scratch", rows=[self.row("scratch", "w9:p1")], cwd=folder,
-                         env={**self.env, "HERDR_ENV": "1"})
+        run, _ = self.go("temp", "scratch", rows=[self.row("scratch", "w9:p1"), self.row("bob", "w8:p1")],
+                         env={**self.env, "HERDR_PANE_ID": "w8:p1"})
         self.assertEqual((run.status, run.error["code"]), (17, "caller_not_allowed"))
         self.assertEqual(self.rows(), [])
 
