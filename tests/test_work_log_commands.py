@@ -242,6 +242,14 @@ class ListTest(CommandCase):
         self.assertEqual(self.run_text("show", "2026-05-05:1")[0], 11)
         self.assertEqual(self.run_text("list", "--date", "2026-05-04")[0], 0)
 
+    def test_the_day_is_the_roots_day_when_the_host_zone_is_already_a_day_ahead(self) -> None:
+        self.ok("add", "First", "--type", "note")
+        self.env["TZ"] = "Pacific/Auckland"
+        self.now = datetime.fromisoformat("2026-05-04T23:30:00-04:00")  # 2026-05-05 15:30 in Auckland
+        added = self.ok("add", "Late", "--type", "note")
+        self.assertEqual(added["id"].split(":")[0], "2026-05-04")
+        self.assertEqual(Path(added["file"]).name, "2026-05-04.yaml")
+
     def test_a_valid_header_with_old_meta_keys_is_a_damaged_new_file_and_exit_16(self) -> None:
         self.ok("add", "One", "--type", "note")
         day = next(self.root.glob("*/2026-05-04.yaml"))

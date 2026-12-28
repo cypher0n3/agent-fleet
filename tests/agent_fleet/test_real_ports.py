@@ -418,11 +418,25 @@ class AssemblyTests(DaemonCase):
         self.assertFalse(temp_agents.path(self.env).exists())
         self.assertEqual(real_ports.work_config(self.env, "demo", self.dir / "x").work_root, self.dir)
 
-    def test_the_work_start_is_the_first_captains_work_area_else_the_given_folder(self):
-        self.assertEqual(real_ports.work_start(self.env, "demo", self.dir / "x"), self.dir / "x")
+    def test_the_work_start_is_the_first_captains_work_area_else_none(self):
+        self.assertIsNone(real_ports.work_start(self.env, "demo"))
         self.policy.write_text("captains:\n  - name: one\n    work_area: /a\n  - name: two\n    work_area: /b\n",
                                encoding="utf-8")
-        self.assertEqual(real_ports.work_start(self.env, "demo", self.dir / "x"), Path("/a"))
+        self.assertEqual(real_ports.work_start(self.env, "demo"), Path("/a"))
+        self.policy.write_text("captains:\n  - name: one\n", encoding="utf-8")
+        self.assertIsNone(real_ports.work_start(self.env, "demo"))
+
+    def test_the_work_root_variable_does_not_win_when_the_tool_starts_in_the_first_area_itself(self):
+        other = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, other)
+        (other / "agents").mkdir()
+        (other / "agents" / "fleet-config.yaml").write_text(
+            "schema: 1\nkind: agent-fleet-config\nfleet: demo\n", encoding="utf-8")
+        self.policy.write_text(f"captains:\n  - name: one\n    work_area: {self.dir}\n", encoding="utf-8")
+        env = {**self.env, "AGENT_WORK_ROOT": str(other)}
+        self.assertEqual(real_ports.work_config(env, "demo", self.dir).work_root, self.dir)
+        self.policy.write_text("captains:\n  - name: one\n", encoding="utf-8")
+        self.assertEqual(real_ports.work_config(env, "demo", self.dir).work_root, other)
 
     def test_an_agent_in_the_map_of_any_captains_work_root_is_known_to_the_detector(self):
         other = Path(tempfile.mkdtemp()).resolve()

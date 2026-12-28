@@ -90,18 +90,18 @@ def load_area(environ: Mapping[str, str], fleet: str, area: Path) -> fleet_confi
 
 def work_config(environ: Mapping[str, str], fleet: str, cwd: Path) -> fleet_config.FleetConfig:
     """Return the configuration of the first captain's work area, else of the root found from `cwd`."""
-    start = work_start(environ, fleet, cwd)
-    return fleet_config.load(None, environ, start, fleet) if start == cwd else load_area(environ, fleet, start)
+    area = work_start(environ, fleet)
+    return fleet_config.load(None, environ, cwd, fleet) if area is None else load_area(environ, fleet, area)
 
 
-def work_start(environ: Mapping[str, str], fleet: str, cwd: Path) -> Path:
-    """Return the folder to look for the work root from: the first captain's `work_area` in the fleet's policy, else
-    `cwd`. A tool run from a unit starts in the home folder, so the policy says where the work is."""
+def work_start(environ: Mapping[str, str], fleet: str) -> Path | None:
+    """Return the first captain's `work_area` in the fleet's policy, or None when the policy names none or cannot be
+    read. A tool run from a unit starts in the home folder, so the policy says where the work is."""
     try:
         areas = work_areas(policy_document(environ, fleet))
     except FleetError:
-        return cwd
-    return Path(next(iter(areas.values()), cwd))
+        return None
+    return Path(next(iter(areas.values()))) if areas else None
 
 
 def worker_workspaces(document: Mapping) -> dict[str, str]:
