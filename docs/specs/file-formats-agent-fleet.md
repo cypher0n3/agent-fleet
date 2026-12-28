@@ -284,7 +284,7 @@ The budget watch file, kind `agent-fleet-budget-watch`, holds `pools`, a map fro
 - `last_window`: the pool's newest window shortfall, a record of `at`, `used`, `target`, and `short`, or null before the first window ends.
 - `down` and `failures`: whether the meter is marked down, and the count of consecutive unreadable reads.
 - `book`: a map from an alert's key to the alert record of [Budget Reading and Alert](state-machines-agent-fleet.md#budget-reading-and-alert), kept for today and yesterday only.
-- `amount_markers`: a list of marker records, kept for today and yesterday only.
+The book and the `restop_points` rule cover every marker, so the watch file holds no separate marker list.
 
 A window is the record `{start, resets, read_at, drift, early_reset}` wherever one is stored, in place of the string `<start>|<resets_at>` (P-09).
 `start` and `resets` are times, `read_at` is the time of the reading that showed the window, and `drift` is the closed-list state of the window's drift, one of `none`, `moved`, and `mismatch`, with `early_reset` as its own field of the window and not a drift state.
