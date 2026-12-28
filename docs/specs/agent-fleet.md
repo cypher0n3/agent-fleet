@@ -422,7 +422,7 @@ Two mechanisms make that concrete:
 Hang watch (R-FLEET-034) is part of this daemon and not a second daemon.
 The hang watch reuses the stall hash with each kind's `stall_ignore`, the name map with rename handling and the pane-ID fallback, the `blocked` reason, and the skip and backoff behavior, and adds the following:
 
-- A hang watch list, keyed by captain and holding the herdr names that captain dispatches, at `~/.config/agent-fleet/fleets/<fleet>/hang_watch.yaml` (format in the quartermaster interfaces reference); an entry is a herdr name, or `pane:<pane id>` for a seat herdr cannot name.
+- A hang watch list, keyed by captain and holding the herdr names that captain dispatches, at `~/.config/agent-fleet/fleets/<fleet>/hang_watch.yaml` (format in [Hang Watch File](file-formats-agent-fleet.md#hang-watch-file)); an entry is a herdr name, or `pane:<pane id>` for a seat herdr cannot name.
   Beside the listed names, the daemon also watches every non-captain seat in the captain's `worker_workspace_id`.
   This is the one bounded exception to the no-roster rule (R-FLEET-019): the list holds only the name-to-captain mapping, never status, panes, or other state.
   Every tick the daemon checks each listed name against the live herdr listing, flags a missing name with a `watch_miss` warning whose subject is the name in that tick's `wake_log.yaml` entry, and drops it, with a `watch_drop` warning, through the writer after `hang_watch.miss_ticks` consecutive misses (default 3).
@@ -599,7 +599,7 @@ The removed `prompting.backlog_review_seconds`, `prompting.review_seconds`, and 
 
 Actionable work is a task with a status in `work.statuses` (default `pending` and `in_progress`) and an assignee kind in `work.assignee_kinds` (default `agent`).
 Blocked tasks are never actionable.
-Only `pending` tasks are ready for dispatch; `in_progress` alone does not prevent backlog review.
+Only `pending` tasks whose `depends_on` tasks are all `done` are ready for dispatch, as `todos.py list --ready` decides; `in_progress` alone does not prevent backlog review.
 A task with no explicit status counts as `pending`.
 Unassigned pool tasks count against `evergreen.min_units`, rather than as actionable work.
 

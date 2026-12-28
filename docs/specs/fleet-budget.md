@@ -360,7 +360,8 @@ The tick order for one percent pool is:
   The marker is keyed by local date and the window in force, and keeps the D it was set for.
   A D that differs from the marker's by `restop_points` or more, raised or lowered, arms a new stop, and a smaller difference does not, so a reset time that shifts by seconds sends nothing twice.
   When the day began at or past the computed D, the watch sets the marker, records a `carried` event with `data.pool`, `data.used`, and `data.day_target`, and sends nothing, since the pool is already paused.
-- `breach`: when usage is past the effective cap, or, with no cap, past D plus `breach_margin_points`, the watch records a `breach` event, sends it to the quartermaster, and writes one keyed file to the operator inbox that `quartermaster.operator_inbox` names, as the watchdog does, once for each day and cap or D, with the same `restop_points` rule.
+- `breach`: when usage is past the effective cap, or, with no cap, past D plus `breach_margin_points`, the watch records a `breach` event, sends it to the quartermaster, and writes one keyed file to the operator inbox that `quartermaster.operator_inbox` names.
+  The file is an alert file of [Alert File](file-formats-agent-fleet.md#alert-file) whose `class` is the event name and whose `key` names the pool, the day, and the cap or D, as the watchdog does, once for each day and cap or D, with the same `restop_points` rule.
   A `breach` also runs the role holder's `urgent_push` when it is not empty, as [Urgent Push](#urgent-push) states.
   A day that began past the `breach` line raises none.
 
@@ -448,6 +449,7 @@ The watch records how much of each window and day was left unused, since unused 
 - `day_end`: at the first tick whose local date differs from the previous sample's, the watch records a `day_end` event with `data.pool`, `data.used`, and `data.day_target` for a percent pool, with `used` the usage of that previous sample and `day_target` the day's target in force at it.
 
 The watch stores each `window_end` result as the pool's `last_window` in the watch file.
+The `early_reset` and `window_end` events are judged against the watch's `last_sample`, so with no previous sample neither is raised.
 The previous sample keeps the T and D in force when it was taken, so each event states the rule the window or day was judged by.
 An amount pool's u is the amount spent, and a pool with no effective target logs no `window_end`.
 Both lines are log lines only, sent to nobody, and a dry run logs neither.
