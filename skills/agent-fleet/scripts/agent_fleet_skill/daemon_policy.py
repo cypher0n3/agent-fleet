@@ -18,10 +18,16 @@ from .daemon_loop import PolicyInvalid
 from .daemon_ports import Duties, Keeping, NoIdle, Pacing, Policy
 
 
-def _integer(source: object, keys: tuple[str, ...], default: int | None) -> int | None:
+def lookup(source: object, keys: tuple[str, ...]) -> object:
+    """Return the value at `keys` of nested mappings, or None when any step is not there."""
     value = source
     for key in keys:
         value = value.get(key) if isinstance(value, dict) else None
+    return value
+
+
+def _integer(source: object, keys: tuple[str, ...], default: int | None) -> int | None:
+    value = lookup(source, keys)
     if value is None:
         return default
     if not isinstance(value, int) or isinstance(value, bool) or value < 1:

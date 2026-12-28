@@ -181,7 +181,8 @@ def read_item(path: Path, unread: bool) -> Item:
     return Item(path, front, body, unread)
 
 
-def _files(folder: Path) -> Iterator[Path]:
+def files(folder: Path) -> Iterator[Path]:
+    """Return the visible files of a folder in name order; a hidden file, a folder, or no folder gives none."""
     if folder.is_dir():
         yield from (path for path in sorted(folder.iterdir()) if not path.name.startswith(".") and path.is_file())
 
@@ -191,9 +192,9 @@ def items(paths: Paths, include_read: bool = False) -> list[Item]:
 
     A hidden file and a folder are not items. A file in an old format is refused with `old_format`.
     """
-    found = [read_item(path, True) for path in _files(paths.inbox)]
+    found = [read_item(path, True) for path in files(paths.inbox)]
     if include_read:
-        found += [read_item(path, False) for path in _files(paths.read)]
+        found += [read_item(path, False) for path in files(paths.read)]
     return sorted(found, key=lambda item: (item.front["sent"], item.id))
 
 
