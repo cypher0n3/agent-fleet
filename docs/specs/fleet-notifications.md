@@ -60,7 +60,15 @@ A macOS launchd agent runs in the user's GUI session, so it needs no bus setup.
 
 Notifications are best-effort.
 A missing or failing notifier never blocks or delays the card, and the card is written first.
-The first failure in an episode writes one `degraded` event with `data.component` set to `notifier` to the event log through the event log writer, and the episode's end or the next success writes a `recovered` event, with no entry per attempt (R-FLEET-041).
+The first failure in an episode writes one `degraded` event with `data.component` set to `notifier` and `data.condition` set to its condition to the event log through the event log writer, and the episode's end or the next success writes a `recovered` event with the same component and condition, with no entry per attempt (R-FLEET-041).
+The conditions of the component `notifier` are these.
+
+- `notifier_missing`: `desktop` is `on` and no notifier command exists.
+- `notifier_failing`: a notifier command exists and exits non-zero or times out when it sends.
+- `notifier_session_unreachable`: `desktop` is `on` and the session bus socket does not exist.
+
+A condition recovers when a later send succeeds, or when its cause no longer holds on a tick, and `desktop` set to `off` or to `auto` resolving to off ends all three.
+They are recorded in the `degraded` map with the other conditions.
 `fleet-monitor status` shows the resolved mode, `auto` resolving to off with its reason, and any active notifier degraded state.
 
 ## Agent Notes

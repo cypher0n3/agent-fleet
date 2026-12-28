@@ -53,7 +53,7 @@ A declaration gains these optional keys, set once with `fleet-monitor-policy set
   It applies to a percent pool and an amount pool alike.
 - `window_hours`: number, minimum 1; the expected length of the pool's window, which [Window Objects](#window-objects) checks.
 - `meter.step`: number, minimum 0, default 1; the smallest change the meter reports, such as one whole percent, and 0 for a continuous meter.
-- `members`: list of mappings, each with `name_pattern`, a regular expression matched against the seat's whole herdr name, `agent_kind`, the agent kind herdr reports for the seat, or both; the seats that spend this pool.
+- `members`: list of mappings, each with `name_pattern`, a regular expression matched against the seat's whole herdr name, `tui`, the TUI that herdr reports for the seat, or both; the seats that spend this pool.
   A seat is a member when any one entry matches it, and an entry with both keys matches only when both do.
 - `coordinators`: list of herdr agent names, default empty; the captains and other lead seats that are told of every stop on the pool, in or out of this fleet.
 - `coordination_only`: boolean, default false; true when only captains and the quartermaster spend the pool and no worker seat does.
@@ -240,10 +240,10 @@ The first readable reading after a `meter_down` records a `meter_up` event with 
 Watch state written before failure counts existed is read as not down.
 When a pool's tick fails before its alerts are queued, the watch saves the pool's state as it was when the tick began, so the down mark and the failure count stay as they were, and the next good tick sends the `meter_up` (R-FLEET-216).
 The watch waits for each pool's meter for its `meter.timeout_seconds` ([Meter Reader](agent-fleet.md#meter-reader)), which the operator sets for each pool (R-FLEET-206).
-A pool that omits `meter.timeout_seconds` takes a default: when every entry of its `members` names the same `agent_kind`, compared without regard to case, and that kind in the built-in agent kinds has `meter_timeout_seconds`, the default is that value; otherwise it is 10 (R-FLEET-219).
+A pool that omits `meter.timeout_seconds` takes a default: when every entry of its `members` names the same `tui`, compared without regard to case, and that TUI in the built-in TUIs has `meter_timeout_seconds`, the default is that value; otherwise it is 10 (R-FLEET-219).
 A pool with no members, or with a member that names no kind, takes 10.
 Only the built-in agent kinds supply this default, since a pool can be shared by fleets whose configurations merge different kinds.
-Alerts that need a current reading are skipped for a pool that has none, and the exit code of the run is 3.
+Alerts that need a current reading are skipped for a pool that has none, and the run exits `1` (`general_error`) with the finding in the document.
 
 ## Lines and Projections
 
@@ -360,7 +360,8 @@ The tick order for one percent pool is:
   The marker is keyed by local date and the window in force, and keeps the D it was set for.
   A D that differs from the marker's by `restop_points` or more, raised or lowered, arms a new stop, and a smaller difference does not, so a reset time that shifts by seconds sends nothing twice.
   When the day began at or past the computed D, the watch sets the marker, records a `carried` event with `data.pool`, `data.used`, and `data.day_target`, and sends nothing, since the pool is already paused.
-- `breach`: when usage is past the effective cap, or, with no cap, past D plus `breach_margin_points`, the watch records a `breach` event, sends it to the quartermaster, and writes one keyed file to the operator inbox that `quartermaster.operator_inbox` names, as the watchdog does, once for each day and cap or D, with the same `restop_points` rule.
+- `breach`: when usage is past the effective cap, or, with no cap, past D plus `breach_margin_points`, the watch records a `breach` event, sends it to the quartermaster, and writes one keyed file to the operator inbox that `quartermaster.operator_inbox` names.
+  The file is an alert file of [Alert File](file-formats-agent-fleet.md#alert-file) whose `class` is the event name and whose `key` names the pool, the day, and the cap or D, as the watchdog does, once for each day and cap or D, with the same `restop_points` rule.
   A `breach` also runs the role holder's `urgent_push` when it is not empty, as [Urgent Push](#urgent-push) states.
   A day that began past the `breach` line raises none.
 
@@ -370,7 +371,7 @@ Recipients of a `stop` are, each once:
 - the captain of each such seat, found as the hang watch finds it;
 - every live seat named in the pool's `coordinators`, whether or not a member seat is working (R-FLEET-190).
 
-A seat that is a captain, the admiral, or the quartermaster of any fleet on the host, or a coordinator of the pool, is never counted as a member seat, so an `agent_kind` entry does not stop a lead as a worker.
+A seat that is a captain, the admiral, or the quartermaster of any fleet on the host, or a coordinator of the pool, is never counted as a member seat, so a `tui` entry does not stop a lead as a worker.
 The text says that it is not the operator, names the pool, usage, and D, and says the stop covers workers and routine subagents only, that captains and coordinators keep coordinating and open no new seat on the pool, that the quartermaster's work is not stopped, and that the quartermaster relays a request for a grant.
 The quartermaster is told the same alert with the recipients and outcomes, and is the one who relays to the operator.
 
@@ -448,6 +449,7 @@ The watch records how much of each window and day was left unused, since unused 
 - `day_end`: at the first tick whose local date differs from the previous sample's, the watch records a `day_end` event with `data.pool`, `data.used`, and `data.day_target` for a percent pool, with `used` the usage of that previous sample and `day_target` the day's target in force at it.
 
 The watch stores each `window_end` result as the pool's `last_window` in the watch file.
+The `early_reset` and `window_end` events are judged against the watch's `last_sample`, so with no previous sample neither is raised.
 The previous sample keeps the T and D in force when it was taken, so each event states the rule the window or day was judged by.
 An amount pool's u is the amount spent, and a pool with no effective target logs no `window_end`.
 Both lines are log lines only, sent to nobody, and a dry run logs neither.
@@ -457,7 +459,8 @@ Both lines are log lines only, sent to nobody, and a dry run logs neither.
 Every message the watch sends goes through the daemon's sender, as every other herdr prompt does, and its outcome is recorded in `budget-watch.yaml` under the alert's key and the recipient: `delivered`, `blocked`, `missing`, or the error code.
 A `delivered` or `missing` outcome is settled and is not sent again.
 A `blocked` or other error outcome is sent again on the next tick until it is delivered or the local day ends.
-A change of outcome is recorded once, as a `delivery` event with `data.pool`, `data.alert`, `data.recipient` (an address), and `data.outcome`, and `missing` names a recipient herdr no longer knows.
+A change of outcome is recorded once, as a `delivery` event with `data.recipient` (an address) and `data.outcome`, and with `data.pool` and `data.alert` when a budget alert was sent, and `data.topic` when a native channel carried a message, and `missing` names a recipient herdr no longer knows.
+The `data.outcome` of a `delivery` event is one of `delivered`, `blocked`, `missing`, `refused`, `unknown`, or an error code, which is the one list for both the budget book and a native channel send.
 The state keeps the book and the markers of today and yesterday only.
 
 ### Dry Run

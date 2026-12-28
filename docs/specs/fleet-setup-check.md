@@ -89,11 +89,11 @@ The areas are checked in this order:
    Register detected persistent agents in the selected configuration through [Detected Agents](fleet-config.md#detected-agents), preserving workspace scope and the ephemeral exclusion.
    Dry runs report proposed additions without writing.
 2. `agent-clis`: for each agent in the `agents` map, the command its kind starts with, from the merged agent kinds, is on the path: the kind's `command` value when it has one, else the kind's name.
-3. `names`: the `agents` map has a captain and, when the user wants one, an envoy, each found by its `role` key, else by its default name: `captain` for the captain, matched without regard to case, and `Envoy` for the envoy.
+3. `names`: the `agents` map has a captain and, when the user wants one, an envoy, each found by its `role` key.
    With no captain, an entry with `role: admiral` acts as captain, as [Armada](armada.md) allows, and the item names the admiral as acting captain; with neither, the item is `missing` and names both a captain and an admiral acting as captain.
    When the fleet has a valid policy, one item per policy captain compares its name with the agents map, as [Policy Captains](#policy-captains) defines.
    A detected entry with `lifetime: persistent` but no `role` is missing its role; ask which role it should have.
-   Every other configured agent also needs one role, except the legacy captain and envoy name fallback.
+   Every other configured agent also needs one role.
    An entry with a `role` that is not in the merged role list of [Fleet Roles](fleet-roles.md) is `wrong`.
    When the map has no entries for the captain or the envoy, or the user has not yet chosen names, the step asks what to name each agent, as The Setup Flow describes.
    The `relays` item is `missing` while the configuration has no `relays` key, as [Trusted Relays and Routine Work](fleet-roles.md#trusted-relays-and-routine-work) defines.
@@ -122,7 +122,7 @@ The areas are checked in this order:
 12. `skills-sync`: not carried; the host skills collection owns the skills sync check and reports its state (R-PKG-010), and this setup check neither asks about it nor reports it.
 13. `meta`: only when the configuration has a `meta` block or the work root holds a meta repository (a `.gitmodules` file), the script runs `fleet_meta.py check` and lists each of its findings as an item of this area, with the same ids; it does not repeat any of that check's logic, and a missing inbox the meta check creates is reported once.
     The call is in process and skips the meta check's inbox step, because the `inboxes` area already creates the inboxes, as [Meta Repository Needs](meta-repos.md#meta-repository-needs) says.
-14. `envoy`: the agents map has an entry with `role: envoy`, or, in a map with no `role` keys, an agent named `Envoy`.
+14. `envoy`: the agents map has an entry with `role: envoy`.
     A fleet with none gets a step that asks whether the user wants one, with the reasons of [Why an Envoy](fleet-setup-check.md#the-report), unless the configuration holds `setup.envoy: declined`; for a standalone captain it is `info`.
 
 The `herdr` area first registers detected persistent agents through [Detected Agents](fleet-config.md#detected-agents), preserving workspace scope and the ephemeral exclusion.
@@ -224,7 +224,7 @@ Traces To: R-SETUP-005, R-SETUP-006, R-SETUP-007
 The integration homes are:
 
 - [Fleet Configuration](fleet-config.md#configuration-schema), its schema, and its shared reader.
-- [Fleet Roles](fleet-roles.md#project-roles) for the merged role list and legacy name fallback.
+- [Fleet Roles](fleet-roles.md#project-roles) for the merged role list and the refusal of a role-free map.
 - Agent Fleet skill and setup guide for first use.
 - The meta repository and envoy onboarding references use [The Setup Flow](#the-setup-flow).
 
@@ -233,7 +233,7 @@ The integration homes are:
 Traces To: R-SETUP-005, R-SETUP-006, R-SETUP-007
 
 1. How the check finds the envoy and the captain.
-   Answered by the owner: an optional `role` key on an `agents` map entry, such as `role: envoy` and `role: captain`; a map without `role` keys falls back to the default names `Envoy` and `captain`.
+   Answered by the owner: an optional `role` key on an `agents` map entry, such as `role: envoy` and `role: captain`; a map with entries and no `role` key is an old format, refused with `old_format` (exit `11`) and the remedy of running the `agent-fleet-migrate` skill (Q-ROLES).
 2. Whether a declined envoy is remembered.
    Answered by the owner: yes, as `setup.envoy: declined` in the fleet configuration, and later checks do not ask again until the user removes it.
 3. Whether the check may start the fleet monitor unit for the user.

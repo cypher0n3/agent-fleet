@@ -22,6 +22,7 @@ It does these steps in order.
 The function looks only at the two header fields.
 It never guesses from the shape of the file, the key names, or the file name.
 The caller reads no old key name, no old file name form, and no old format beyond this check (R-MIG-002).
+The one exception, a fleet configuration with a role-free `agents` map, is stated in [R-COMPAT-004](../requirements/old-format-requirements.md#r-compat-004-old-and-new-are-told-apart-by-schema-and-kind), and its reader refuses it with `old_format`.
 A file that fails to parse but has a valid new header is a damaged new file, which the repair rules of the carried file-repair specification handle.
 A file that fails to parse and has no valid header is reported as old, because the tool cannot tell and must not rewrite it.
 

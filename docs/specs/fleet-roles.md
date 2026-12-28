@@ -15,7 +15,7 @@ Requirements: [Fleet Roles Requirements](../requirements/fleet-roles-requirement
 
 Traces To: R-ROLE-001
 
-The list is data, in `skills/agent-fleet/references/roles.yaml`, beside `agent-kinds.yaml`, and it is checked by `roles-schema.yaml` in the same folder, as the kinds file is checked by `agent-kinds-schema.yaml`.
+The list is data, in `skills/agent-fleet/references/roles.yaml`, beside `agent-tuis.yaml`, and it is checked by `roles-schema.yaml` in the same folder, as the kinds file is checked by `agent-kinds-schema.yaml`.
 It is a mapping `roles`, each role a mapping with:
 
 - `purpose`: a sentence saying what the role is for.
@@ -96,7 +96,7 @@ agents:
 - No tool derives the name from the role or the role from the name, except the defaults of Setup, which only suggest a name.
 - Several agents may hold one role, and one name belongs to one agent.
 - The peers of one lane, as [Lane Validation](fleet-config.md#lane-validation) defines, share one role, and the check reports peers whose roles differ.
-- A map with no `role` keys falls back to the default names `captain` and `Envoy` for those two roles (this fallback does not rename an agent), as [Fleet Setup Check](fleet-setup-check.md#decisions) answers, and every other agent has no role.
+- An `agents` map that has entries and no `role` key in any of them is an old format: the fleet configuration reader refuses it with the error `old_format`, exit `11`, and the remedy of running the `agent-fleet-migrate` skill, and no default name stands in for a role (Q-ROLES).
 
 ## Kind
 
@@ -108,8 +108,8 @@ A fleet `tui` value is the herdr TUI value, one vocabulary, and it is passed str
 The shipped agent kinds file and the `agents` map were checked against `herdr agent start --kind`, and these mismatches exist:
 
 - Herdr's kind list is longer than the fleet's: it also names `gemini`, `devin`, `opencode`, and many more, which `herdr agent start --help` lists.
-  The fleet's `agent-kinds.yaml` holds `pi`, `claude`, `codex`, `cursor`, `agy`, `grok`, and one more, so a herdr kind with no entry cannot be used in an `agents` map entry until a kind entry is added.
-- One fleet kind in `agent-kinds.yaml` is not a herdr kind: herdr refuses to start it, so the `agents` map generates its command with the kind's `launch` template (`herdr pane run`) and not `herdr agent start`.
+  The fleet's `agent-tuis.yaml` holds `pi`, `claude`, `codex`, `cursor`, `agy`, `grok`, and one more, so a herdr kind with no entry cannot be used in an `agents` map entry until a kind entry is added.
+- One fleet kind in `agent-tuis.yaml` is not a herdr kind: herdr refuses to start it, so the `agents` map generates its command with the kind's `launch` template (`herdr pane run`) and not `herdr agent start`.
   It is the one place where the fleet's word and herdr's word differ.
 - The `agents` map says a `tui` names a TUI in the merged `tuis`, which is consistent with the rule here for every kind but that one.
 - Herdr's `<name>` is lowercase, while the fleet's name is a map key that keeps its case; this is a name matter and not a kind matter.
@@ -209,7 +209,7 @@ The hang watch never flags a watcher's idleness as a hang, though it still flags
 Traces To: R-ROLE-023, R-ROLE-024, R-ROLE-025, R-ARMADA-010
 
 A standalone captain is a captain with zero seats, not a new role.
-Its fleet configuration's `agents` map holds exactly one entry, the captain, found by `role: captain` or, in a map with no `role` keys, by the name `captain` without regard to case; the shared reader's `standalone_captain` returns that name, else nothing.
+Its fleet configuration's `agents` map holds exactly one entry, the captain, found by `role: captain`; the shared reader's `standalone_captain` returns that name, else nothing.
 It keeps its `name@fleet` identity, inbox, and home, so coordinators relay to it as to any captain.
 
 What changes with no seats:
@@ -305,7 +305,7 @@ Choose the route in this order for every fleet message, including dispatch, repo
 
 1. Use native agent-to-agent messaging when the sender and recipient support the same reachable native channel, such as Claude Code's SendMessage between Claude sessions.
    A daemon with no native agent endpoint cannot use that route merely because the recipient supports it.
-   The sender records a `delivery` event with the target address, the topic, and the delivered, refused, or unknown outcome through its event log.
+   The sender records a `delivery` event with `data.recipient` (the target address), `data.topic`, and `data.outcome`, `delivered`, `refused`, or `unknown`, through its event log, as [Delivery Book](fleet-budget.md#delivery-book) shapes the one `delivery` event.
    A definite channel-unavailable result permits trying the wrapper; a refusal or ambiguous delivery does not permit duplicate delivery through another transport.
 2. Otherwise invoke `python3 <skills root>/herdr/scripts/herdr_send.py` for every send, with the kind's delivery settings and the checks below.
 3. A sending agent may use direct herdr only when the wrapper is missing or demonstrably broken and the [last-resort audit contract](agent-fleet.md#documented-direct-herdr-last-resort) is satisfied.
@@ -333,7 +333,7 @@ Traces To: R-ROLE-019, R-ROLE-020
 - A fleet's name defaults to its herdr workspace name, lowercased; a fleet that spans several workspaces takes the name of its captain's workspace.
   The override is the top-level `fleet` key of the fleet configuration, which [Tracked Fleet File](fleet-config.md#discovery-and-precedence) already adds, so there is no second key.
   Where the key is absent, the lowercased workspace name is used.
-- An agent's full identity is `<name>@<fleet>`, such as `Ada@atlas`.
+- An agent's full identity is `<name>@<fleet>`, such as `ada@atlas`, stored lowercase (OQ-12).
   The configuration does not repeat the fleet per agent: every agent in a fleet's `agents` map belongs to that fleet.
 - Inside one fleet, a bare name still addresses an agent.
   Across fleets, `<name>@<fleet>` is required, as [Armada](armada.md) messaging needs.
@@ -394,7 +394,7 @@ Traces To: R-ROLE-001, R-ROLE-007, R-ROLE-010, R-ROLE-011, R-ROLE-020
    Grill-me is something agents do, through the `grill-me` skill, and is on no role list.
    The herdr skill's Team Workflow section is already changed.
 7. How the one fleet kind that herdr refuses fits the one-vocabulary rule.
-   Answered by the owner: keep it as the single declared fleet-only kind, marked in `agent-kinds.yaml` as launched by `launch` and not by `herdr agent start`.
+   Answered by the owner: keep it as the single declared fleet-only kind, marked in `agent-tuis.yaml` as launched by `launch` and not by `herdr agent start`.
 8. How the owner captain of an ephemeral seat is derived from herdr.
    Answered by the owner: by the workspace the seat lives in, matched to `captains[].worker_workspace_id`, as `seat-watch` does today; a fleet with one captain needs no derivation.
 9. The default name rule for ephemeral seats.

@@ -26,17 +26,17 @@ The top-level keys are these.
 - `daemon`: `state` (see [Daemon Health](state-machines-agent-fleet.md#daemon-health)), `backoff_seconds`, and `since`.
   Owner: `fleet_monitor.py`.
 - `seats`: a map from `name@fleet` to the seat record below.
-  Owner: `seat_watch.py`, except the seat record's `session`, which `fleet_agents.py` owns because the launch and relaunch commands write it.
+  Owner: `seat_watch.py`, except the seat record's `session`, which `fleet_agents.py` owns because the launch and relaunch commands write it, and the fields `output_hash`, `since`, `pane`, and `watch`, which `fleet_monitor.py` owns because the daemon's stall hash and watch counter write them.
 - `captains`: a map from a captain's name to the captain record below.
   Owner: `fleet_monitor.py`.
 - `checks`: the no-idle checks, a map from `<scope>:<subject>` to the check record of [Captain No-Idle Check](state-machines-agent-fleet.md#captain-no-idle-check).
-  Owner: `fleet_monitor.py`.
+  Owner: `fleet_monitor.py`, except the four fields `state`, `outcome`, `flagged`, and `reset_outcome` of a check record, which `event_log.py` owns because its `ack` command writes them.
 - `wakes`: the uncertain wakes, a map from wake id to the record of [Uncertain Wake](state-machines-agent-fleet.md#uncertain-wake).
-  Owner: `fleet_monitor.py`.
+  Owner: `fleet_monitor.py`, except the record's `state` and `outcome` fields, which `event_log.py` owns because its `ack` command writes them.
 - `episodes`: the groups `hung_pane` and `missing_captain`, each a map from a name to the episode record of [Episodes](state-machines-agent-fleet.md#episodes).
   Owner: `fleet_monitor.py`.
 - `degraded`: the active degraded conditions, a map from `<component>.<condition>` to its record.
-  Owner: `fleet_monitor.py` for the conditions of the component `fleet-monitor`, and `seat_watch.py` for those of the component `seat-watch`.
+  Owner: `fleet_monitor.py` for the conditions of the component `fleet-monitor`, `seat_watch.py` for those of the component `seat-watch`, and `fleet_notify.py` for those of the component `notifier`.
 - `notifications`: a map from a notification key to its record.
   Owner: `fleet_notify.py`.
 - `readings`: a map from a pool name to the pool's readings, as the reading record below.
@@ -56,6 +56,7 @@ The seat record holds the state of one watched seat (R-STATE-012) and the data t
 - `herdr_status`: the raw herdr status string, kept only when it was outside the known list.
 - `output_hash` and `since`: the hash of the seat's output and the time it was first seen.
 - `pane` and `tui`: the seat's herdr pane id and its TUI.
+  The stall hash fields `output_hash`, `since`, and `pane`, and the whole `watch` record, are written by the daemon.
 - `anchor`: `server_instance`, `pane_id`, `terminal_id`, `tui`, `cwd`, and `session`, the seat's identity for restoring its name.
 - `session`: `state` (`known`, `pending`, or `unknown`) and `id`, the agent's last session id.
   This is the only stored record of an agent's session (R-STATE-057).
@@ -79,7 +80,7 @@ The notional gate's record of a pool holds `seats`, `burn_check`, and `burn`.
 `burn_check` is null or a record of `started_at`, `used`, and `resets`.
 `burn` is a map from a model to a map from an effort to a list of the last ten measured points per hour, oldest first.
 
-The notes record holds `last_shown`, a map from a note level to the time of the last note shown at that level, `held`, a list of records of `key`, `at`, and `cause` (`rate_limit` or `quiet_hours`) for the notes held since the last note shown, and `recent`, a list of records of `at`, `level`, and `result` for the notes of the last 24 hours, oldest first.
+The notes record holds `last_shown`, a map from a note level to the time of the last note shown at that level, `held`, a list of records of `key`, `at`, and `cause` (`rate_limit` or `quiet_hours`) for the notes held since the last note shown, and `recent`, a list of records of `at`, `level`, `result`, and optionally `sender` for the notes of the last 24 hours, where `sender` is the address that the per-sender urgent limit counts, oldest first.
 
 A reload that changes a captain's work area or name removes that captain's record.
 An example, shortened:
@@ -146,7 +147,7 @@ Each entry is a record with these fields, in this order.
 - `detail`: optional free text for people.
 
 The writer accepts an event name only when it is in the closed list, and it checks the `data` keys of the event against the list's entry (R-FMT-004).
-The closed list is the data file `skills/agent-fleet/assets/event-names.yaml`, with each event's required and optional `data` keys and their types, and it is published here as the names below.
+The closed list is the key `event_names` of the data file `skills/agent-fleet-lib/assets/closed-lists.yaml`, the one file of every closed list, with each event's required and optional `data` keys and their types, and it is published here as the names below.
 
 The event names are these.
 
@@ -154,7 +155,7 @@ The event names are these.
 - Agents lane and rename changes: `agent_lane_move`, `agent_lane_map`, `agent_lane_board`, `agent_lane_watch`, `agent_rename_move`, `agent_rename_map`, `agent_rename_policy`, `agent_rename_watch`, `agent_trust`, and `agent_entry_change`.
 - Backends: `backend_add`, `backend_set`, `backend_unset`, `backend_remove`, `backend_limit_set`, `backend_limit_move`, `backend_limit_remove`, and `over_allocation`.
 - Agents and seats: `agent_launch`, `agent_relaunch`, `agent_stop`, `seat_new`, `seat_gone`, `watch_miss`, `watch_drop`, and `watch_drop_failed`.
-- Wakes and checks: `miss`, `checked`, `review_wake`, `review_retry`, `ack`, `wake_delayed`, and `backend_check`.
+- Wakes and checks: `miss`, `checked`, `review_wake`, `review_retry`, `ack`, `wake_read`, `wake_delayed`, and `backend_check`.
 - Health and notices: `degraded`, `recovered`, `notify`, `delivery`, `alert_opened`, `alert_closed`, `note`, and `send_exception`.
 
 The list is the initial closed list, and [Open Questions](open-questions.md) asks that it be checked against every line family that the code writes today.
@@ -163,7 +164,7 @@ The detail of an entry is free text and no tool reads a value from it.
 A reader that needs a value reads `data`.
 
 An agent may add a `note` event, whose only content is its `detail`, and no tool reads meaning from a note (R-FMT-030).
-A captain's acknowledgement of a wake is an `ack` event with `data.wake_id`, an optional `data.outcome` from the closed list `read`, `acting`, `deferred`, `declined`, `acted`, `escalated`, and `none_needed`, absent in an old ack that has only `data.wake_id`, and an optional `detail` (R-FMT-031).
+A captain's acknowledgement of a wake is an `ack` event with `data.wake_id`, an optional `data.outcome` from the closed list `read`, `acting`, `deferred`, `declined`, `acted`, `escalated`, and `none_needed`, of which the first four are the outcomes of a captain wake and the last three the outcomes of a duty wake, absent in an old ack that has only `data.wake_id`, and an optional `detail` (R-FMT-031).
 The one `ack` command of the event-log tool, `ack WAKE_ID [--outcome CODE]`, records receipt at once and adds the outcome with the ack or later, and it also sets the wake or check state in the monitor state file, so no tool reads these events back to learn a state (see [Uncertain Wake](state-machines-agent-fleet.md#uncertain-wake)).
 
 The log's rotation carries no line forward, because no ladder state lives in the log.
@@ -185,6 +186,27 @@ events:
     detail: cleared context on the owner's instruction
 ```
 
+### Event Data Keys
+
+The `data` keys of an event are named once, here or in the specification that writes the event, and the writer refuses an event whose `data` holds a key that is not named.
+The events that another specification already describes keep their keys there: the budget events in [Fleet Budget](fleet-budget.md), `notional_start`, `grant_start`, `miss`, `checked`, `review_wake`, `review_retry`, `wake_delayed`, `backend_check`, `degraded`, `recovered`, and `delivery` in [Agent Fleet](agent-fleet.md) and [Fleet Budget](fleet-budget.md), `agent_trust` in [Fleet Configuration and Agent File Layout](fleet-config.md), and `send_exception` in [Agent Fleet](agent-fleet.md).
+These are the keys of the rest.
+
+- `agent_lane_move`, `agent_lane_map`, `agent_lane_board`, and `agent_lane_watch`: `agent` (an address), `old` and `new` (the lane names, null for none).
+- `agent_rename_move`, `agent_rename_map`, `agent_rename_policy`, and `agent_rename_watch`: `old` and `new` (the names), and `count` (how many places that step changed).
+- `agent_entry_change`: `agent`, `key`, `old`, and `new`.
+- `backend_add` and `backend_remove`: `backend` (the registry name) and `type`.
+- `backend_set` and `backend_unset`: `backend`, `field`, `old`, and `new`.
+- `backend_limit_set`, `backend_limit_move`, and `backend_limit_remove`: `backend`, `fleet`, `old`, and `new` (the limits, null for none).
+- `agent_launch`, `agent_relaunch`, and `agent_stop`: the relaunch event record of [Agent Life Cycle](state-machines-agent-fleet.md#agent-life-cycle), that is `action`, `outcome`, `session_kind`, `old_session`, `new_session`, `pane`, and `step`.
+- `seat_new` and `seat_gone`: `agent` and `pane`.
+- `watch_miss` and `watch_drop`: `agent` and `misses`, and `watch_drop_failed` adds `error`.
+- `alert_opened`: `alert` (the alert id), `class`, and `subject`; `alert_closed`: `alert`, `class`, and `reason`.
+- `ack`: `wake_id` and optionally `outcome`, as below.
+- `wake_read`: `wake_id` and `reason`, one of `read`, `superseded`, and `expired`.
+  It is written for every move of a wake file to `read/`, by the mail tool for a `read`, a `drain`, or a `delete`, and by the daemon's tidy for `superseded` and `expired`.
+- `note`: none, since its only content is its `detail`.
+
 ## Wake Log
 
 Traces To: R-FMT-005, R-FMT-006, R-OUT-009, R-FMT-024
@@ -192,7 +214,7 @@ Traces To: R-FMT-005, R-FMT-006, R-OUT-009, R-FMT-024
 The wake log, `wake_log.yaml`, kind `agent-fleet-wake-log`, holds one entry for each captain assessment, appended in time order under an `entries` list.
 An entry holds `at`, `captain`, `decision` (`wake`, `skip`, or `error`), and `result`, the tick result.
 For a skip or an error, it holds `reason`, a record of `code`, `subject`, and `detail`, and when a remedy exists it holds `remedy`, a separate record of `code` and `command`.
-It also holds `reasons`, `warnings`, and `alarm`, as records (P-01), and a `send` record with `wake_id`, `outcome`, `reason`, `exit_code`, `retryable`, and `stop`, and `focused` for information only.
+It also holds `reasons`, `warnings`, and `alarm`, as records (P-01), and a `send` record with `wake_id`, which is absent when the send was refused before the wake was composed, and `outcome`, `reason`, `exit_code`, `retryable`, and `stop`, and `focused` for information only.
 The codes and record shapes are in [Skip Codes](state-machines-agent-fleet.md#skip-codes) and [Wake Log Warnings and Alarms](state-machines-agent-fleet.md#wake-log-warnings-and-alarms).
 Every other field keeps its name and meaning.
 
@@ -263,7 +285,7 @@ The budget watch file, kind `agent-fleet-budget-watch`, holds `pools`, a map fro
 - `last_window`: the pool's newest window shortfall, a record of `at`, `used`, `target`, and `short`, or null before the first window ends.
 - `down` and `failures`: whether the meter is marked down, and the count of consecutive unreadable reads.
 - `book`: a map from an alert's key to the alert record of [Budget Reading and Alert](state-machines-agent-fleet.md#budget-reading-and-alert), kept for today and yesterday only.
-- `amount_markers`: a list of marker records, kept for today and yesterday only.
+The book and the `restop_points` rule cover every marker, so the watch file holds no separate marker list.
 
 A window is the record `{start, resets, read_at, drift, early_reset}` wherever one is stored, in place of the string `<start>|<resets_at>` (P-09).
 `start` and `resets` are times, `read_at` is the time of the reading that showed the window, and `drift` is the closed-list state of the window's drift, one of `none`, `moved`, and `mismatch`, with `early_reset` as its own field of the window and not a drift state.
@@ -318,7 +340,23 @@ Traces To: R-FMT-024, R-FMT-025, R-STATE-038
 
 The hang watch list, kind `agent-fleet-hang-watch`, is in the fleet's configuration folder and is written only by `fleet-monitor-policy watch`.
 It holds `captains`, a map from a captain's name to a list of watch records.
-A watch record holds `name`, a herdr name, or `pane`, a pane id for a seat that herdr cannot name, and the miss count of the name lives in the monitor state file (R-STATE-038).
+A watch record holds exactly one of `name`, a herdr name in lowercase, and `pane`, a pane id for a seat that herdr cannot name.
+The command line writes the second form as `pane:<id>`, and the file stores it as the `pane` field.
+The list holds only the name-to-captain mapping, never a status, a pane for a named seat, or a count, and the miss count of a name lives in the monitor state file (R-STATE-038).
+
+```yaml
+schema: 1
+kind: agent-fleet-hang-watch
+captains:
+  captain:
+    - name: worker1
+    - pane: "w1:p4"
+```
+
+The only writer is `fleet-monitor-policy watch add CAPTAIN NAME_OR_PANE`, `watch remove CAPTAIN NAME_OR_PANE`, and `watch show`, which take the shared lock, write a temporary file and rename it into place, copy the old file to `hang_watch.yaml.bak-<timestamp>-<tag>`, validate the result, and keep the last `backups.keep` backups, 10 by default.
+A `pane` entry has no herdr name, so the daemon looks it up in the live listing by its pane id, and its miss counter is in the seat record keyed `pane:<id>@<fleet>`.
+A missing pane is flagged and dropped like a missing name, with the subject `pane:<id>`.
+When the pane later has a herdr name, the daemon replaces the `pane` record with a `name` record through the writer.
 
 ## Fleet Rename Record
 

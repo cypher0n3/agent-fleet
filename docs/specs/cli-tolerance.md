@@ -114,7 +114,7 @@ A value from an open-ended list that a tool checks itself, such as a configurabl
 4. Otherwise, for a value of at least five characters that is not for a [destructive field](#close-match), the one choice that is a single edit away from the value, when exactly one is, as the [close match](#close-match) step; two choices one edit away raise `ValueError` as in step 3.
 5. Otherwise it returns `None`, and the tool refuses with the unknown value and the [close-match candidates](#close-match) as `candidates`.
 
-A fix in step 2, 3, or 4 is reported with `note_fix` as a `normalized` note with `from` the given value and `to` the choice.
+A fix in step 2 or 3 is reported with `note_fix` as a `normalized` note with `from` the given value and `to` the choice, and a fix in step 4 as a `repaired` note whose `step` is `close_match`.
 A fixed `choices` list uses `fold_choice` and the parser instead, as [Case Folding](#case-folding) describes.
 
 ## Escaped Line Breaks
@@ -187,6 +187,8 @@ Every repair of command or file input is one of these steps, and each step must 
 - `strip_wrapper`: stray punctuation, quotes, or a wrapper around a value, removed.
 - `key_synonym`: a per-command argument-key synonym, where the canonical key wins when both are given.
 - `default`: a default that the specification of the command declares.
+- `derived`: a missing field filled from another field of the same record, as [Repairable Drift](file-repair.md#repairable-drift) lists.
+- `key_order`: the keys of a file's mapping moved to the schema's order, as [Repairable Drift](file-repair.md#repairable-drift) lists.
 - `strip_null` and `strip_unknown`: a null value or an unknown key removed.
 - `close_match`: a value that is one edit away from exactly one known choice, as [Close Match](#close-match) defines (Q-DYM).
 
@@ -211,7 +213,7 @@ A value is applied by the `close_match` step only when all of these hold:
 2. Exactly one of the candidates is one edit away from the value, an edit being one inserted, deleted, or substituted character or one swap of two adjacent characters (Damerau distance 1, so `in_porgress` becomes `in_progress`), and case already folded as in step 2.
 3. The field is not a destructive field.
 
-The step adds a `normalized` note whose `step` is `close_match`, with `from` the given value and `to` the choice, and it applies on any command.
+The step adds a `repaired` note whose `step` is `close_match`, with `from` the given value and `to` the choice, and it applies on any command.
 Two candidates one edit away are an ambiguity and the call is refused with both as `candidates`.
 A destructive field never takes `close_match`, and a refusal there lists candidates only.
 The destructive fields are ids, the target of a delete or remove, agent names, fleet names, and `--force`.

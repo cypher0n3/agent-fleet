@@ -29,6 +29,9 @@ Carries: new.
 ### R-COMPAT-004: Old and New Are Told Apart by Schema and Kind
 
 A file without the `schema` and `kind` fields of R-FMT-025, or with an older `schema`, SHALL be treated as an old-format file, and a tool SHALL NOT guess from its shape.
+The one exception is a fleet configuration whose `agents` map has entries and no `role` key in any of them: it SHALL be treated as an old-format file despite a current header, refused with the old-format error and a remedy that names the `agent-fleet-migrate` skill, because roles were added to the map without a new `schema` version (Q-ROLES).
+
+Amended by: Q-COMPAT4.
 
 Carries: new.
 

@@ -19,7 +19,6 @@ A command observes the current state from herdr, the pane's foreground process, 
 
 The states are:
 
-- `absent`: no seat exists for the agent.
 - `starting`: the tab or pane is starting the agent.
   Waits: the start wait limit of the command, after which the transition `timeout` applies.
 - `awaiting_trust`: the agent's tool shows a trust dialog and the agent is left running.
@@ -119,7 +118,7 @@ The next sections give the codes.
 
 Traces To: R-FMT-005, R-FMT-006, R-OUT-009, R-STATE-018
 
-A skip or an error in a wake log entry holds a `reason` record: `code` from the closed list below, `subject` (an address or a path), and `detail`, a mapping of typed values such as `state`, `exit_code`, `send_outcome`, and `workspace`.
+A skip or an error in a wake log entry holds a `reason` record: `code` from the closed list below, `subject` (an address or a path), and `detail`, a mapping of typed values whose keys are from the closed list `state`, `cause`, `why`, `path`, `exit_code`, `send_outcome`, and `workspace`.
 A remedy is a separate `remedy` record with a `code` from the closed list `rename_pane`, `restart_agent`, `update_captain_name`, `trust_agent`, and `fix_policy`, and `command` as an argument list (see [Output Contracts](output-contracts.md#error-records)).
 Display text for a remedy is made from its code and is not stored.
 
@@ -129,6 +128,7 @@ The skip codes are:
 - `input_not_empty`: the input box holds a draft.
 - `input_unverified`: the input box could not be verified; `detail.cause` is `no_profile`, `no_frame`, or `reflowing`.
 - `compacting`: the captain is compacting its context.
+- `board_unreadable`: the captain's task file could not be read; `detail.path` names it.
 - `no_reason`: no wake reason applies this tick.
 - `cooldown`: the minimum time between prompts has not passed.
 - `rate_limit`: the prompts-per-hour limit is reached.
@@ -148,8 +148,8 @@ The list is the specification's initial closed list, and [Open Questions](open-q
 Traces To: R-FMT-005, R-FMT-006, R-OUT-009
 
 The wake log entry's `reasons` is a list of records with `code` and `subject`, with codes `stall_likely`, `blocked`, `work_pending`, `routine_duties`, and `delay_bound`.
-Its `warnings` is a list of records with `code`, `subject`, `count`, `limit`, `age_seconds`, and `message`, where only `code` is required, and with codes `watch_miss`, `watch_drop`, `tail_unreadable`, `hang_batched`, `compacting_unverified`, `heartbeat_stale`, `pool_low`, `seat_name_unrestored`, and `seat_fix`.
-Its `alarm` is one record with `code` and `message`.
+Its `warnings` is a list of records with `code`, `subject`, `count`, `limit`, `age_seconds`, and `message`, where only `code` is required, and with codes `watch_miss`, `watch_drop`, `tail_unreadable`, `hang_batched`, `compacting_unverified`, `heartbeat_stale`, `pool_low`, `seat_name_unrestored`, `seat_fix`, and `degraded`, which carries an active degraded condition into the next wake with the component as its `subject` and the condition as its `message`.
+Its `alarm` is one record with `code` and `message`, where `code` is from the closed list `under_dispatch`, and `message` is plain text for people.
 
 ### Per-Captain Wake Record
 
@@ -197,6 +197,7 @@ Inventory machine 4.
 The routine-duties wake carries the check-in and the routine duties, which include the backlog review, the backlog cleanup and the search for new work.
 The state is stored in the captain's entry as `routine_duties.state`, with the time of the last delivered routine-duties wake as `routine_duties.last_wake_at`.
 The `last_wake_at` field is read by this machine, so no unread field remains (R-STATE-040).
+The time a routine-duties wake is due is not stored: it is derived as `last_wake_at` plus the cadence, or, when no wake was ever delivered, the time the captain was first seen, and the machine compares it with the clock on each tick.
 
 The states are:
 
@@ -224,7 +225,8 @@ Traces To: R-STATE-030, R-STATE-031, R-STATE-026, R-STATE-001, R-STATE-002, R-ST
 Machine: `wake_delivery.WAKE_RECORD`.
 Inventory machine 5.
 A wake whose delivery is uncertain has one record, under its wake id, in the `wakes` map of the monitor state file.
-The record holds `actor`, `role`, `reasons` (a list of `code` and `subject` records), `form` (`inline` or `file`), `file`, `first_attempt_at`, and `state`.
+The record holds `actor`, `role`, `reasons` (a list of `code` and `subject` records), `form` (`inline` or `file`), `file`, `first_attempt_at`, `state`, and `outcome`.
+The `outcome` is the code that the latest `ack` gave, or null before any, so an `ack` that repeats it is an `ignored` note and a different one replaces it (OQ-17f).
 The old `pending_wake` maps, `pending_reasons`, `unresolved_wakes`, and `legacy_pending_wake` do not exist.
 
 The states are:
@@ -284,7 +286,7 @@ The transitions are:
 - `read` or `superseded` or `expired` to `deleted` on `retention_passed`: older than the retention days.
 
 A tidy never moves or deletes a file whose wake record is protected (see [Uncertain Wake](#uncertain-wake)).
-The folder move is the whole change to the file, and the reason for it is written to the event log in the same step.
+The folder move is the whole change to the file, and the reason for it is written to the event log in the same step as a `wake_read` event with `data.wake_id` and `data.reason`.
 
 ## Inbox Message
 
@@ -333,10 +335,11 @@ The transitions are:
 
 - `absent` to `open` on `finding_active`.
 - `open` to `closed` on `finding_inactive` or `operator_closes`.
-- `open` or `closed` to `damaged` on `schema_failed`: observed on read, nothing is written.
-- `damaged` to `open` or `closed` on `repaired`.
+- `open` to `damaged` on `schema_failed`: observed on read, nothing is written.
+- `damaged` to `open` on `repaired`.
 
 A damaged alert is reported as a degraded condition that names its path.
+A closed alert is final, so a closed file that fails its schema is reported the same way as a damaged file but its state stays `closed`.
 A quartermaster alert uses the episode's key, so the same finding finds the same alert, and an inactive finding closes it like any other.
 
 ## Captain No-Idle Check
@@ -350,8 +353,17 @@ The checks are in the `checks` map of the monitor state file, keyed by `<scope>:
 The ladder state lives only there, and the event log only mirrors it.
 The log's `MISS` and `CHECKED` lines are no longer read, so the miss count is a stored integer.
 
-A check record holds `scope` (`captain`, `duty`, or `admiral_duty`), `subject`, `state`, `trigger_reason` (a wake reason code), `wake_ids` (a list of ids), `wake_at`, `due_at`, `digest`, `miss_count`, `rung` (`none`, `reprompt`, `admiral`, or `operator`), `card` (`none`, `pending`, or `open`), and `card_key`.
+A check record holds `scope` (`captain`, `duty`, or `admiral_duty`), `subject`, `state`, `trigger_reason` (a wake reason code), `wake_ids` (a list of ids), `wake_at`, `due_at`, `digest`, `outcome`, `flagged`, `reset_outcome`, `miss_count`, `rung` (`none`, `reprompt`, `admiral`, or `operator`), `card` (`none`, `pending`, or `open`), and `card_key`.
 The due time is stored as an absolute time, so a change to the outcome window affects only checks opened afterwards.
+The `ack` command writes four fields.
+
+- `state`: the check's state after the ack, as the transitions below set it.
+- `outcome`: the latest outcome code that an ack gave for the check's wake, or null.
+- `flagged`: whether that wake carried a flag needing action.
+  It is true when the wake's reasons hold `stall_likely` or `blocked`, or, for a duty wake, when the daemon found a flag in a duty result and recorded it in the check's `trigger_reason`.
+- `reset_outcome`: the reset outcome code of the list below when the outcome counts and so resets the ladder, else null.
+
+The daemon writes every other field, and the field-level ownership is in [Monitor State File](file-formats-agent-fleet.md#monitor-state-file).
 A reprompt owed is the state `reprompt_owed`, and there is no separate `violation` flag.
 
 The states are:
@@ -407,7 +419,6 @@ A card key is an opaque idempotency key, and the parts that made it are stored a
 
 The states are:
 
-- `absent`: no episode.
 - `missing`: the pane or captain is bad or missing.
   Waits: the lookup succeeds or a wake is delivered, depending on `end_condition`.
 - `found_closing`: the episode ended and its cards are being closed.
@@ -480,7 +491,7 @@ The transitions are:
 
 A degraded condition has a `component` and a `condition` from one closed registry in the module, and its record in the `degraded` map holds `component`, `condition`, `since`, `subject`, and `detail`.
 Entering writes the record once, and leaving removes it and appends an audit event.
-The registry's conditions are `herdr_unreachable`, `old_format_file`, `policy_invalid_reload`, `heartbeat_stale`, `seat_watch_stream_dropped`, and `state_file_unwritable`, an initial list that [Open Questions](open-questions.md) asks to be checked against the code.
+The registry's conditions are `herdr_unreachable`, `old_format_file`, `policy_invalid_reload`, `heartbeat_stale`, `seat_watch_stream_dropped`, `state_file_unwritable`, and the notifier's `notifier_missing`, `notifier_failing`, and `notifier_session_unreachable`, an initial list that [Open Questions](open-questions.md) asks to be checked against the code.
 The seat watcher uses the same stored set and has no private flag beside it.
 An old-format file is a degraded condition that names the file and the migration skill, and the monitor keeps running unless the file is its own policy or state file (R-COMPAT-006).
 
@@ -498,13 +509,14 @@ A persistent watcher and an on-call agent are excluded from miss counting.
 
 The states are:
 
-- `absent`: the name is not in the list.
 - `watched`: the name is in the list.
 - `missing`: the name was absent from the listing, with `watch.misses` consecutive misses.
   Waits: the name reappears or the misses reach `hang_watch.miss_ticks`.
 - `dropped`: the name was removed after too many misses.
 - `released`: the seat watcher released the seat, so the listing hides it.
   Waits: the pane vanishes.
+- `forgotten`: the pane vanished and the name was removed from the list.
+  Final.
 
 The transitions are:
 
@@ -515,7 +527,7 @@ The transitions are:
 - `missing` to `dropped` on `miss_ticks_reached`: remove the name from the list.
 - `dropped` to `watched` on `seat_new`.
 - `watched` to `released` on `seat_released`.
-- `released` to `absent` on `pane_vanished`.
+- `released` to `forgotten` on `pane_vanished`: remove the name from the list.
 
 A failed drop leaves the count at the limit and retries on the next tick, with its warning written once for the episode.
 
@@ -536,6 +548,7 @@ The states are:
   Final.
 - `held_quiet_hours`: the quiet-hours gate holds it.
   Waits: the quiet hours end, or the hold ends in `dropped`.
+  With `quiet_hours: drop` the note goes to `dropped` at once instead of waiting.
 - `held_rate_limit`: the rate limit holds it.
   Waits: the rate limit window frees, or the hold ends in `dropped`.
 - `dropped`: the gate dropped the held notification.
@@ -545,6 +558,9 @@ The transitions are:
 
 - `absent` to `sent` or `failed` or `held_quiet_hours` or `held_rate_limit` on `notify`.
 - `held_quiet_hours` or `held_rate_limit` to `sent` on `gate_opened`.
+- `held_quiet_hours` to `held_rate_limit` on `rate_limit_met`: the quiet hours ended and the released note meets the rate limit.
+- `held_quiet_hours` or `held_rate_limit` to `failed` on `notifier_error`: the notifier returned an error when the hold was released.
+- `held_quiet_hours` to `dropped` on `quiet_hours_drop`: the policy's `quiet_hours` is `drop`.
 - `held_quiet_hours` or `held_rate_limit` to `dropped` on `hold_expired`.
 
 The hold's expiry follows the existing notification rules, which are not moved by this change; see [Open Questions](open-questions.md).
@@ -636,7 +652,8 @@ The transitions are:
 - `unstarted` to `assigned` on `captain_assigns`.
 - `assigned` to `unstarted` on `assignee_removed`.
 - `assigned` to `started` on `agent_starts`.
-- `started` to `paused` on `task_blocked`, and `paused` to `started` on `task_unblocked`.
+- `started` to `paused` on `task_blocked`.
+- `paused` to `started` on `task_unblocked`.
 - `started` or `paused` to `closed` on `task_finished`.
 - `unstarted` or `assigned` to `closed` on `task_finished`.
 
