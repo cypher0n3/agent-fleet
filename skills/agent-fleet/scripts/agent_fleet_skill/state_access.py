@@ -20,6 +20,7 @@ from agent_fleet_lib import time_forms
 
 from . import monitor_state
 
+
 @dataclass(frozen=True)
 class StateAccess:
     """One monitor state file and the clock that stamps its `meta.updated`."""

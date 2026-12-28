@@ -9,10 +9,10 @@ import threading
 import unittest
 from datetime import timedelta
 
-from agent_fleet_lib import locked_file
+from agent_fleet_lib import locked_file, yaml_subset
 from agent_fleet_lib.errors import FleetError
 
-from .budget_support import (START, BudgetCase, budget_cli as cli, budget_watch, instant, meter_cli, owned_state, state_access,
+from .budget_support import (START, BudgetCase, budget_cli as cli, budget_watch, instant, meter_cli, owned_state,
                              read_yaml)
 from .support import Run, load
 
@@ -58,6 +58,12 @@ def meter_text(used, start="2026-12-26T12:00:00-05:00", resets="2027-01-02T12:00
                extra=""):
     """Return the printed output of a meter."""
     return f"{key}: {used}\nwindow_start: {start}\nresets_at: {resets}\n{extra}"
+
+
+def read_yaml_front(path):
+    """Return the front matter of an inbox file."""
+    text = path.read_text(encoding="utf-8")
+    return yaml_subset.loads(text.split("---\n", 2)[1])
 
 
 class WatchCase(BudgetCase):
@@ -149,7 +155,14 @@ class StopTests(WatchCase):
         self.assertIn("workers and routine subagents only", sent["cap"])
         self.assertIn("workers and routine subagents only", sent["bond"])
         self.assertNotIn("w2", sent)
-        self.assertEqual(len(list(self.inbox.glob("*.yaml"))), 1)
+        files = list(self.inbox.glob("*.md"))
+        self.assertEqual(len(files), 1)
+        front = read_yaml_front(files[0])
+        self.assertEqual((front["kind"], front["message_kind"], front["class"], front["state"]),
+                         ("agent-fleet-message", "alert", "breach", "open"))
+        self.assertRegex(front["key"], r"^budget:main:2026-12-27:")
+        self.assertTrue(files[0].stem.endswith("-budget-watch-breach"))
+        self.assertIn("BREACH", files[0].read_text(encoding="utf-8").split("\n---\n", 1)[1])
         self.assertEqual(self.pushed[0][:2], ["push-it", "--loud"])
         self.assertEqual(len(self.named("breach")), 1)
         self.assertEqual({item["outcome"] for item in self.named("delivery")}, {"delivered"})
@@ -297,7 +310,7 @@ class OtherAlertTests(WatchCase):
         run = self.watch()
         self.assertEqual(self.types(run, "paid"), ["amount_stop"])
         self.assertEqual(self.named("amount_stop")[0]["cap"], 10)
-        self.assertEqual(len(list(self.inbox.glob("*.yaml"))), 1)
+        self.assertEqual(len(list(self.inbox.glob("*.md"))), 1)
 
     def test_an_early_reset_with_usage_is_reported_and_one_at_zero_is_not(self):
         self.outputs["meter-main"] = (0, meter_text(40))
@@ -469,7 +482,7 @@ class OutsideTests(unittest.TestCase):
     """The default inbox writer and push command."""
 
     def test_no_folder_and_no_command_mean_no_inbox_and_no_push(self):
-        self.assertIsNone(watch_outside.file_inbox(None))
+        self.assertIsNone(watch_outside.file_inbox(None, "qm", None))
         self.assertIsNone(watch_outside.command_push(()))
 
     def test_a_push_that_cannot_run_is_blocked(self):

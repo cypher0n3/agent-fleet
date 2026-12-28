@@ -39,7 +39,7 @@ def not_sent(_name: str, _text: str) -> str:
     return "unknown"
 
 
-def no_inbox(_key: str, _text: str) -> None:
+def no_inbox(_event: str, _key: str, _text: str) -> None:
     """Write nothing: the default operator inbox, used when the policy names none."""
 
 
@@ -52,7 +52,7 @@ class Outside:
     access: state_access.StateAccess
     roster: Callable[[str], list[Seat]] = no_seats
     send: Callable[[str, str], str] = not_sent
-    inbox: Callable[[str, str], None] = no_inbox
+    inbox: Callable[[str, str, str], None] = no_inbox
     push: Callable[[str], str] | None = None
     run: meter.Run = meter.run_command
 
@@ -92,6 +92,11 @@ def _fields(alert: Alert, day: str, reading: dict) -> dict:
             "worker_text": alert.route.worker_text, "day": day}
 
 
+def _line(alert: Alert) -> str:
+    """Return the line of an alert for its inbox key: the cap or D, or `-`."""
+    return "-" if alert.line is None else format(alert.line, "g")
+
+
 def _book_alert(run: Run, state: dict, alert: Alert, reading: dict) -> str:
     """Add a new alert to the pool's book: write its event and its inbox file; return its key."""
     day = run.now.astimezone().date().isoformat()
@@ -102,7 +107,7 @@ def _book_alert(run: Run, state: dict, alert: Alert, reading: dict) -> str:
     run.outside.audit(*alert.event)
     entry["steps_done"].append("logged")
     if route.inbox:
-        run.outside.inbox(key, alert.text)
+        run.outside.inbox(alert.type, f"budget:{alert.event[1]['pool']}:{day}:{_line(alert)}", alert.text)
         entry["steps_done"].append("inbox")
     state["book"][key] = entry
     return key

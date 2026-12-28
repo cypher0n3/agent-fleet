@@ -350,7 +350,8 @@ def _outside(loaded: Loaded, process: Process) -> budget_tick.Outside:
     seams = process.seams
     return budget_tick.Outside(
         audit_of(process, loaded.fleet), state_access(process, loaded.fleet), seams.roster or budget_tick.no_seats,
-        seams.send or budget_tick.not_sent, watch_outside.file_inbox(loaded.operator_inbox) or budget_tick.no_inbox,
+        seams.send or budget_tick.not_sent,
+        watch_outside.file_inbox(loaded.operator_inbox, loaded.fleet, process.clock) or budget_tick.no_inbox,
         watch_outside.command_push(loaded.urgent_push, seams.run), seams.run)
 
 

@@ -13,6 +13,16 @@ from .budget_support import (START, BudgetCase, budget_records, budget_watch, gr
                              pool_tasks, reading)
 
 
+class PartialAccessTests(BudgetCase):
+    """The state module's own reader of the owned keys."""
+
+    def test_a_missing_file_reads_empty_and_an_existing_one_reads_its_keys(self):
+        access = owned_state.StateAccess(self.state_path)
+        self.assertEqual(access.read(), {})
+        self.make_state()
+        self.assertEqual(access.read()["readings"], {})
+
+
 class StateAccessTests(BudgetCase):
     """The one way the owning modules write the state file."""
 
@@ -176,8 +186,6 @@ class BudgetWatchFileTests(BudgetCase):
             pool["last_sample"] = {"used": 70, "read_at": instant(START), "window": window, "target": 100}
             pool["last_window"] = {"at": instant(START), "used": 90, "target": 100, "short": 10}
             pool["book"]["stop:1"] = alert
-            pool["amount_markers"].append({"type": "amount", "window": window, "scope": "pool", "line": 50,
-                                           "day": "2026-12-27"})
 
         budget_watch.update(file, change)
         loaded = budget_watch.load(file)

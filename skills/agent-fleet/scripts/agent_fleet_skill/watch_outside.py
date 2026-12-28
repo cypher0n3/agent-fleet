@@ -8,28 +8,36 @@ outcome of the recipient `operator`, tried again on the next tick).
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 
-from agent_fleet_lib import fileio, yaml_subset
+from agent_fleet_lib import time_forms
 
-from . import meter
+from . import inbox as inbox_files, meter
 
 PUSH_TIMEOUT_SECONDS = 30
-_UNSAFE = re.compile(r"[^A-Za-z0-9._-]+")
+SENDER = "budget-watch"
 
 
-def file_inbox(folder: str | None) -> Callable[[str, str], None] | None:
-    """Return the writer of the operator inbox: it writes `<key>.yaml` with the alert's text, or None for no inbox."""
+def file_inbox(folder: str | None, fleet: str,
+               clock: Callable[[], datetime]) -> Callable[[str, str, str], None] | None:
+    """Return the writer of the operator inbox, or None for no inbox.
+
+    It writes one alert file of docs/specs/file-formats-agent-fleet.md#alert-file for `(event name, key, text)`:
+    `message_kind: alert`, `class` the event name, `key` the key, the text as the body, and a name that is the inbox id.
+    """
     if not folder:
         return None
 
-    def write(key: str, text: str) -> None:
-        target = Path(folder)
-        target.mkdir(parents=True, exist_ok=True)
-        name = _UNSAFE.sub("-", f"budget-{key}").strip("-") + ".yaml"
-        fileio.write_text_atomic(target / name, yaml_subset.dumps({"kind": "budget-alert", "key": key, "text": text}))
+    def write(event: str, key: str, text: str) -> None:
+        moment = clock()
+        inbox = Path(folder)
+        inbox.mkdir(parents=True, exist_ok=True)
+        front = {"message_kind": "alert", "from": f"{SENDER}@{fleet}", "to": f"operator@{fleet}",
+                 "sent": time_forms.format_instant(moment), "key": key, "class": event, "state": "open",
+                 "closed_at": None}
+        inbox_files.write_new(inbox_files.Paths(inbox.parent, inbox), moment, SENDER, event, front, text)
 
     return write
 
