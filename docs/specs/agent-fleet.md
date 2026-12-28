@@ -455,7 +455,7 @@ When the count is below `evergreen.min_units`, the daemon records a warning in t
 Wake preconditions (all must hold):
 
 - Captain is herdr `idle`, `done`, or `working`; a `blocked`, `unknown`, or other state skips as `captain-<state>`.
-  A working captain is woken like an idle one, since its agent queues or steers the wake line itself.
+  A working captain is woken like an idle one, since its agent queues or steers the wake line itself, except for `work_pending`, which needs an idle captain as [Wake Triggers](backend-capacity.md#wake-triggers) says.
 - Captain's input box is empty.
 - Captain is not compacting: the captain kind's `compacting` pattern from agent-tuis data does not match the pane tail, or herdr reports no compacting state.
   For a kind with neither, the precondition cannot be checked and is treated as satisfied; the log entry records `compacting_unverified`.
@@ -520,7 +520,7 @@ The daemon sorts every failure into one of three classes:
   On the first successful read after it returns, the backoff resets, the startup sweep runs again, and stall baselines are re-established (an agent's unchanged-output clock restarts) so downtime is never read as a stall.
   A captain that is still missing keeps that captain's sweep pending.
   systemd does not restart the daemon for this, because it keeps running.
-  A `herdr` CLI call that runs longer than 30 seconds is killed together with every process it started and counts as herdr unreachable, for the daemon and the seat watcher alike.
+  A `herdr` CLI call that runs longer than 30 seconds is killed together with every process it started and counts as herdr unreachable, for the daemon and the seat watcher alike, except `herdr agent start`, which is limited above its own `--timeout`.
   A `herdr_send.py` or decision-log call that runs longer than 120 seconds is killed the same way and reported as a timeout record, which the daemon logs as a skip.
   These limits are fixed rather than policy keys, because the seat watcher and the herdr reader are built before any policy is read.
 - Config-fatal: the daemon logs the error and stops, meaning it exits with the reason `integrity_failure`, status 16.
