@@ -499,7 +499,7 @@ The task schema and functional tests cover assignee records, `claim`, concurrent
 
 ## Listing and Showing
 
-Traces To: R-TODOS-057, R-TODOS-058, R-TODOS-059, R-TODOS-060, R-TODOS-061, R-TODOS-062, R-TODOS-063, R-TODOS-064, R-TODOS-065, R-TODOS-066, R-TODOS-067, R-TODOS-068, R-TODOS-069, R-TODOS-070
+Traces To: R-TODOS-057, R-TODOS-058, R-TODOS-059, R-TODOS-060, R-TODOS-061, R-TODOS-062, R-TODOS-063, R-TODOS-064, R-TODOS-065, R-TODOS-066, R-TODOS-067, R-TODOS-068, R-TODOS-069, R-TODOS-070, R-TODOS-113, R-TODOS-114
 
 `list [KIND]` collects tasks with `_collect_tasks`, walking the tree top-down.
 
@@ -507,7 +507,8 @@ A task is in scope when its status equals `--status`, or, without `--status`, wh
 A task matches when it is in scope and every filter given holds: the kind is `all` or equals the assignee kind, the priority equals `--priority`, `--tag` is an item of its `tags`, `--repo` is an item of its `repos`, and the `--ref` and `--search` filters of [Ref Queries](#ref-queries) hold.
 Subtasks are visited when a status filter is given, whatever their parent's status, or when the parent is in scope, so without `--status` the subtasks of a task in a final status are skipped.
 A match is printed flat, with no nesting.
-The `--ready` filter keeps only the tasks that are ready for dispatch: status `pending`, and every ID in `depends_on` names a task with status `done`, so a dependency that is `cancelled`, `superseded`, or missing leaves the task not ready.
+The `--ready` filter keeps only the tasks that are ready for dispatch: status `pending`, and every ID in `depends_on` names a task with status `done`, so a dependency that is `cancelled` or `superseded` leaves the task not ready.
+A dependency that names no task cannot occur, since a load drops it (R-TODOS-081).
 So `depends_on` counts for readiness, and the fleet's dispatch and no-idle checks use `list --ready` and never read the dependency lists themselves.
 
 The order is priority from critical to low, with an unknown value counted as medium, then `created` from oldest, with a missing or unreadable time last, then ID.

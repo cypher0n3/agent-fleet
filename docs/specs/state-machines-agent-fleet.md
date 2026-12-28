@@ -148,7 +148,7 @@ The list is the specification's initial closed list, and [Open Questions](open-q
 Traces To: R-FMT-005, R-FMT-006, R-OUT-009
 
 The wake log entry's `reasons` is a list of records with `code` and `subject`, with codes `stall_likely`, `blocked`, `work_pending`, `routine_duties`, and `delay_bound`.
-Its `warnings` is a list of records with `code`, `subject`, `count`, `limit`, `age_seconds`, and `message`, where only `code` is required, and with codes `watch_miss`, `watch_drop`, `tail_unreadable`, `hang_batched`, `compacting_unverified`, `heartbeat_stale`, `pool_low`, `seat_name_unrestored`, `seat_fix`, and `degraded`, which carries an active degraded condition into the next wake with the component as its `subject` and the condition as its `message`.
+Its `warnings` is a list of records with `code`, `subject`, `count`, `limit`, `age_seconds`, and `message`, where only `code` is required, and with codes `watch_miss`, `watch_drop`, `tail_unreadable`, `hang_batched`, `compacting_unverified`, `heartbeat_stale`, `pool_low`, `seat_name_unrestored`, `seat_name_restored`, `seat_fix`, and `degraded`, which carries an active degraded condition into the next wake with the component as its `subject` and the condition as its `message`.
 Its `alarm` is one record with `code` and `message`, where `code` is from the closed list `under_dispatch`, and `message` is plain text for people.
 
 ### Per-Captain Wake Record
