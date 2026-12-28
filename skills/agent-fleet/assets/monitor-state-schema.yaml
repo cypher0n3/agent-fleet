@@ -55,6 +55,9 @@ properties:
   degraded:
     type: object
     additionalProperties: {$ref: "#/$defs/degraded"}
+  seat_anchor:
+    type: object
+    additionalProperties: {$ref: "#/$defs/anchor"}
   send_exceptions:
     type: object
     additionalProperties:
@@ -106,6 +109,18 @@ $defs:
         properties:
           state: {enum: [watched, missing, dropped, released]}
           misses: {type: integer, minimum: 0}
+  anchor:
+    type: object
+    additionalProperties: false
+    required: [server_instance]
+    properties:
+      server_instance: {type: string}
+      pane_id: {type: string}
+      terminal_id: {type: string}
+      tui: {type: string}
+      cwd: {type: string}
+      session: {type: string}
+      unrestored: {type: string}
   backoff_leg:
     type: object
     additionalProperties: false

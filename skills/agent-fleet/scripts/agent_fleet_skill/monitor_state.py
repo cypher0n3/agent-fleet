@@ -35,6 +35,7 @@ WHOLE = {
     "checks": "fleet_monitor", "wakes": "fleet_monitor", "episodes": "fleet_monitor", "degraded": None,
     "notifications": "fleet_notify", "readings": "meter_reader", "notional": "fleet_monitor_policy",
     "notes": "fleet_notify", "send_exceptions": "event_log", "grants": "fleet_backends",
+    "seat_anchor": "fleet_monitor",
 }
 FIELDS = {
     ("fleet_agents", "seats"): frozenset({"session"}),

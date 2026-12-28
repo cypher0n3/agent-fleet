@@ -17,8 +17,9 @@ from agent_fleet_lib.errors import FleetError
 from agent_fleet_lib.skill_loader import require_skill
 
 from .board_source import TodosBoard
-from .daemon_ports import Clock, Ports
+from .daemon_ports import Clock, Ports, Upkeep
 from .herdr_ports import HerdrFleetReader, HerdrSender, load_kit
+from .herdr_restore import HerdrSeatRestorer
 from .herdr_watch import HerdrWatcher
 from .wake_files import WakeTidy
 from .watch_list import FileLists
@@ -63,10 +64,11 @@ def assemble(environ: Mapping[str, str], fleet: str, clock: Clock, tool_file: st
     todos = require_skill("task-management", tool_file) / "todos.py"
     board = TodosBoard(todos, board_path(document, config), environ)
     lists = FileLists(environ, fleet, Path(__file__).parents[1] / "fleet_monitor_policy.py")
-    watcher = HerdrWatcher(kit, environ, worker_workspaces(document), config.tuis,
-                           [item["name"] for item in captains_of(document)], lists)
+    names = [item["name"] for item in captains_of(document)]
+    watcher = HerdrWatcher(kit, environ, worker_workspaces(document), config.tuis, names, lists)
     return Ports(HerdrFleetReader(kit, environ), board, HerdrSender(herdr_scripts, environ, fleet, config), clock,
-                 watcher=watcher, tidier=WakeTidy(config, fleet))
+                 watcher=watcher,
+                 upkeep=Upkeep(WakeTidy(config, fleet), HerdrSeatRestorer(kit, environ, names, config.agents)))
 
 
 def build(environ: Mapping[str, str], fleet: str, clock: Clock) -> Ports:

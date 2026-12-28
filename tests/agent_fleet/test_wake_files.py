@@ -205,7 +205,7 @@ class DaemonWakeTests(DaemonCase):
     def daemon(self):
         """Return a daemon with a tidier."""
         ports = daemon_ports.Ports(self.reader, self.board, self.sender, self.clock, self.found, self.watcher,
-                                   self.tidier)
+                                   daemon_ports.Upkeep(self.tidier))
         return daemon_loop().Daemon(self.folder, lambda: self.policy, ports, self.emit, lambda: self.stop)
 
     def setUp(self):

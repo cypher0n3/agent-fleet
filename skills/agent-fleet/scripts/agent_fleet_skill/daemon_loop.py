@@ -23,7 +23,8 @@ from pathlib import Path
 from agent_fleet_lib import time_forms
 from agent_fleet_lib.errors import FleetError
 
-from . import daemon_health, duties, hang_watch, monitor_state, notifier_health, wake_log, wake_text, wakes
+from . import (daemon_health, duties, hang_watch, monitor_state, notifier_health, seat_restore, wake_log, wake_text,
+               wakes)
 from .daemon_ports import BoardUnreadable, Body, HerdrDown, Observation, Policy, Ports
 
 OWNER = "fleet_monitor"
@@ -74,9 +75,15 @@ class Daemon:
 
     def __init__(self, folder: Path, policy: Callable[[], Policy], ports: Ports, emit: Emit,
                  stopped: Callable[[], bool] = lambda: False) -> None:
-        self.folder, self.state = folder, folder / "state.yaml"
+        self.folder = folder
         self.read_policy, self.ports, self.emit_event, self.stopped = policy, ports, emit, stopped
         self.policy: Policy | None = None
+        self.owed: dict[str, seat_restore.Restoration] = {}
+
+    @property
+    def state(self) -> Path:
+        """The monitor state file."""
+        return self.folder / "state.yaml"
 
     # -- state and log -----------------------------------------------------------------------------------------
 
@@ -141,12 +148,12 @@ class Daemon:
 
     def _tidy(self, captain: str, now: datetime) -> None:
         """Tidy the captain's wake files and write a `wake_read` event for each one moved; a failure is logged."""
-        if self.ports.tidier is None:
+        if self.ports.upkeep.tidier is None:
             return
         body, days = self._body(), self.policy.pacing.wake_file_retention_days
         delivered = body["captains"].get(captain, {}).get("pacing", {}).get("last_wake_at")
         try:
-            moved = self.ports.tidier.tidy(captain, now, body["wakes"], delivered, days)
+            moved = self.ports.upkeep.tidier.tidy(captain, now, body["wakes"], delivered, days)
         except (FleetError, OSError) as error:
             moved = []
             message = f"wake file tidy failed: {error}"
@@ -179,6 +186,7 @@ class Daemon:
         body = self._body()
         late = daemon_health.stale_age(body, now, policy.tick_seconds)
         backoff = body["daemon"]["backoff_seconds"] if "daemon" in body else 0
+        self._restore(policy, now)
         try:
             seen = self.ports.reader.read(policy.captains)
         except HerdrDown:
@@ -198,6 +206,21 @@ class Daemon:
                 break
             self._cycle(captain, seen.get(captain), shared)
         return self._finish(policy, now, 0)
+
+    def _restore(self, policy: Policy, now: datetime) -> None:
+        """Give each captain's seats back the names they lost; what was done is owed to the captain's next wake."""
+        if self.ports.upkeep.restorer is None:
+            return
+        anchors, watcher = copy.deepcopy(self._body().get("seat_anchor", {})), self.ports.watcher
+        try:
+            for captain in policy.captains:
+                found = self.ports.upkeep.restorer.restore(captain, watcher.listed(captain) if watcher else [], anchors)
+                self.owed.setdefault(captain, seat_restore.Restoration()).extend(found)
+                for name, text in found.notes:
+                    self._emit(now, "note", name, {}, text)
+        except HerdrDown:
+            return
+        self._save(lambda body: body.update(seat_anchor=anchors), time_forms.format_instant(now))
 
     def _notifier(self, now: datetime) -> None:
         """Settle the notifier's degraded conditions from what the notifier found, and write the events it returns."""
@@ -442,7 +465,10 @@ class Daemon:
                         if item["actor"] == captain and item["state"] == "ambiguous"), None)
         retry = pending if pending and wakes.same_reasons(body["wakes"][pending]["reasons"], reasons) else None
         self._tidy(captain, now)
-        text = wake_text.draft(reasons, work.hang.evidence, warnings=work.entry.get("warnings", []))
+        owed = self.owed.get(captain, seat_restore.Restoration())
+        if owed.warnings:
+            work.entry.setdefault("warnings", []).extend(owed.warnings)
+        text = wake_text.draft(reasons, work.hang.evidence, owed.notices, work.entry.get("warnings", []))
         wording = Body(text, policy.pacing.wake_file_ttl_seconds)
         report = self.ports.sender.send(captain, reasons, now, retry, body=wording)
         work.entry["send"] = {"outcome": report.outcome, "retryable": report.retryable, "stop": report.stop,
@@ -457,6 +483,7 @@ class Daemon:
         if report.kept:
             self.ports.sender.sweep(captain)
         if report.outcome == "sent":
+            self.owed.pop(captain, None)
             return self._delivered(work, captain, now, pending)
         if report.outcome in CONFIG_FATAL or (report.outcome == "refused_retryable" and report.reason == "no_profile"):
             raise ConfigFatal(f"the send to {captain} ended {report.outcome}: fix the daemon or policy configuration")

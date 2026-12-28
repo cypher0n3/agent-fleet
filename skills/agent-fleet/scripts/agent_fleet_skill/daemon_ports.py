@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Protocol
 
-from . import hang_watch
+from . import hang_watch, seat_restore
 from .notifier_health import Found
 from .wakes import Composed
 
@@ -168,6 +168,16 @@ class Tidier(Protocol):
         """
 
 
+class Restorer(Protocol):
+    """Gives a seat back the herdr name it lost."""
+
+    def restore(self, captain: str, listed: list[str], anchors: dict) -> seat_restore.Restoration:
+        """Anchor the captain's seats in `anchors`, rename the unnamed seat of each lost name, and say what was done.
+
+        Raise `HerdrDown` when herdr cannot be read.
+        """
+
+
 class Clock(Protocol):
     """Time and sleeping, so a test runs the loop without waiting."""
 
@@ -176,6 +186,14 @@ class Clock(Protocol):
 
     def sleep(self, seconds: float) -> None:
         """Wait."""
+
+
+@dataclass(frozen=True)
+class Upkeep:
+    """The ports of the daemon's housekeeping: the wake file tidy and the seat name restore."""
+
+    tidier: Tidier | None = None
+    restorer: Restorer | None = None
 
 
 @dataclass(frozen=True)
@@ -188,4 +206,4 @@ class Ports:
     clock: Clock
     notifier: Callable[[], Found] | None = None
     watcher: Watcher | None = None
-    tidier: Tidier | None = None
+    upkeep: Upkeep = Upkeep()
