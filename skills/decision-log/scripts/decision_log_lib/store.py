@@ -18,7 +18,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from agent_fleet_lib import envelope, file_check, file_repair, fleet_config, schema_lite, yaml_subset
+from agent_fleet_lib import envelope, file_check, file_repair, fleet_config, schema_lite
 from agent_fleet_lib.errors import FleetError, remedy
 from agent_fleet_lib.fileio import read_text
 from agent_fleet_lib.locked_file import locked
@@ -106,11 +106,7 @@ def check_log_id(value: str) -> str:
 
 def parse(text: str, path: Path) -> tuple[dict, list[dict]]:
     """Return the checked body of a log's text and a note for each repair; refuse an old file or an invalid body."""
-    file_check.check_text(text, path, KIND)
-    try:
-        data = yaml_subset.loads(text)
-    except yaml_subset.YamlError as error:
-        raise FleetError("yaml_invalid", f"{path}: {error}", subject=str(path), line=error.line) from error
+    data = file_check.parse_text(text, path, KIND)
     mine, found = repair.repair(data)
     shared = file_repair.repair_document(SCHEMA.root, mine)
     document = mine

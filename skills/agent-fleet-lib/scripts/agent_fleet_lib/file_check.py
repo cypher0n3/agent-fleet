@@ -16,6 +16,7 @@ import json
 import re
 from pathlib import Path
 
+from . import yaml_subset
 from .errors import FleetError, remedy
 from .file_kinds import SCHEMA_VERSIONS, check_kind
 
@@ -70,6 +71,15 @@ def check_text(text: str, path: Path | str, expected_kind: str) -> int:
     """Check the header in the first lines of text; return the schema version, or raise as `check_fields` does."""
     schema, kind = header_fields("\n".join(text.splitlines()[:HEAD_LINES]))
     return check_fields(path, expected_kind, schema, kind)
+
+
+def parse_text(text: str, path: Path | str, expected_kind: str) -> object:
+    """Check the header of a YAML file's text, then parse it; a text that is not YAML is `yaml_invalid`."""
+    check_text(text, path, expected_kind)
+    try:
+        return yaml_subset.loads(text)
+    except yaml_subset.YamlError as error:
+        raise FleetError("yaml_invalid", f"{path}: {error}", subject=str(path), line=error.line) from error
 
 
 def read_header(path: Path, expected_kind: str) -> int:

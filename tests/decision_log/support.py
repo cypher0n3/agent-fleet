@@ -10,6 +10,8 @@ from pathlib import Path
 
 from agent_fleet_lib import yaml_subset
 
+from ..run_support import Run
+
 
 def load(name):
     """Return the module `decision_log_lib.<name>`; imported by name because the package path is set at run time."""
@@ -21,28 +23,6 @@ cli = load("cli")
 ZONE = timezone(timedelta(hours=-5))
 START = datetime(2026, 12, 27, 10, 0, 0, tzinfo=ZONE)
 ENV = {"FLEET_MONITOR_FLEET": "alpha", "HERDR_PANE_ID": "w1:p1"}
-
-
-class Run:
-    """What one command printed and its exit status."""
-
-    def __init__(self, status, out, err):
-        self.status, self.out, self.err = status, out, err
-
-    @property
-    def doc(self):
-        """The YAML document on standard output."""
-        return yaml_subset.loads(self.out)
-
-    @property
-    def notes(self):
-        """The note records of the document."""
-        return self.doc.get("notes", [])
-
-    @property
-    def error(self):
-        """The error record of the document."""
-        return self.doc["error"]
 
 
 class LogCase(unittest.TestCase):

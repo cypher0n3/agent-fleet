@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from pathlib import Path
 
-from agent_fleet_lib import file_check, yaml_subset
+from agent_fleet_lib import file_check
 from agent_fleet_lib.errors import FleetError
 from agent_fleet_lib.fileio import read_text
 from agent_fleet_lib.fleet_config import FleetConfig
@@ -34,11 +34,7 @@ def _invalid(path: Path, message: str) -> FleetError:
 
 def parse(text: str, path: Path) -> dict:
     """Return the mapping of a board's text after the header check; the text is never changed."""
-    file_check.check_text(text, path, KIND)
-    try:
-        data = yaml_subset.loads(text)
-    except yaml_subset.YamlError as error:
-        raise FleetError("yaml_invalid", f"{path}: {error}", subject=str(path), line=error.line) from error
+    data = file_check.parse_text(text, path, KIND)
     if not isinstance(data, dict) or not isinstance(data.get("todos", []), list):
         raise _invalid(path, "`todos` must be a list of tasks")
     return data

@@ -13,8 +13,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from . import ndjson, yaml_subset
-from .errors import FleetError
-from .file_check import check_fields, check_text, read_header
+from .file_check import check_fields, parse_text, read_header
 from .fileio import read_text, write_text_atomic
 from .locked_file import locked
 from .repair_copy import RepairCopy, save_original
@@ -29,11 +28,7 @@ def loads_text(text: str, schema: Schema, path: Path, notes: list[dict] | None =
 
     The text is never changed; each repair is appended to `notes`, and the caller's next save writes it back.
     """
-    check_text(text, path, schema.kind)
-    try:
-        data = yaml_subset.loads(text)
-    except yaml_subset.YamlError as error:
-        raise FleetError("yaml_invalid", f"{path}: {error}", subject=str(path), line=error.line) from error
+    data = parse_text(text, path, schema.kind)
     found = repair_document(schema.root, data)
     check(schema, data, str(path), "file_invalid")
     if notes is not None:
