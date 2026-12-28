@@ -147,7 +147,7 @@ The error code `identity_invalid`, raised for a fleet name or an agent name that
 The error code `tool_failed` covers a write that fails with an operating system error, such as the rename map write, and a delegated tool that fails; it exits `general_error` (1), its record names the tool or the file and the cause, and it is not retryable by itself.
 The code `target_error` is not used: a pane that cannot be moved into the agent's home is the error code `target_not_ready`, which exits `target_not_ready` (14) and is retryable, because a later state of the pane or the home clears it.
 The error code `field_conflict` is retryable and exits `refused_retryable` (10), because the operator or an agent can hand-edit the file to clear it.
-The permanent codes are those of an integrity failure, `old_format`, `unsupported_file`, `registry_unreadable`, and `config_fatal`, and those of a condition only the operator can clear, such as `lock_held` by a dead process and `force_required`, which waits for the operator's explicit approval and so exits with `approval_required` (BR-01).
+The permanent codes are those of an integrity failure, `old_format`, `unsupported_file`, `file_invalid` (a file with a valid header that fails its schema, exit `integrity_failure` (16)), `registry_unreadable`, and `config_fatal`, and those of a condition only the operator can clear, such as `lock_held` by a dead process and `force_required`, which waits for the operator's explicit approval and so exits with `approval_required` (BR-01).
 
 The fleet monitor's service unit prevents a restart on the exit statuses `11` and `16`, in place of the old `78`, `80`, and `35`.
 
