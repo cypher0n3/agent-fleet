@@ -143,17 +143,18 @@ class Daemon:
         """Tidy the captain's wake files and write a `wake_read` event for each one moved; a failure is logged."""
         if self.ports.tidier is None:
             return
-        body, policy = self._body(), self.policy
+        body, days = self._body(), self.policy.pacing.wake_file_retention_days
         delivered = body["captains"].get(captain, {}).get("pacing", {}).get("last_wake_at")
         try:
-            moved = self.ports.tidier.tidy(captain, now, body["wakes"], delivered, policy.wake_file_retention_days)
+            moved = self.ports.tidier.tidy(captain, now, body["wakes"], delivered, days)
         except (FleetError, OSError) as error:
-            return self._log({"at": time_forms.format_instant(now), "captain": captain, "decision": "error",
-                              "result": "error", "warnings": [{"code": "degraded", "subject": daemon_health.COMPONENT,
-                                                               "message": f"wake file tidy failed: {error}"}]})
+            moved = []
+            message = f"wake file tidy failed: {error}"
+            warning = {"code": "degraded", "subject": daemon_health.COMPONENT, "message": message}
+            self._log({"at": time_forms.format_instant(now), "captain": captain, "decision": "error",
+                       "result": "error", "warnings": [warning]})
         for wake_id, reason in moved:
             self._emit(now, "wake_read", captain, {"wake_id": wake_id, "reason": reason})
-        return None
 
     def run(self, max_ticks: int | None = None) -> None:
         """Tick until stopped (or `max_ticks`), sleeping between ticks, then stop cleanly."""
@@ -246,7 +247,8 @@ class Daemon:
         for captain in policy.captains:
             listed = watcher.listed(captain)
             seats = self._body()["seats"]
-            panes = sorted({item["pane"] for item in seats.values() if "pane" in item})
+            panes = sorted({item["pane"] for item in seats.values() if "pane" in item}
+                           | {name.removeprefix("pane:") for name in listed if name.startswith("pane:")})
             try:
                 scan = watcher.scan(captain, listed, panes)
             except HerdrDown as error:
@@ -422,7 +424,7 @@ class Daemon:
     @staticmethod
     def _cooling(work: Assessment, policy: Policy, now: datetime) -> bool:
         last = work.record.get("pacing", {}).get("last_wake_at")
-        return last is not None and now - time_forms.parse(last) < timedelta(seconds=policy.cooldown_seconds)
+        return last is not None and now - time_forms.parse(last) < timedelta(seconds=policy.pacing.cooldown_seconds)
 
     @staticmethod
     def _limited(work: Assessment, policy: Policy, now: datetime) -> bool:
@@ -430,7 +432,7 @@ class Daemon:
             return False
         recent = [item for item in work.record.get("pacing", {}).get("wakes", [])
                   if now - time_forms.parse(item) < HOUR]
-        return len(recent) >= policy.max_prompts_per_hour
+        return len(recent) >= policy.pacing.max_prompts_per_hour
 
     # -- the send ----------------------------------------------------------------------------------------------
 
@@ -441,13 +443,14 @@ class Daemon:
         retry = pending if pending and wakes.same_reasons(body["wakes"][pending]["reasons"], reasons) else None
         self._tidy(captain, now)
         text = wake_text.draft(reasons, work.hang.evidence, warnings=work.entry.get("warnings", []))
-        report = self.ports.sender.send(captain, reasons, now, retry, body=Body(text, policy.wake_file_ttl_seconds))
+        wording = Body(text, policy.pacing.wake_file_ttl_seconds)
+        report = self.ports.sender.send(captain, reasons, now, retry, body=wording)
         work.entry["send"] = {"outcome": report.outcome, "retryable": report.retryable, "stop": report.stop,
                               "exit_code": report.exit_code}
         if report.composed is not None:
             work.entry["send"]["wake_id"] = report.composed.id
             work.entry["delivery_form"] = report.composed.form
-            if report.composed.file is not None and not report.file_removed:
+            if report.composed.file is not None:
                 work.entry["wake_file"] = str(report.composed.file)
         if report.reason is not None:
             work.entry["send"]["reason"] = report.reason

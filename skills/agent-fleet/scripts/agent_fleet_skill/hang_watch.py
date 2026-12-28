@@ -157,7 +157,7 @@ def _missed(record: dict, key: str, tick: Tick) -> None:
 def _unseen(seats: dict, keys: dict[str, str], name: str, tick: Tick) -> None:
     """Handle a listed name herdr does not show: a rename, the pane fallback, a pane out of scope, or a miss."""
     record, scan = seats[keys[name]], tick.scan
-    pane = record.get("pane")
+    pane = record.get("pane") or (name.removeprefix("pane:") if name.startswith("pane:") else None)
     renamed = next((other for other, seen in scan.agents.items() if seen.pane == pane), None) if pane else None
     if renamed is not None:
         _carry(seats, keys, name, renamed)

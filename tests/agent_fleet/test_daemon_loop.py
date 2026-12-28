@@ -95,7 +95,7 @@ class CycleTests(DaemonCase):
         self.assertEqual(len(self.captain()["pacing"]["wakes"]), 2)
 
     def test_a_hang_wake_is_exempt_from_the_hourly_limit(self):
-        self.policy = daemon_ports.Policy(cooldown_seconds=1, max_prompts_per_hour=1, captains=("captain",))
+        self.policy = daemon_ports.Policy(pacing=daemon_ports.Pacing(1, 1), captains=("captain",))
         self.board.given = {"captain": {"reasons": [{"code": "stall_likely", "subject": "w1"}]}}
         daemon = self.run_tick(sent("w1", "stall_likely"))
         self.tick(seconds=10)
@@ -226,7 +226,7 @@ class DutiesTests(DaemonCase):
 
     def setUp(self):
         super().setUp()
-        self.policy = daemon_ports.Policy(duties=daemon_ports.Duties(1000, 500), cooldown_seconds=1,
+        self.policy = daemon_ports.Policy(duties=daemon_ports.Duties(1000, 500), pacing=daemon_ports.Pacing(1),
                                           captains=("captain",))
         self.board.given = {}
         self.duties_due = True

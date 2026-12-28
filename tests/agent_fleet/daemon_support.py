@@ -135,7 +135,7 @@ class DaemonCase(EventCase):
 
     def setUp(self):
         super().setUp()
-        self.policy = daemon_ports.Policy(tick_seconds=60, cooldown_seconds=300, max_prompts_per_hour=2,
+        self.policy = daemon_ports.Policy(tick_seconds=60, pacing=daemon_ports.Pacing(300, 2),
                                           duties=daemon_ports.Duties(100000), captains=("captain",))
         self.events_written = []
         self.clock = FakeClock(self)

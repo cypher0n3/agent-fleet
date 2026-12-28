@@ -19,7 +19,7 @@ import importlib
 import subprocess
 import sys
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from types import ModuleType
@@ -116,7 +116,7 @@ class HerdrSender:
         paths = inbox.ensure(self.config, key, False, [])
         return wakes.compose(paths, moment, "fleet-monitor", f"{key.lower()}@{self.fleet}", draft, wake_id=retry_id)
 
-    def _drop_file(self, composed: wakes.Composed, report: dict) -> bool:
+    def _drop_file(self, file: Path, report: dict) -> bool:
         """Delete the wake file of a send that left nothing delivered, once its saved pointer is confirmed dropped.
 
         A pointer that was saved is dropped by its message id, and the file stays when that drop fails. A send that
@@ -129,8 +129,7 @@ class HerdrSender:
             status, _ = self.run([sys.executable, self.script, "pending", "drop", message_id], None, self.environ)
             if status:
                 return False
-        if composed.file is not None:
-            composed.file.unlink(missing_ok=True)
+        file.unlink(missing_ok=True)
         return True
 
     def send(self, captain: str, reasons: list[dict], moment: datetime, retry_id: str | None = None,
@@ -153,10 +152,11 @@ class HerdrSender:
             return SendReport("herdr_error", composed, exit_code=status)
         reason = report.get("reason")
         outcome = str(report["outcome"])
-        removed = composed.form == "file" and outcome in CLEAN_REFUSALS and self._drop_file(composed, report)
+        if composed.file is not None and outcome in CLEAN_REFUSALS and self._drop_file(composed.file, report):
+            composed = replace(composed, file=None)
         return SendReport(outcome, composed, reason if isinstance(reason, str) else None,
                           report.get("retryable") is True, report.get("stop") is True, report.get("kept") is True,
-                          status, removed)
+                          status)
 
     def sweep(self, captain: str) -> None:
         """Drop the messages this daemon left saved for the captain; a failure is left for the next tick."""

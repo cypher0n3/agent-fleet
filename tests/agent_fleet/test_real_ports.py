@@ -357,6 +357,23 @@ def row(name, pane, workspace="w1", status="working", kind="claude"):
     return {"name": name, "pane_id": pane, "workspace_id": workspace, "agent_status": status, "agent": kind}
 
 
+class FakeLists:
+    """A hang watch list in memory."""
+
+    def __init__(self):
+        self.entries, self.removed, self.error = ["listed"], [], None
+
+    def read(self, captain):
+        """Return the entries."""
+        del captain
+        return self.entries
+
+    def remove(self, captain, entry):
+        """Take an entry off, or fail."""
+        self.removed.append((captain, entry))
+        return self.error
+
+
 class WatcherTests(unittest.TestCase):
     """The hang watch's herdr port."""
 
@@ -366,7 +383,7 @@ class WatcherTests(unittest.TestCase):
     def watcher(self, rows, runner=None):
         """Return a watcher over the rows."""
         return herdr_watch.HerdrWatcher(watch_kit(rows, runner or WatchRunner()), {}, {"captain": "w1"}, self.TUIS,
-                                        ["Captain"])
+                                        ["Captain"], FakeLists())
 
     def test_the_agents_of_the_worker_workspace_are_scanned_without_the_captain(self):
         rows = [row("captain", "p0"), row("w1", "p1", status="idle"), row("far", "p2", "w9"), row("listed", "p3", "w9")]
@@ -377,7 +394,7 @@ class WatcherTests(unittest.TestCase):
         self.assertEqual((scan.elsewhere, scan.bare), (frozenset(), {}))
 
     def test_an_agent_in_a_workspace_the_captain_does_not_watch_is_not_scanned(self):
-        scan = herdr_watch.HerdrWatcher(watch_kit([row("w1", "p1")], WatchRunner()), {}, {}, {}, []).scan(
+        scan = herdr_watch.HerdrWatcher(watch_kit([row("w1", "p1")], WatchRunner()), {}, {}, {}, [], FakeLists()).scan(
             "captain", [], [])
         self.assertEqual(scan.agents, {})
 
@@ -415,6 +432,13 @@ class WatcherTests(unittest.TestCase):
         for name in ("bad", "other", None):
             self.assertEqual(watcher.kind(name), herdr_watch.Kind())
 
-    def test_the_list_is_empty_and_has_no_writer_until_its_format_is_published(self):
+    def test_the_list_is_read_and_written_through_the_lists(self):
         watcher = self.watcher([])
-        self.assertEqual((watcher.listed("captain"), watcher.drop("captain", "w1")), ([], herdr_watch.NO_WRITER))
+        watcher.lists.error = "locked"
+        self.assertEqual((watcher.listed("captain"), watcher.drop("captain", "w1")), (["listed"], "locked"))
+        self.assertEqual(watcher.lists.removed, [("captain", "w1")])
+
+    def test_a_listed_pane_entry_is_found_by_its_pane_id_and_names_are_compared_in_lowercase(self):
+        rows = [row("Listed", "p3", "w9"), row("Other", "p4", "w9"), row("Far", "p5", "w9")]
+        scan = self.watcher(rows).scan("captain", ["listed", "pane:p4"], [])
+        self.assertEqual(sorted(scan.agents), ["listed", "pane:p4"])

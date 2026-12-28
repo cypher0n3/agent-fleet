@@ -21,7 +21,7 @@ class HangCase(DaemonCase):
         super().setUp()
         self.board = FakeBoard({})
         self.watcher = FakeWatcher(["w1"], Scan({"w1": worker()}), VERIFIED)
-        self.policy = daemon_ports.Policy(tick_seconds=60, cooldown_seconds=1, max_prompts_per_hour=1,
+        self.policy = daemon_ports.Policy(tick_seconds=60, pacing=daemon_ports.Pacing(1, 1),
                                           duties=daemon_ports.Duties(100000), captains=("captain",),
                                           hang=hang_watch.Settings(stall_seconds=600, miss_ticks=2,
                                                                    min_minutes_between_wakes=30))

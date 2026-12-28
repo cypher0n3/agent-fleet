@@ -35,18 +35,36 @@ class Duties:
 
 
 @dataclass(frozen=True)
+class Pacing:
+    """The wake pacing: the cooldown, the hourly cap, the ticks an unchanged draft is held before a card, and the
+    seconds an unread wake file lives and the days a read one is kept."""
+
+    cooldown_seconds: int = 300
+    max_prompts_per_hour: int = 6
+    stuck_input_ticks: int = 5
+    wake_file_ttl_seconds: int = 86400
+    wake_file_retention_days: int = 7
+
+
+@dataclass(frozen=True)
+class NoIdle:
+    """The no-idle ladder's windows: the outcome window and the hours between missing-captain re-fires."""
+
+    window_minutes: int = 10
+    refire_hours: int = 4
+
+
+@dataclass(frozen=True)
 class Policy:
     """The policy values the loop reads: the tick, the pacing limits, the duties cadence, and the captains."""
 
     tick_seconds: int = 60
-    cooldown_seconds: int = 300
-    max_prompts_per_hour: int = 6
+    pacing: Pacing = Pacing()
     duties: Duties = Duties()
     max_log_entries: int = 2000
     captains: tuple[str, ...] = ()
     hang: hang_watch.Settings = hang_watch.Settings()
-    wake_file_ttl_seconds: int = 86400
-    wake_file_retention_days: int = 7
+    no_idle: NoIdle = NoIdle()
 
 
 @dataclass(frozen=True)
@@ -83,7 +101,7 @@ class Body:
 class SendReport:
     """What the sender reports: the outcome of the send and its fields, and the composed wake that was sent.
 
-    `file_removed` is True when the send left no delivery and its wake file was deleted with the saved pointer.
+    A wake file the sender deleted, because nothing was delivered, is no longer in `composed.file`.
     """
 
     outcome: str
@@ -93,7 +111,6 @@ class SendReport:
     stop: bool = False
     kept: bool = False
     exit_code: int = 0
-    file_removed: bool = False
 
 
 class FleetReader(Protocol):
