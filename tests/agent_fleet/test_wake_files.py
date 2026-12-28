@@ -202,12 +202,6 @@ class FakeTidier:
 class DaemonWakeTests(DaemonCase):
     """The daemon's use of the draft, the log fields, and the tidy."""
 
-    def daemon(self):
-        """Return a daemon with a tidier."""
-        ports = daemon_ports.Ports(self.reader, self.board, self.sender, self.clock, self.found, self.watcher,
-                                   daemon_ports.Upkeep(self.tidier))
-        return daemon_loop().Daemon(self.folder, lambda: self.policy, ports, self.emit, lambda: self.stop)
-
     def setUp(self):
         super().setUp()
         self.tidier = FakeTidier()

@@ -117,6 +117,13 @@ class RestorerTests(unittest.TestCase):
         self.assertEqual([item["subject"] for item in found.warnings], ["builder"])
         self.assertNotIn("other", anchors)
 
+    def test_what_was_done_is_owed_to_the_captain_until_it_is_settled(self):
+        self.restorer.restore("cap", [], self.anchors())
+        self.assertEqual(len(self.restorer.owed("cap").warnings), 1)
+        self.assertEqual(self.restorer.owed("two").warnings, [])
+        self.restorer.settle("cap")
+        self.assertEqual(self.restorer.owed("cap").warnings, [])
+
     def test_another_captain_restores_only_its_own_names(self):
         anchors = self.anchors()
         self.restorer.restore("two", [], anchors)
@@ -150,7 +157,7 @@ class FakeRestorer:
     """Returns what a test sets for each captain, or fails."""
 
     def __init__(self, found=None, error=None):
-        self.found, self.error, self.asked = found or {}, error, []
+        self.found, self.error, self.asked, self.ledger = found or {}, error, [], {}
 
     def restore(self, captain, listed, anchors):
         """Record the call, add an anchor, and answer."""
@@ -158,17 +165,21 @@ class FakeRestorer:
         if self.error:
             raise self.error
         anchors[captain] = {"server_instance": "s"}
-        return self.found.get(captain, seat_restore.Restoration())
+        found = self.found.get(captain, seat_restore.Restoration())
+        self.ledger.setdefault(captain, seat_restore.Restoration()).extend(found)
+        return found
+
+    def owed(self, captain):
+        """Return what is owed."""
+        return self.ledger.get(captain, seat_restore.Restoration())
+
+    def settle(self, captain):
+        """Forget what is owed."""
+        self.ledger.pop(captain, None)
 
 
 class DaemonRestoreTests(DaemonCase):
     """The restore in the tick."""
-
-    def daemon(self):
-        """Return a daemon with a restorer."""
-        ports = daemon_ports.Ports(self.reader, self.board, self.sender, self.clock, self.found, self.watcher,
-                                   daemon_ports.Upkeep(None, self.restorer))
-        return load("daemon_loop").Daemon(self.folder, lambda: self.policy, ports, self.emit, lambda: self.stop)
 
     def setUp(self):
         super().setUp()

@@ -17,7 +17,8 @@ from agent_fleet_lib.errors import FleetError
 from agent_fleet_lib.skill_loader import require_skill
 
 from .board_source import TodosBoard
-from .daemon_ports import Clock, Ports, Upkeep
+from .daemon_ports import Clock, Escalation, Ports, Upkeep
+from .escalation_ports import DecisionCards, TodosEvidence
 from .herdr_ports import HerdrFleetReader, HerdrSender, load_kit
 from .herdr_restore import HerdrSeatRestorer
 from .herdr_watch import HerdrWatcher
@@ -51,6 +52,12 @@ def captains_of(document: Mapping) -> list[dict]:
         captains, list) else []
 
 
+def work_areas(document: Mapping) -> dict[str, str]:
+    """Return each captain's `work_area`, for the captains that set one."""
+    return {item["name"]: item["work_area"] for item in captains_of(document)
+            if isinstance(item.get("work_area"), str)}
+
+
 def worker_workspaces(document: Mapping) -> dict[str, str]:
     """Return each captain's `worker_workspace_id`, for the captains that set one."""
     return {item["name"]: item["worker_workspace_id"] for item in captains_of(document)
@@ -66,9 +73,12 @@ def assemble(environ: Mapping[str, str], fleet: str, clock: Clock, tool_file: st
     lists = FileLists(environ, fleet, Path(__file__).parents[1] / "fleet_monitor_policy.py")
     names = [item["name"] for item in captains_of(document)]
     watcher = HerdrWatcher(kit, environ, worker_workspaces(document), config.tuis, names, lists)
+    cards = DecisionCards(require_skill("decision-log", tool_file) / "decision_log.py", environ, fleet,
+                          work_areas(document))
+    escalation = Escalation(TodosEvidence(todos, board.board, environ), cards)
+    upkeep = Upkeep(None, WakeTidy(config, fleet), HerdrSeatRestorer(kit, environ, names, config.agents))
     return Ports(HerdrFleetReader(kit, environ), board, HerdrSender(herdr_scripts, environ, fleet, config), clock,
-                 watcher=watcher,
-                 upkeep=Upkeep(WakeTidy(config, fleet), HerdrSeatRestorer(kit, environ, names, config.agents)))
+                 watcher=watcher, escalation=escalation, upkeep=upkeep)
 
 
 def build(environ: Mapping[str, str], fleet: str, clock: Clock) -> Ports:

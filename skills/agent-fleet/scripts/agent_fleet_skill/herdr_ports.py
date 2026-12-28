@@ -132,6 +132,22 @@ class HerdrSender:
         file.unlink(missing_ok=True)
         return True
 
+    def _prompt(self, target: str, text: str) -> tuple[int, dict | None]:
+        argv = [sys.executable, self.script, "prompt", target, "-", "--from", self.sender, "--external-caller",
+                "--no-handoff", "--wait", "0"]
+        status, out = self.run(argv, text, self.environ)
+        try:
+            report = yaml_subset.loads(out)
+        except yaml_subset.YamlError:
+            report = None
+        return status, report if isinstance(report, dict) and "outcome" in report else None
+
+    def notify(self, admiral: str, text: str) -> str | None:
+        """Send an admiral a note; return None when it was sent, else the outcome the send ended with."""
+        _, report = self._prompt(admiral, text)
+        return None if report is not None and report["outcome"] == "sent" else (
+            "herdr_error" if report is None else str(report["outcome"]))
+
     def send(self, captain: str, reasons: list[dict], moment: datetime, retry_id: str | None = None,
              reminder: str = "", body: Body = Body()) -> SendReport:
         """Compose the wake, send it, and turn the report into a `SendReport`.
@@ -141,14 +157,8 @@ class HerdrSender:
         """
         text = f"{body.text}{reminder}\n" if reminder else body.text
         composed = self._compose(captain, reasons, moment, retry_id, Body(text, body.ttl_seconds))
-        argv = [sys.executable, self.script, "prompt", captain, "-", "--from", self.sender, "--external-caller",
-                "--no-handoff", "--wait", "0"]
-        status, out = self.run(argv, composed.text, self.environ)
-        try:
-            report = yaml_subset.loads(out)
-        except yaml_subset.YamlError:
-            report = None
-        if not isinstance(report, dict) or "outcome" not in report:
+        status, report = self._prompt(captain, composed.text)
+        if report is None:
             return SendReport("herdr_error", composed, exit_code=status)
         reason = report.get("reason")
         outcome = str(report["outcome"])

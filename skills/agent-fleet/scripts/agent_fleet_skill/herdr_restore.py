@@ -26,6 +26,7 @@ class HerdrSeatRestorer:
                  agents: Collection[str]) -> None:
         self.kit, self.runner = kit, kit.runner.HerdrRunner(environ)
         self.first, self.agents = next(iter(captains), None), list(agents)
+        self.ledger: dict[str, Restoration] = {}
         self.herdr = Herdr(self._rename, lambda pane: pane_at_shell(self.runner, pane))
 
     def _rename(self, pane: str, name: str) -> str | None:
@@ -55,4 +56,14 @@ class HerdrSeatRestorer:
         names = [captain, *(name for name in listed if not name.startswith(PREFIX))]
         if captain == self.first:
             names += self.agents
-        return restore(names, anchors, rows, self.instance(), self.herdr)
+        found = restore(names, anchors, rows, self.instance(), self.herdr)
+        self.ledger.setdefault(captain, Restoration()).extend(found)
+        return found
+
+    def owed(self, captain: str) -> Restoration:
+        """Return what the restore did for the captain that no delivered wake has carried yet."""
+        return self.ledger.get(captain, Restoration())
+
+    def settle(self, captain: str) -> None:
+        """Forget what is owed to the captain."""
+        self.ledger.pop(captain, None)

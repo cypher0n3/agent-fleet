@@ -8,7 +8,7 @@ adapter implements the same methods.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Protocol
@@ -48,10 +48,12 @@ class Pacing:
 
 @dataclass(frozen=True)
 class NoIdle:
-    """The no-idle ladder's windows: the outcome window and the hours between missing-captain re-fires."""
+    """The no-idle ladder's windows: the outcome window, the hours between missing-captain re-fires, and the admiral of
+    each captain that has one (`admiral` and `admiral_inbox` both set)."""
 
     window_minutes: int = 10
     refire_hours: int = 4
+    admirals: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -134,8 +136,11 @@ class Sender(Protocol):
              reminder: str = "", body: Body = Body()) -> SendReport:
         """Compose the wake for these reasons and send it, under `retry_id` when an uncertain send is retried.
 
-        `reminder` is text that rides on this wake, and `body` is the rest of what the wake says.
+        A non-empty `reminder` is added to the wake's text, and `body` is the rest of what the wake says.
         """
+
+    def notify(self, admiral: str, text: str) -> str | None:
+        """Send an admiral a note; return None when it was sent, else the error text."""
 
     def sweep(self, captain: str) -> None:
         """Drop the messages this daemon left saved for the captain."""
@@ -178,6 +183,37 @@ class Restorer(Protocol):
         """
 
 
+class Evidence(Protocol):
+    """What the no-idle check reads live: the fleet's level, the board's digest, and the visible outcomes."""
+
+    def level(self, captain: str) -> str:
+        """Return `below` (under the minimum working), `minimum` (reached it), or `full`."""
+
+    def digest(self, captain: str) -> str:
+        """Return the digest of the board's task ids, statuses, and assignees."""
+
+    def outcome(self, captain: str, check: dict) -> str | None:
+        """Return the visible outcome since the check's wake (`board`, `notional`, `blocked_card`, `motion`), if any."""
+
+
+class Cards(Protocol):
+    """The operator decision log: open a card by key, close it by key. Each returns None, or the error text."""
+
+    def open(self, captain: str, key: str, question: str) -> str | None:
+        """Open the card, or find it open already."""
+
+    def close(self, captain: str, key: str, reason: str) -> str | None:
+        """Close the open card with this key."""
+
+
+@dataclass(frozen=True)
+class Escalation:
+    """What the no-idle ladder reaches outside the daemon for: its evidence and the operator's cards."""
+
+    evidence: Evidence
+    cards: Cards
+
+
 class Clock(Protocol):
     """Time and sleeping, so a test runs the loop without waiting."""
 
@@ -190,20 +226,21 @@ class Clock(Protocol):
 
 @dataclass(frozen=True)
 class Upkeep:
-    """The ports of the daemon's housekeeping: the wake file tidy and the seat name restore."""
+    """The daemon's housekeeping ports: the notifier's findings, the wake file tidy, and the seat name restore."""
 
+    notifier: Callable[[], Found] | None = None
     tidier: Tidier | None = None
     restorer: Restorer | None = None
 
 
 @dataclass(frozen=True)
 class Ports:
-    """Everything the daemon reaches outside itself: herdr, the board, the sender, the clock, and the notifier."""
+    """Everything the daemon reaches outside itself: herdr, the board, the sender, the clock, and the housekeeping."""
 
     reader: FleetReader
     board: Board
     sender: Sender
     clock: Clock
-    notifier: Callable[[], Found] | None = None
     watcher: Watcher | None = None
+    escalation: Escalation | None = None
     upkeep: Upkeep = Upkeep()
