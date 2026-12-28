@@ -547,6 +547,21 @@ A subtask SHALL carry every ref of its ancestors, in addition to its own, wherev
 
 `refs SPEC`, with `SPEC` in any form `list --ref` takes, SHALL print, as YAML, every task at any depth that carries a matching ref, own or inherited, and the number of those tasks, of those done, and of those open.
 
+### R-TODOS-113: Ready Filter
+
+`list --ready` SHALL print only the tasks that are ready for dispatch: tasks whose status is `pending` and whose every `depends_on` ID names a task with status `done`.
+The filter SHALL combine with the other `list` filters.
+
+Rationale: The fleet's dispatch and no-idle checks need one answer to "is this task ready", and a dependency that is not done means the work cannot start.
+
+Carries: new (owner direction, spec choice 26).
+
+### R-TODOS-114: Dependencies Listed
+
+Each task record that `list` prints SHALL show the task's `depends_on` when it has any.
+
+Carries: new (owner direction, spec choice 26).
+
 ## Fleet Lane Requirements
 
 [R-PEER-005 and R-PEER-006](peer-agents-requirements.md#r-peer-005-lane-assignment) define lane assignment and claims, extending agent assignees and the `start` command without changing standalone human task handling.

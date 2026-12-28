@@ -148,7 +148,7 @@ The list is the specification's initial closed list, and [Open Questions](open-q
 Traces To: R-FMT-005, R-FMT-006, R-OUT-009
 
 The wake log entry's `reasons` is a list of records with `code` and `subject`, with codes `stall_likely`, `blocked`, `work_pending`, `routine_duties`, and `delay_bound`.
-Its `warnings` is a list of records with `code`, `subject`, `count`, `limit`, `age_seconds`, and `message`, where only `code` is required, and with codes `watch_miss`, `watch_drop`, `tail_unreadable`, `hang_batched`, `compacting_unverified`, `heartbeat_stale`, `pool_low`, `seat_name_unrestored`, `seat_fix`, and `degraded`, which carries an active degraded condition into the next wake with the component as its `subject` and the condition as its `message`.
+Its `warnings` is a list of records with `code`, `subject`, `count`, `limit`, `age_seconds`, and `message`, where only `code` is required, and with codes `watch_miss`, `watch_drop`, `tail_unreadable`, `hang_batched`, `compacting_unverified`, `heartbeat_stale`, `pool_low`, `seat_name_unrestored`, `seat_name_restored`, `seat_fix`, `duty_missed`, and `degraded`, which carries an active degraded condition into the next wake with the component as its `subject` and the condition as its `message`.
 Its `alarm` is one record with `code` and `message`, where `code` is from the closed list `under_dispatch`, and `message` is plain text for people.
 
 ### Per-Captain Wake Record
@@ -411,7 +411,7 @@ Traces To: R-STATE-037, R-STATE-001, R-STATE-002, R-STATE-015, R-STATE-004
 
 Machine: `noidle.EPISODE`.
 Inventory machine 11.
-An episode that opened a card, an alert, or a file is stored in the `episodes` map of the monitor state file, in the groups `hung_pane` and `missing_captain`, keyed by name.
+An episode that opened a card, an alert, or a file is stored in the `episodes` map of the monitor state file, in the groups `hung_pane`, `missing_captain`, and `board_unparsable`, keyed by name (the captain's name for `board_unparsable`).
 A restarted monitor closes what it opened.
 
 An episode record holds `state`, `since`, `last_card_at`, `cards` (a list of card keys), and `end_condition` (`lookup` or `delivery`).

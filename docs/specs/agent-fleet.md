@@ -428,7 +428,7 @@ The hang watch reuses the stall hash with each kind's `stall_ignore`, the name m
   Every tick the daemon checks each listed name against the live herdr listing, flags a missing name with a `watch_miss` warning whose subject is the name in that tick's `wake_log.yaml` entry, and drops it, with a `watch_drop` warning, through the writer after `hang_watch.miss_ticks` consecutive misses (default 3).
   The mapping rule: a captain's dispatch registers the agent's name with `fleet-monitor-policy watch add <captain> <name>`, and `seat-watch` maps a new seat to a captain by the seat's workspace, matching `captains[].worker_workspace_id`.
   A captain renames an entry when it relaunches an agent.
-  `fleet-monitor-policy watch add <captain> <name>`, `watch remove <captain> <name>`, and `watch show` are the one writer command for the list: each edit takes the shared lock, writes a temporary file and renames it into place, copies the old file to `hang_watch.yaml.bak-<timestamp>-<tag>`, validates the result, and keeps only the last `backups.keep` backups (default 10).
+  `fleet-monitor-policy watch add CAPTAIN ENTRY --fleet FLEET`, `watch remove CAPTAIN ENTRY --fleet FLEET`, and `watch show --fleet FLEET` are the one writer command for the list, where `ENTRY` is a herdr name or `pane:<id>`: each edit takes the shared lock, writes a temporary file and renames it into place, copies the old file to `hang_watch.yaml.bak-<timestamp>-<tag>`, validates the result, and keeps only the last `backups.keep` backups (default 10).
 - An instance serves every captain in its `captains` list, which is how the quartermaster watches every captain on a host; each captain's long wakes go to that captain's `inbox`.
 - Wakes are batched per captain: every stall and blocked reason for that captain's watched agents in a tick goes into one logical wake, and the daemon sends at most one wake per captain per `hang_watch.min_minutes_between_wakes` (default 30).
   A pane that looks idle is read before it is called idle, since a stalled agent can look finished.
@@ -441,7 +441,7 @@ The `status-note` duty goes to the admiral; other duties go to the admiral, or t
 A missing assigned role is logged as a skip instead of giving its duties to the other role.
 A duty with `every_minutes` is due that long after its last wake; a duty with `at` times is due when the most recent occurrence of any of them at or before now, on whatever day it falls, came after its last wake, so a duty missed across midnight still fires.
 An `at` time is local wall-clock time: a time the spring DST change skips fires just after the gap, and a time the autumn change repeats fires on its first pass only.
-A result file older than its duty's `max_age_minutes` is a missed run: when the duty is due, the daemon adds a `<duty>: missed` warning to that tick's `wake_log.yaml` entry and names it in the next wake.
+A result file older than its duty's `max_age_minutes` is a missed run: when the duty is due, the daemon adds a `duty_missed` warning (subject the duty name, message `<duty>: missed`) to that tick's `wake_log.yaml` entry and names it in the next wake.
 
 Evergreen pool size is policy: `evergreen.min_units` defaults to 3, which suits most fleets, and fleets of other sizes or workloads tune it.
 Each tick the daemon counts the unstarted pool units, which are open tasks tagged `pool` (`tags: [pool]`) with no assignee.
@@ -487,7 +487,7 @@ The wake file's lifecycle applies only to long wakes:
 - The captain drains a delivered file into its inbox's `read/` directory.
 - A clean not-delivered result permits removal only after the saved pointer has been confirmed dropped.
   A failed drop or ambiguous delivery retains the file and its id, reports the unresolved result, and never creates a dangling pointer.
-- Startup and pre-wake cleanup move confirmed superseded or expired unread wakes into `read/`, using `prompting.wake_file_ttl_seconds`, and prune read files by `prompting.wake_file_retention_days`.
+- Startup and pre-wake cleanup move confirmed superseded or expired unread wakes into `read/`, using `prompting.wake_file_ttl_seconds` (integer, minimum 1, default 86400), and prune read files by `prompting.wake_file_retention_days` (integer, minimum 1, default 7).
   Pending or ambiguous references override that cleanup until reconciled.
   Old `-wake.md` filenames are old-format files that the migration skill rewrites, and the daemon does not recreate them for short wakes.
 
@@ -585,10 +585,11 @@ The captain is not counted as a worker.
 The low-work reason is held while full, as [Full Fleets](backend-capacity.md#full-fleets) specifies; routine duties and hang wakes continue, and the tick log names whichever low-work reason was held.
 `routine_duties` fires every `prompting.duty_seconds` as the one combined wake with the check-in; it waits while the captain is working, up to `prompting.check_in_delay_bound_seconds`, and is never skipped (R-STATE-060, R-STATE-062).
 
-- `stall_likely`, with the agent as its subject: a working pane's output tail is unchanged for `stall.seconds` (default 1800), after removing its kind's `stall_ignore` patterns; evidence ships in the wake.
+- `stall_likely`, with the agent as its subject: a working pane's output tail is unchanged for `stall.seconds` (default 1800), after removing its kind's `stall_ignore` patterns; evidence ships in the wake as the last 12 non-blank lines of each agent's output tail.
   Only verified kinds are evaluated, and hang wakes follow `hang_watch.min_minutes_between_wakes`.
 - `blocked`, with the agent as its subject: herdr reports `blocked`, or an idle or done pane matches its kind's `blocked_pattern`; this shares the hang cadence and reaches a working captain.
-- `stuck-input` is an operator-facing signal, never a delivered wake reason: an unchanged draft held for `prompting.stuck_input_ticks` opens one decision-log card, which closes when the input box is empty.
+- `stuck-input` is an operator-facing signal, never a delivered wake reason: an unchanged draft held for `prompting.stuck_input_ticks` ticks (integer, minimum 1, default 5) opens one decision-log card, keyed `stuck-input:<captain>:<first 12 hex of the draft hash>`, which closes when the input box is empty.
+  The draft hash is the SHA-256 of the visible screen lines, since herdr does not expose the draft text.
   The CLI uses `--strict`, the captain's `AGENT_WORK_ROOT`, and no `DECISION_LOG_FILE` override.
   Unverified Cursor reflow is neither an empty input box nor a draft and opens no card.
 
@@ -597,17 +598,33 @@ The routine-duties wake lists applicable blocked tasks, the running review, and 
 The no-idle reminder appears in the next wake of any reason.
 The removed `prompting.backlog_review_seconds`, `prompting.review_seconds`, and `gates.running_review_max_agents` make a policy an old format (R-COMPAT-005), and policy `check` names them as removed.
 
-Actionable work is a task with a status in `work.statuses` (default `pending` and `in_progress`) and an assignee kind in `work.assignee_kinds` (default `agent`).
+Actionable work is a task with a status in `work.statuses` (default `pending` and `in_progress`) and an assignee type in `work.assignee_types` (default `agent`, and the old key `work.assignee_kinds` is read as it with a `repaired` note whose `step` is `key_synonym`).
 Blocked tasks are never actionable.
 Only `pending` tasks whose `depends_on` tasks are all `done` are ready for dispatch, as `todos.py list --ready` decides; `in_progress` alone does not prevent backlog review.
 A task with no explicit status counts as `pending`.
 Unassigned pool tasks count against `evergreen.min_units`, rather than as actionable work.
 
 The policy schema reference is at `skills/agent-fleet/references/policy-schema.yaml`.
+It is the one definition of the policy keys, and the specification names them where each one acts.
+The key paths, with the default where the specification gives one, are these.
+
+- Top level: `tick_seconds`, `captains[]`, `admiral`, `quartermaster`, `work`, `gates`, `stall`, `hang_watch`, `prompting`, `no_idle`, `evergreen`, `schedule`, `backups`, `log`, `notify`, `prompt`, `backends`, and `budget`.
+- `captains[]`: `name`, `work_area`, `inbox`, `workspace_id`, `worker_workspace_id`, `workspace_label`, and optionally `quartermaster`, `quartermaster_inbox`, `admiral`, and `admiral_inbox`.
+- `work`: `todos`, `statuses` (default `pending` and `in_progress`), and `assignee_types` (default `agent`).
+- `gates.min_other_agents_working` (default 1) and `stall.seconds` (default 1800).
+- `hang_watch.min_minutes_between_wakes` and `hang_watch.miss_ticks` (default 3).
+- `prompting`: `cooldown_seconds`, `max_prompts_per_hour`, `duty_seconds`, `check_in_delay_bound_seconds`, `stuck_input_ticks` (default 5), `wake_file_ttl_seconds` (default 86400), and `wake_file_retention_days` (default 7).
+- `no_idle`: `outcome_window_minutes` (default 10) and `missing_captain_refire_hours`.
+- `evergreen.min_units` (default 3), `backups.keep` (default 10), and `log.max_entries`.
+- `schedule`: `duties[]` with `result_file`, `every_minutes` or `at`, and `max_age_minutes`, and `quiet_hours`.
+- `admiral`: `name`, `inbox`, `operator_inbox`, `urgent_push`, `work_area`, `workspace_id`, `worker_workspace_id`, and `workspace_label`.
+- `quartermaster`: `name`, `operator_inbox`, `urgent_push`, `hygiene`, and `event_log.max_entries` (default 2000).
+- `notify`: `desktop`, `urgency`, `hung_excerpt`, `quiet_hours`, and `notes`.
+- `prompt.no_idle_violation` and the other `prompt.*` text keys; `backends` and `budget` as [Backend Capacity](backend-capacity.md) and [Fleet Budget](fleet-budget.md) define.
 
 The daemon logs every tick (wake or skip, with reasons) to `wake_log.yaml` so "why didn't the captain move for two hours" is answerable.
 
-The wake log is a YAML file with an `entries` list, newest last, one entry per captain per tick, in the form that [Wake Log](file-formats-agent-fleet.md#wake-log) defines, with the skip and warning codes of [Skip Codes](state-machines-agent-fleet.md#skip-codes); an entry also holds `wake_id`, `delivery_form` (`inline` or `file`), `wake_file` (file delivery only), and `focused` (see [Deferral and Inert Wakes](#deferral-and-inert-wakes)).
+The wake log is a YAML file with an `entries` list, newest last, one entry per captain per tick, in the form that [Wake Log](file-formats-agent-fleet.md#wake-log) defines, with the skip and warning codes of [Skip Codes](state-machines-agent-fleet.md#skip-codes); an entry also holds `delivery_form` (`inline` or `file`), `wake_file` (file delivery only), and `focused` (see [Deferral and Inert Wakes](#deferral-and-inert-wakes)), and the wake's id is `send.wake_id`, not an entry field.
 When the log exceeds `log.max_entries`, the daemon renames it to `wake_log.1.yaml`, replacing any earlier rotation, and starts a new file.
 When the log does not parse, the daemon renames it to `wake_log.bad-<local compact time>.yaml` and starts a new file whose first entry is an `error` naming that file, then keeps running.
 When a wake fires `work_pending` and the previous wake also did, with no increase in running workers between them, the entry's `alarm` record has the code `under_dispatch`, and the captain's own ledger for that wake names the same alarm (R-FLEET-009).
@@ -887,6 +904,7 @@ The visible outcomes for a captain are read live, never from the captain's own c
 - Notional-work entry: a board task tagged `notional` was created after the wake.
 - Blocked card: a decision-log card in the captain's fleet log, with `blocking: true` and the captain as requester, was created after the wake.
 - Reaching `gates.min_other_agents_working` or becoming full clears the captain check without collecting a miss.
+  The `gates.min_other_agents_working` key is defined in the policy schema and its default is set in [Backend Capacity](backend-capacity.md), and a fleet is full as [Full Fleets](backend-capacity.md#full-fleets) defines, which the capacity module computes.
 
 The visible outcome for either duty recipient is given with the one acknowledgement command, `ack WAKE_ID --outcome CODE` of the event log tool, which the recipient runs itself (OQ-17f).
 The command records receipt at once, and the outcome can come with that call or be added later by the same command on the same wake.
@@ -910,7 +928,9 @@ The daemon reads the flags from the result files' own fields, and never from the
   For the existing duty-result reader, a flagged pool also carries `flag`, the first item in `flags`; a pool with no flags omits `flag`.
 - Hygiene count: a repository entry with `over_cap: true`.
 - Hang watch: a stalled or missing captain, shown by the captain entries the daemon writes to `wake_log.yaml` in the same tick as the duty wake, which carry a `stall_likely` or `blocked` reason for the captain's watched agents, or a `watch_miss` warning, or a `hang_batched` warning, which marks `stall_likely` or `blocked` reasons batched while the hang window is closed, so a stalled captain batched on that tick still flags the duty wake.
-- Missing or stale result: a `<duty>: missed` warning in the tick's `wake_log.yaml` entry.
+- Missing or stale result: a `duty_missed` warning (message `<duty>: missed`) in the tick's `wake_log.yaml` entry.
+
+Each duty names its result file in `schedule.duties[].result_file`, and the daemon reads only these fields of it: for the budget pace check, `pools`, a list of records with `pool` and `flags`, and optionally `flag`; for the hygiene count, `repositories`, a list of records with `repository` and `over_cap` (a boolean); and the file's own age for the `max_age_minutes` rule.
 
 The check fails open toward flagged: an unknown `flag` value, an `over_cap` that is not a boolean, and a result file that is unreadable or malformed each count as a flag.
 
@@ -985,7 +1005,7 @@ The captain ladder, by miss count `n`:
 
 2. `n = 2`: if the captain's `admiral` and `admiral_inbox` are set, send the captain, wake reason, and missed windows to that admiral under [Safe-Send Integration](#safe-send-integration).
    A failed notification stays visibly pending and is retried; the next missed window still reaches the operator rung.
-   If `admiral_inbox` is not set, take the operator rung instead (R-FLEET-051).
+   If either `admiral` or `admiral_inbox` is not set, the ladder skips the admiral rung and takes the operator rung instead (R-FLEET-051).
 3. `n >= 3`, or at any miss when the captain's pane is hung or unreadable: alert the operator.
 
 A captain or quartermaster pane is hung or unreadable when herdr reports it `blocked` or `unknown`, or a read of the pane fails, continuously for one outcome window.
@@ -1037,7 +1057,7 @@ The daemon finds a captain's seat in this order and stops at the first step that
    A workspace id is valid only within one herdr server lifetime, so `captains[].workspace_id` is used only when no `workspace_label` is set.
    A seat whose herdr agent name equals `captains[].name` is the captain.
 2. The remembered anchor.
-   After every name match, the daemon records the anchor in its own `state.yaml` under `seat_anchor.<captain>`, which is daemon state and not a roster of seats (R-FLEET-019): `server_instance`, `pane_id`, `terminal_id`, `tui`, `cwd`, and `session` (the seat's `agent_session.value`).
+   After every name match, the daemon records the anchor in the `seat_anchor` map of the monitor state file under the captain's name, which is daemon state and not a roster of seats (R-FLEET-019): `server_instance`, `pane_id`, `terminal_id`, `tui`, `cwd`, and `session` (the seat's `agent_session.value`).
    The anchor identifies the captain only when a seat in the listing matches all of `pane_id`, `terminal_id`, `tui`, and `cwd` and the recorded `server_instance` equals the current one; any server change voids the anchor.
    The server instance is the process id of the process listening on the socket that `herdr status --json` reports as `server.socket`, joined with that process's start time, as `<pid>:<start time>`; herdr 0.9.5 reports neither a pid nor a start time itself, so the daemon reads them from the operating system (on Linux the socket owner and `/proc/<pid>/stat`).
    `session` confirms the anchor and is not a key: a session that differs on a matching anchor means the same pane has a new session, for example after `/clear` or a restart, so the seat is still the captain, and the daemon logs a `captain-session-changed` warning and records the new session and is not treated as missing.
@@ -1082,7 +1102,7 @@ The wake asks the captain to repair names with herdr commands, under these rules
 
 Traces To: R-FLEET-213
 
-The daemon keeps the anchor of step 2 under `seat_anchor.<name>` for every seat of a captain, not only the captain: the captain, its watched names, and the agents in the fleet configuration of its work area.
+The daemon keeps the anchor of step 2 in the `seat_anchor` map under `<name>` for every seat of a captain, not only the captain: the captain, its watched names, and the agents in the fleet configuration of its work area.
 A seat other than the captain is anchored whenever exactly one seat in the listing has its herdr agent name, in any workspace, and its anchor is refreshed and its server instance read under the same rules as the captain's.
 
 Before each captain's lookup, the daemon checks every one of those names that has an anchor and that no seat in the listing carries, ignoring case.
@@ -1091,7 +1111,9 @@ It considers only unnamed seats, and never a pane that another missing name also
 1. When the anchor's `server_instance` equals the current instance, the seat that matches all of `pane_id`, `terminal_id`, `tui`, and `cwd`.
 2. Otherwise, as after a herdr restart, which voids the anchor for lookup, the seats whose `tui` and `cwd` equal the anchor's; when more than one does, the one whose pane id equals the anchor's `pane_id` breaks the tie, and with none of them carrying that id the tie stays unbroken.
 
-Exactly one seat is renamed with `herdr agent rename <pane> <name>`, the daemon treats it as named for the rest of the tick, and the captain's wake carries a `seat_name_restored` notice whose subject is the name and whose detail holds the pane and the matching step, one of `anchor`, `kind_cwd`, or `kind_cwd_pane`.
+Exactly one seat is renamed with `herdr agent rename <pane> <name>`, the daemon treats it as named for the rest of the tick, and the captain's wake carries a `seat_name_restored` notice whose subject is the name and whose detail holds the pane and the matching step, one of `anchor`, `tui_cwd`, or `tui_cwd_pane`.
+The notice is also a `seat_name_restored` warning record of the tick's wake log entry, and it needs no event.
+A notice that the daemon owes but has not yet delivered is not stored, so a restart loses it; that is accepted, because the rename it reports is already done and the next tick finds the name listed.
 No seat, more than one with no tie broken by pane id, a pane two names claim, a failed rename, or a herdr without `agent rename` is reported once per episode as a `seat_name_unrestored` warning whose subject is the name and whose detail is the cause, in the captain's next wake and as one `note` event of the fleet event log; the daemon never guesses, and the episode ends when the name is listed again.
 The daemon tries on every tick, so its first tick after start restores names lost while it was down.
 Every tick, before that check, the daemon drops the `seat_anchor` entry of any name no seat in the listing carries when the anchor's `server_instance` equals the current instance and its `pane_id` is at its shell prompt under the fallback rule of the hang watch; the agent has exited, so no seat remains to restore, and a stopped seat leaves no anchor behind.
@@ -1101,6 +1123,7 @@ Every tick, before that check, the daemon drops the `seat_anchor` entry of any n
 Traces To: R-FLEET-030, R-FLEET-031, R-FLEET-051, R-FLEET-098, R-FLEET-146
 
 A captain's policy entry may set `captains[].quartermaster` and `captains[].quartermaster_inbox` for resource requests, and `captains[].admiral` and `captains[].admiral_inbox` for priority and missed-outcome escalation.
+`captains[].admiral` is the admiral's agent name and `captains[].admiral_inbox` the path of its inbox, and both are optional: when either is unset, the no-idle ladder skips the admiral rung for the operator rung.
 Each name matches `[a-z][a-z0-9_-]{0,31}`; each inbox is an absolute path.
 The policy requires each name and inbox together or neither, and `fleet-monitor-policy set` writes a pair in one call.
 A partial pair is refused without changing the file, with an error naming both keys and the corrected command.
@@ -1320,6 +1343,11 @@ The daemon's state writes go through the daemon's writer with the same steps.
 No fleet code writes either file any other way.
 
 A board that fails to parse raises one operator card per episode, keyed `board-unparsable:<captain>`, and ends the episode with a recovery note when the board parses again.
+The episode is stored in the `board_unparsable` group of the `episodes` map, keyed by the captain's name.
+The card's question names the captain and says the board does not parse and the daemon is using the last good copy.
+Its options are A `Inspect it` (recommended: open the captain's board file and fix the part that does not parse) and B `Leave it` (the daemon keeps using the last good copy).
+The question also states what happens with no answer: the daemon keeps checking the board each tick and closes the card itself when the board parses.
+That statement is card wording, not a stored default, because R-STATE-050 removes the `silent_default` field.
 While it does not parse, the daemon keeps using the last good copy, kept in the state directory above, and every wake it writes carries the warning `degraded: board unparsable, using last good copy`.
 When there is no last good copy, the captain's tick is logged as a skip with the reason `board-unparsable`, and the card is still raised, so a bad board is never silently skipped.
 
