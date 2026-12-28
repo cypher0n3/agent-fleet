@@ -106,7 +106,7 @@ class DayLineTests(BudgetCase):
     def test_the_mark_is_the_target_at_or_past_the_aim(self):
         found = self.line(due="start+1h")
         self.assertEqual(found.mark_at(START), found.target)
-        empty = lines.DayLine(START, START + HOUR, START + HOUR, 0.0, 5.0, False, lines.Quiet(("00:00", "23:59")),
+        empty = lines.DayLine((START, START + HOUR), START + HOUR, 0.0, 5.0, False, lines.Quiet(("00:00", "23:59")),
                               False)
         self.assertEqual(empty.mark_at(START), 5.0)
 
@@ -132,8 +132,8 @@ class ProjectionTests(unittest.TestCase):
 
     def project(self, recent, used=40.0, step=1.0, limit=100):
         """Project at START with the day's lines D=50 and T=100."""
-        ends = (START + 14 * HOUR, START + 100 * HOUR)
-        return lines.projection(recent, used, START, step, ends, (50.0, 100.0), START.replace(hour=0), limit)
+        frame = (START.replace(hour=0), START + 14 * HOUR, START + 100 * HOUR)
+        return lines.projection(recent, used, START, step, frame, (50.0, 100.0), limit)
 
     def test_the_baseline_three_hours_back(self):
         recent = [lines.Sample(START - 4 * HOUR, 30.0), lines.Sample(START - 5 * HOUR, 20.0)]
@@ -157,7 +157,7 @@ class ProjectionTests(unittest.TestCase):
         near = self.project([lines.Sample(START - 4 * HOUR, 40.0)], step=1)
         self.assertEqual(near["verdict"], "projected_miss")
         holds = lines.projection([lines.Sample(START - 4 * HOUR, 36.0)], 40.0, START, 1.0,
-                                 (START + 14 * HOUR, START + 100 * HOUR), (55.0, 100.0), START.replace(hour=0))
+                                 (START.replace(hour=0), START + 14 * HOUR, START + 100 * HOUR), (55.0, 100.0))
         self.assertEqual(holds["verdict"], "on_track")
 
     def test_the_earliest_reading_of_the_day_is_the_baseline_when_none_is_old_enough(self):

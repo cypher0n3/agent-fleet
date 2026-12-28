@@ -57,10 +57,11 @@ class CheckTests(unittest.TestCase):
 class AuthorizeTests(BudgetCase):
     """Who may set a command."""
 
-    def authorize(self, command, env=None, seats=None, allowed=ALLOWED):
+    def authorize(self, command, env=None, seats=None, allowed="listed"):
         """Authorize a caller."""
         live = (lambda: seats) if seats is not None else None
-        return allowlist.authorize({**self.env, **(env or {})}, ROLES, live, command, POOLS, allowed)
+        return allowlist.authorize({**self.env, **(env or {})}, ROLES, live, command, POOLS,
+                                   ALLOWED if allowed == "listed" else allowed)
 
     def test_the_operator_may_set_any_command(self):
         self.assertEqual(self.authorize(["anything", "--at", "all"])["role"], "operator")

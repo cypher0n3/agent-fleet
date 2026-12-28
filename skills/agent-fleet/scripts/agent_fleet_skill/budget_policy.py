@@ -162,10 +162,8 @@ class Tuning:
     jump_points: float = 5
     restop_points: float = 0.5
     meter_down_reads: int = 3
-    amount_alert_percents: tuple[float, ...] = (50, 90)
     reset_near_points: float = 5
     reset_expiry_days: float = 3
-    quiet_days: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -177,6 +175,8 @@ class Budget:
     small_adjustment_max_percent: int
     quiet_hours: tuple[str, str] | None
     tuning: Tuning = Tuning()
+    quiet_days: tuple[str, ...] = ()
+    amount_alert_percents: tuple[float, ...] = (50, 90)
 
     def pool(self, name: str) -> Pool:
         """Return the declared pool, or raise `pool_unknown` listing the declared names."""
@@ -261,16 +261,15 @@ def parse(budget: Mapping, kind_timeouts: Mapping[str, int] | None = None) -> Bu
             raise _invalid(f"spills_to {node['spills_to']!r} is not a declared amount pool", node["name"])
     quiet = budget.get("quiet_hours")
     return Budget(pools, budget.get("over_pace_percent", 5), budget.get("small_adjustment_max_percent", 2),
-                  (quiet["start"], quiet["end"]) if quiet else None, _tuning(budget))
+                  (quiet["start"], quiet["end"]) if quiet else None, _tuning(budget),
+                  tuple(budget.get("quiet_days", ())), tuple(budget.get("amount_alert_percents", (50, 90))))
 
 
 def _tuning(budget: Mapping) -> Tuning:
-    base = Tuning()
     names = ("behind_pace_percent", "breach_margin_points", "jump_points", "restop_points", "meter_down_reads",
              "reset_near_points", "reset_expiry_days")
     values = {name: budget[name] for name in names if name in budget}
-    shares = tuple(budget.get("amount_alert_percents", base.amount_alert_percents))
-    return Tuning(**values, amount_alert_percents=shares, quiet_days=tuple(budget.get("quiet_days", ())))
+    return Tuning(**values)
 
 
 def effective_allowance(pool: Pool, override: Mapping | None) -> Allowance | None:

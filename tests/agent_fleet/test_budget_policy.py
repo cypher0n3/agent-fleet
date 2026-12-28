@@ -58,6 +58,7 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(one.allowed_models, (("a", ("low",)), ("b", None)))
         self.assertEqual(one.allowance.cheap_models[0].effort, "low")
         self.assertEqual((found.over_pace_percent, found.quiet_hours), (7, ("22:00", "06:00")))
+        self.assertEqual((found.quiet_days, found.tuning.jump_points), (("2026-12-25",), 3))
 
     def test_the_meter_timeout_default_is_the_one_kinds_own_else_ten(self):
         kinds = {"grok": 70}

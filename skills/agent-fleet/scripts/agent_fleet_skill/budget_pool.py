@@ -77,7 +77,7 @@ def _paced(pool: Pool, inputs: Inputs, now: datetime, used: float, window: tuple
     record = budget_records.effective_target(inputs.records, pool, inputs.fleet, now)[1]
     start, resets = time_forms.parse(window[0]), time_forms.parse(window[1])
     aim = budget_lines.aim_time(None if record is None else record.get("due"), start, resets)
-    quiet = budget_lines.Quiet(inputs.budget.quiet_hours, inputs.budget.tuning.quiet_days)
+    quiet = budget_lines.Quiet(inputs.budget.quiet_hours, inputs.budget.quiet_days)
     day = _day_target(inputs.records, pool.name, inputs.fleet, now)
     line = budget_lines.day_line(target, now, (start, resets), _day_start(stored), aim, quiet, day)
     mark = line.mark_at(now)
@@ -89,7 +89,7 @@ def _paced(pool: Pool, inputs: Inputs, now: datetime, used: float, window: tuple
     if line.late_start:
         entry["late_start"] = True
     entry.update(budget_lines.projection(_samples(stored), used, now, pool.meter.step,
-                                         (line.end, resets), (line.target, target), line.begin, limit))
+                                         (line.begin, line.end, resets), (line.target, target), limit))
     return line, entry
 
 

@@ -85,14 +85,23 @@ class DayStart:
 class DayLine:
     """One day's line: the day's start value S, target D, bounds B, E, and the aim P, and how it was reached."""
 
-    begin: datetime
-    end: datetime
+    span: tuple[datetime, datetime]
     aim: datetime
     start_value: float
     target: float
     late_start: bool
     quiet: Quiet
     plain: bool
+
+    @property
+    def begin(self) -> datetime:
+        """The start of the day or of the window, whichever is later."""
+        return self.span[0]
+
+    @property
+    def end(self) -> datetime:
+        """The end of the day or of the window, whichever is earlier."""
+        return self.span[1]
 
     def mark_at(self, now: datetime) -> float:
         """Return the usage the pool should have reached by `now`, limited to the day's target."""
@@ -131,7 +140,7 @@ def day_line(target: float, now: datetime, window: tuple[datetime, datetime], fi
         goal = target
     else:
         goal = value + (target - value) * waking_hours(begin, min(end, aim), quiet, plain) / whole
-    return DayLine(begin, end, aim, value, goal if day_target is None else day_target, late, quiet, plain)
+    return DayLine((begin, end), aim, value, goal if day_target is None else day_target, late, quiet, plain)
 
 
 def pace_word(used: float, mark: float) -> str:
@@ -168,18 +177,20 @@ def _baseline(recent: list[Sample], now: datetime, day_begin: datetime) -> Sampl
     old = [item for item in recent if item.read_at <= ago]
     if old:
         return max(old, key=lambda item: item.read_at)
-    today = [item for item in recent if item.read_at >= day_begin and item.read_at < now]
+    today = [item for item in recent if day_begin <= item.read_at < now]
     return min(today, key=lambda item: item.read_at, default=None)
 
 
-def projection(recent: list[Sample], used: float, now: datetime, step: float, ends: tuple[datetime, datetime],
-               lines: tuple[float, float], day_begin: datetime, limit: float = 100) -> dict:
+def projection(recent: list[Sample], used: float, now: datetime, step: float,
+               frame: tuple[datetime, datetime, datetime], lines: tuple[float, float], limit: float = 100) -> dict:
     """Return the usage range at the day's end and at `resets_at`, from the rate over the last three hours.
 
-    `ends` is E and `resets_at`, `lines` is D and T, and `limit` is where the pool is exhausted (100, or the cap).
+    `frame` is the day's start, E, and `resets_at`, `lines` is D and T, and `limit` is where the pool is
+    exhausted (100, or the cap).
     A baseline under three hours long states `baseline_hours`, and one under one hour gives
     `projection: unknown`.
     """
+    day_begin, *ends = frame
     base = _baseline(recent, now, day_begin)
     hours = 0.0 if base is None else (now - base.read_at).total_seconds() / 3600
     if base is None or hours < 1:
