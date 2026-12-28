@@ -1,0 +1,80 @@
+schema: 1
+kind: agent-fleet-todo
+meta:
+  title: Project Task Tracking
+  created: "2026-12-27T09:00:00-05:00"
+  updated: "2026-12-27T15:04:05-05:00"
+config:
+  ref_types:
+    - saga
+  trackers:
+    work:
+      type: github
+      url: "https://git.example.com/{repo}/issues/{number}"
+todos:
+  - id: write-tests
+    title: Write unit tests
+    status: in_progress
+    status_history:
+      - status: pending
+        at: "2026-12-27T09:00:00-05:00"
+        actor:
+          name: captain
+          fleet: demo
+          type: captain
+      - status: in_progress
+        at: "2026-12-27T15:00:00-05:00"
+        actor:
+          name: builder1
+          fleet: demo
+          type: coder
+    priority: high
+    assignee:
+      name: builder1
+      fleet: demo
+      type: coder
+    claim:
+      by:
+        name: builder1
+        fleet: demo
+        type: coder
+      at: "2026-12-27T15:00:00-05:00"
+    depends_on:
+      - design
+    tags:
+      - pool
+    refs:
+      - type: issue
+        tracker: work
+        id: example/repo#80
+    created: "2026-12-27T09:00:00-05:00"
+    subtasks:
+      - id: cover-edges
+        title: Cover the edge cases
+        status: pending
+        status_history:
+          - status: pending
+            at: "2026-12-27T09:05:00-05:00"
+            actor:
+              name: captain
+              fleet: demo
+              type: captain
+        created: "2026-12-27T09:05:00-05:00"
+  - id: design
+    title: Design the schema
+    status: done
+    status_history:
+      - status: pending
+        at: "2026-12-26T09:00:00-05:00"
+        actor:
+          name: captain
+          fleet: demo
+          type: captain
+      - status: done
+        at: "2026-12-26T17:00:00-05:00"
+        actor:
+          name: captain
+          fleet: demo
+          type: captain
+    due: "2026-12-31"
+    created: "2026-12-26T09:00:00-05:00"
