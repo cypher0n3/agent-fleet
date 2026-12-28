@@ -253,7 +253,7 @@ class RepairTest(StoreCase):
     def test_key_order(self) -> None:
         text = self.edit(("  - id: 1\n    type: done\n", "  - type: done  # by hand\n    id: 1\n"))
         self.store.locate(Citation(Day(MONDAY), 1))
-        moved = {"code": "repaired", "switch": "$.entries[0]", "file": str(self.path),
+        moved = {"code": "repaired", "switch": "$.entries[0]", "step": "key_order", "file": str(self.path),
                  "what": "put the keys in the schema's order"}
         self.assertEqual(self.store.notes, [moved])
         self.assertEqual(self.path.read_text(encoding="utf-8"), text)
