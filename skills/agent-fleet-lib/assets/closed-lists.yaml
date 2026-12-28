@@ -64,6 +64,7 @@ note_codes:
   - output_not_saved
   - repaired
   - saved_original
+  - skipped_locked
   - source_ignored
   - would_create
 

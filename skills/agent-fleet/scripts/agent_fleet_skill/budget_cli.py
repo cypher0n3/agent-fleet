@@ -19,13 +19,14 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import TextIO
 
-from agent_fleet_lib import fleet_config, records, time_forms, tolerant_cli
+from agent_fleet_lib import fleet_config, locked_file, records, time_forms, tolerant_cli
 from agent_fleet_lib.errors import FleetError, UsageError, remedy
 from agent_fleet_lib.input_repair import CommandSpec, Field
 from agent_fleet_lib.tolerant_cli import Cli, Command
 
-from . import (budget_policy, budget_pool, budget_records, budget_watch, budget_windows, cli_run, event_audit,
-               grant_state, meter, state_paths)
+from . import (budget_policy, budget_pool, budget_records, budget_report, budget_tick, budget_watch,
+               budget_windows, cli_run, event_audit, grant_state, meter, state_paths, watch_alerts, watch_crew,
+               watch_outside)
 from .owned_state import StateAccess
 
 COMMON = ("fleet", "dry_run")
@@ -38,6 +39,9 @@ TABLE = {
     "end": ("End one active record by its ID, or by POOL TYPE", "id type source source_date", "", "", "id type"),
     "list": ("List the active records, or every record with --all", "", "all", "", ""),
     "window": ("Print a pool's window", "pool", "", "", "pool"),
+    "check-in": ("Print the budget result and write the pace file", "", "", "", ""),
+    "watch": ("Run one tick of the budget watch", "", "", "", ""),
+    "hints": ("Print the cost hints of a pool", "pool", "", "", "pool"),
 }
 SYNONYMS = {"list": {"full": "all"}}
 _DURATION = re.compile(r"(\d+(?:\.\d+)?)([smhdw])")
@@ -45,7 +49,7 @@ _UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}
 Audit = Callable[[str, dict], None]
 
 
-REQUIRED = {"add": ("type", "pool"), "window": ("pool",), "end": ("id",)}
+REQUIRED = {"add": ("type", "pool"), "window": ("pool",), "end": ("id",), "hints": ("pool",)}
 
 
 def _command(name: str) -> Command:
@@ -71,6 +75,8 @@ class Seams:
     state: Callable[[Mapping[str, str], str], StateAccess] | None = None
     run: meter.Run = meter.run_command
     kind_timeouts: Mapping[str, int] = field(default_factory=dict)
+    roster: Callable[[str], list[watch_crew.Seat]] | None = None
+    send: Callable[[str, str], str] | None = None
 
 
 @dataclass
@@ -99,6 +105,8 @@ class Loaded:
     fleet: str
     budget: budget_policy.Budget
     roles: budget_records.Roles
+    operator_inbox: str | None = None
+    urgent_push: tuple[str, ...] = ()
 
 
 def load_policy(arguments: dict, process: Process) -> Loaded:
@@ -109,7 +117,10 @@ def load_policy(arguments: dict, process: Process) -> Loaded:
     folder = fleet_config.config_folder(process.environ)
     budget, body = budget_policy.load(budget_policy.policy_path(folder, str(fleet)), process.seams.kind_timeouts)
     names = {role: (body.get(role) or {}).get("name") for role in ("quartermaster", "admiral")}
-    return Loaded(str(fleet), budget, budget_records.Roles(str(fleet), names["quartermaster"], names["admiral"]))
+    roles = budget_records.Roles(str(fleet), names["quartermaster"], names["admiral"])
+    holder = (body.get("quartermaster") if names["quartermaster"] else body.get("admiral")) or {}
+    inbox = (body.get("quartermaster") or {}).get("operator_inbox") or body.get("operator_inbox")
+    return Loaded(str(fleet), budget, roles, inbox, tuple(holder.get("urgent_push") or ()))
 
 
 def when(text: str, now: datetime, switch: str) -> datetime:
@@ -335,9 +346,67 @@ def _window(arguments: dict, loaded: Loaded, process: Process) -> dict:
     return budget_windows.window_object(pool.name, reading, pool.window_hours)
 
 
+def _outside(loaded: Loaded, process: Process) -> budget_tick.Outside:
+    seams = process.seams
+    return budget_tick.Outside(
+        audit_of(process, loaded.fleet), state_access(process, loaded.fleet), seams.roster or budget_tick.no_seats,
+        seams.send or budget_tick.not_sent, watch_outside.file_inbox(loaded.operator_inbox) or budget_tick.no_inbox,
+        watch_outside.command_push(loaded.urgent_push, seams.run), seams.run)
+
+
+def _tick(arguments: dict, loaded: Loaded, process: Process) -> dict:
+    now, dry = process.clock(), bool(arguments.get("dry_run"))
+    outside = _outside(loaded, process)
+    found = budget_records.load(budget_records.store_path(process.environ))
+    setting = watch_alerts.Setting(loaded.budget, loaded.roles, found, outside.roster(loaded.fleet), loaded.fleet)
+    results = budget_tick.run_all(budget_tick.Run(now, setting, outside, dry), budget_watch.path(process.environ))
+    pools = [item.entry for item in results]
+    document: dict = {"generated_at": time_forms.format_instant(now), "alerts": [a for r in results for a in r.alerts]}
+    counts = {"pools": len(pools), "alerts": len(document["alerts"])}
+    document.update(pools=pools, summary={"text": f"{counts['pools']} pools, {counts['alerts']} alerts",
+                                          "counts": counts})
+    if dry:
+        document["dry_run"] = True
+    if any(item["status"] in ("stale", "unknown", "error") for item in pools):
+        document["exit"] = "general_error"
+    return document
+
+
+def _watch(arguments: dict, loaded: Loaded, process: Process, notes: list[dict]) -> dict:
+    """Run one tick under `budget-watch.lock`, which it does not wait for."""
+    file = budget_watch.path(process.environ)
+    file.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with locked_file.locked(file.with_name("budget-watch"), timeout=0):
+            return _tick(arguments, loaded, process)
+    except FleetError as error:
+        if error.code != "lock_timeout":
+            raise
+    notes.append(records.note("skipped_locked"))
+    return {"summary": {"text": "another watch tick holds the lock", "counts": {"pools": 0, "alerts": 0}}}
+
+
+def _check_in(loaded: Loaded, process: Process) -> dict:
+    return budget_report.check_in(loaded.budget, loaded.fleet, process.environ, state_access(process, loaded.fleet),
+                                  process.clock())
+
+
+def _hints(arguments: dict, loaded: Loaded, process: Process) -> dict:
+    pool = loaded.budget.pool(str(arguments["pool"]))
+    stored = state_access(process, loaded.fleet).read().get("notional", {}).get(pool.name, {})
+    found = budget_records.load(budget_records.store_path(process.environ))
+    return budget_report.hints(pool, found, stored, loaded.fleet, process.clock())
+
+
 def _handle(operation: tolerant_cli.Parsed, process: Process, notes: list[dict]) -> dict:
     arguments = operation.arguments
     loaded = load_policy(arguments, process)
+    if operation.command == "check-in":
+        return _check_in(loaded, process)
+    if operation.command == "watch":
+        return _watch(arguments, loaded, process, notes)
+    if operation.command == "hints":
+        return _hints(arguments, loaded, process)
     if operation.command == "add":
         return _add(arguments, loaded, process, notes)
     if operation.command == "end":
