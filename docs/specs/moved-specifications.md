@@ -4,7 +4,8 @@
 
 These sections are not carried into this repository.
 Each came from a carried specification, and its text is kept here word for word for the repository that takes it.
-The host skills collection takes the skills sync sections (R-PKG-010), and the `agent-fleet-migrate` skill takes the old-path and alias sections (R-MIG-001, R-MIG-002).
+The host skills collection takes the skills sync sections (R-PKG-010), and the `agent-fleet-migrate` skill takes the old-path and alias sections (R-MIG-001, R-MIG-002), which include the launchd unit mover, its `fleet_unit_move.py` helper, and the move record `.<fleet>.unit-move.json`.
+The helper's command line and the record's fields are for that skill to fix, and no script of this repository is one of them.
 The [moved requirements](../requirements/moved-requirements.md) are the matching requirements.
 Nothing here is a specification of this repository.
 

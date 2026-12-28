@@ -34,7 +34,7 @@ Traces To: R-KEEP-003
 - The matcher takes `-e PATTERN` repeated, `-F`, `-i`, `-s`, `-S`, `-w`, `-x`, `-v`, and `-U`, with smart case as the default, and `list --search` of the decision log, work log, and task tools uses the same matcher.
 - The sources are the decision logs, work logs, task boards, and inboxes of the current fleet, a named fleet with `--fleet`, or every fleet with `--all-fleets`.
 - The ranking is the best tier, then the score of the match count plus 2 for an open item, then the newest date, then the fleet, source, file, and id.
-- Every hit holds its whole card, and `--limit` reports `omitted` when it cuts hits.
+- Every hit holds its whole card, and `--limit` reports `left_out` when it cuts hits.
   Output over 200 lines is saved and announced by a record, as [Lists, Summaries, and Saved Output](output-contracts.md#lists-summaries-and-saved-output) says.
 
 An item counts as open through the one open function of its tool: the decision card's, the task's, and an unread message.

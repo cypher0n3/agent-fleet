@@ -28,7 +28,7 @@ The top-level keys are these.
 - `seats`: a map from `name@fleet` to the seat record below.
   Owner: `seat_watch.py`, except the seat record's `session`, which `fleet_agents.py` owns because the launch and relaunch commands write it, and which it may create as a record holding only `state: unknown` and `session` when no seat record exists yet, because a launch or a relaunch can come before `seat_watch.py` has seen the seat, and the fields `output_hash`, `since`, `pane`, and `watch`, which `fleet_monitor.py` owns because the daemon's stall hash and watch counter write them.
 - `seat_anchor`: a map from an agent's name to its anchor, a record of `server_instance`, `pane_id`, `terminal_id`, `tui`, `cwd`, and `session`, the seat's identity for restoring its name, and an optional `unrestored` string holding the cause while the name is reported as not restored.
-  Owner: `fleet_monitor.py`, which alone creates, refreshes, and drops the entries, because the anchor belongs to the daemon's lookup; no seat record holds it, and the seat's owner, `seat_watch.py`, never writes it.
+  Owner: `fleet_monitor.py`, which alone creates, refreshes, and drops the entries, because the anchor belongs to the daemon's lookup and no seat record holds it.
 - `captains`: a map from a captain's name to the captain record below.
   Owner: `fleet_monitor.py`.
 - `checks`: the no-idle checks, a map from `<scope>:<subject>` to the check record of [Captain No-Idle Check](state-machines-agent-fleet.md#captain-no-idle-check).

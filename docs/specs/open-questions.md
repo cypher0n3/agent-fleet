@@ -84,6 +84,8 @@ These choices fill a gap that the requirements leave, and each can change withou
     `ruling` is an optional key of the backend events, and `set_by` and `set_at` of a backend are present only once its status has changed.
     With no role holder only the operator changes the registry, with an `event_not_logged` warning.
     `gates.min_other_agents_working` has minimum 0, the hygiene worktree count includes the main worktree, and the hygiene result file has kind `agent-fleet-hygiene`.
+41. The search output reports cut hits as `left_out`, the field of the shared `cap` helper, in place of `omitted`.
+42. A sole captain with no `worker_workspace_id` is watched in its own `workspace_id`, and the seat watcher's service log has an `error` event for a failed list edit or event write.
 
 ## Carried Material
 
@@ -123,6 +125,7 @@ These scripts are missing from every branch.
 - `fleet_backends.py`: [Backend Capacity](backend-capacity.md).
 - `fleet_meta.py` and `repo_hygiene.py`: [Meta Repositories](meta-repos.md).
 - `fleet_search.py`: [Fleet Search](fleet-search.md).
-- `skills_sync.py` and `fleet_unit_move.py`: [Moved Specifications](moved-specifications.md).
+- `skills_sync.py` and `fleet_unit_move.py` are not scripts of this repository.
+  The host skills collection takes the skills sync (R-PKG-010), and the `agent-fleet-migrate` skill takes the old-path move and its helper (R-MIG-001), as [Moved Specifications](moved-specifications.md) keeps their text.
 
 The scripts of the other skills, `herdr_send.py`, `todos.py`, `decision_log.py`, `work_log.py`, and `refresh_timezone_codes.py`, belong to their own skills and branches and are not in this list.

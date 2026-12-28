@@ -86,13 +86,13 @@ A hit's rank is, in order: its best tier, the lowest of the tiers of its matchin
 An item chosen by `-v` has no tier or matches, so it ranks after every matching hit.
 
 The output is one YAML mapping.
-`problems`, when there are any, comes first, then `fleets`, `sources`, `patterns`, `hits`, and `omitted` when `--limit` cut hits.
+`problems`, when there are any, comes first, then `fleets`, `sources`, `patterns`, `hits`, and `left_out` when `--limit` cut hits.
 
 - Each hit, or each of the first `--limit` hits, holds `fleet`, `source`, `file`, `id`, `matches`, `matched_in`, `matched_lines`, and `card`, with `parent` for a subtask and `inbox` for a message.
   `card` is the stored item: the decision card, the entry, the task without its subtasks, or the message listing with its `text`.
   A matched line reads `FIELD:N: TEXT`, and a context line, shown with `-C N`, reads `FIELD:N- TEXT`.
 - `--limit` has no default.
-  When it cuts hits, `omitted` is the number left out, and the summary line says so; without a cut there is no `omitted`.
+  When it cuts hits, `left_out` is the number left out, as `cap` of [Agent-Friendly Output](cli-tolerance.md#agent-friendly-output) reports it, and the summary line says so; without a cut there is no `left_out`.
 - `-l` prints `hits` as `source:id` strings in rank order, each led by `FLEET/` when more than one fleet was searched, and `-c` prints `counts`, the number of hits of each searched source.
   Neither is cut by `--limit`; they cannot be combined.
 - A summary line ends the output as [Agent-Friendly Output](cli-tolerance.md#agent-friendly-output) orders, and output of more than 200 lines is saved to a file and its path printed, as that section says.
