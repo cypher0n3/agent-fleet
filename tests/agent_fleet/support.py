@@ -58,10 +58,10 @@ def with_block(block, text=CONFIG):
 class FakeHerdr:
     """A stand-in for the live herdr seam: a real one needs a server, so a test says what herdr answers."""
 
-    def __init__(self, rows=(), prompt=True, ready=True, sent="sent", check="ready", offline=True, renamed="renamed"):
+    def __init__(self, rows=(), **says):
         self.rows, self.calls = list(rows), []
-        self.says = {"prompt": prompt, "ready": ready, "sent": sent, "check": check, "offline": offline,
-                     "renamed": renamed}
+        self.says = {"prompt": True, "ready": True, "sent": "sent", "check": "ready", "offline": True,
+                     "renamed": "renamed", "home": True, **says}
 
     def agents(self):
         """Return the rows herdr lists."""
@@ -72,9 +72,16 @@ class FakeHerdr:
         self.calls.append(("at_prompt", pane))
         return self.says["prompt"]
 
+    def enter_home(self, pane, home):
+        """Record the move into the home and return whether the pane's folder is now the home."""
+        self.calls.append(("enter_home", pane, str(home)))
+        return self.says["home"]
+
     def start(self, name, tui, pane, args, timeout_ms):
         """Record the start and return whether the agent got ready."""
         self.calls.append(("start", name, tui, pane, args, timeout_ms))
+        if self.says.get("start_error"):
+            raise self.says["start_error"]
         return self.says["ready"]
 
     def send(self, name, text, external, *, exit_line=False, again=True):
@@ -82,19 +89,32 @@ class FakeHerdr:
         self.calls.append(("send", name, text, external, *((exit_line, again) if exit_line else ())))
         return self.says["sent"]
 
-    def ready_to_exit(self, name):
-        """Record the check and return what it found."""
-        self.calls.append(("ready_to_exit", name))
+    def ready_to_exit(self, name, wait=0):
+        """Record the check, with its wait when it has one, and return what it found."""
+        self.calls.append(("ready_to_exit", name, *((wait,) if wait else ())))
         return self.says["check"]
+
+    def screen(self, pane, source="recent-unwrapped"):
+        """Return the lines the test scripted for the pane, one list for each read, the last one repeated."""
+        self.calls.append(("screen", pane, source))
+        found = self.says.get("screen", [[]])
+        return list(found.pop(0) if len(found) > 1 else found[0])
+
+    def tab_create(self, workspace, home, label):
+        """Record the new tab and return its root pane and tab ids."""
+        self.calls.append(("tab_create", workspace, str(home), label))
+        return "w1:p9", "w1:t9"
 
     def rename(self, name):
         """Record the rename and return its result."""
         self.calls.append(("rename", name))
         return self.says["renamed"]
 
-    def offline(self, name, pane):
+    def offline(self, name, pane, watch=None):
         """Record the wait and return whether the pane went offline (a list answers one wait at a time)."""
         self.calls.append(("offline", name, pane))
+        if watch:
+            watch()
         gone = self.says["offline"]
         return gone.pop(0) if isinstance(gone, list) else gone
 

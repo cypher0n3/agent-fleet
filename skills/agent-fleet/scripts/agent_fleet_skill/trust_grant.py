@@ -1,7 +1,8 @@
 """The trust switch `--trust`: decide before anything starts, and write the TUI's own trust record when it is proven.
 
-Satisfies R-FLEET-241 to R-FLEET-243 and docs/specs/fleet-config.md#the-trust-switch. The decision runs before the
-exit or the start, in a dry run too, and a refusal leaves every record as it was. Built here: the `claude_json` form.
+Satisfies R-FLEET-241 to R-FLEET-243 and docs/specs/fleet-config.md#the-trust-switch. The decision, which reads the
+record as strict JSON, runs before the exit or the start, in a dry run too, and a refusal leaves every record as it
+was. Built here: the `claude_json` form.
 Every other form with a trust step is refused with a clear error, so the folder stays untrusted and the operator
 accepts the dialog once; a TUI whose step is `none` needs nothing, and one whose `start_args` carry a trust flag
 already has it on every start.
@@ -43,6 +44,7 @@ def decide(definition: dict, home: Path, environ: Mapping[str, str]) -> dict:
     if not trust_records.proves(definition, main, environ):
         raise _refuse(f"the main checkout {main} is not trusted in {record}", home, main_checkout=str(main),
                       record=found["record"])
+    trust_file.preview(record, str(home))
     return {**found, "action": "write", "main_checkout": str(main)}
 
 

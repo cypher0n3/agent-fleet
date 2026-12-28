@@ -68,6 +68,16 @@ def _replace(real: Path, text: str, content: str) -> bool:
         temporary.unlink(missing_ok=True)
 
 
+def preview(path: Path, home: str) -> None:
+    """Refuse, as the write would, when the record at `path` is not strict JSON of the expected shape."""
+    real = path.resolve()
+    try:
+        text = real.read_text(encoding="utf-8")
+    except OSError as error:
+        raise _refuse(real, f"the record cannot be read ({error})") from error
+    _changed(text, home, real)
+
+
 def grant_claude_json(path: Path, home: str) -> None:
     """Set `projects."<home>".hasTrustDialogAccepted` to true in the record at `path`."""
     real = path.resolve()

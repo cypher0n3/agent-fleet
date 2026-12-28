@@ -8,10 +8,12 @@ command line. A test replaces this class with a fake, because a live herdr needs
 from __future__ import annotations
 
 import importlib
+import shlex
 import subprocess
 import sys
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from pathlib import Path
 
 from agent_fleet_lib import yaml_subset
 from agent_fleet_lib.errors import FleetError
@@ -20,6 +22,9 @@ from agent_fleet_lib.skill_loader import require_skill
 NOT_READY = "agent_not_ready"
 EXIT_TRIES = 30
 EXIT_PAUSE = 1.0
+SCREEN_LINES = 200
+HOME_TRIES = 10
+HOME_PAUSE = 0.3
 
 
 class Live:
@@ -37,9 +42,34 @@ class Live:
 
     def at_prompt(self, pane: str) -> bool | None:
         """Return whether the pane is at a shell prompt (`shell_pid` equals `foreground_process_group_id`), or None."""
-        info = self.herdr.run(["pane", "process-info", "--pane", pane]).get("result", {})
+        info = self.info(pane)
         shell, foreground = info.get("shell_pid"), info.get("foreground_process_group_id")
         return None if shell is None or foreground is None else shell == foreground
+
+    def info(self, pane: str) -> dict:
+        """Return herdr's `process_info` of the pane (`shell_pid`, `foreground_process_group_id`, the processes)."""
+        found = self.herdr.run(["pane", "process-info", "--pane", pane]).get("result", {}).get("process_info")
+        return found if isinstance(found, dict) else {}
+
+    def _folder(self, pane: str) -> Path | None:
+        """Return the working folder of the pane's foreground process, resolved, or None when herdr gives none."""
+        info = self.info(pane)
+        group = info.get("foreground_process_group_id")
+        found = [item.get("cwd") for item in info.get("foreground_processes") or []
+                 if isinstance(item, dict) and item.get("pid") == group and item.get("cwd")]
+        return Path(str(found[0])).resolve() if found else None
+
+    def enter_home(self, pane: str, home: Path) -> bool:
+        """Make the pane's folder `home` (`herdr pane run PANE 'cd HOME'`), and return whether herdr then reports it."""
+        if self._folder(pane) == home.resolve():
+            return True
+        self.herdr.run(["pane", "run", pane, f"cd {shlex.quote(str(home))}"])
+        for attempt in range(HOME_TRIES):
+            if attempt:
+                time.sleep(HOME_PAUSE)
+            if self._folder(pane) == home.resolve():
+                return True
+        return False
 
     def start(self, name: str, tui: str, pane: str, args: list[str], timeout_ms: int) -> bool:
         """Start the agent; return True when it is ready, False for `agent_not_ready`, else raise the herdr error."""
@@ -69,9 +99,23 @@ class Live:
                    *(["--wait", "0", "--disable-working"] if exit_line else [])]
         return self._herdr_send(command + (["--external-caller", "--from", "fleet-agents"] if external else []))
 
-    def ready_to_exit(self, name: str) -> str:
-        """Return `ready` when the agent is idle or done, its input box is empty, and no dialog shows; else why not."""
-        return self._herdr_send(["check", name, "--wait", "0", "--disable-working"])
+    def ready_to_exit(self, name: str, wait: int = 0) -> str:
+        """Return `ready` when the agent is idle or done, its input box is empty, and no dialog shows; else why not.
+
+        `wait` seconds are given for a working agent to finish its turn; nothing interrupts it.
+        """
+        return self._herdr_send(["check", name, "--wait", str(wait), "--disable-working"])
+
+    def screen(self, pane: str, source: str = "recent-unwrapped") -> list[str]:
+        """Return the lines of the pane's terminal (`recent-unwrapped` by default, or `visible`)."""
+        return self.herdr.read_text(["pane", "read", pane, "--source", source, "--lines", str(SCREEN_LINES)]
+                                    ).splitlines()
+
+    def tab_create(self, workspace: str, home: Path, label: str) -> tuple[str, str]:
+        """Create a tab in the workspace whose shell starts in `home`; return its root pane id and its tab id."""
+        found = self.herdr.run(["tab", "create", "--workspace", workspace, "--cwd", str(home), "--label", label])
+        result = found.get("result", {})
+        return str(result["root_pane"]["pane_id"]), str(result["tab"]["tab_id"])
 
     def rename(self, name: str) -> str:
         """Name the agent with `herdr agent rename` (a TUI with no `naming`); return `renamed` or `failed`."""
@@ -81,11 +125,16 @@ class Live:
             return "failed"
         return "renamed"
 
-    def offline(self, name: str, pane: str) -> bool:
-        """Wait up to the exit-clear bound for the pane to be at a shell prompt and herdr to release the name."""
+    def offline(self, name: str, pane: str, watch: Callable[[], None] | None = None) -> bool:
+        """Wait up to the exit-clear bound for the pane to be at a shell prompt and herdr to release the name.
+
+        `watch` runs on every poll and may raise to stop the wait.
+        """
         for attempt in range(EXIT_TRIES):
             if attempt:
                 time.sleep(EXIT_PAUSE)
+            if watch:
+                watch()
             if self.at_prompt(pane) is True and not any(
                     str(row.get("name") or "").lower() == name.lower() for row in self.agents()):
                 return True

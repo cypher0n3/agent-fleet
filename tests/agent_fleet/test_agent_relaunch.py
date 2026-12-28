@@ -13,8 +13,8 @@ from agent_fleet_lib import time_forms, yaml_subset
 from .support import FakeHerdr, load
 from .test_agent_launch import LaunchCase
 
-state_paths, monitor_state, trust_grant, temp_agents = (load(name) for name in (
-    "state_paths", "monitor_state", "trust_grant", "temp_agents"))
+state_paths, monitor_state, trust_grant, temp_agents, tuis = (load(name) for name in (
+    "state_paths", "monitor_state", "trust_grant", "temp_agents", "tuis"))
 
 
 class RelaunchCase(LaunchCase):
@@ -67,7 +67,8 @@ class StopTests(RelaunchCase):
         self.assertEqual((result["outcome"], result["session"], result["pane"]), ("stopped", "S1", "w1:p1"))
         self.assertEqual(fake.calls, [("ready_to_exit", "ada"), ("send", "ada", "/quit", True, True, False),
                                       ("offline", "ada", "w1:p1")])
-        self.assertEqual([(item[1], item[2]) for item in self.events()], [("exit_sent", "pending"), ("stop", "ok")])
+        self.assertEqual([(item[1], item[2]) for item in self.events()],
+                         [("checked", "pending"), ("exit_sent", "pending"), ("stop", "ok")])
         self.assertEqual(self.stored(), {"state": "known", "id": "S1"})
 
     def test_a_dry_run_prints_the_command_and_changes_nothing(self):
@@ -115,17 +116,19 @@ class RelaunchTests(RelaunchCase):
         result = run.doc["result"]
         self.assertEqual((result["outcome"], result["session"], result["session_kind"]),
                          ("relaunched", "S1", "resumed"))
-        self.assertEqual([call[0] for call in fake.calls], ["ready_to_exit", "send", "offline", "start", "send"])
-        self.assertEqual(fake.calls[3][4], ["--fixed", "--resume", "S1", "--model", "big", "--x"])
+        self.assertEqual([call[0] for call in fake.calls],
+                         ["ready_to_exit", "send", "offline", "enter_home", "start", "send"])
+        self.assertEqual(fake.calls[3], ("enter_home", "w1:p1", str(self.home())))
+        self.assertEqual(fake.calls[4][4], ["--fixed", "--resume", "S1", "--model", "big", "--x"])
         self.assertEqual([(item[0], item[1]) for item in self.events()],
-                         [("agent_relaunch", "exit_sent"), ("agent_relaunch", "stop"), ("agent_relaunch", "checked"),
+                         [("agent_relaunch", "checked"), ("agent_relaunch", "exit_sent"), ("agent_relaunch", "stop"),
                           ("agent_relaunch", "start")])
 
     def test_clean_session_and_the_stored_record_choose_the_session(self):
         self.assertEqual(self.go("relaunch", "ada", "--clean")[0].doc["result"]["session"], None)
         run, fake = self.go("relaunch", "ada", "--session", "GIVEN")
         self.assertEqual(run.doc["result"]["session"], "GIVEN")
-        self.assertIn("GIVEN", fake.calls[3][4])
+        self.assertIn("GIVEN", next(call for call in fake.calls if call[0] == "start")[4])
         self.seat({"state": "known", "id": "STORED"})
         run, fake = self.go("relaunch", "ada", rows=[self.row(session=None)])
         self.assertEqual(run.doc["result"]["session"], "STORED")
@@ -156,6 +159,7 @@ class RelaunchTests(RelaunchCase):
         self.assertEqual(self.go("relaunch", "ada", "--clean", rows=[self.row(session=None)])[0].status, 0)
 
     def test_a_tui_with_no_trust_step_needs_no_record_check(self):
+        self.home("dee").mkdir()
         run, _ = self.go("relaunch", "dee", "--dry-run", rows=[self.row("dee")])
         self.assertEqual(run.doc["result"]["trust"], "trusted")
 
@@ -225,8 +229,8 @@ class TrustBeforeExitTests(RelaunchCase):
         projects = json.loads((self.dir / ".claude.json").read_text(encoding="utf-8"))["projects"]
         self.assertTrue(projects[str(self.home())]["hasTrustDialogAccepted"])
         log = yaml_subset.loads(state_paths.event_log_file(self.env, "demo").read_text(encoding="utf-8"))["events"]
-        self.assertEqual([item["event"] for item in log][:3], ["agent_relaunch", "agent_relaunch", "agent_trust"])
-        self.assertEqual(log[2]["data"]["home"], str(self.home()))
+        self.assertEqual([item["event"] for item in log][:3], ["agent_trust", "agent_relaunch", "agent_relaunch"])
+        self.assertEqual(log[0]["data"]["home"], str(self.home()))
 
     def test_an_unproven_switch_refuses_before_the_exit(self):
         self.distrust()
@@ -236,6 +240,238 @@ class TrustBeforeExitTests(RelaunchCase):
         self.assertEqual([call[0] for call in fake.calls], ["ready_to_exit"])
 
 
+class FailureTests(RelaunchCase):
+    """What a relaunch does when a step fails: nothing closes early, and the live session is kept."""
+
+    def test_an_unreadable_event_log_refuses_before_the_exit_is_sent(self):
+        path = state_paths.event_log_file(self.env, "demo")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("not: [valid", encoding="utf-8")
+        run, fake = self.go("relaunch", "ada")
+        self.assertNotEqual(run.status, 0)
+        self.assertEqual([call[0] for call in fake.calls], ["ready_to_exit"])
+        stop, fake = self.go("stop", "ada")
+        self.assertNotEqual(stop.status, 0)
+        self.assertEqual([call[0] for call in fake.calls], ["ready_to_exit"])
+
+    def test_the_pending_event_names_the_pane_and_comes_before_the_exit(self):
+        self.go("relaunch", "ada")
+        log = yaml_subset.loads(state_paths.event_log_file(self.env, "demo").read_text(encoding="utf-8"))["events"]
+        self.assertEqual((log[0]["event"], log[0]["data"]["step"], log[0]["data"]["outcome"], log[0]["data"]["pane"]),
+                         ("agent_relaunch", "checked", "pending", "w1:p1"))
+
+    def test_a_record_that_is_not_strict_json_refuses_the_trust_switch_before_anything_closes(self):
+        main = self.dir / "main"
+        text = '{"projects": {"%s": {"hasTrustDialogAccepted": true}}, "projects": {}}' % main
+        (self.dir / ".claude.json").write_text(text, encoding="utf-8")
+        with mock.patch.object(trust_grant.trust_repo, "main_checkout", return_value=main):
+            for argv in (("relaunch", "ada", "--trust"), ("relaunch", "ada", "--trust", "--dry-run")):
+                run, fake = self.go(*argv)
+                self.assertEqual((run.status, run.error["code"]), (10, "trust_refused"), argv)
+                self.assertEqual([call[0] for call in fake.calls], ["ready_to_exit"])
+        self.assertEqual(self.events(), [])
+        self.assertEqual((self.dir / ".claude.json").read_text(encoding="utf-8"), text)
+        (self.dir / ".claude.json").unlink()
+        with mock.patch.object(trust_grant.trust_repo, "main_checkout", return_value=main):
+            self.assertEqual(self.go("relaunch", "ada", "--trust", "--dry-run")[0].error["code"], "trust_refused")
+
+    def test_a_failed_start_keeps_the_live_session_and_lists_only_the_naming_command(self):
+        run, _ = self.go("relaunch", "ada", fake=FakeHerdr([self.row()], ready=False))
+        self.assertEqual((run.status, run.error["code"]), (14, "ready_timeout"))
+        self.assertEqual([item["argv"][0] for item in run.error["remaining"]], ["herdr_send.py"])
+        self.assertEqual(run.error["remedies"][0]["command"][:3], ["herdr_send.py", "prompt", "ada"])
+        self.assertEqual(run.error["session"], "S1")
+        self.assertEqual(self.stored(), {"state": "known", "id": "S1"})
+
+    def test_a_start_that_herdr_rejects_after_the_exit_carries_the_session_and_logs_the_failure(self):
+        error = load("agent_launch").FleetError("herdr_error", "no such pane")
+        run, _ = self.go("relaunch", "ada", fake=FakeHerdr([self.row()], start_error=error))
+        self.assertEqual((run.status, run.error["code"], run.error["session"]), (1, "herdr_error", "S1"))
+        self.assertEqual(run.error["remaining"][0]["argv"][0], "herdr_send.py")
+        self.assertEqual(self.events()[-1], ("agent_relaunch", "start", "failed"))
+        self.assertEqual(self.stored(), {"state": "known", "id": "S1"})
+
+    def test_an_exit_that_never_clears_prints_the_start_commands_with_the_session(self):
+        run, _ = self.go("relaunch", "ada", fake=FakeHerdr([self.row()], offline=False))
+        self.assertEqual(run.error["code"], "ready_timeout")
+        self.assertEqual(run.error["session"], "S1")
+        start = run.error["remaining"][0]["argv"]
+        self.assertEqual(start[:3], ["herdr", "agent", "start"])
+        self.assertEqual(start[start.index("--resume") + 1], "S1")
+        self.assertEqual(self.stored(), {"state": "known", "id": "S1"})
+
+
+class QuitLineTests(RelaunchCase):
+    """A TUI whose exit prints its session (`quit_line`), the prompt an exit opens (`exit_prompt`), and `--wait`."""
+
+    OLD = ["old output"]
+    ECHO = "herdr agent start hal --kind quitter --pane w1:p1 --timeout 60000"
+    RESUME = ECHO + " -- --resume ID1"
+
+    def setUp(self):
+        super().setUp()
+        for name in ("hal", "ivy"):
+            self.home(name).mkdir()
+
+    def screens(self, *later, **says):
+        """Return a fake herdr with `hal` up and these screen reads: the first two show the old output."""
+        row = self.row("hal", session=says.pop("session", None), **says)
+        return FakeHerdr([row], screen=[self.OLD, self.OLD, *later])
+
+    def test_the_session_is_read_from_the_lines_the_exit_added_and_resumed(self):
+        run, fake = self.go("relaunch", "hal", fake=self.screens([*self.OLD, self.ECHO, "resume QID"]))
+        self.assertEqual(run.status, 0, run.out)
+        result = run.doc["result"]
+        self.assertEqual((result["session"], result["session_kind"]), ("QID", "resumed"))
+        start = next(call for call in fake.calls if call[0] == "start")
+        self.assertEqual(start[4], ["--resume", "QID"])
+        self.assertEqual(result["commands"][0]["argv"][0], "herdr_send.py")
+        self.assertEqual(result["commands"][1]["argv"][:3], ["herdr", "agent", "start"])
+        self.assertIn("QID", result["commands"][1]["argv"])
+        self.assertEqual(monitor_state.load(state_paths.state_file(self.env, "demo"))["seats"]["hal@demo"]["session"],
+                         {"state": "known", "id": "QID"})
+
+    def test_a_refused_exit_clears_the_pending_session_it_set(self):
+        row = self.row("hal", session=None)
+        run, _ = self.go("relaunch", "hal", fake=FakeHerdr([row], sent="refused", screen=[self.OLD]))
+        self.assertEqual(run.error["code"], "exit_failed")
+        self.assertEqual(self.stored_of("hal"), {"state": "unknown", "id": None})
+        self.seat_of("hal", {"state": "known", "id": "ID9"})
+        self.assertEqual(self.go("relaunch", "hal", fake=FakeHerdr([row], sent="refused"))[0].error["code"],
+                         "exit_failed")
+        self.assertEqual(self.stored_of("hal"), {"state": "known", "id": "ID9"})
+
+    def seat_of(self, name, session):
+        """Write a seat record of `name` with this session record."""
+        path = state_paths.state_file(self.env, "demo")
+        at = time_forms.format_instant(self.now)
+
+        def create(body):
+            body["seats"].setdefault(f"{name}@demo", {"state": "ready"})
+
+        def record(body):
+            body["seats"][f"{name}@demo"]["session"] = session
+
+        monitor_state.update(path, "seat_watch", create, at)
+        monitor_state.update(path, "fleet_agents", record, at)
+
+    def test_the_session_the_exit_printed_is_known_before_the_start_so_a_timeout_leaves_it(self):
+        fake = FakeHerdr([self.row("hal", session=None)], ready=False,
+                         screen=[self.OLD, self.OLD, [self.ECHO, "resume QID"]])
+        run, _ = self.go("relaunch", "hal", fake=fake)
+        self.assertEqual(run.error["code"], "ready_timeout")
+        self.assertEqual(self.stored_of("hal"), {"state": "known", "id": "QID"})
+
+    def test_a_dry_run_shows_the_session_as_from_the_exit_line(self):
+        run, _ = self.go("relaunch", "hal", "--dry-run", fake=self.screens())
+        self.assertEqual(run.doc["result"]["session"], "from the exit line")
+
+    def test_an_exit_with_no_session_line_starts_clean_and_the_note_names_the_pane_and_its_last_lines(self):
+        run, _ = self.go("relaunch", "hal", fake=self.screens([*self.OLD, self.ECHO, "bye"]))
+        result = run.doc["result"]
+        self.assertEqual((result["session"], result["session_kind"]), (None, "clean"))
+        self.assertEqual((run.notes[0]["code"], run.notes[0]["pane"], run.notes[0]["lines"]),
+                         ("clean_fallback", "w1:p1", [*self.OLD, self.ECHO, "bye"]))
+        self.assertIn("--session ID", run.notes[0]["detail"])
+        self.assertEqual(self.stored_of("hal"), {"state": "unknown", "id": None})
+
+    def stored_of(self, name):
+        """Return the stored session record of a seat."""
+        return monitor_state.load(state_paths.state_file(self.env, "demo"))["seats"][f"{name}@demo"]["session"]
+
+    def test_herdr_false_ignores_herdrs_session_and_a_given_or_stored_one_still_wins(self):
+        row = self.row("ivy", session="HERDR")
+        echo = self.ECHO.replace("hal", "ivy").replace("quitter", "solo")
+        fake = FakeHerdr([row], screen=[self.OLD, self.OLD, [echo, "resume QID"]])
+        run, _ = self.go("relaunch", "ivy", fake=fake)
+        self.assertEqual(run.doc["result"]["session"], "QID")
+        given, _ = self.go("relaunch", "ivy", "--session", "G", fake=FakeHerdr([row]))
+        self.assertEqual(given.doc["result"]["session"], "G")
+
+    def test_a_herdr_session_is_used_before_the_quit_line_for_a_tui_that_allows_it(self):
+        run, fake = self.go("relaunch", "hal", fake=FakeHerdr([self.row("hal", session="HS")]))
+        self.assertEqual(run.doc["result"]["session"], "HS")
+        self.assertNotIn(("screen", "w1:p1", "recent-unwrapped"), fake.calls)
+
+    def test_a_stop_logs_the_session_the_exit_printed_when_herdr_has_none(self):
+        fake = self.screens([*self.OLD, self.ECHO, "resume QID"])
+        run, _ = self.go("stop", "hal", fake=fake)
+        self.assertEqual((run.status, run.doc["result"]["session"]), (0, "QID"))
+        self.assertEqual(self.stored_of("hal"), {"state": "known", "id": "QID"})
+        none, _ = self.go("stop", "hal", fake=self.screens([*self.OLD, self.ECHO, "bye"]))
+        self.assertEqual(none.doc["result"]["session"], None)
+
+    def test_a_new_line_that_matches_exit_prompt_stops_the_exit_and_types_nothing_more(self):
+        fake = FakeHerdr([self.row("hal", session="HS")], screen=[self.OLD, ["2 background tasks running"]])
+        run, _ = self.go("relaunch", "hal", fake=fake)
+        self.assertEqual((run.status, run.error["code"]), (14, "blocked"))
+        self.assertIn("2 background tasks running", run.error["message"])
+        self.assertIn("w1:p1", run.error["message"])
+        self.assertEqual(run.error["remaining"][0]["argv"][:3], ["herdr", "agent", "start"])
+        self.assertEqual([call[0] for call in fake.calls if call[0] in ("send", "start")], ["send"])
+        self.assertEqual(self.events()[-1], ("agent_relaunch", "exit_sent", "failed"))
+
+    def test_a_line_that_was_already_on_the_screen_is_not_the_prompt_and_a_blocked_seat_is(self):
+        old = FakeHerdr([self.row("hal", session="HS")], screen=[["background tasks"]])
+        self.assertEqual(self.go("relaunch", "hal", fake=old)[0].status, 0)
+        blocked = FakeHerdr([self.row("hal", session="HS", agent_status="blocked")], screen=[self.OLD])
+        run, _ = self.go("stop", "hal", fake=blocked)
+        self.assertEqual((run.error["code"], run.error["message"].endswith("herdr reports the seat as blocked")),
+                         ("blocked", True))
+
+    def test_the_prompt_is_also_looked_for_before_the_resend(self):
+        fake = FakeHerdr([self.row("hal", session="HS")], screen=[self.OLD], offline=[False, True])
+        self.assertEqual(self.go("stop", "hal", fake=fake)[0].status, 0)
+        self.assertEqual([call[0] for call in fake.calls].count("screen"), 4)
+
+    def test_wait_gives_a_working_agent_time_to_end_its_turn(self):
+        run, fake = self.go("relaunch", "ada", "--wait", "5")
+        self.assertEqual(run.status, 0, run.out)
+        self.assertEqual(fake.calls[0], ("ready_to_exit", "ada", 5))
+        self.assertEqual(self.go("stop", "ada", "--wait", "7")[1].calls[0], ("ready_to_exit", "ada", 7))
+        for bad in ("x", "-1"):
+            self.assertEqual(self.go("stop", "ada", "--wait", bad)[0].status, 2)
+
+
+class EchoTests(QuitLineTests):
+    """The start-echo anchor of the quit-line session."""
+
+    def read(self, lines, stored=None, name="hal"):
+        """Return the session `agent_relaunch.quit_session` reads from these pane lines."""
+        definition = tuis.merged(self.config)["quitter"]
+        return load("agent_relaunch").quit_session(self.config, name, definition, "w1:p1", (lines, stored))
+
+    def test_the_anchor_is_the_last_echo_of_the_start_and_only_what_follows_it_counts(self):
+        quit_line = "resume QID"
+        self.assertEqual(self.read(["resume OLD", self.ECHO, quit_line]), "QID")
+        self.assertEqual(self.read([self.ECHO, "resume OLD", self.ECHO, quit_line, "resume LAST"]), "LAST")
+        self.assertEqual(self.read([quit_line]), None)
+        self.assertEqual(self.read([quit_line, self.ECHO, "bye"]), None)
+        self.assertEqual(self.read([self.ECHO + "  ", "resume SAME"]), "SAME")
+        self.assertEqual(self.read(["resume SAME on " + self.ECHO]), None)
+
+    def test_a_prompt_in_front_of_the_echo_is_allowed_a_sentence_and_a_second_command_are_not(self):
+        self.assertEqual(self.read(["\u279c  home git:(main) " + self.ECHO, "resume A"]), "A")
+        self.assertEqual(self.read(["$ " + self.ECHO, "resume A"]), "A")
+        self.assertEqual(self.read(["To continue, run " + self.ECHO, "resume A"]), None)
+        self.assertEqual(self.read(["$ man " + self.ECHO, "resume A"]), None)
+        self.assertEqual(self.read([self.ECHO + " --more", "resume A"]), None)
+
+    def test_a_stored_resume_is_the_session_unless_a_later_quit_line_names_another(self):
+        self.assertEqual(self.read([self.RESUME, "bye"], "ID1"), "ID1")
+        self.assertEqual(self.read([self.RESUME, "resume NEW"], "ID1"), "NEW")
+        self.assertEqual(self.read([self.ECHO, "bye"], "ID1"), None)
+        self.assertEqual(self.read([self.RESUME.replace("ID1", "ID2"), "bye"], "ID1"), None)
+        self.assertEqual(self.read([self.RESUME.replace("ID1", "ID2"), "bye"]), "ID2")
+        self.assertEqual(self.read(["bye"], "ID1"), None)
+
+    def test_a_stop_reads_the_stored_resume_when_the_exit_prints_nothing(self):
+        self.seat_of("hal", {"state": "known", "id": "ID1"})
+        fake = FakeHerdr([self.row("hal", session=None)], screen=[self.OLD, self.OLD, [self.RESUME, "bye"]])
+        run, _ = self.go("stop", "hal", fake=fake)
+        self.assertEqual(run.doc["result"]["session"], "ID1")
+
+
 class DownRelaunchTests(RelaunchCase):
     """`agent relaunch` of an agent that is not running."""
 
@@ -243,8 +479,8 @@ class DownRelaunchTests(RelaunchCase):
         self.seat({"state": "known", "id": "LAST"})
         run, fake = self.go("relaunch", "ada", "w2:p2", rows=[])
         self.assertEqual(run.status, 0, run.out)
-        self.assertEqual([call[0] for call in fake.calls], ["at_prompt", "offline", "start", "send"])
-        self.assertEqual(fake.calls[2][3:5], ("w2:p2", ["--fixed", "--resume", "LAST", "--model", "big", "--x"]))
+        self.assertEqual([call[0] for call in fake.calls], ["at_prompt", "offline", "enter_home", "start", "send"])
+        self.assertEqual(fake.calls[3][3:5], ("w2:p2", ["--fixed", "--resume", "LAST", "--model", "big", "--x"]))
 
     def test_it_needs_a_pane_that_is_at_a_prompt_and_free_of_the_old_name(self):
         self.assertEqual(self.go("relaunch", "ada", rows=[])[0].status, 2)
@@ -287,10 +523,8 @@ class TempTests(RelaunchCase):
         path = temp_agents.path(self.env)
         other = {"fleet": "elsewhere", "agent": "scratch", "pane": "w9:p1", "started_at": "2026-12-27T10:00:00-05:00"}
         temp_agents.update(path, lambda found: found.append(other))
-        folder = self.dir / "agents" / "captain"
-        folder.mkdir()
-        run, _ = self.go("temp", "scratch", rows=[self.row("scratch", "w9:p1")], cwd=folder,
-                         env={**self.env, "HERDR_ENV": "1"})
+        run, _ = self.go("temp", "scratch", rows=[self.row("scratch", "w9:p1"), self.row("Captain", "w8:p1")],
+                         env={**self.env, "HERDR_PANE_ID": "w8:p1"})
         self.assertEqual((run.status, run.error["code"]), (17, "caller_not_allowed"))
         self.assertEqual(self.rows(), [other])
         self.assertEqual(self.go("temp", "scratch", rows=[self.row("scratch", "w9:p1")])[0].status, 0)
@@ -299,10 +533,8 @@ class TempTests(RelaunchCase):
     def test_the_refusals(self):
         self.assertEqual(self.go("temp", "ada")[0].error["code"], "invalid_input")
         self.assertEqual(self.go("temp", "scratch", rows=[])[0].error["code"], "target_missing")
-        folder = self.dir / "agents" / "bob"
-        folder.mkdir()
-        run, _ = self.go("temp", "scratch", rows=[self.row("scratch", "w9:p1")], cwd=folder,
-                         env={**self.env, "HERDR_ENV": "1"})
+        run, _ = self.go("temp", "scratch", rows=[self.row("scratch", "w9:p1"), self.row("bob", "w8:p1")],
+                         env={**self.env, "HERDR_PANE_ID": "w8:p1"})
         self.assertEqual((run.status, run.error["code"]), (17, "caller_not_allowed"))
         self.assertEqual(self.rows(), [])
 
@@ -327,7 +559,7 @@ class LaunchAdditionsTests(RelaunchCase):
         (self.dir / ".claude.json").write_text(json.dumps({"projects": {}}), encoding="utf-8")
         run, fake = self.run_launch("ada", "w1:p1", "--trust")
         self.assertEqual((run.status, run.error["code"]), (10, "trust_refused"))
-        self.assertEqual([call[0] for call in fake.calls], ["at_prompt"])
+        self.assertEqual(fake.calls, [])
 
 
 if __name__ == "__main__":

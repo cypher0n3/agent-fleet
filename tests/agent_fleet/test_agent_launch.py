@@ -7,6 +7,7 @@ import json
 import unittest
 
 from agent_fleet_lib import fleet_config, yaml_subset
+from agent_fleet_lib.errors import FleetError
 
 from .support import FakeHerdr, FleetCase, load
 
@@ -16,9 +17,16 @@ PILOT = {"command": "pilot", "start_args": ["--fixed"], "session_args": ["--resu
          "setting_args": {"model": ["--model", "{model}"]}, "ready": "^>", "title": "{name}",
          "naming": {"command": "/name {name}"}, "quit": "/quit",
          "trust": {"step": "prompt_per_folder", "record": "~/.claude.json", "form": "claude_json"}, "verified": True}
+WSPACE = {"command": "ws", "verified": True, "ready": "^>", "title": "{name}",
+          "trust": {"step": "trusted_workspaces", "record": "~/ws.json", "form": "trusted_list"}}
+QUITTER = {"command": "q", "verified": True, "quit": "/bye", "trust": {"step": "none"},
+           "session_args": ["--resume", "{session_uuid}"], "exit_prompt": "background tasks",
+           "quit_line": {"session": "resume (?P<id>\\S+)"}}
 CONFIG = {
     "schema": 1, "kind": "agent-fleet-config", "fleet": "demo", "agent_types": {"source": "DEFS"},
-    "tuis": {"pilot": PILOT, "plain": {"command": "plain", "verified": True, "trust": {"step": "none"}},
+    "tuis": {"pilot": PILOT, "quitter": QUITTER,
+             "solo": {**QUITTER, "quit_line": {"session": "resume (?P<id>\\S+)", "herdr": False}}, "wspace": WSPACE,
+             "plain": {"command": "plain", "verified": True, "trust": {"step": "none"}},
              "calm": {"command": "calm", "verified": True, "quit": "/q", "trust": {"step": "none"}},
              "keeper": {"command": "keeper", "verified": True, "trust": {"step": "none"},
                         "session_scope": "start_folder", "session_files": {"transcripts": "~/.keeper/{folder}"}},
@@ -28,8 +36,10 @@ CONFIG = {
         ("Captain", "pilot", "captain", {}),
         ("ada", "pilot", "builder", {"captain": "Captain", "model": "big", "args": ["--x"]}),
         ("bob", "plain", "builder", {"captain": "Captain"}),
-        ("cy", "claude", "builder", {"captain": "Captain"}), ("dee", "calm", "builder", {"captain": "Captain"}),
-        ("eve", "keeper", "builder", {"captain": "Captain"}), ("fay", "loose", "builder", {"captain": "Captain"}))}}
+        ("cy", "agy", "builder", {"captain": "Captain"}), ("dee", "calm", "builder", {"captain": "Captain"}),
+        ("eve", "keeper", "builder", {"captain": "Captain"}), ("fay", "loose", "builder", {"captain": "Captain"}),
+        ("gus", "wspace", "builder", {"captain": "Captain"}), ("hal", "quitter", "builder", {"captain": "Captain"}),
+        ("ivy", "solo", "builder", {"captain": "Captain"}))}}
 
 
 class LaunchCase(FleetCase):
@@ -68,7 +78,7 @@ class LaunchTests(LaunchCase):
         self.assertEqual(run.status, 0, run.out)
         result = run.doc["result"]
         self.assertEqual((result["outcome"], result["trusted"]), ("started", True))
-        self.assertEqual(fake.calls, [("at_prompt", "w1:p1"),
+        self.assertEqual(fake.calls, [("at_prompt", "w1:p1"), ("enter_home", "w1:p1", str(self.home())),
                                       ("start", "ada", "pilot", "w1:p1", ["--fixed", "--model", "big", "--x"], 60000),
                                       ("send", "ada", "/name ada", True)])
         self.assertEqual(self.events(), [("agent_launch", "checked", "pending"), ("agent_launch", "start", "ok")])
@@ -82,20 +92,22 @@ class LaunchTests(LaunchCase):
         self.assertFalse(self.run_launch()[0].doc["result"]["trusted"])
 
     def test_a_tui_with_no_trust_step_needs_no_record_and_no_naming_sends_nothing(self):
+        self.home("bob").mkdir()
         run, fake = self.run_launch("bob", "w1:p1")
         self.assertEqual((run.status, run.doc["result"]["trusted"]), (0, True))
-        self.assertEqual([call[0] for call in fake.calls], ["at_prompt", "start", "rename"])
+        self.assertEqual([call[0] for call in fake.calls], ["at_prompt", "enter_home", "start", "rename"])
         self.assertEqual(run.doc["result"]["commands"][1]["argv"], ["herdr", "agent", "rename", "bob", "bob"])
         failed, _ = self.run_launch("bob", "w1:p1", herdr=FakeHerdr(renamed="failed"))
         self.assertEqual((failed.status, failed.error["code"]), (14, "naming_failed"))
 
     def test_an_unverified_tui_is_refused_first_with_the_remedy(self):
         run, fake = self.run_launch("cy", "w1:p1")
-        self.assertEqual((run.status, run.error["code"], run.error["subject"]), (10, "template_unconfirmed", "claude"))
+        self.assertEqual((run.status, run.error["code"], run.error["subject"]), (10, "template_unconfirmed", "agy"))
         self.assertEqual(fake.calls, [])
         self.assertEqual(self.events(), [])
 
     def test_a_dry_run_shows_the_commands_and_the_refusals_and_changes_nothing(self):
+        self.home().mkdir()
         run, fake = self.run_launch("ada", "w1:p1", "--dry-run")
         result = run.doc["result"]
         self.assertEqual((run.status, result["outcome"], result["trusted"]), (0, "unchanged", False))
@@ -107,6 +119,7 @@ class LaunchTests(LaunchCase):
         self.assertEqual(self.run_launch("cy", "w1:p1", "--dry-run")[0].status, 10)
 
     def test_refusals_before_the_start(self):
+        self.home().mkdir()
         self.assertEqual(self.run_launch("ghost", "w1:p1")[0].error["code"], "agent_not_found")
         self.assertEqual(self.run_launch("ada")[0].status, 2)
         self.assertEqual(self.agent("launch").status, 2)
@@ -130,13 +143,89 @@ class LaunchTests(LaunchCase):
         self.assertEqual(seen, [("ada", {"over_allocation": True, "budget_override": False})])
         self.assertEqual(fake.calls, [])
 
-    def test_a_dialog_that_is_open_stops_at_needs_trust_and_leaves_the_agent_up(self):
+    def test_a_dialog_the_screen_shows_stops_at_needs_trust_and_leaves_the_agent_up(self):
         self.home().mkdir()
-        run, fake = self.run_launch(herdr=FakeHerdr(ready=False))
+        run, fake = self.run_launch(herdr=FakeHerdr(ready=False, check="blocked"))
         self.assertEqual((run.status, run.error["code"]), (14, "needs_trust"))
         self.assertEqual(run.error["remaining"], [{"argv": ["herdr_send.py", "prompt", "ada", "--text", "/name ada"]}])
-        self.assertEqual([call[0] for call in fake.calls], ["at_prompt", "start"])
+        self.assertEqual([call[0] for call in fake.calls], ["at_prompt", "enter_home", "start", "ready_to_exit"])
         self.assertEqual(self.events()[-1], ("agent_launch", "start", "failed"))
+
+    def test_no_dialog_is_claimed_when_the_screen_shows_none(self):
+        self.home().mkdir()
+        run, _ = self.run_launch(herdr=FakeHerdr(ready=False, check="working"))
+        self.assertEqual((run.status, run.error["code"]), (14, "ready_timeout"))
+        self.assertNotIn("dialog", run.error["message"])
+        self.assertEqual(run.error["remaining"][0]["argv"][0], "herdr_send.py")
+
+    def test_without_a_pane_the_agent_starts_in_a_new_tab_made_in_the_home(self):
+        self.home().mkdir()
+        self.trust(self.home())
+        env = {**self.env, "HERDR_WORKSPACE_ID": "w3"}
+        fake = FakeHerdr()
+        run = self.agent("launch", "ada", herdr=fake, env=env)
+        self.assertEqual(run.status, 0, run.out)
+        self.assertEqual((run.doc["result"]["pane"], run.doc["result"]["tab"]), ("w1:p9", "w1:t9"))
+        self.assertEqual(fake.calls[0], ("tab_create", "w3", str(self.home()), "ada"))
+        self.assertNotIn("at_prompt", [call[0] for call in fake.calls])
+        dry = self.agent("launch", "ada", "--dry-run", herdr=FakeHerdr())
+        self.assertEqual((dry.status, dry.doc["result"]["pane"]), (0, "<new tab>"))
+
+    def test_a_launch_in_a_new_tab_never_closes_it_and_the_error_names_it(self):
+        self.home().mkdir()
+        env = {**self.env, "HERDR_WORKSPACE_ID": "w3"}
+        failed = FakeHerdr(home=False)
+        run = self.agent("launch", "ada", herdr=failed, env=env)
+        self.assertEqual(run.error["code"], "target_not_ready")
+        self.assertEqual(run.error["tab"], "w1:t9")
+        self.assertIn("w1:t9", run.error["message"])
+        self.assertNotIn("tab_close", [call[0] for call in failed.calls])
+        up = FakeHerdr(ready=False)
+        self.assertEqual(self.agent("launch", "ada", herdr=up, env=env).error["code"], "ready_timeout")
+        self.assertNotIn("tab_close", [call[0] for call in up.calls])
+        lost = FakeHerdr(start_error=FleetError("lock_timeout", "event log busy"))
+        late = self.agent("launch", "ada", herdr=lost, env=env)
+        self.assertEqual((late.error["code"], late.error["tab"]), ("lock_timeout", "w1:t9"))
+        self.assertEqual(late.error["remaining"][0]["argv"][0], "herdr_send.py")
+        self.assertEqual(self.events()[-1], ("agent_launch", "start", "failed"))
+        self.assertEqual(self.agent("launch", "ada", herdr=FakeHerdr()).status, 2)
+        pane = self.agent("launch", "ada", "w1:p1", herdr=FakeHerdr(home=False))
+        self.assertEqual(pane.error["code"], "target_not_ready")
+
+    def test_a_missing_home_is_refused_before_anything_starts_and_in_a_dry_run(self):
+        for extra in ((), ("--dry-run",)):
+            run, fake = self.run_launch("ada", "w1:p1", *extra)
+            self.assertEqual((run.status, run.error["code"]), (1, "target_missing"))
+            self.assertEqual(run.error["subject"], str(self.home()))
+            self.assertEqual(fake.calls, [])
+        self.assertEqual(self.events(), [])
+
+    def test_a_pane_that_cannot_be_moved_into_the_home_refuses_with_the_remaining_commands(self):
+        self.home().mkdir()
+        run, fake = self.run_launch(herdr=FakeHerdr(home=False))
+        self.assertEqual((run.status, run.error["code"]), (14, "target_not_ready"))
+        self.assertEqual(len(run.error["remaining"]), 2)
+        self.assertEqual([call[0] for call in fake.calls], ["at_prompt", "enter_home"])
+        self.assertEqual(self.events()[-1], ("agent_launch", "start", "failed"))
+
+    def test_a_trusted_workspaces_tui_is_refused_when_its_record_does_not_list_the_home(self):
+        self.home("gus").mkdir()
+        record = self.dir / "ws.json"
+        record.write_text(json.dumps({"trustedWorkspaces": ["/elsewhere"]}), encoding="utf-8")
+        run, fake = self.run_launch("gus", "w1:p1")
+        self.assertEqual((run.status, run.error["code"], run.error["trust_step"]),
+                         (10, "trust_refused", "trusted_workspaces"))
+        self.assertEqual((run.error["subject"], run.error["record"]), (str(self.home("gus")), str(record)))
+        self.assertEqual(self.events(), [])
+        self.assertEqual(fake.calls, [])
+        record.write_text(json.dumps({"trustedWorkspaces": [str(self.home("gus"))]}), encoding="utf-8")
+        self.assertEqual(self.run_launch("gus", "w1:p1")[0].status, 0)
+        record.write_text("{", encoding="utf-8")
+        self.assertEqual(self.run_launch("gus", "w1:p1")[0].error["code"], "trust_refused")
+        record.write_text('{"trustedWorkspaces": "x"}', encoding="utf-8")
+        self.assertEqual(self.run_launch("gus", "w1:p1")[0].error["code"], "trust_refused")
+        record.unlink()
+        self.assertEqual(self.run_launch("gus", "w1:p1")[0].error["code"], "trust_refused")
 
     def test_a_trusted_home_that_never_shows_ready_is_a_ready_timeout(self):
         self.home().mkdir()
@@ -168,41 +257,52 @@ class LaunchTests(LaunchCase):
 
 
 class AuthorizationTests(LaunchCase):
-    """Who may launch (R-FLEET-135)."""
+    """Who may launch (R-FLEET-135): the caller is the agent herdr lists in the pane `HERDR_PANE_ID` names."""
 
-    def as_agent(self, name, *argv):
-        """Run `agent launch ada W1:P1` from the folder of agent `name`, inside a pane."""
-        folder = self.dir / "agents" / name.lower()
-        folder.mkdir(exist_ok=True)
-        return self.agent("launch", "ada", "w1:p1", *argv, cwd=folder, env={**self.env, "HERDR_ENV": "1"})
+    def setUp(self):
+        super().setUp()
+        self.home().mkdir()
+        self.home("Captain").mkdir()
 
-    def test_the_captain_of_the_agent_may_launch_it(self):
+    def as_agent(self, name, *argv, target="ada", rows=None):
+        """Run `agent launch TARGET W1:P1` from the pane of agent `name`."""
+        found = [{"name": name, "pane_id": "w9:p1"}] if rows is None else rows
+        return self.agent("launch", target, "w1:p1", *argv, herdr=FakeHerdr(found),
+                          env={**self.env, "HERDR_PANE_ID": "w9:p1"})
+
+    def test_a_caller_with_no_pane_is_the_operator(self):
+        self.assertEqual(self.agent("launch", "ada", "w1:p1", herdr=FakeHerdr()).status, 0)
+
+    def test_the_captain_of_the_agent_may_launch_it_whatever_the_working_folder(self):
         self.assertEqual(self.as_agent("Captain").status, 0)
+        folder = self.dir / "agents" / "bob"
+        folder.mkdir()
+        run = self.agent("launch", "ada", "w1:p1", herdr=FakeHerdr([{"name": "Captain", "pane_id": "w9:p1"}]),
+                         cwd=folder, env={**self.env, "HERDR_PANE_ID": "w9:p1"})
+        self.assertEqual(run.status, 0, run.out)
 
-    def test_the_agent_itself_a_peer_and_an_unknown_caller_may_not(self):
+    def test_the_agent_itself_and_a_peer_may_not_and_the_refusal_names_who_may(self):
         for who in ("ada", "bob"):
             run = self.as_agent(who)
             self.assertEqual((run.status, run.error["code"]), (17, "caller_not_allowed"), who)
+        self.assertEqual(run.error["may"], ["Captain", "operator"])
         self.assertEqual(run.error["remedies"][0]["command"], ["fleet_agents.py", "agent", "launch", "ada"])
+        self.assertIn("Captain, operator", run.error["message"])
 
-    def test_a_pane_caller_outside_every_agent_folder_is_refused(self):
-        run = self.agent("launch", "ada", "w1:p1", env={**self.env, "HERDR_ENV": "1"})
-        self.assertEqual((run.status, run.error["code"]), (10, "caller_unknown"))
+    def test_a_pane_that_herdr_does_not_list_as_a_listed_agent_is_unknown(self):
+        for rows in ([], [{"name": "ghost", "pane_id": "w9:p1"}], [{"pane_id": "w9:p1"}]):
+            run = self.as_agent("x", rows=rows)
+            self.assertEqual((run.status, run.error["code"]), (10, "caller_unknown"), rows)
 
     def test_only_senior_roles_may_launch_a_captain_and_they_may_launch_anyone(self):
         path = self.dir / "agents" / "fleet-config.yaml"
         extra = "  qm: {purpose: Budget., tui: pilot, role: quartermaster}\n"
         path.write_text(path.read_text(encoding="utf-8") + extra, encoding="utf-8")
-        folder = self.dir / "agents" / "qm"
-        folder.mkdir()
-        env = {**self.env, "HERDR_ENV": "1"}
-        self.assertEqual(self.agent("launch", "Captain", "w1:p1", cwd=folder, env=env).status, 0)
-        self.assertEqual(self.agent("launch", "ada", "w1:p1", cwd=folder, env=env).status, 0)
-        (self.dir / "agents" / "captain").mkdir()
-        run = self.agent("launch", "Captain", "w1:p1", cwd=self.dir / "agents" / "captain", env=env)
-        self.assertEqual(run.error["code"], "caller_not_allowed")
-        run = self.agent("launch", "Captain", "w1:p1", cwd=self.dir / "agents" / "ada", env=env)
-        self.assertEqual(run.error["code"], "caller_not_allowed")
+        self.assertEqual(self.as_agent("qm", target="Captain").status, 0)
+        self.assertEqual(self.as_agent("qm").status, 0)
+        run = self.as_agent("Captain", target="Captain")
+        self.assertEqual((run.error["code"], run.error["may"]), ("caller_not_allowed", ["qm", "operator"]))
+        self.assertEqual(self.as_agent("ada", target="Captain").error["code"], "caller_not_allowed")
 
 
 class SeatStartTests(LaunchCase):

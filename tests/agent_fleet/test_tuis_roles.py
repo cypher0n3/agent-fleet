@@ -31,7 +31,24 @@ class TuiTests(FleetCase):
         self.assertEqual(set(built), {"agy", "claude", "codex", "cursor", "grok", "pi", "xorc"})
         self.assertEqual(set(built["claude"]["setting_args"]), {"model", "effort"})
         self.assertEqual((built["codex"], built["xorc"]), ({"verified": False}, {"verified": False}))
-        self.assertEqual([name for name, definition in built.items() if definition.get("verified")], [])
+        self.assertEqual([name for name, definition in built.items() if definition.get("verified")], ["claude"])
+
+    def test_the_claude_definition_holds_what_the_live_check_found(self):
+        claude = tuis.merged(config_of(self.dir))["claude"]
+        self.assertEqual((claude["start_args"], claude["quit"], claude["title"]), (["--name", "{name}"], "/exit",
+                                                                                   "* {name}"))
+        self.assertEqual(claude["ready"], "(?m)^\u276f ")
+        self.assertNotIn("naming", claude)
+        self.assertNotIn("quit_line", claude)
+        self.assertEqual(tuis.arguments(claude, {}, None, "ada"), ["--name", "ada"])
+
+    def test_quit_line_and_exit_prompt_are_checked_as_patterns(self):
+        good = {"quit_line": {"session": "resume (?P<id>\\S+)", "herdr": False}, "exit_prompt": "background"}
+        self.assertEqual(tuis.check("x", good), good)
+        self.assertIn("named group `id`", self.refused({"quit_line": {"session": "resume (\\S+)"}}))
+        self.assertIn("quit_line.session", self.refused({"quit_line": {"session": "("}}))
+        self.assertIn("exit_prompt", self.refused({"exit_prompt": "("}))
+        self.assertIn("schema", self.refused({"quit_line": {"herdr": "no"}}))
 
     def test_a_project_tui_replaces_the_built_in_of_the_same_name_and_adds_others(self):
         project = {"codex": {"setting_args": {"model": ["-m", "{model}"]}}, "mine": {}}
@@ -72,8 +89,9 @@ class TuiTests(FleetCase):
     def test_the_start_arguments_follow_the_templates_and_the_entry(self):
         definition = tuis.builtin()["claude"]
         entry = {"model": "opus", "effort": "high", "backend": "b", "args": ["--x"]}
-        self.assertEqual(tuis.arguments(definition, entry), ["--model", "opus", "--effort", "high", "--x"])
-        self.assertEqual(tuis.arguments(definition, {}, "0f3c"), ["--resume", "0f3c"])
+        self.assertEqual(tuis.arguments(definition, entry, None, "ada"),
+                         ["--name", "ada", "--model", "opus", "--effort", "high", "--x"])
+        self.assertEqual(tuis.arguments(definition, {}, "0f3c", "ada"), ["--name", "ada", "--resume", "0f3c"])
         self.assertEqual(tuis.arguments({"start_args": ["--t"], "setting_args": {"backend": ["--b", "{backend}"]}},
                                         entry), ["--t", "--b", "b", "--x"])
 

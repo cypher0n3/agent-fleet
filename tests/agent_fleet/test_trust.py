@@ -131,6 +131,17 @@ class FileTests(TrustCase):
                 trust_file.grant_claude_json(self.record, "/b")
             self.assertEqual(caught.exception.code, "trust_refused")
             self.assertEqual(self.record.read_text(encoding="utf-8"), text)
+            with self.assertRaises(FleetError):
+                trust_file.preview(self.record, "/b")
+
+    def test_a_preview_of_a_good_record_writes_nothing_and_of_a_missing_one_refuses(self):
+        self.record.write_text('{"projects": {}}', encoding="utf-8")
+        trust_file.preview(self.record, "/b")
+        self.assertEqual(self.record.read_text(encoding="utf-8"), '{"projects": {}}')
+        self.record.unlink()
+        with self.assertRaises(FleetError) as caught:
+            trust_file.preview(self.record, "/b")
+        self.assertEqual(caught.exception.code, "trust_refused")
 
     def test_a_record_that_changes_under_the_write_is_made_again_then_refused(self):
         self.record.write_text("{}", encoding="utf-8")
