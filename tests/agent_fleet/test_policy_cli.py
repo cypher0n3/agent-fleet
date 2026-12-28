@@ -48,16 +48,16 @@ class SetTests(PolicyCase):
     """`set` and `show`."""
 
     def test_pairs_are_set_in_one_write_with_typed_values_and_a_backup(self):
-        run = self.tool("set", "tick_seconds", "45", "prompting.cooldown_seconds", "600", "notify.desktop", "true",
+        run = self.tool("set", "tick_seconds", "45", "prompting.cooldown_seconds", "600", "notify.hung_excerpt", "true",
                         "work.todos", "two words", "work.statuses", "[a, b]", "prompt.header", "a: b")
         self.assertEqual(run.status, 0, run.out)
         stored = self.stored()
-        self.assertEqual((stored["tick_seconds"], stored["prompting"], stored["notify"]["desktop"],
+        self.assertEqual((stored["tick_seconds"], stored["prompting"], stored["notify"]["hung_excerpt"],
                           stored["work"]["todos"], stored["work"]["statuses"], stored["prompt"]["header"]),
                          (45, {"cooldown_seconds": 600}, True, "two words", ["a", "b"], "a: b"))
         self.assertEqual([item["field"] for item in run.doc["result"]["changes"]],
-                         ["tick_seconds", "prompting.cooldown_seconds", "notify.desktop", "work.todos", "work.statuses",
-                          "prompt.header"])
+                         ["tick_seconds", "prompting.cooldown_seconds", "notify.hung_excerpt", "work.todos",
+                          "work.statuses", "prompt.header"])
         self.assertEqual(run.doc["result"]["changes"][0]["old"], 30)
         self.assertEqual(len(self.backups_of("policy.yaml")), 1)
 
@@ -148,13 +148,45 @@ class UnsetTests(PolicyCase):
         self.assertEqual(self.stored()["work"], {"assignee_types": ["agent"]})
         self.assertIn("key_synonym", [item.get("step") for item in run.doc["notes"]])
         self.assertEqual(self.tool("set", "budget.anything.deep", "1").status, 0)
-        self.assertEqual(self.tool("set", "prompt.x.y", "1").status, 10)
+        self.assertEqual(self.tool("set", "prompt.x", "1").error["code"], "validation_failed")
         self.assertEqual(self.tool("set", "tick_seconds", "0").error["code"], "validation_failed")
         self.assertEqual(self.tool("unset", "work.assignee_kinds").status, 0)
 
     def test_get_prints_one_key_and_wants_one(self):
         self.assertEqual(self.tool("get", "tick_seconds").doc["value"], 30)
         self.assertNotEqual(self.tool("get").status, 0)
+
+
+class PromptAndGuardTests(PolicyCase):
+    """`prompt`, the typed keys, and the operator-only budget keys."""
+
+    def test_prompt_lists_every_key_with_its_source_and_one_key_by_name(self):
+        self.tool("set", "prompt.header", "hello")
+        listed = self.tool("prompt").doc["prompts"]
+        self.assertEqual([(item["key"], item["text"], item["source"]) for item in listed],
+                         [("prompt.header", "hello", "override"), ("prompt.no_idle_violation", "", "default")])
+        self.assertEqual(self.tool("prompt", "no_idle_violation").doc["prompts"][0]["source"], "default")
+        run = self.tool("prompt", "prompt.nope")
+        self.assertEqual((run.error["code"], run.error["valid"]), ("invalid_input",
+                                                                   ["prompt.header", "prompt.no_idle_violation"]))
+
+    def test_types_and_required_keys_of_the_seats_and_duties_are_checked(self):
+        duty = {"name": "d", "result_file": "f", "max_age_minutes": 5}
+        for argv in (("notify.desktop", "maybe"), ("notify.urgency", "high"), ("notify.hung_excerpt", "2"),
+                     ("quartermaster", "{name: q}"), ("quartermaster.hygiene.branch_cap", "0"),
+                     ("schedule.duties.0", yaml_subset.dumps(duty).replace("\n", ", ").join("{}"))):
+            self.assertEqual(self.tool("set", *argv).error["code"], "validation_failed", argv)
+        for argv in (("notify.desktop", "on"), ("quartermaster", "{name: q, operator_inbox: o, urgent_push: 'x -y'}"),
+                     ("schedule.duties.0", "{name: d, result_file: f, max_age_minutes: 5, at: [\"09:00\"]}")):
+            self.assertEqual(self.tool("set", *argv).status, 0, argv)
+
+    def test_operator_only_budget_keys_are_refused_inside_a_pane_only(self):
+        pane = {"env": {**self.env, "HERDR_PANE_ID": "p1"}}
+        for call in (("set", "budget.small_adjustment_max_percent", "5"), ("set", "budget.pools.0.name", "x"),
+                     ("unset", "budget"), ("unset", "budget.pools")):
+            self.assertEqual(self.tool(*call, **pane).error["code"], "caller_not_allowed", call)
+        self.assertEqual(self.tool("set", "budget.over_pace_percent", "5", **pane).status, 0)
+        self.assertEqual(self.tool("set", "budget.small_adjustment_max_percent", "5").status, 0)
 
 
 class WatchTests(PolicyCase):
@@ -253,10 +285,12 @@ class CheckTests(PolicyCase):
         self.assertEqual(run.status, 0)
 
     def test_an_acting_admiral_is_compared_and_no_captain_is_a_note(self):
-        acting = {"work_area": str(self.dir), "workspace_id": "w1", "worker_workspace_id": "w2", "name": "nobody"}
+        seat = {"inbox": "i", "operator_inbox": "o", "urgent_push": "p"}
+        acting = {**seat, "work_area": str(self.dir), "workspace_id": "w1", "worker_workspace_id": "w2",
+                  "name": "nobody"}
         self.policy_with(captains=[], admiral=acting)
         self.assertEqual(self.tool("check", "--fleet", "demo").doc["problems"][0]["subject"], "admiral.name")
-        self.policy_with(captains=[], admiral={"name": "boss"})
+        self.policy_with(captains=[], admiral={**seat, "name": "boss"})
         run = self.tool("check", "--fleet", "demo")
         self.assertEqual((run.status, run.doc["notes"][0]["code"]), (0, "no_captains"))
 

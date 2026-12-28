@@ -37,8 +37,6 @@ def _child(node: dict, part: str) -> dict | None:
     if part in node.get("properties", {}):
         return node["properties"][part]
     extra = node.get("additionalProperties")
-    if isinstance(extra, dict):
-        return extra
     return {} if "properties" not in node and extra is not False and node.get("type", "object") == "object" else None
 
 
@@ -49,3 +47,16 @@ def require_known(key: str) -> None:
         node = _child(node, part)
         if node is None:
             raise FleetError("invalid_input", f"{key}: the policy schema has no such key", subject=key)
+
+
+def refuse_operator_only(key: str) -> None:
+    """Refuse the operator-only budget `key` (or a section holding one) for a caller inside a herdr pane."""
+    parts = key.split(".")
+    if parts == ["budget"] or parts[:2] in (["budget", "small_adjustment_max_percent"], ["budget", "pools"]):
+        raise FleetError("caller_not_allowed", f"{key}: only the operator changes this budget key, outside a pane",
+                         subject=key)
+
+
+def prompt_keys() -> dict[str, str]:
+    """Return the `prompt.*` keys of the schema, each with its built-in text."""
+    return {name: node.get("default", "") for name, node in SCHEMA.root["properties"]["prompt"]["properties"].items()}

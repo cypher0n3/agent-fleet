@@ -9,11 +9,12 @@ The `--fleet` switch comes from `FLEET_MONITOR_FLEET` or the work root's `fleet`
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from pathlib import Path
 from typing import TextIO
 
 from agent_fleet_lib import envelope, fleet_config, records, tolerant_cli
-from agent_fleet_lib.errors import UsageError
+from agent_fleet_lib.errors import FleetError, UsageError
 from agent_fleet_lib.input_repair import CommandSpec, Field, fold
 from agent_fleet_lib.records import result_record
 from agent_fleet_lib.tolerant_cli import Command
@@ -43,6 +44,7 @@ CLI = tolerant_cli.Cli((
     _command("watch", "action captain target", "action captain target", "Add, remove, or show hang watch entries"),
     _command("get", "key", "key", "Print one dotted key of the policy"),
     _command("unset", "", "items", "Remove dotted keys of the policy, all or nothing", "items", True),
+    _command("prompt", "key", "key", "List the effective wake prompt texts and where each comes from"),
     _command("check", "", "", "Compare the policy's captain names with the agents map"),
     _command("notional-gate", "seat tui model effort pool", "seat", "Ask whether a notional seat may open")))
 
@@ -55,6 +57,12 @@ def _keep(process: Process, fleet: str, notes: list[dict]) -> int:
     return event_writer.limits_from_policy(process.environ, fleet, notes).keep
 
 
+def _guard(process: Process, keys: Iterable[str]) -> None:
+    if process.in_pane():
+        for key in keys:
+            policy_schema.refuse_operator_only(key)
+
+
 def _set(given: dict, process: Process, fleet: str, notes: list[dict]) -> dict:
     file = _policy_file(process.environ, fleet)
     if given.get("file") is not None:
@@ -65,6 +73,7 @@ def _set(given: dict, process: Process, fleet: str, notes: list[dict]) -> dict:
     else:
         pairs = policy_edit.pairs(list(given.get("items") or []))
         values = {policy_schema.canonical(key, notes): policy_edit.value_of(text) for key, text in pairs}
+    _guard(process, values)
     changes: list[dict] = []
     moment = process.clock()
 
@@ -89,6 +98,7 @@ def _unset(given: dict, process: Process, fleet: str, notes: list[dict]) -> dict
     keys = [policy_schema.canonical(key, notes) for key in given.get("items") or []]
     if not keys:
         raise UsageError("unset needs one or more dotted KEYs", subject="items")
+    _guard(process, keys)
     file = _policy_file(process.environ, fleet)
     changes: list[dict] = []
     moment = process.clock()
@@ -115,6 +125,17 @@ def _unset(given: dict, process: Process, fleet: str, notes: list[dict]) -> dict
         envelope.update(file, SCHEMA, save, None, notes)
     done = bool(changes) and not given.get("dry_run")
     return {"result": result_record("updated" if done else "unchanged", "policy", fleet, str(file), changes)}
+
+
+def _prompt(given: dict, process: Process, fleet: str, notes: list[dict]) -> dict:
+    held = envelope.load(_policy_file(process.environ, fleet), SCHEMA, notes).get("prompt") or {}
+    keys = policy_schema.prompt_keys()
+    wanted = [given["key"].removeprefix("prompt.")] if given.get("key") else list(keys)
+    if wanted[0] not in keys:
+        raise FleetError("invalid_input", f"{given['key']}: not a prompt key", subject=given["key"],
+                         valid=[f"prompt.{name}" for name in keys])
+    return {"prompts": [{"key": f"prompt.{name}", "text": held.get(name) or keys[name],
+                         "source": "override" if held.get(name) else "default"} for name in wanted]}
 
 
 def _get(given: dict, process: Process, fleet: str, notes: list[dict]) -> dict:
@@ -172,7 +193,7 @@ def handle(operation: tolerant_cli.Parsed, process: Process, extra: list[dict]) 
     notes = [*extra, *operation.notes]
     fleet = state_paths.resolve_fleet(given.get("fleet"), process.environ, process.cwd, given.get("config"), notes)
     handler = {"set": _set, "show": _show, "watch": _watch, "check": _check, "get": _get, "unset": _unset,
-               "notional-gate": _gate}[operation.command]
+               "prompt": _prompt, "notional-gate": _gate}[operation.command]
     document = handler(given, process, fleet, notes)
     return {**document, **({"notes": notes} if notes else {})}, []
 

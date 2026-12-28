@@ -46,12 +46,12 @@ Find the tools by their installed path, never by a relative path.
 
 ## The Policy
 
-- Run `fleet_monitor_policy.py show`, `get KEY`, `set KEY VALUE ...`, and `unset KEY ...` to read and change the fleet policy; keys are dotted, and a list item is its index.
+- Run `fleet_monitor_policy.py show`, `get KEY`, `set KEY VALUE ...`, and `unset KEY ...` to read and change the fleet policy, and `prompt [KEY]` to list the wake prompt texts and whether each is an override or the default; keys are dotted, and a list item is its index.
 - A call with several keys is written whole or not at all, with a backup.
 - Run `check` to compare the policy's captain names with the agents map.
 - Run `watch add|remove|show CAPTAIN NAME` to change the hang watch list.
 - Run `notional-gate SEAT` before starting a seat on a metered model; exit 15 means the budget refuses it.
-- Never write a budget grant into the policy.
+- Never write a budget grant into the policy; a budget key that only the operator sets is refused inside a pane.
 
 ## The Daemon, Budget, and Notices
 

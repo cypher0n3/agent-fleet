@@ -1,5 +1,5 @@
 # The fleet policy: every key path, with its type and default (docs/specs/agent-fleet.md, the policy key index).
-# A key outside this list is refused. `{}` means the specification gives no type for the key yet.
+# A key outside this list is refused.
 # `backends` and `budget` follow Backend Capacity and Fleet Budget: `budget` is checked by its own policy module.
 $schema: https://json-schema.org/draft/2020-12/schema
 title: Fleet policy
@@ -14,21 +14,23 @@ $defs:
     properties:
       start: {type: string}
       end: {type: string}
+  command_line: {type: string, minLength: 1}
   seat:
     type: object
     additionalProperties: false
+    required: [name, inbox, operator_inbox, urgent_push]
     properties:
       name: {type: string, minLength: 1}
       inbox: {type: string}
       operator_inbox: {type: string}
-      urgent_push: {}
+      urgent_push: {$ref: "#/$defs/command_line"}
       work_area: {type: string}
       workspace_id: {type: string}
       worker_workspace_id: {type: string}
       workspace_label: {type: string}
 properties:
   tick_seconds: {type: integer, minimum: 1}
-  watchdog_startup_grace_seconds: {type: integer, minimum: 0}
+  watchdog_startup_grace_seconds: {type: integer, minimum: 0}  # default: two tick_seconds
   captains:
     type: array
     items:
@@ -50,11 +52,17 @@ properties:
   quartermaster:
     type: object
     additionalProperties: false
+    required: [name, operator_inbox]
     properties:
       name: {type: string, minLength: 1}
       operator_inbox: {type: string}
-      urgent_push: {}
-      hygiene: {}
+      urgent_push: {$ref: "#/$defs/command_line"}
+      hygiene:
+        type: object
+        additionalProperties: false
+        properties:
+          branch_cap: {type: integer, minimum: 1, default: 20}
+          worktree_cap: {type: integer, minimum: 1, default: 20}
       event_log:
         type: object
         additionalProperties: false
@@ -114,10 +122,16 @@ properties:
         type: array
         items:
           type: object
+          additionalProperties: false
+          required: [name, result_file, max_age_minutes]
+          oneOf:
+            - {required: [every_minutes]}
+            - {required: [at]}
           properties:
-            result_file: {type: string}
+            name: {type: string, minLength: 1}
+            result_file: {type: string, minLength: 1}
             every_minutes: {type: integer, minimum: 1}
-            at: {type: string}
+            at: {$ref: "#/$defs/string_list"}
             max_age_minutes: {type: integer, minimum: 1}
   backups:
     type: object
@@ -133,9 +147,9 @@ properties:
     type: object
     additionalProperties: false
     properties:
-      desktop: {}
-      urgency: {}
-      hung_excerpt: {}
+      desktop: {enum: [auto, "on", "off"], default: auto}
+      urgency: {enum: [low, normal, critical]}
+      hung_excerpt: {type: boolean, default: true}
       quiet_hours: {$ref: "#/$defs/quiet_hours"}
       notes:
         type: object
@@ -157,7 +171,10 @@ properties:
               quiet_hours: {enum: [hold, send, drop], default: hold}
   prompt:
     type: object
-    additionalProperties: {type: string}
+    additionalProperties: false
+    properties:
+      header: {type: string, default: ""}
+      no_idle_violation: {type: string, default: ""}
   backends:
     type: object
     additionalProperties: false
