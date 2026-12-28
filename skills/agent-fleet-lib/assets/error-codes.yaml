@@ -68,6 +68,9 @@ codes:
   - code: force_required
     retryable: false
     exit: approval_required
+  - code: git_failed
+    retryable: true
+    exit: general_error
   - code: header_lookalike
     retryable: true
     exit: usage_error
@@ -86,6 +89,9 @@ codes:
   - code: interrupted
     retryable: true
     exit: interrupted
+  - code: invalid_branch
+    retryable: true
+    exit: general_error
   - code: invalid_input
     retryable: true
     exit: general_error
