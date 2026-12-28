@@ -75,5 +75,6 @@ def check(config: FleetConfig, rows: Iterable[dict], show_all: bool) -> dict:
                       "summary": {"text": f"{len(faults)} faults, {len(idle)} not running", "counts": counts}}
     if idle and not show_all:
         document["left_out"] = len(idle)
-        document["remedies"] = [remedy("list the agents that are not running", ["fleet_agents.py", "agent", "check", "--all"])]
+        command = ["fleet_agents.py", "agent", "check", "--all"]
+        document["remedies"] = [remedy("list the agents that are not running", command)]
     return {**document, "exit": "general_error"} if faults else document

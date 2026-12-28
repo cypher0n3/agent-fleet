@@ -1,6 +1,6 @@
 """The `agents` map: the checks of an entry and of the map, and the changes `entry add`, `set`, `unset`, `remove` make.
 
-Satisfies R-FLEET-126 to R-FLEET-129 (the entry fields, `purpose` at most 300 characters, `tui` in the merged TUIs, a
+Satisfies R-FLEET-126 to R-FLEET-129 (the entry fields, `tui` in the merged TUIs, a
 `model` or `effort` the TUI has no template for is an error), R-FLEET-020 and R-FLEET-138 (every change goes through
 the one validating writer: the whole map is checked after the change and a failed check changes nothing), R-PEER-008
 and R-PEER-009 (peers of a lane name one captain and one role, a lane value matches its folder, a lane is not an agent
@@ -21,7 +21,6 @@ from agent_fleet_lib.records import change
 
 from . import roles, tuis
 
-PURPOSE_LIMIT = 300
 SETTABLE = ("purpose", "tui", "model", "effort", "backend", "captain", "args", "lane", "lifetime", "role",
             "specializations", "seat_dir")
 REQUIRED = ("purpose", "tui")
@@ -33,8 +32,6 @@ def _problem(agent: str | None, rule: str, message: str) -> dict:
 
 def _entry_problems(config: FleetConfig, known: dict, key: str, entry: dict) -> list[dict]:
     found: list[tuple[str, str]] = []
-    if len(entry["purpose"]) > PURPOSE_LIMIT:
-        found.append(("purpose_too_long", f"purpose is {len(entry['purpose'])} characters, over {PURPOSE_LIMIT}"))
     if entry["tui"] not in known:
         found.append(("unknown_tui", f"the TUI {entry['tui']!r} is not defined; known: {sorted(known)}"))
     if "captain" in entry and config.entry_key(entry["captain"]) is None:

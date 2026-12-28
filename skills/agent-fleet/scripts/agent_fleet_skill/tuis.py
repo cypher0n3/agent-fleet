@@ -73,7 +73,7 @@ def builtin() -> dict:
 
 def merged(config: FleetConfig) -> dict:
     """Return the built-in TUIs with the project's `tuis` merged over them by TUI name, every one checked."""
-    found = {**builtin(), **config.body.get("tuis", {})}
+    found = {**builtin(), **config.tuis}
     return {name: check(name, definition) for name, definition in found.items()}
 
 

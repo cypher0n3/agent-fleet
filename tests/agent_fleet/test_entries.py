@@ -44,11 +44,11 @@ agents:
             "ada": {"purpose": "p", "tui": "claude", "model": "m"}}})
         self.assertEqual(entries.problems(clean), [])
 
-    def test_a_long_purpose_a_bad_relay_and_a_bad_routine_item_are_problems(self):
-        body = {"agents": {"ada": {"purpose": "x" * 301, "tui": "claude"}}, "relays": ["bad"],
+    def test_a_bad_relay_and_a_bad_routine_item_are_problems(self):
+        body = {"agents": {"ada": {"purpose": "p", "tui": "claude"}}, "relays": ["bad"],
                 "routine_work": ["other"]}
         found = entries.problems(fleet_config.FleetConfig(self.dir, None, "demo", body))
-        self.assertEqual(rules(found), ["purpose_too_long", "relays", "routine_work"])
+        self.assertEqual(rules(found), ["relays", "routine_work"])
 
     def test_folders_are_compared_with_the_entries(self):
         body = {"agents": {"ada": {"purpose": "p", "tui": "claude", "lane": "crew"},
@@ -124,6 +124,11 @@ class EntryCommandTests(FleetCase):
         self.assertEqual((entry["backend"], entry["specializations"]), (["b1", "b2"], ["go", "launchd"]))
         self.ok_entry("add", "Bea", "--purpose", "p", "--tui", "claude", "--specializations", "go")
         self.assertEqual(self.stored()["agents"]["Bea"]["specializations"], "go")
+
+    def test_a_purpose_over_300_characters_is_refused_by_the_schema(self):
+        run = self.entry("add", "Ada", "--purpose", "x" * 301, "--tui", "claude")
+        self.assertNotEqual(run.status, 0)
+        self.assertNotIn("Ada", self.stored()["agents"])
 
     def test_add_is_refused_for_a_duplicate_a_missing_field_or_a_bad_map(self):
         self.assertEqual(self.entry("add", "WORKER1", "--purpose", "p", "--tui", "claude").error["code"],
