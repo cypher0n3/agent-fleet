@@ -106,6 +106,7 @@ def _unset(given: dict, process: Process, fleet: str, notes: list[dict]) -> dict
 
     def edit(body: dict) -> None:
         for key in keys:
+            policy_edit.refuse_grant(key)
             policy_schema.require_known(key)
             found = policy_edit.unset_key(body, key)
             if found:

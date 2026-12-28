@@ -60,11 +60,15 @@ def set_key(body: dict, key: str, value: object) -> dict:
     return change(key, old, value)
 
 
-def unset_key(body: dict, key: str) -> dict | None:
-    """Remove the dotted `key` (a setting, a section, or a list item by index); None when the policy holds none."""
+def refuse_grant(key: str) -> None:
+    """Refuse an unset of a budget grant, which is a record of the budget store and not a policy key."""
     if tuple(key.split(".")[:2]) == GRANTS:
         raise FleetError("invalid_input", f"{key}: a budget grant is not in the policy", subject=key,
                          remedies=[remedy("remove the grant", ["fleet_budget.py", "end", "grant"])])
+
+
+def unset_key(body: dict, key: str) -> dict | None:
+    """Remove the dotted `key` (a setting, a section, or a list item by index); None when the policy holds none."""
     *parents, last = key.split(".")
     try:
         node = get_key(body, ".".join(parents)) if parents else body

@@ -488,6 +488,16 @@ class HerdrTests(ToolCase):
         self.assertEqual(inbox.read_item(self.folder / self.files()[0][0], True).front["state"], "closed")
         self.assertEqual((len(self.notices), self.events()), (2, []))
 
+    def test_the_herdr_recovered_note_is_left_out_in_quiet_hours_and_the_alert_note_is_not(self):
+        self.set_policy(f"operator_inbox: {self.folder}\n{POLICY}notify:\n  quiet_hours:\n"
+                        "    start: '00:00'\n    end: '23:59'\n")
+        self.beat(**down(900, self.now))
+        self.tool()
+        self.beat()
+        self.assertEqual(self.tool().status, 0)
+        self.assertEqual(len(self.notices), 1)
+        self.assertIn("unreachable", self.notices[0][0])
+
     def test_a_scheduler_that_cannot_answer_does_not_hide_it(self):
         self.beat(**down(900, self.now))
         run = self.tool(query=Platform({}))

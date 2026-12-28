@@ -138,7 +138,8 @@ class UnsetTests(PolicyCase):
         self.assertEqual(self.policy.read_text(encoding="utf-8"), before)
 
     def test_a_grant_key_and_a_call_without_keys_are_refused(self):
-        self.assertNotEqual(self.tool("unset", "budget.grants.x").status, 0)
+        run = self.tool("unset", "budget.grants.x")
+        self.assertEqual((run.error["code"], run.error["remedies"][0]["label"]), ("invalid_input", "remove the grant"))
         self.assertNotEqual(self.tool("unset").status, 0)
 
     def test_an_unknown_key_and_a_required_key_are_refused_and_an_old_key_is_repaired(self):
