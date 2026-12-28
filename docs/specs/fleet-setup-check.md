@@ -6,6 +6,7 @@ The setup check reports local fleet setup and the safe fixes it made; its output
 It covers fleets with or without a meta repository, including names, roles, and the optional envoy.
 The captain, quartermaster, and admiral follow [Armada](armada.md).
 The check uses the shared fleet reader, check_report, and cli_tolerance rather than duplicating them.
+The helpers `check_report`, `triage`, and `cap` all belong to the library (`skills/agent-fleet-lib/scripts/`): `check_report` is the package of [Reporting Every Error](meta-repos.md#reporting-every-error), which supplies the error block and the summary line, and `triage` and `cap` are in `cli_tolerance.output`, as [Agent-Friendly Output](cli-tolerance.md#agent-friendly-output) defines, so the check writes none of them itself.
 
 Requirements: [Fleet Setup Check Requirements](../requirements/fleet-setup-check-requirements.md).
 
@@ -31,8 +32,8 @@ fleet_setup_check.py [--config PATH] [--fleet NAME] [--dry-run]
 Exit status:
 
 - `0`: every item is present and right.
-- `3`: one or more setup steps remain.
-- `1`: the check itself failed, such as a configuration file that cannot be read or parsed as YAML, or no work root and no way to find one.
+- `1`: one or more setup steps remain, which is the attention convention, or the check itself failed, such as a configuration file that cannot be read or parsed as YAML; the report's `items` and the error record's `code` tell the two apart.
+- `10` (`refused_retryable`): no work root and no way to find one, with the error code `work_root_not_found`, because setting `AGENT_WORK_ROOT` or running from a work area clears it.
 - `2`: usage error.
 
 ## The Report
@@ -86,13 +87,13 @@ Each area uses the tools' own validators; only the documented automatic registra
 The areas are checked in this order:
 
 1. `herdr`: the `herdr` command is installed, and `herdr agent list` answers within the fixed 30 second limit of the fleet specification.
-   Register detected persistent agents in the selected configuration through [Detected Agents](fleet-config.md#detected-agents), preserving workspace scope and the ephemeral exclusion.
-   Dry runs report proposed additions without writing.
+   Report detected persistent agents through [Detected Agents](fleet-config.md#detected-agents), preserving workspace scope and the ephemeral exclusion; nothing is written for them until the operator gives a role.
+   Each is a `missing` item with its pane, workspace, and fleet, and the step `entry add NAME --role ROLE --purpose TEXT --tui TUI`.
 2. `agent-clis`: for each agent in the `agents` map, the command its kind starts with, from the merged agent kinds, is on the path: the kind's `command` value when it has one, else the kind's name.
 3. `names`: the `agents` map has a captain and, when the user wants one, an envoy, each found by its `role` key.
    With no captain, an entry with `role: admiral` acts as captain, as [Armada](armada.md) allows, and the item names the admiral as acting captain; with neither, the item is `missing` and names both a captain and an admiral acting as captain.
    When the fleet has a valid policy, one item per policy captain compares its name with the agents map, as [Policy Captains](#policy-captains) defines.
-   A detected entry with `lifetime: persistent` but no `role` is missing its role; ask which role it should have.
+   A detected persistent agent has no entry and so no role; the `herdr` area's item for it asks which role it should have.
    Every other configured agent also needs one role.
    An entry with a `role` that is not in the merged role list of [Fleet Roles](fleet-roles.md) is `wrong`.
    When the map has no entries for the captain or the envoy, or the user has not yet chosen names, the step asks what to name each agent, as The Setup Flow describes.
@@ -118,14 +119,14 @@ The areas are checked in this order:
     A missing unit is a step that names the template and the setup guide, because no tool installs or enables a job.
     With `setup.fleet_monitor: declined` in the configuration, the item is `present` as declined, and neither the unit nor `boot-order` is looked up until the user removes the setting; the step offers that answer.
     For a standalone captain, a unit that is not installed, enabled, or running is `info`, since only a task force needs it.
-    A second item, `boot-order`, runs the read-only `systemd-analyze --user verify default.target fleet-monitor@<fleet>.service` and is `wrong` when its output reports an ordering cycle, naming the units in the cycle and the fix in Boot Order; it is `present` when no cycle is reported, and `info`, not applicable, on any system other than Linux or when `systemd-analyze` is not on the path.
+    A second item, `boot-order`, runs the read-only `systemd-analyze --user verify default.target fleet-monitor@<fleet>.service` and is `wrong` when its output reports an ordering cycle, naming the units in the cycle and the fix in [Boot Order](#boot-order); it is `present` when no cycle is reported, and `info`, not applicable, on any system other than Linux or when `systemd-analyze` is not on the path.
 12. `skills-sync`: not carried; the host skills collection owns the skills sync check and reports its state (R-PKG-010), and this setup check neither asks about it nor reports it.
 13. `meta`: only when the configuration has a `meta` block or the work root holds a meta repository (a `.gitmodules` file), the script runs `fleet_meta.py check` and lists each of its findings as an item of this area, with the same ids; it does not repeat any of that check's logic, and a missing inbox the meta check creates is reported once.
     The call is in process and skips the meta check's inbox step, because the `inboxes` area already creates the inboxes, as [Meta Repository Needs](meta-repos.md#meta-repository-needs) says.
 14. `envoy`: the agents map has an entry with `role: envoy`.
     A fleet with none gets a step that asks whether the user wants one, with the reasons of [Why an Envoy](fleet-setup-check.md#the-report), unless the configuration holds `setup.envoy: declined`; for a standalone captain it is `info`.
 
-The `herdr` area first registers detected persistent agents through [Detected Agents](fleet-config.md#detected-agents), preserving workspace scope and the ephemeral exclusion.
+The `herdr` area first lists detected persistent agents through [Detected Agents](fleet-config.md#detected-agents), preserving workspace scope and the ephemeral exclusion, and writes no entry for them.
 The `herdr` and `agent-homes` areas then list remaining unregistered live seats as informational items with pane, workspace, and fleet; identify an excluded ephemeral seat as ephemeral and a persistent seat awaiting configuration as unconfigured persistent.
 These informational items write no seat record and are not errors.
 
@@ -169,6 +170,16 @@ With no captains, the policy is validated by how many of them the admiral has:
 - Some: validation refuses the policy and names the missing ones.
 
 With neither a captain nor an admiral, validation refuses the policy unless it is [budget-only](fleet-budget.md#budget-only-policies).
+
+## Boot Order
+
+Traces To: R-SETUP-011
+
+The `boot-order` item reads only the output of `systemd-analyze --user verify default.target fleet-monitor@<fleet>.service`; it never edits a unit.
+A reported cycle is `wrong`, and the item's message names each unit in the cycle and the ordering line that closes it.
+The fix is to remove that line, which is a `Before=` on the monitor unit, or an `After=` on `herdr.service` that names the monitor unit, so that the monitor unit stays ordered only `After=herdr.service`, as the monitor unit's own definition says.
+The step shows the commands, `systemctl --user edit` on the unit that holds the line and then `systemctl --user daemon-reload`, and the agent runs them only when the operator agrees, because the check only reports.
+After the fix the next run reports `present`.
 
 ## Work Log Root Repair
 

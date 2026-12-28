@@ -64,6 +64,20 @@ These choices fill a gap that the requirements leave, and each can change withou
 25. The retryable error `template_unconfirmed`, exit `refused_retryable` (10), for a launch of a TUI that is not `verified`.
 26. Readiness counts `depends_on`: a task is ready when it is `pending` and each task it depends on is `done`, and `todos.py list --ready` is the one filter that decides it (R-TODOS-113, R-TODOS-114).
 27. A hang watch entry for a seat with no herdr name is the `pane` record, shown as `pane:<id>` on the command line, with its miss counter in the seat record keyed `pane:<id>@<fleet>`.
+28. The stuck-input card key is `stuck-input:<captain>:<first 12 hex of the draft hash>`, with the draft hash the SHA-256 of the visible screen lines, as the code does.
+29. A missed duty is the warning code `duty_missed`, with the duty name as `subject` and `<duty>: missed` as `message`.
+30. Board-unparsable episodes have their own `board_unparsable` group in `episodes`, keyed by the captain name, in place of borrowing `hung_pane` with a `board:<captain>` key.
+31. The board-unparsable card offers A `Inspect it` (recommended) and B `Leave it`, and its question states that the daemon keeps checking, as wording only, because R-STATE-050 removed stored silent defaults.
+32. Draft, pending an owner ruling: detected persistent agents are reported and not written to the map, so a role-free entry never exists; this departs from R-FLEET-172, R-FLEET-173, and R-FLEET-175, which stay unchanged until the owner rules.
+33. The setup check exits 1 for remaining steps and for a failed check, and 10 with `work_root_not_found` for no work root.
+34. `fleet-monitor-policy prompt [KEY]` is a read-only listing of the effective prompt text and its source.
+35. `urgent_push` is a command line run without a shell; `hygiene` holds `branch_cap` and `worktree_cap`; a duty item allows no extra key; and the captain keys required are `name` and `work_area`.
+36. The operator-only budget keys are `budget.small_adjustment_max_percent` and every pool entry key (`name`, `money`, `meter`, `allowance`, `fleet_override`); the pace percentages and `budget.quiet_hours` are not.
+37. The seat watcher's command is `seat_watch.py --fleet FLEET [--lease-minutes N]` with fixed intervals.
+    Only the daemon writes `watch.state` and `watch.misses`, `seat_gone` carries `reason`, and the seat-watch service log events are a closed list.
+    `normalize` takes its screen, process, and task inputs in `overrides`, and `identity_invalid` exits 2.
+    The `prompt` keys are `header`, five pointer keys, and `no_idle_violation`, with the built-in texts in the daemon code and their wording still to be quoted from it.
+38. `tool_failed` exits 1 and is not retryable by itself, and a pane that cannot be moved into the agent's home is `target_not_ready` (14) and retryable, in place of the code's `target_error`.
 
 ## Carried Material
 

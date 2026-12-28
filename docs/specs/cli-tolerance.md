@@ -126,6 +126,9 @@ A value read from a file or standard input is never converted, and history keeps
 
 ## Single-Line Text
 
+`one_line(value)` is the renderer for text that comes from herdr, a pane, or the board and goes into a wake, a card, or a notification: it replaces each control character and each maximal run of line breaks, spaces, and tabs by one space and trims the ends, so the text is one inert line.
+It is in the same package as `fold_breaks`, which differs in that it keeps a run of line breaks visible as ` / ` and refuses a non-printable character.
+
 Free text that must stay on one line, the event log's `detail` and the `--text` that `herdr_send.py` sends by a raw path, is folded and not refused, so a line break is one clear intent.
 `fold_breaks(value)` replaces each maximal run of line feeds and carriage returns, with the spaces and tabs beside it, by ` / `, and drops a run at the start or end of the value.
 A value that is empty after folding, or that holds a non-printable character other than the line breaks it folded, is refused as before.

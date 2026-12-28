@@ -97,6 +97,8 @@ The state of one live agent seat is read fresh from herdr on every read.
 The fleet monitor also stores the last state it read for each seat it watches (R-STATE-012) in the seat record of the [monitor state file](file-formats-agent-fleet.md#monitor-state-file), as `state`, `blocked_cause`, and `unknown_cause`.
 
 The suite reads every seat through one function, `seat_state.normalize(herdr_row, kind, overrides)`, which returns the triple of state, blocked cause, and unknown cause.
+The caller supplies the inputs of steps 7 to 9 in `overrides`, since the function reads nothing itself: `pane_process` (`shell` or `other`, from `herdr pane process-info`) for step 7, `screen` (the visible screen text, from `herdr pane read`) for step 8, and `in_progress_tasks` (the count of `in_progress` tasks assigned to the seat, from the captain's board) for step 9.
+A key the caller does not supply skips its step, so the seat watcher, which reads no board, passes no `in_progress_tasks`, and only the daemon applies step 9.
 No other code reads a herdr status string.
 
 The states are:
