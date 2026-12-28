@@ -11,7 +11,7 @@ The carried specifications that hold the full text of these behaviors are listed
 
 Traces To: R-KEEP-001
 
-The kind data file `skills/agent-fleet/assets/agent-kinds.yaml` keeps the entry for the pi kind as it is.
+The kind data file `skills/agent-fleet/assets/agent-tuis.yaml` keeps the entry for the pi kind as it is.
 Its naming command is `/name {name}`, its terminal title pattern is `π - {name} - *`, its exit command is `/quit`, its state field is `agent_status`, and its session arguments are `--session {session_uuid}`.
 The naming form was confirmed live on pi 1.12.0: the command prints `Session name set: NAME` and titles the terminal `π - NAME - DIR`.
 The title contains the character `π`, so the data file keeps a Unicode value, which is allowed for data files and is not a document.

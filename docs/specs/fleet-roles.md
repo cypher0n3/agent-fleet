@@ -15,7 +15,7 @@ Requirements: [Fleet Roles Requirements](../requirements/fleet-roles-requirement
 
 Traces To: R-ROLE-001
 
-The list is data, in `skills/agent-fleet/references/roles.yaml`, beside `agent-kinds.yaml`, and it is checked by `roles-schema.yaml` in the same folder, as the kinds file is checked by `agent-kinds-schema.yaml`.
+The list is data, in `skills/agent-fleet/references/roles.yaml`, beside `agent-tuis.yaml`, and it is checked by `roles-schema.yaml` in the same folder, as the kinds file is checked by `agent-kinds-schema.yaml`.
 It is a mapping `roles`, each role a mapping with:
 
 - `purpose`: a sentence saying what the role is for.
@@ -108,8 +108,8 @@ A fleet `tui` value is the herdr TUI value, one vocabulary, and it is passed str
 The shipped agent kinds file and the `agents` map were checked against `herdr agent start --kind`, and these mismatches exist:
 
 - Herdr's kind list is longer than the fleet's: it also names `gemini`, `devin`, `opencode`, and many more, which `herdr agent start --help` lists.
-  The fleet's `agent-kinds.yaml` holds `pi`, `claude`, `codex`, `cursor`, `agy`, `grok`, and one more, so a herdr kind with no entry cannot be used in an `agents` map entry until a kind entry is added.
-- One fleet kind in `agent-kinds.yaml` is not a herdr kind: herdr refuses to start it, so the `agents` map generates its command with the kind's `launch` template (`herdr pane run`) and not `herdr agent start`.
+  The fleet's `agent-tuis.yaml` holds `pi`, `claude`, `codex`, `cursor`, `agy`, `grok`, and one more, so a herdr kind with no entry cannot be used in an `agents` map entry until a kind entry is added.
+- One fleet kind in `agent-tuis.yaml` is not a herdr kind: herdr refuses to start it, so the `agents` map generates its command with the kind's `launch` template (`herdr pane run`) and not `herdr agent start`.
   It is the one place where the fleet's word and herdr's word differ.
 - The `agents` map says a `tui` names a TUI in the merged `tuis`, which is consistent with the rule here for every kind but that one.
 - Herdr's `<name>` is lowercase, while the fleet's name is a map key that keeps its case; this is a name matter and not a kind matter.
@@ -394,7 +394,7 @@ Traces To: R-ROLE-001, R-ROLE-007, R-ROLE-010, R-ROLE-011, R-ROLE-020
    Grill-me is something agents do, through the `grill-me` skill, and is on no role list.
    The herdr skill's Team Workflow section is already changed.
 7. How the one fleet kind that herdr refuses fits the one-vocabulary rule.
-   Answered by the owner: keep it as the single declared fleet-only kind, marked in `agent-kinds.yaml` as launched by `launch` and not by `herdr agent start`.
+   Answered by the owner: keep it as the single declared fleet-only kind, marked in `agent-tuis.yaml` as launched by `launch` and not by `herdr agent start`.
 8. How the owner captain of an ephemeral seat is derived from herdr.
    Answered by the owner: by the workspace the seat lives in, matched to `captains[].worker_workspace_id`, as `seat-watch` does today; a fleet with one captain needs no derivation.
 9. The default name rule for ephemeral seats.
