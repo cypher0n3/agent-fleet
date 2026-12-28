@@ -1,0 +1,9 @@
+[Unit]
+Description=Quartermaster hygiene count every hour, fleet %i
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+
+[Install]
+WantedBy=timers.target

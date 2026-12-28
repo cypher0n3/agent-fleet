@@ -40,6 +40,19 @@ class SystemdTests(unittest.TestCase):
         self.assertTrue(service["Service"]["ExecStart"].endswith("fleet_budget.py check-in --fleet %i"))
         self.assertEqual((timer["Timer"]["OnCalendar"], timer["Timer"]["Persistent"]), ("hourly", "true"))
 
+    def test_the_hygiene_count_runs_hourly_and_writes_its_result_file_and_exit_1_is_not_a_failure(self):
+        service, timer = (read_unit(name) for name in unit_templates.systemd_files("hygiene"))
+        self.assertTrue(service["Service"]["ExecStart"].endswith(
+            "repo_hygiene.py --fleet %i --result %S/quartermaster/hygiene.yaml"))
+        self.assertEqual(service["Service"]["SuccessExitStatus"], "1")
+        self.assertEqual((timer["Timer"]["OnCalendar"], timer["Timer"]["Persistent"]), ("hourly", "true"))
+
+    def test_the_seat_watch_runs_at_minutes_zero_and_thirty_and_a_held_lease_is_not_a_failure(self):
+        service, timer = (read_unit(name) for name in unit_templates.systemd_files("seat-watch"))
+        self.assertTrue(service["Service"]["ExecStart"].endswith("seat_watch.py --fleet %i"))
+        self.assertEqual(service["Service"]["SuccessExitStatus"], "12")
+        self.assertEqual(timer["Timer"]["OnCalendar"], "*:00,30")
+
     def test_the_daemon_unit_starts_after_herdr_restarts_on_failure_and_not_on_exit_11_or_16(self):
         (service,) = (read_unit(name) for name in unit_templates.systemd_files("daemon"))
         self.assertEqual(service["Unit"]["After"], "herdr.service")
@@ -88,6 +101,19 @@ class LaunchdTests(unittest.TestCase):
         found = self.render("check-in")
         self.assertEqual(found["StartCalendarInterval"], {"Minute": 0})
         self.assertEqual(found["ProgramArguments"][3:], ["check-in", "--fleet", "demo"])
+        self.assertTrue(found["RunAtLoad"])
+
+    def test_the_hygiene_count_runs_at_load_and_at_minute_zero_and_writes_its_result_file(self):
+        found = self.render("hygiene")
+        self.assertEqual(found["StartCalendarInterval"], {"Minute": 0})
+        self.assertEqual(found["ProgramArguments"][3:],
+                         ["--fleet", "demo", "--result", "/h/state/quartermaster/hygiene.yaml"])
+        self.assertTrue(found["RunAtLoad"])
+
+    def test_the_seat_watch_runs_at_load_and_at_minutes_zero_and_thirty(self):
+        found = self.render("seat-watch")
+        self.assertEqual(found["StartCalendarInterval"], [{"Minute": 0}, {"Minute": 30}])
+        self.assertEqual(found["ProgramArguments"][3:], ["--fleet", "demo"])
         self.assertTrue(found["RunAtLoad"])
 
     def test_the_daemon_runs_in_launchd_mode_and_is_kept_alive_only_after_a_failure(self):

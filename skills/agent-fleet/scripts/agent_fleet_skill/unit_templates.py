@@ -1,4 +1,4 @@
-"""Render the launchd templates of the daemon, the watchdog, and the budget timers; systemd units name the fleet `%i`.
+"""Render the launchd templates of every scheduled tool and the daemon; systemd units name the fleet `%i`.
 
 Satisfies docs/specs/agent-fleet.md#outside-watchdog (the renderer replaces the placeholders `__FLEET__`, `__HOME__`,
 and `__XDG_STATE_HOME__` and refuses a bad fleet name or an unknown tool; launchd templates call Python through
@@ -7,7 +7,9 @@ at load, and use `KeepAlive` only for the daemon, whose template runs `--launchd
 and `ThrottleInterval=30`; the placeholders are rendered from the shell's HOME, the fleet, and the XDG state folder and
 never expanded by launchd; the systemd units pass `--fleet %i` and name no folder in the fleet's configuration),
 docs/specs/fleet-notifications.md#policy-and-environment (the daemon and watchdog units set the session bus address),
-and docs/specs/fleet-budget.md#timers-and-setup (templates for `watch` every five minutes and `check-in` every hour).
+docs/specs/fleet-budget.md#timers-and-setup (templates for `watch` every five minutes and `check-in` every hour), and
+docs/specs/agent-fleet.md#tooling-placement (the hygiene count runs from an hourly timer, writing its result file under
+`quartermaster` in the state folder, and the seat watch from a timer every 30 minutes, matching its 30-minute lease).
 
 No tool installs or enables a unit: the agent renders a template, shows the operator the result, and installs it when
 the operator chooses.
@@ -28,7 +30,10 @@ TEMPLATES = {
     "watch": ("quartermaster-budget-watch@.service", "quartermaster-budget-watch@.timer",
               "fleet-budget-watch.plist.template"),
     "check-in": ("quartermaster-budget-check-in@.service", "quartermaster-budget-check-in@.timer",
-                 "fleet-budget-check-in.plist.template")}
+                 "fleet-budget-check-in.plist.template"),
+    "hygiene": ("quartermaster-hygiene@.service", "quartermaster-hygiene@.timer",
+                "quartermaster-hygiene.plist.template"),
+    "seat-watch": ("fleet-seat-watch@.service", "fleet-seat-watch@.timer", "fleet-seat-watch.plist.template")}
 TOOLS = tuple(TEMPLATES)
 PLACEHOLDERS = ("__FLEET__", "__HOME__", "__XDG_STATE_HOME__")
 _FLEET = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")

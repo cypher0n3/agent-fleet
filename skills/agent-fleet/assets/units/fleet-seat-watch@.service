@@ -1,0 +1,8 @@
+[Unit]
+Description=Fleet seat watch, one 30-minute lease on the seats of fleet %i
+
+[Service]
+Type=oneshot
+# Exit 12 means another seat watch holds the lease already, so it is not a failure of the unit.
+SuccessExitStatus=12
+ExecStart=/usr/bin/env python3 %h/.agents/skills/agent-fleet/scripts/seat_watch.py --fleet %i
