@@ -148,7 +148,7 @@ The list is the specification's initial closed list, and [Open Questions](open-q
 Traces To: R-FMT-005, R-FMT-006, R-OUT-009
 
 The wake log entry's `reasons` is a list of records with `code` and `subject`, with codes `stall_likely`, `blocked`, `work_pending`, `routine_duties`, and `delay_bound`.
-Its `warnings` is a list of records with `code`, `subject`, `count`, `limit`, `age_seconds`, and `message`, where only `code` is required, and with codes `watch_miss`, `watch_drop`, `tail_unreadable`, `hang_batched`, `compacting_unverified`, `heartbeat_stale`, `pool_low`, `seat_name_unrestored`, `seat_name_restored`, `seat_fix`, `duty_missed`, and `degraded`, which carries an active degraded condition into the next wake with the component as its `subject` and the condition as its `message`.
+Its `warnings` is a list of records with `code`, `subject`, `count`, `limit`, `age_seconds`, and `message`, where only `code` is required, and with codes `watch_miss`, `watch_drop`, `tail_unreadable`, `hang_batched`, `compacting_unverified`, `heartbeat_stale`, `pool_low`, `seat_name_unrestored`, `seat_fix`, and `degraded`, which carries an active degraded condition into the next wake with the component as its `subject` and the condition as its `message`.
 Its `alarm` is one record with `code` and `message`, where `code` is from the closed list `under_dispatch`, and `message` is plain text for people.
 
 ### Per-Captain Wake Record
@@ -411,7 +411,7 @@ Traces To: R-STATE-037, R-STATE-001, R-STATE-002, R-STATE-015, R-STATE-004
 
 Machine: `noidle.EPISODE`.
 Inventory machine 11.
-An episode that opened a card, an alert, or a file is stored in the `episodes` map of the monitor state file, in the groups `hung_pane`, `missing_captain`, and `board_unparsable`, keyed by name (the captain's name for `board_unparsable`).
+An episode that opened a card, an alert, or a file is stored in the `episodes` map of the monitor state file, in the groups `hung_pane` and `missing_captain`, keyed by name.
 A restarted monitor closes what it opened.
 
 An episode record holds `state`, `since`, `last_card_at`, `cards` (a list of card keys), and `end_condition` (`lookup` or `delivery`).
@@ -504,7 +504,7 @@ Traces To: R-STATE-001, R-STATE-002, R-STATE-015, R-STATE-038
 Machine: `watchlist.WATCH`.
 Inventory machine 17.
 Membership and the miss counter are stored once, in the seat record as `watch.state` and `watch.misses`.
-Only the daemon writes `watch.state` and `watch.misses`, as the monitor state file says; the seat watcher keeps its own count of listings that lacked a seat in memory only, and reports through the seat's `state` and the `seat_gone` event, which the daemon reads.
+The daemon and the seat watcher both read and write them there, and neither keeps a counter of its own.
 A persistent watcher and an on-call agent are excluded from miss counting.
 
 The states are:
@@ -526,7 +526,7 @@ The transitions are:
 - `missing` to `watched` on `name_present`: set `watch.misses` to 0.
 - `missing` to `dropped` on `miss_ticks_reached`: remove the name from the list.
 - `dropped` to `watched` on `seat_new`.
-- `watched` to `released` on `seat_released`: the daemon reads a `seat_gone` of reason `released`, or the seat record's `state` of `unknown` with cause `pane_without_agent` while the pane is live.
+- `watched` to `released` on `seat_released`.
 - `released` to `forgotten` on `pane_vanished`: remove the name from the list.
 
 A failed drop leaves the count at the limit and retries on the next tick, with its warning written once for the episode.

@@ -297,9 +297,9 @@ Register the raw named Herdr rows before the agent check filters panes that have
 Reject an unsafe persistent name, a missing Herdr kind, or detected names differing only in case before writing, including ephemeral names.
 A name matching an existing key case-insensitively keeps that entry and its spelling unchanged.
 
-Draft, pending an owner ruling, because it departs from R-FLEET-172, R-FLEET-173, and R-FLEET-175: a detected persistent name is not written to the map, because an entry with no `role` makes a map of only such entries an old format (Q-ROLES), and no role is guessed.
-The tool instead reports each such name, with its Herdr spelling, kind, pane, and workspace, so the setup check can raise a `missing` item with the step `entry add NAME --role ROLE --purpose TEXT --tui TUI`, and the entry is written when the operator gives the role.
-Nothing about an ephemeral name is reported or stored.
+For each new persistent name, preserve its Herdr spelling as the map key, copy its kind, set `lifetime: persistent`, and supply `purpose: "Detected <kind> agent."` to satisfy the required purpose field.
+Do not assign a role.
+The setup check reports the missing role with a question until the user sets it.
 
 The shared registration helper writes only the existing selected configuration; with no selected file, it creates neither a configuration nor agent paths.
 Lock that file, reload its latest contents, check names and schema, and validate lane semantics and each new agent's planned paths before writing.
@@ -307,7 +307,7 @@ A detected name that clashes with a lane is refused without changing the map or 
 When planning additions before homes exist, use absent peers' declared lanes for grouping and clashes; compare a declared lane to a folder only when that home exists.
 A missing configured root is allowed while planning new known-agent paths; an existing non-directory or unreadable root remains an error.
 For `fleets.yaml`, change only the selected fleet mapping and keep the other fleets intact.
-The `entry add` that follows reports its own `created` note and completes the new entry's paths through [Missing Inboxes](#missing-inboxes).
+Report a note record of code `created`, naming the agent, for each new entry, then complete its paths through [Missing Inboxes](#missing-inboxes).
 Setup dry runs write nothing and report a note record of code `would_create`, naming the agent.
 
 ## Schema File

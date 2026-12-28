@@ -269,7 +269,7 @@ A key lets an automated requester open a card once and close it later without tr
 - `close --key KEY` closes every unresolved card holding the key.
 - `add` without `--key` follows [Retried Commands](cli-tolerance.md#retried-commands), which return an open card that already holds the same request.
 
-The fleet-monitor daemon's `stuck_input` card uses the key `stuck-input:<captain>:<first 12 hex of the draft hash>`, where the draft hash is the SHA-256 of the visible screen lines, since herdr does not expose the draft text, so it opens one card per stuck draft and closes that card itself once the captain's input box is empty, as the [fleet-monitor daemon](agent-fleet.md#fleet-monitor-daemon) requires.
+The fleet-monitor daemon's `stuck_input` card uses a key naming the fleet and the stuck draft, so it opens one card per stuck draft and closes that card itself once the captain's input box is empty, as the [fleet-monitor daemon](agent-fleet.md#fleet-monitor-daemon) requires.
 
 ## Commands
 
