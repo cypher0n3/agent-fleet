@@ -124,6 +124,13 @@ class RelaunchTests(RelaunchCase):
                          [("agent_relaunch", "checked"), ("agent_relaunch", "exit_sent"), ("agent_relaunch", "stop"),
                           ("agent_relaunch", "start")])
 
+    def test_the_override_warnings_of_the_seat_start_are_in_the_document(self):
+        warn = [{"code": "budget_override", "subject": "main", "message": "hold h1"}]
+        for argv in (("relaunch", "ada"), ("relaunch", "ada", "--dry-run")):
+            run, _ = self.go(*argv, seat_start=lambda *_given: warn)
+            self.assertEqual((run.status, run.doc["warnings"]), (0, warn), argv)
+        self.assertNotIn("warnings", self.go("relaunch", "ada")[0].doc)
+
     def test_clean_session_and_the_stored_record_choose_the_session(self):
         self.assertEqual(self.go("relaunch", "ada", "--clean")[0].doc["result"]["session"], None)
         run, fake = self.go("relaunch", "ada", "--session", "GIVEN")
@@ -182,7 +189,7 @@ class RelaunchTests(RelaunchCase):
     @staticmethod
     def refuse(_config, _environ, key, _overrides):
         """A seat-start check that refuses."""
-        raise load("seat_start").FleetError("budget_refused", "no room", subject=key)
+        raise load("agent_launch").FleetError("budget_refused", "no room", subject=key)
 
     def test_a_failed_exit_stops_before_the_start(self):
         run, fake = self.go("relaunch", "ada", fake=FakeHerdr([self.row()], offline=False))

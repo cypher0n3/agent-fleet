@@ -5,6 +5,7 @@ Cites R-FLEET-124, R-FLEET-133, R-FLEET-135, R-FLEET-241, and the launch order o
 
 import json
 import unittest
+from unittest import mock
 
 from agent_fleet_lib import fleet_config, yaml_subset
 from agent_fleet_lib.errors import FleetError
@@ -136,7 +137,7 @@ class LaunchTests(LaunchCase):
 
         def refuse(_config, _environ, key, overrides):
             seen.append((key, overrides))
-            raise load("seat_start").FleetError("budget_refused", "no room", subject=key)
+            raise FleetError("budget_refused", "no room", subject=key)
 
         run, fake = self.run_launch("ada", "w1:p1", "--over-allocation", seat_start=refuse)
         self.assertEqual((run.status, run.error["code"]), (15, "budget_refused"))
@@ -306,26 +307,36 @@ class AuthorizationTests(LaunchCase):
 
 
 class SeatStartTests(LaunchCase):
-    """The default seat-start check, until the budget and allocation modules are wired."""
+    """The default seat-start check is the budget module's, whose override warnings become `warnings` records."""
 
     def test_a_fleet_with_no_quartermaster_and_an_entry_with_no_backend_checks_nothing(self):
-        seat_start = load("seat_start")
-        seat_start.check(self.config, self.env, "ada", {})
+        self.assertEqual(load("seat_start").check(self.config, self.env, "ada", {}), [])
 
-    def test_a_named_quartermaster_or_a_backend_is_refused_rather_than_allowed_unchecked(self):
+    def test_the_default_is_the_budget_and_allocation_check_and_its_warnings_are_records(self):
         seat_start = load("seat_start")
-        policy = self.dir / "xdg" / "agent-fleet" / "fleets" / "demo" / "policy.yaml"
-        policy.parent.mkdir(parents=True)
-        policy.write_text("quartermaster:\n  name: qm\n", encoding="utf-8")
-        with self.assertRaises(seat_start.FleetError) as caught:
-            seat_start.check(self.config, self.env, "ada", {"over_allocation": True})
-        self.assertEqual(caught.exception.code, "budget_refused")
-        policy.write_text("[]\n", encoding="utf-8")
-        seat_start.check(self.config, self.env, "ada", {})
-        path = self.dir / "agents" / "fleet-config.yaml"
-        path.write_text(path.read_text(encoding="utf-8").replace("model: big", "backend: b1"), encoding="utf-8")
-        with self.assertRaises(seat_start.FleetError):
-            seat_start.check(fleet_config.load(None, self.env, self.dir), self.env, "ada", {})
+        found = [{"pool": "main", "reason": "hold h1 on main until standing"},
+                 {"code": "registry_unreadable", "reason": "no registry"}, {"code": "backend_unknown", "backend": "b1"},
+                 {}]
+        with mock.patch.object(load("budget_seat_start"), "check", return_value=found) as budget:
+            records = seat_start.check(self.config, self.env, "ada", {"budget_override": True})
+        budget.assert_called_once_with(self.config, self.env, "ada", {"budget_override": True})
+        self.assertEqual(records, [
+            {"code": "budget_override", "subject": "main", "message": "hold h1 on main until standing"},
+            {"code": "registry_unreadable", "subject": "ada", "message": "no registry"},
+            {"code": "backend_unknown", "subject": "b1", "message": "backend_unknown"},
+            {"code": "budget_override", "subject": "ada", "message": ""}])
+        self.assertIs(load("cli_run").Tools().seat_start, seat_start.check)
+
+    def test_the_override_warnings_are_in_the_launch_document_and_a_dry_run(self):
+        warn = [{"code": "budget_override", "subject": "main", "message": "hold h1"}]
+        self.home().mkdir()
+        self.trust(self.home())
+        run, _ = self.run_launch("ada", "w1:p1", seat_start=lambda *_given: warn)
+        self.assertEqual((run.status, run.doc["warnings"]), (0, warn))
+        run, _ = self.run_launch("ada", "w1:p1", "--dry-run", seat_start=lambda *_given: warn)
+        self.assertEqual((run.status, run.doc["warnings"]), (0, warn))
+        run, _ = self.run_launch("ada", "w1:p1")
+        self.assertNotIn("warnings", run.doc)
 
 
 if __name__ == "__main__":

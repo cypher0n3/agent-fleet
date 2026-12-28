@@ -246,7 +246,8 @@ def relaunch(config: FleetConfig, process: object, name: str, options: agent_opt
     if row:
         _check_ready(herdr, key, options.wait)
         trust = None if options.trust else _trust(config, process, key, definition, row)
-    process.tools.seat_start(config, process.environ, key, options.overrides())
+    warnings = process.tools.seat_start(config, process.environ, key, options.overrides()) or []
+    extra = {"warnings": warnings} if warnings else {}
     if row is None and herdr.at_prompt(pane) is not True:
         raise FleetError("pane_not_at_prompt", f"pane {pane} is not at a shell prompt", subject=pane)
     plan = agent_launch.plan_start(config, process, key, pane, session, options)
@@ -256,7 +257,7 @@ def relaunch(config: FleetConfig, process: object, name: str, options: agent_opt
     if options.dry_run:
         shown = "from the exit line" if source == "exit_line" else session
         visible = {k: v for k, v in plan.items() if not k.startswith("_")}
-        return {"result": {**visible, "session": shown, "outcome": "unchanged"}}
+        return {"result": {**visible, "session": shown, "outcome": "unchanged"}, **extra}
     if row:
         session, plan = _exit_up(config, process, plan, (definition, row, options, notes), (session, source))
     else:
@@ -268,7 +269,7 @@ def relaunch(config: FleetConfig, process: object, name: str, options: agent_opt
         notes.append(_fallback(key, pane))
     done = agent_launch.start(config, process, "relaunch", plan)
     kind = {"session_kind": "resumed" if session else "clean"}
-    return {"result": {**done, "session": session, **kind, "outcome": "relaunched"}}
+    return {"result": {**done, "session": session, **kind, "outcome": "relaunched"}, **extra}
 
 
 def _exit_up(config: FleetConfig, process: object, plan: dict, given: tuple, found: tuple) -> tuple[str | None, dict]:

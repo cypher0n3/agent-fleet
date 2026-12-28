@@ -199,13 +199,14 @@ def launch(config: FleetConfig, process: object, name: str, options: agent_optio
     if running(herdr, key) is not None:
         raise FleetError("agent_already_running", f"{key} is already running", subject=key,
                          remedies=[remedy("relaunch it", ["fleet_agents.py", "agent", "relaunch", key])])
-    process.tools.seat_start(config, process.environ, key, options.overrides())
+    warnings = process.tools.seat_start(config, process.environ, key, options.overrides()) or []
     plan_start(config, process, key, options.pane or NEW_TAB, None, options)
     pane, tab = _pane(config, process, key, options)
     try:
         plan = plan_start(config, process, key, pane, None, options)
         if options.dry_run:
-            return {"result": {**{k: v for k, v in plan.items() if not k.startswith("_")}, "outcome": "unchanged"}}
+            return {"result": {**{k: v for k, v in plan.items() if not k.startswith("_")}, "outcome": "unchanged"},
+                    **({"warnings": warnings} if warnings else {})}
         begin(config, process, "launch", plan)
         done = start(config, process, "launch", plan)
     except FleetError as error:
@@ -213,4 +214,5 @@ def launch(config: FleetConfig, process: object, name: str, options: agent_optio
             error.details["tab"] = tab
             error.message += f" (the tab {tab} was left open)"
         raise
-    return {"result": {**done, **({"tab": tab} if tab else {}), "outcome": "started"}}
+    return {"result": {**done, **({"tab": tab} if tab else {}), "outcome": "started"},
+            **({"warnings": warnings} if warnings else {})}
