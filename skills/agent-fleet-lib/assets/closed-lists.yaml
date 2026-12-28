@@ -521,3 +521,24 @@ notify_results:
   - failed
   - sent
   - skipped
+
+# The `code` of a finding of the meta tool (docs/specs/meta-repos.md#meta-repository-needs): `meta_missing` is the
+# root `meta.md`, `instruction_file_missing` the root `AGENTS.md`, and the rest are the other needs and the hygiene codes.
+meta_finding_codes:
+  - meta_missing
+  - instruction_file_missing
+  - owner_questions_unset
+  - owner_questions_missing
+  - child_uninitialized
+  - gitignore_entry
+  - recipe_missing
+  - inbox_unusable
+  - child_unlistable
+  - meta_worktree
+  - meta_branch
+  - worktree_in_child
+  - worktree_misplaced
+  - worktree_missing
+  - folder_unlisted
+  - stray_worktree_folder
+  - worktrees_not_ignored

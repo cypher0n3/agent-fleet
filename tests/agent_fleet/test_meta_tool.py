@@ -254,7 +254,7 @@ class LandingTests(MetaCase):
         run = self.landing()
         self.assertEqual((run.status, run.doc["landing"]["result"]), (10, "hold"))
         self.assertEqual([row["state"] for row in run.doc["landing"]["children"]], ["pending", "pending"])
-        self.assertEqual(run.doc["landing"]["unit"], "U1")
+        self.assertEqual(list(run.doc["landing"]), ["result", "children", "detail"])
 
     def test_green_children_land_in_order_and_the_first_unlanded_is_next(self):
         commits = self.green("app", "lib")

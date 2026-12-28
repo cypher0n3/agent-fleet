@@ -70,7 +70,7 @@ def _problem_of(name: str, kind: str) -> str | None:
 
 
 def _record(ctx: Context, rows: list[dict], seats: list[dict]) -> None:
-    """Record the seats as temporary agents of the fleet and prune the rows whose seat is gone, under the file's lock."""
+    """Record the seats as temporary agents of the fleet and prune the rows of gone seats, under the file's lock."""
     file = temp_agents.path(ctx.environ)
     if not seats and not file.is_file():
         return

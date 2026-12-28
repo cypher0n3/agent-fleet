@@ -236,7 +236,6 @@ def handle(operation: tolerant_cli.Parsed, process: Process, extra: list[dict]) 
     if state.notes:
         document["notes"] = state.notes
     document["summary"] = _summary(document, state.errors)
-    document["Summary"] = document["summary"]["text"]
     return document, []
 
 

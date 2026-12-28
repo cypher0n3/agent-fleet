@@ -6,8 +6,6 @@ Cites R-SETUP-001 to R-SETUP-004, R-SETUP-007, R-SETUP-010, R-FLEET-222, R-FLEET
 import unittest
 from datetime import datetime, timezone
 
-from agent_fleet_lib import yaml_subset
-
 from .setup_support import FakeHost, SetupCase, herdr_answer
 from .support import load
 

@@ -74,7 +74,7 @@ class DocumentTests(KickoffCase):
     def test_the_sections_come_in_order_and_the_exit_is_zero(self):
         run = self.kick()
         self.assertEqual(run.status, 0, run.out)
-        self.assertEqual(list(run.doc), [*SECTIONS, "done", "notes", "summary", "Summary"])
+        self.assertEqual(list(run.doc), [*SECTIONS, "done", "notes", "summary"])
         self.assertEqual([note["code"] for note in run.notes], ["defaulted", "created", "created", "created"])
         who = run.doc["kickoff"]
         self.assertEqual((who["agent"], who["address"], who["role"], who["type"], who["tui"]),
@@ -84,7 +84,6 @@ class DocumentTests(KickoffCase):
         self.assertFalse(who["captain"])
         self.assertEqual(run.doc["liveness"], {"status": "skipped", "reason": "not_in_herdr", "agents": []})
         self.assertEqual(run.doc["summary"]["text"], "0 open tasks, 0 unread, 0 errors")
-        self.assertEqual(run.doc["Summary"], run.doc["summary"]["text"])
         self.assertEqual(run.doc["done"]["next"],
                          "no open item is assigned to you; read your inbox, then ask your captain")
 
@@ -503,9 +502,10 @@ class MetaRepoTests(KickoffCase):
 
     def test_a_task_names_its_children_and_the_files_come_in_order(self):
         home = self.dir / "home"
-        (home / ".claude").mkdir(parents=True)
-        (home / ".agents").mkdir()
-        for path in (home / ".claude" / "AGENTS.md", home / ".agents" / "AGENTS.md", self.dir / "AGENTS.md",
+        for folder in (".claude", ".agents", ".codex"):
+            (home / folder).mkdir(parents=True)
+        for path in (home / ".claude" / "AGENTS.md", home / ".agents" / "AGENTS.md", home / ".codex" / "AGENTS.md",
+                     self.dir / "AGENTS.md",
                      self.dir / "meta.md", self.dir / "repos" / "meta" / "AGENTS.override.md",
                      self.dir / "repos" / "meta" / "app" / "AGENTS.md", self.dir / "repos" / "meta" / "lib" / "meta.md",
                      self.dir / "agents" / "AGENTS.md", self.dir / "agents" / "+crew" / "AGENTS.md",
@@ -515,7 +515,8 @@ class MetaRepoTests(KickoffCase):
         env = {**self.env, "HOME": str(home)}
         shown = self.kick(who="+crew/worker2", env=env).doc["kickoff"]["instructions"]
         self.assertEqual([(item["level"], item["path"].replace(str(self.dir), "")) for item in shown], [
-            ("user", "/home/.claude/AGENTS.md"), ("user", "/home/.agents/AGENTS.md"), ("root", "/meta.md"),
+            ("user", "/home/.agents/AGENTS.md"), ("user", "/home/.claude/AGENTS.md"),
+            ("user", "/home/.codex/AGENTS.md"), ("root", "/meta.md"),
             ("root", "/AGENTS.md"), ("meta", "/repos/meta/AGENTS.override.md"), ("child", "/repos/meta/app/AGENTS.md"),
             ("shared", "/agents/AGENTS.md"), ("lane", "/agents/+crew/AGENTS.md"),
             ("agent", "/agents/+crew/worker2/AGENTS.md")])
@@ -557,7 +558,7 @@ class RulesTests(KickoffCase):
         log = run.doc["decision_log"]
         self.assertEqual(log["missing"], str(self.dir / "agents" / "_data" / "decisions.yaml"))
         self.assertEqual(log["fix"]["command"][-1], "init")
-        self.assertEqual(list(run.doc)[-5:], ["decision_log", "done", "notes", "summary", "Summary"])
+        self.assertEqual(list(run.doc)[-4:], ["decision_log", "done", "notes", "summary"])
 
     def test_a_long_document_is_saved_and_announced_with_its_summary(self):
         self.write_board(*[task(f"t{number:03}") for number in range(60)])

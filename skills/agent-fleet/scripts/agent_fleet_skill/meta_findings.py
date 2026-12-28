@@ -9,11 +9,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-CODES = (
-    "meta_missing", "owner_questions_unset", "owner_questions_missing", "child_uninitialized", "gitignore_entry",
-    "recipe_missing", "instruction_file_missing", "inbox_unusable", "child_unlistable", "meta_worktree",
-    "meta_branch", "worktree_in_child", "worktree_misplaced", "worktree_missing", "folder_unlisted",
-    "stray_worktree_folder", "worktrees_not_ignored")
+from agent_fleet_lib.closed_lists import ALL
+
+CODES = tuple(ALL["meta_finding_codes"])
 STATUSES = ("missing", "wrong")
 
 

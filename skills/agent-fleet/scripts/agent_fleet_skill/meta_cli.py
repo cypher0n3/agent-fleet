@@ -103,7 +103,8 @@ def _landing(config: FleetConfig, given: dict, process: Process, _notes: list[di
     rows = meta_evidence.states(config, task)
     result = meta_evidence.verdict(rows)
     exit_reason = result.pop("exit", None)
-    document: dict = {"landing": {"unit": task["id"], **result, "children": rows}}
+    detail = result.pop("detail")
+    document: dict = {"landing": {**result, "children": rows, "detail": detail}}
     if exit_reason:
         document["exit"] = exit_reason
     return document

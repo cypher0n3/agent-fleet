@@ -4,7 +4,7 @@ Satisfies R-PEER-003 and docs/specs/fleet-config.md#instruction-order (the user-
 agent root's `AGENTS.md`, the lane's for a peer, then the agent's own), R-META-008 (a meta root and each child the
 agent touches add `meta.md`, `AGENTS.md`, and `AGENTS.override.md`, in that order, and the more specific level wins).
 A missing file is skipped. The child files are read from the child's main checkout, since a worktree is not known
-at kickoff. The user-wide file is `AGENTS.md` in the first of the folders of `USER_WIDE_FOLDERS` that holds one.
+at kickoff. The user-wide files are the `AGENTS.md` of each folder of `USER_WIDE_FOLDERS` that has one, in that order.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from agent_fleet_lib.fleet_config import FleetConfig
 from . import meta_inventory
 
 ONE_LEVEL = ("meta.md", "AGENTS.md", "AGENTS.override.md")
-USER_WIDE_FOLDERS = (".claude", ".agents")
+USER_WIDE_FOLDERS = (".agents", ".claude", ".codex")
 
 
 def _level(folder: Path, level: str, names: tuple[str, ...] = ONE_LEVEL) -> list[dict]:

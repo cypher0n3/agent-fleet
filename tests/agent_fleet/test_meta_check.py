@@ -53,7 +53,7 @@ class NeedTests(CheckCase):
         run = self.tool("check")
         found = {(item["code"], item["subject"]) for item in run.doc["items"]}
         self.assertEqual(run.status, 1)
-        self.assertEqual(found, {("owner_questions_missing", "meta"), ("instruction_file_missing", "meta.md"),
+        self.assertEqual(found, {("owner_questions_missing", "meta"), ("meta_missing", "meta.md"),
                                  ("gitignore_entry", "app_worktrees/"), ("gitignore_entry", "local/"),
                                  *(("recipe_missing", name) for name in ("sync", "status", "wt-add", "commit", "lint")),
                                  ("recipe_missing", "export")} - {("recipe_missing", "export")})
@@ -81,7 +81,7 @@ class NeedTests(CheckCase):
     def test_the_siblings_layout_needs_no_worktrees_entries(self):
         (self.dir / "agents" / "fleet-config.yaml").write_text(
             with_block("meta:\n  path: meta\n  worktree_layout: siblings\n  owner_questions: questions\n"
-                      "  gates:\n    app: x\n    lib: x\n").replace("DEFS", str(self.defs)), encoding="utf-8")
+                       "  gates:\n    app: x\n    lib: x\n").replace("DEFS", str(self.defs)), encoding="utf-8")
         (self.meta / ".gitignore").write_text("local/\n", encoding="utf-8")
         self.assertEqual(self.codes(), (0, []))
 
@@ -99,6 +99,16 @@ class NeedTests(CheckCase):
     def test_recipes_are_read_from_unindented_lines(self):
         self.assertEqual(meta_check.recipes("@quiet arg:\n  x\n\n\tindented:\nplain: dep\nv := 'a:b'\nw = 1\n# c: d\n"),
                          {"quiet", "plain"})
+
+
+class InstructionTests(CheckCase):
+    """The root `meta.md` is `meta_missing`, and the root `AGENTS.md` is `instruction_file_missing`."""
+
+    def test_each_missing_root_file_has_its_own_code(self):
+        (self.meta / "AGENTS.md").unlink()
+        self.assertEqual(self.codes(), (1, ["instruction_file_missing"]))
+        (self.meta / "meta.md").unlink()
+        self.assertEqual(self.codes(), (1, ["instruction_file_missing", "meta_missing"]))
 
 
 class InboxTests(CheckCase):
@@ -130,7 +140,7 @@ class InboxTests(CheckCase):
         self.inbox().write_text("x", encoding="utf-8")
         (self.meta / "meta.md").unlink()
         status, codes = self.codes()
-        self.assertEqual((status, codes), (1, ["inbox_unusable", "instruction_file_missing"]))
+        self.assertEqual((status, codes), (1, ["inbox_unusable", "meta_missing"]))
 
     def test_a_folder_that_cannot_be_made_is_an_unusable_finding(self):
         shutil.rmtree(self.inbox().parent)
@@ -166,7 +176,7 @@ class CommandTests(CheckCase):
         run = self.tool("check", "--text")
         tail = run.out.splitlines()[-3:]
         self.assertEqual(tail, ["warning: the meta root has no AGENTS.override.md",
-                                "error: [instruction_file_missing] meta.md: the meta root has no meta.md",
+                                "error: [meta_missing] meta.md: the meta root has no meta.md",
                                 "Summary: 1 errors in 1 checks; 1 error lines above"])
 
     def test_a_command_that_cannot_start_is_one_error_per_root(self):

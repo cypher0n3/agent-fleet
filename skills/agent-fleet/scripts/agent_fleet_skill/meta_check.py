@@ -21,7 +21,7 @@ from . import inbox, meta_hygiene, meta_inventory
 from .meta_findings import finding
 
 RECIPES = ("setup", "sync", "status", "wt-add", "commit", "lint")
-INSTRUCTIONS = ("meta.md", "AGENTS.md")
+INSTRUCTIONS = {"meta.md": "meta_missing", "AGENTS.md": "instruction_file_missing"}
 OVERRIDE = "AGENTS.override.md"
 LOCAL = "local"
 JUSTFILES = ("justfile", "Justfile", ".justfile")
@@ -67,9 +67,9 @@ def _needs(config: FleetConfig, root: Path, found: list[dict], warnings: list[st
         if recipe not in have:
             found.append(finding("recipe_missing", recipe, "missing", file.name if file else "justfile",
                                  f"the justfile has no recipe {recipe}"))
-    for name in INSTRUCTIONS:
+    for name, code in INSTRUCTIONS.items():
         if not (root / name).is_file():
-            found.append(finding("instruction_file_missing", name, "missing", name,
+            found.append(finding(code, name, "missing", name,
                                  f"the meta root has no {name}"))
     if not (root / OVERRIDE).is_file():
         warnings.append(f"the meta root has no {OVERRIDE}")
