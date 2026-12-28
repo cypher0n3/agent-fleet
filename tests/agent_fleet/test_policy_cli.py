@@ -17,6 +17,8 @@ from .support import FleetCase, load
 policy_cli, hang_watch_file, policy_edit, backups, cli_run, notional_gate_live = (load(name) for name in (
     "policy_cli", "hang_watch_file", "policy_edit", "backups", "cli_run", "notional_gate_live"))
 
+KEYS = ("header", "verify_pointer", "evidence_pointer", "backend_pointer", "review_pointer", "duties_pointer",
+        "no_idle_violation")
 POLICY = {"schema": 1, "kind": "agent-fleet-policy", "tick_seconds": 30,
           "captains": [{"name": "captain", "work_area": "agents", "inbox": "i"}], "backups": {"keep": 2}}
 
@@ -167,12 +169,22 @@ class PromptAndGuardTests(PolicyCase):
     def test_prompt_lists_every_key_with_its_source_and_one_key_by_name(self):
         self.tool("set", "prompt.header", "hello")
         listed = self.tool("prompt").doc["prompts"]
-        self.assertEqual([(item["key"], item["text"], item["source"]) for item in listed],
-                         [("prompt.header", "hello", "override"), ("prompt.no_idle_violation", "", "default")])
+        self.assertEqual([(item["key"], item["source"]) for item in listed],
+                         [("prompt.header", "override"), *[(f"prompt.{name}", "default") for name in KEYS[1:]]])
+        self.assertEqual(listed[0]["text"], "hello")
         self.assertEqual(self.tool("prompt", "no_idle_violation").doc["prompts"][0]["source"], "default")
         run = self.tool("prompt", "prompt.nope")
-        self.assertEqual((run.error["code"], run.error["valid"]), ("invalid_input",
-                                                                   ["prompt.header", "prompt.no_idle_violation"]))
+        self.assertEqual((run.error["code"], run.error["valid"]), ("invalid_input", [f"prompt.{name}" for name in KEYS]))
+
+    def test_a_default_is_the_built_in_text_the_daemon_uses_and_an_override_replaces_it(self):
+        texts = {item["key"]: item["text"] for item in self.tool("prompt").doc["prompts"]}
+        self.assertEqual(texts["prompt.verify_pointer"], load("wake_text").POINTER)
+        self.assertEqual(texts["prompt.no_idle_violation"], load("noidle").REMINDER)
+        self.assertEqual({texts[f"prompt.{name}"] for name in KEYS} - {texts["prompt.verify_pointer"],
+                                                                         texts["prompt.no_idle_violation"]}, {""})
+        self.tool("set", "prompt.verify_pointer", "see the card")
+        run = self.tool("prompt", "verify_pointer")
+        self.assertEqual((run.doc["prompts"][0]["text"], run.doc["prompts"][0]["source"]), ("see the card", "override"))
 
     def test_types_and_required_keys_of_the_seats_and_duties_are_checked(self):
         duty = {"name": "d", "result_file": "f", "max_age_minutes": 5}

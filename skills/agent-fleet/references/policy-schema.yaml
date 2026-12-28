@@ -174,6 +174,11 @@ properties:
     additionalProperties: false
     properties:
       header: {type: string, default: ""}
+      verify_pointer: {type: string, default: ""}
+      evidence_pointer: {type: string, default: ""}
+      backend_pointer: {type: string, default: ""}
+      review_pointer: {type: string, default: ""}
+      duties_pointer: {type: string, default: ""}
       no_idle_violation: {type: string, default: ""}
   backends:
     type: object

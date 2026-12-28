@@ -19,7 +19,8 @@ from agent_fleet_lib.input_repair import CommandSpec, Field, fold
 from agent_fleet_lib.records import result_record
 from agent_fleet_lib.tolerant_cli import Command
 
-from . import backups, cli_run, event_writer, hang_watch_file, policy_check, policy_edit, policy_schema, state_paths
+from . import (backups, cli_run, event_writer, hang_watch_file, policy_check, policy_edit, policy_schema, prompt_texts,
+               state_paths)
 from .cli_run import Handled, Process
 
 KIND = policy_schema.KIND
@@ -134,7 +135,7 @@ def _prompt(given: dict, process: Process, fleet: str, notes: list[dict]) -> dic
     if wanted[0] not in keys:
         raise FleetError("invalid_input", f"{given['key']}: not a prompt key", subject=given["key"],
                          valid=[f"prompt.{name}" for name in keys])
-    return {"prompts": [{"key": f"prompt.{name}", "text": held.get(name) or keys[name],
+    return {"prompts": [{"key": f"prompt.{name}", "text": held.get(name) or prompt_texts.built_in(name),
                          "source": "override" if held.get(name) else "default"} for name in wanted]}
 
 
