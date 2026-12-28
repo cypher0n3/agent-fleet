@@ -68,6 +68,11 @@ These choices fill a gap that the requirements leave, and each can change withou
 29. A missed duty is the warning code `duty_missed`, with the duty name as `subject` and `<duty>: missed` as `message`.
 30. Board-unparsable episodes have their own `board_unparsable` group in `episodes`, keyed by the captain name, in place of borrowing `hung_pane` with a `board:<captain>` key.
 31. The board-unparsable card offers A `Inspect it` (recommended) and B `Leave it`, and its question states that the daemon keeps checking, as wording only, because R-STATE-050 removed stored silent defaults.
+32. Draft, pending an owner ruling: detected persistent agents are reported and not written to the map, so a role-free entry never exists; this departs from R-FLEET-172, R-FLEET-173, and R-FLEET-175, which stay unchanged until the owner rules.
+33. The setup check exits 1 for remaining steps and for a failed check, and 10 with `work_root_not_found` for no work root.
+34. `fleet-monitor-policy prompt [KEY]` is a read-only listing of the effective prompt text and its source.
+35. `urgent_push` is a command line run without a shell; `hygiene` holds `branch_cap` and `worktree_cap`; a duty item allows no extra key; and the captain keys required are `name` and `work_area`.
+36. The operator-only budget keys are `budget.small_adjustment_max_percent` and every pool entry key (`name`, `money`, `meter`, `allowance`, `fleet_override`); the pace percentages and `budget.quiet_hours` are not.
 
 ## Carried Material
 

@@ -373,6 +373,8 @@ Two executables, `fleet_monitor.py` (the daemon, called `fleet-monitor` below) a
   Keys required together, such as `quartermaster` and `quartermaster_inbox`, are set in that one call, as Optional Hierarchy and Role Resolution states.
   `unset` takes one or more dotted keys, each a single setting, a whole section, or a list item addressed by index, such as `captains.1`, removes them in the order given from one copy, then validates once and writes once the way `set` does, all or nothing.
   It refuses with an error record, writing nothing, a key the schema marks required, a key under `budget.grants`, an operator-only budget key from inside a herdr pane, and any removal whose result fails validation, such as one half of a quartermaster pair; a pair is removed by naming both keys in one call.
+  `prompt [KEY]` is read-only and prints YAML: with no key, every `prompt.*` key of the schema, and with a key, that one; each entry holds `key`, `text` (the text a wake uses now), and `source`, which is `override` when the policy holds non-empty text for the key and `default` when the built-in text applies.
+  An unknown `KEY` is an error that lists the valid keys.
   A key the schema knows but the policy does not hold is reported as an `ignored` note record that names the key and the path, and is skipped; when no named key is held nothing is written, and the call exits 0.
   An unknown key is an error.
   A removed setting that has a schema default reads as that default again.
@@ -604,23 +606,7 @@ Only `pending` tasks whose `depends_on` tasks are all `done` are ready for dispa
 A task with no explicit status counts as `pending`.
 Unassigned pool tasks count against `evergreen.min_units`, rather than as actionable work.
 
-The policy schema reference is at `skills/agent-fleet/references/policy-schema.yaml`.
-It is the one definition of the policy keys, and the specification names them where each one acts.
-The key paths, with the default where the specification gives one, are these.
-
-- Top level: `tick_seconds`, `captains[]`, `admiral`, `quartermaster`, `work`, `gates`, `stall`, `hang_watch`, `prompting`, `no_idle`, `evergreen`, `schedule`, `backups`, `log`, `notify`, `prompt`, `backends`, and `budget`.
-- `captains[]`: `name`, `work_area`, `inbox`, `workspace_id`, `worker_workspace_id`, `workspace_label`, and optionally `quartermaster`, `quartermaster_inbox`, `admiral`, and `admiral_inbox`.
-- `work`: `todos`, `statuses` (default `pending` and `in_progress`), and `assignee_types` (default `agent`).
-- `gates.min_other_agents_working` (default 1) and `stall.seconds` (default 1800).
-- `hang_watch.min_minutes_between_wakes` and `hang_watch.miss_ticks` (default 3).
-- `prompting`: `cooldown_seconds`, `max_prompts_per_hour`, `duty_seconds`, `check_in_delay_bound_seconds`, `stuck_input_ticks` (default 5), `wake_file_ttl_seconds` (default 86400), and `wake_file_retention_days` (default 7).
-- `no_idle`: `outcome_window_minutes` (default 10) and `missing_captain_refire_hours`.
-- `evergreen.min_units` (default 3), `backups.keep` (default 10), and `log.max_entries`.
-- `schedule`: `duties[]` with `result_file`, `every_minutes` or `at`, and `max_age_minutes`, and `quiet_hours`.
-- `admiral`: `name`, `inbox`, `operator_inbox`, `urgent_push`, `work_area`, `workspace_id`, `worker_workspace_id`, and `workspace_label`.
-- `quartermaster`: `name`, `operator_inbox`, `urgent_push`, `hygiene`, and `event_log.max_entries` (default 2000).
-- `notify`: `desktop`, `urgency`, `hung_excerpt`, `quiet_hours`, and `notes`.
-- `prompt.no_idle_violation` and the other `prompt.*` text keys; `backends` and `budget` as [Backend Capacity](backend-capacity.md) and [Fleet Budget](fleet-budget.md) define.
+The policy key index, with the types, the required keys, and the defaults, is in [Policy Key Index](policy-key-index.md).
 
 The daemon logs every tick (wake or skip, with reasons) to `wake_log.yaml` so "why didn't the captain move for two hours" is answerable.
 
