@@ -114,12 +114,12 @@ class RestorerTests(unittest.TestCase):
         anchors = self.anchors()
         found = self.restorer.restore("cap", ["pane:p4", "other"], anchors)
         self.assertEqual(self.runner.sent, [["agent", "rename", "p1", "cap"]])
-        self.assertEqual([item["subject"] for item in found.warnings], ["builder"])
+        self.assertEqual([item["subject"] for item in found.warnings], ["cap", "builder"])
         self.assertNotIn("other", anchors)
 
     def test_what_was_done_is_owed_to_the_captain_until_it_is_settled(self):
         self.restorer.restore("cap", [], self.anchors())
-        self.assertEqual(len(self.restorer.owed("cap").warnings), 1)
+        self.assertEqual(len(self.restorer.owed("cap").warnings), 2)
         self.assertEqual(self.restorer.owed("two").warnings, [])
         self.restorer.settle("cap")
         self.assertEqual(self.restorer.owed("cap").warnings, [])
@@ -191,7 +191,7 @@ class DaemonRestoreTests(DaemonCase):
     def owed(self):
         """Make the restorer find a restored name and a lost one for the captain."""
         notes = [("w", "seat_name_unrestored: w: gone")]
-        self.restorer.found = {"captain": seat_restore.Restoration([self.notice], [self.warning], notes)}
+        self.restorer.found = {"captain": seat_restore.Restoration([self.notice, self.warning], notes)}
 
     def test_the_anchors_are_kept_in_the_state_file_and_the_watch_list_is_given_to_the_restorer(self):
         self.watcher = FakeWatcher(["w1"], hang_watch.Scan())
@@ -203,15 +203,15 @@ class DaemonRestoreTests(DaemonCase):
         self.owed()
         daemon = self.run_tick(sent("w1"), sent("w2"))
         text = self.sender.bodies[0].text
-        self.assertIn("Notices:\n | seat_name_restored subject=w message=pane=p1 step=anchor", text)
-        self.assertIn("Warnings:\n | seat_name_unrestored subject=w message=no unnamed seat matches", text)
-        self.assertEqual(self.entries()[0]["warnings"], [self.warning])
+        self.assertIn(" | seat_name_restored subject=w message=pane=p1 step=anchor", text)
+        self.assertIn(" | seat_name_unrestored subject=w message=no unnamed seat matches", text)
+        self.assertEqual(self.entries()[0]["warnings"], [self.notice, self.warning])
         self.assertIn(("note", "w", {}, "seat_name_unrestored: w: gone"), self.events_written)
         self.restorer.found = {}
         self.tick(minutes=10)
         daemon.tick()
         self.assertEqual(len(self.sender.bodies), 2)
-        self.assertNotIn("Notices:", self.sender.bodies[1].text)
+        self.assertNotIn("seat_name_restored", self.sender.bodies[1].text)
 
     def test_a_wake_that_is_not_delivered_keeps_what_is_owed(self):
         self.owed()
@@ -219,7 +219,7 @@ class DaemonRestoreTests(DaemonCase):
         self.restorer.found = {}
         self.tick(minutes=10)
         daemon.tick()
-        self.assertIn("Notices:", self.sender.bodies[1].text)
+        self.assertIn("seat_name_restored", self.sender.bodies[1].text)
 
     def test_a_restore_that_cannot_read_herdr_changes_nothing_and_the_tick_goes_on(self):
         self.restorer.error = daemon_ports.HerdrDown("down")

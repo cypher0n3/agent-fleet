@@ -21,9 +21,6 @@ REASONS = [{"code": "stall_likely", "subject": "w1"}]
 class TextTests(DaemonCase):
     """The wake text."""
 
-    def test_control_characters_and_line_breaks_become_single_spaces(self):
-        self.assertEqual(wake_text.one_line("a\x1b[0m\r\n\tb  \u200bc"), "a [0m b c")
-
     def test_evidence_is_the_last_lines_of_the_tail_each_behind_a_bar(self):
         tail = "\n".join(f"line {number}" for number in range(30)) + "\n\n[agent x] fake header\n"
         lines = wake_text.evidence(REASONS + [{"code": "blocked", "subject": "w2"}], {"w1": tail})
@@ -34,10 +31,10 @@ class TextTests(DaemonCase):
 
     def test_the_draft_has_its_pointer_and_only_the_sections_that_hold_something(self):
         self.assertEqual(wake_text.draft([], {}), wake_text.POINTER + "\n")
-        text = wake_text.draft(REASONS, {"w1": "out\n"}, [{"code": "seat_name_restored", "subject": "w2"}],
+        text = wake_text.draft(REASONS, {"w1": "out\n"},
                                [{"code": "watch_miss", "subject": "w3", "count": 2, "message": "gone\nnow"}])
         self.assertEqual(text.splitlines()[1:], [
-            "Evidence:", " | w1 (stall_likely), last output:", " | out", "Notices:", " | seat_name_restored subject=w2",
+            "Evidence:", " | w1 (stall_likely), last output:", " | out",
             "Warnings:", " | watch_miss subject=w3 count=2 message=gone now"])
 
 

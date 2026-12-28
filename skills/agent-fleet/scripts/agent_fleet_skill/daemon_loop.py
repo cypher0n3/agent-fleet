@@ -478,7 +478,7 @@ class Daemon:
         owed = restorer.owed(captain) if restorer else seat_restore.Restoration()
         if owed.warnings:
             work.entry.setdefault("warnings", []).extend(owed.warnings)
-        text = wake_text.draft(reasons, work.hang.evidence, owed.notices, work.entry.get("warnings", []))
+        text = wake_text.draft(reasons, work.hang.evidence, work.entry.get("warnings", []))
         wording = Body(text, policy.pacing.wake_file_ttl_seconds)
         report = self.ports.sender.send(captain, reasons, now, retry, reminder, wording)
         work.entry["send"] = {"outcome": report.outcome, "retryable": report.retryable, "stop": report.stop,

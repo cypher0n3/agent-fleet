@@ -23,15 +23,16 @@ RESTORED, UNRESTORED = "seat_name_restored", "seat_name_unrestored"
 
 @dataclass
 class Restoration:
-    """What one pass found: notices for the wake, warnings for the wake and its log entry, and `note` event texts."""
+    """What one pass found: warnings for the wake and its log entry, and `note` event texts.
 
-    notices: list[dict] = field(default_factory=list)
+    A restored name is a `seat_name_restored` warning record and needs no event.
+    """
+
     warnings: list[dict] = field(default_factory=list)
     notes: list[tuple[str, str]] = field(default_factory=list)
 
     def extend(self, other: Restoration) -> None:
         """Add what another pass found."""
-        self.notices += other.notices
         self.warnings += other.warnings
         self.notes += other.notes
 
@@ -47,7 +48,7 @@ class Herdr:
 
 @dataclass(frozen=True)
 class Plan:
-    """The seats that may be a lost name, and the step that found them: `anchor`, `kind_cwd` or `kind_cwd_pane`."""
+    """The seats that may be a lost name, and the step that found them: `anchor`, `tui_cwd` or `tui_cwd_pane`."""
 
     seats: list[dict]
     step: str
@@ -82,7 +83,7 @@ def _plan(anchor: Mapping, unnamed: list[dict], instance: str | None) -> Plan:
         return Plan([row for row in unnamed if _fields(row) == {key: anchor.get(key) for key in KEYS}], "anchor")
     kind = [row for row in unnamed if (row.get("agent"), row.get("cwd")) == (anchor.get("tui"), anchor.get("cwd"))]
     tied = [row for row in kind if row.get("pane_id") == anchor.get("pane_id")] if len(kind) > 1 else []
-    return Plan(tied, "kind_cwd_pane") if len(tied) == 1 else Plan(kind, "kind_cwd")
+    return Plan(tied, "tui_cwd_pane") if len(tied) == 1 else Plan(kind, "tui_cwd")
 
 
 def _exited(anchor: Mapping, instance: str | None, herdr: Herdr) -> bool:
@@ -113,7 +114,7 @@ def _settle(name: str, plan: Plan, claims: Counter, anchors: dict, instance: str
         return _fail(found, anchors, name, f"rename failed: {error}")
     seat["name"] = name
     anchors[name] = anchor_of(seat, instance)
-    found.notices.append({"code": RESTORED, "subject": name, "message": f"pane={seat['pane_id']} step={plan.step}"})
+    found.warnings.append({"code": RESTORED, "subject": name, "message": f"pane={seat['pane_id']} step={plan.step}"})
     return None
 
 

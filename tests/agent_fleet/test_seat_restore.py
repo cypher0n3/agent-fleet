@@ -72,7 +72,7 @@ class RestoreTests(unittest.TestCase):
         anchors = {"w": anchor()}
         found, herdr = self.run_pass(["w"], anchors, [row(), row(pane="p2", terminal="t2")])
         self.assertEqual(herdr.renamed, [("p1", "w")])
-        self.assertEqual(found.notices, [{"code": "seat_name_restored", "subject": "w",
+        self.assertEqual(found.warnings, [{"code": "seat_name_restored", "subject": "w",
                                           "message": "pane=p1 step=anchor"}])
         self.assertEqual(anchors["w"], anchor())
 
@@ -85,18 +85,18 @@ class RestoreTests(unittest.TestCase):
     def test_after_a_herdr_restart_the_one_seat_of_the_kind_and_folder_is_the_seat(self):
         anchors = {"w": anchor("old:1")}
         found, _ = self.run_pass(["w"], anchors, [row(pane="p9", terminal="t9"), row(cwd="/elsewhere", pane="p8")])
-        self.assertEqual(found.notices[0]["message"], "pane=p9 step=kind_cwd")
+        self.assertEqual(found.warnings[0]["message"], "pane=p9 step=tui_cwd")
         self.assertEqual(anchors["w"]["server_instance"], INSTANCE)
 
     def test_an_unknown_current_instance_is_never_the_same_instance(self):
         anchors = {"w": anchor("unknown")}
         found, _ = self.run_pass(["w"], anchors, [row(pane="p9")], instance=None)
-        self.assertEqual(found.notices[0]["message"], "pane=p9 step=kind_cwd")
+        self.assertEqual(found.warnings[0]["message"], "pane=p9 step=tui_cwd")
 
     def test_the_old_pane_id_breaks_a_tie_between_two_seats_of_the_kind_and_folder(self):
         anchors = {"w": anchor("old:1")}
         found, herdr = self.run_pass(["w"], anchors, [row(pane="p1", terminal="t8"), row(pane="p2", terminal="t9")])
-        self.assertEqual((herdr.renamed, found.notices[0]["message"]), ([("p1", "w")], "pane=p1 step=kind_cwd_pane"))
+        self.assertEqual((herdr.renamed, found.warnings[0]["message"]), ([("p1", "w")], "pane=p1 step=tui_cwd_pane"))
 
     def test_a_tie_the_pane_id_does_not_break_is_reported_and_nothing_is_renamed(self):
         anchors = {"w": anchor("old:1", pane="p7")}
@@ -139,7 +139,7 @@ class RestoreTests(unittest.TestCase):
 
     def test_a_name_with_no_anchor_and_no_seat_is_left_alone(self):
         found, herdr = self.run_pass(["w"], {}, [row()])
-        self.assertEqual((found.warnings, found.notices, herdr.renamed), ([], [], []))
+        self.assertEqual((found.warnings, herdr.renamed), ([], []))
 
     def test_an_anchor_with_no_pane_is_not_asked_whether_it_exited(self):
         anchors = {"w": {"server_instance": INSTANCE}}
@@ -151,10 +151,10 @@ class RestoreTests(unittest.TestCase):
         rows = [row(), row(pane="p2", terminal="t2")]
         found, herdr = self.run_pass(["a", "b", "a"], anchors, rows)
         self.assertEqual(herdr.renamed, [("p1", "a"), ("p2", "b")])
-        self.assertEqual([item["subject"] for item in found.notices], ["a", "b"])
+        self.assertEqual([item["subject"] for item in found.warnings], ["a", "b"])
 
     def test_extend_adds_what_another_pass_found(self):
-        one = seat_restore.Restoration(notices=[{"a": 1}])
+        one = seat_restore.Restoration(warnings=[{"a": 1}])
         two = seat_restore.Restoration(warnings=[{"b": 2}], notes=[("n", "t")])
         one.extend(two)
-        self.assertEqual((one.notices, one.warnings, one.notes), ([{"a": 1}], [{"b": 2}], [("n", "t")]))
+        self.assertEqual((one.warnings, one.notes), ([{"a": 1}, {"b": 2}], [("n", "t")]))

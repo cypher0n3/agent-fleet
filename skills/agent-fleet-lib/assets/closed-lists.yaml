@@ -221,6 +221,7 @@ wake_warning_codes:
   - hang_batched
   - pool_low
   - seat_fix
+  - seat_name_restored
   - seat_name_unrestored
   - tail_unreadable
   - watch_drop
@@ -243,6 +244,7 @@ event_names:
   agent_lane_watch: {optional: {agent: address, old: string?, new: string?}}
   agent_launch: {required: {outcome: "enum:ok,failed,pending"}, optional: {agent: string, action: "enum:launch,relaunch,stop", pane: string, session_kind: "enum:resumed,clean", old_session: string?, new_session: string?, step: "enum:start,stop,exit_sent,recorded,checked"}}
   agent_relaunch: {required: {outcome: "enum:ok,failed,pending"}, optional: {agent: string, action: "enum:launch,relaunch,stop", pane: string, session_kind: "enum:resumed,clean", old_session: string?, new_session: string?, step: "enum:start,stop,exit_sent,recorded,checked"}}
+  agent_rename_board: {optional: {old: string?, new: string?, count: integer}}
   agent_rename_map: {optional: {old: string?, new: string?, count: integer}}
   agent_rename_move: {optional: {old: string?, new: string?, count: integer}}
   agent_rename_policy: {optional: {old: string?, new: string?, count: integer}}
