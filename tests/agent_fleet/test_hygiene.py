@@ -92,6 +92,19 @@ class Counting(HygieneCase):
         self.assertEqual((rows["beta"]["branches"], rows["beta"]["worktrees"], rows["beta"]["branch_cap"]), (25, 2, 20))
         self.assertEqual(run.doc["summary"]["counts"], {"repositories": 2, "over_cap": 1})
 
+    def test_a_unit_that_starts_elsewhere_finds_the_work_root_from_the_policys_work_area(self):
+        home = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, home)
+        env = {key: value for key, value in self.env.items() if key != "AGENT_WORK_ROOT"}
+        self.policy(f"captains:\n  - name: captain\n    work_area: {self.root}\n")
+        process = hygiene_cli.Process(env, home, lambda: START, io.StringIO(), lambda pane: None,
+                                      seams=hygiene_cli.Seams(self.git))
+        out = io.StringIO()
+        status = hygiene_cli.main(["--fleet", "qm"], out, io.StringIO(), process)
+        self.assertEqual(status, 1, out.getvalue())
+        self.assertEqual([row["repository"] for row in yaml_subset.loads(out.getvalue())["repositories"]],
+                         ["alpha", "beta"])
+
     def test_worktrees_over_their_cap_flag_too_and_the_cap_itself_is_not_over(self):
         self.git = Git({"alpha": (20, 21), "beta": (20, 20)})
         rows = self.run_tool("--branch-cap", "20", "--worktree-cap", "20").doc["repositories"]

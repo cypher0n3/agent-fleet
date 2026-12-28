@@ -118,7 +118,8 @@ def _watch(operation: tolerant_cli.Parsed, process: Process, fleet: str) -> dict
     with _lock(folder, process.log):
         scope = load_scope(process.environ, fleet)
         herdr, lists = process.ports(process.environ, fleet)
-        config = fleet_config.load(None, process.environ, process.cwd, fleet)
+        config = fleet_config.load(None, process.environ, real_ports.work_start(process.environ, fleet, process.cwd),
+                                   fleet)
 
         def emit(event: str, subject: str, data: dict, detail: str | None) -> None:
             event_writer.record(process.environ, fleet, process.clock(), (event, subject, f"seat-watch@{fleet}"),

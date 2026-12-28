@@ -6,7 +6,9 @@ Cites R-FLEET-032, R-OUT-018, docs/specs/agent-fleet.md#tooling-placement, and d
 import fcntl
 import io
 import runpy
+import shutil
 import sys
+import tempfile
 import time
 from pathlib import Path
 from unittest import mock
@@ -90,6 +92,19 @@ class RunTests(CliCase):
                 self.lists.entries = {}
                 self.tool("--fleet", FLEET, "--lease-minutes", "1")
                 self.assertEqual(self.lists.entries.get("captain", []), listed)
+
+    def test_a_unit_that_starts_elsewhere_finds_the_work_root_from_the_policys_work_area(self):
+        home = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, home)
+        env = {key: value for key, value in self.env.items() if key != "AGENT_WORK_ROOT"}
+        self.policy.write_text(f"{POLICY}".replace("name: captain\n", f"name: captain\n    work_area: {self.dir}\n"),
+                               encoding="utf-8")
+        self.stream()
+        out = io.StringIO()
+        process = seat_watch_cli.Process(env, home, lambda: self.now, io.StringIO(), ports=self.ports,
+                                         sleep=self.clock.sleep, log=self.lines.append)
+        status = seat_watch_cli.main(["--fleet", FLEET, "--lease-minutes", "1"], out, io.StringIO(), process)
+        self.assertEqual(status, 0, out.getvalue())
 
     def test_the_fleet_name_switch_and_the_environment_name_the_fleet(self):
         self.stream()

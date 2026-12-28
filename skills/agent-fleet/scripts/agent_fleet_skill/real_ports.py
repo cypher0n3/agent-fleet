@@ -77,6 +77,16 @@ def work_areas(document: Mapping) -> dict[str, str]:
             if isinstance(item.get("work_area"), str)}
 
 
+def work_start(environ: Mapping[str, str], fleet: str, cwd: Path) -> Path:
+    """Return the folder to look for the work root from: the first captain's `work_area` in the fleet's policy, else
+    `cwd`. A tool run from a unit starts in the home folder, so the policy says where the work is."""
+    try:
+        areas = work_areas(policy_document(environ, fleet))
+    except FleetError:
+        return cwd
+    return Path(next(iter(areas.values()), cwd))
+
+
 def worker_workspaces(document: Mapping) -> dict[str, str]:
     """Return each captain's `worker_workspace_id`, for the captains that set one."""
     return {item["name"]: item["worker_workspace_id"] for item in captains_of(document)
@@ -86,8 +96,7 @@ def worker_workspaces(document: Mapping) -> dict[str, str]:
 def assemble(environ: Mapping[str, str], fleet: str, clock: Clock, tool_file: str | Path | None) -> Ports:
     """Return the real ports of `fleet`, the sibling skills found from the tool at `tool_file`."""
     document = policy_document(environ, fleet)
-    areas = work_areas(document)
-    root = Path(next(iter(areas.values()), Path.cwd()))
+    root = work_start(environ, fleet, Path.cwd())
     config = fleet_config.load(None, environ, root, fleet)
     boards = boards_of(document)
     kit, herdr_scripts = load_kit(tool_file)

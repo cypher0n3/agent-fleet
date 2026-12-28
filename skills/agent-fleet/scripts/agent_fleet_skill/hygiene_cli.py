@@ -21,7 +21,7 @@ from agent_fleet_lib.input_repair import CommandSpec, Field
 from agent_fleet_lib.schema_lite import load_schema
 from agent_fleet_lib.tolerant_cli import Cli, Command
 
-from . import budget_policy, cli_run, hygiene_repos
+from . import budget_policy, cli_run, hygiene_repos, real_ports
 from .herdr_ports import Run, system_run
 
 DEFAULT_CAP = 20
@@ -79,7 +79,9 @@ def caps(arguments: dict, process: Process) -> tuple[int, int]:
 def _count(operation: tolerant_cli.Parsed, process: Process) -> dict:
     arguments = operation.arguments
     branch_cap, worktree_cap = caps(arguments, process)
-    config = fleet_config.load(arguments.get("config"), process.environ, process.cwd, arguments.get("fleet"))
+    start = real_ports.work_start(process.environ, str(arguments["fleet"]), process.cwd) if arguments.get(
+        "fleet") else process.cwd
+    config = fleet_config.load(arguments.get("config"), process.environ, start, arguments.get("fleet"))
     rows = []
     for repository in hygiene_repos.repositories(config):
         branches, worktrees = hygiene_repos.count(process.seams.run, process.environ, repository)
