@@ -12,7 +12,9 @@ from unittest import mock
 from agent_fleet_lib import fleet_config, yaml_subset
 from agent_fleet_lib.errors import FleetError
 
-from .support import HEADER, SCRIPTS_TOOL, FleetCase, entries
+from .support import HEADER, SCRIPTS_TOOL, FleetCase, entries, load
+
+state_paths = load("state_paths")
 
 
 def rules(found):
@@ -126,7 +128,14 @@ class EntryCommandTests(FleetCase):
         entry = self.stored()["agents"]["Ada"]
         self.assertEqual((entry["args"], entry["backend"]), (["--x", "-y"], "b1"))
         self.assertTrue((self.dir / "agents" / "ada" / "_inbox" / "read").is_dir())
-        self.assertEqual([item["code"] for item in run.notes], ["created"] * 4)
+        self.assertEqual([item["code"] for item in run.notes], ["created"] * 5)
+        events = yaml_subset.loads(state_paths.event_log_file(self.env, "demo").read_text(encoding="utf-8"))["events"]
+        self.assertEqual({item["data"]["key"] for item in events},
+                         {"purpose", "tui", "model", "captain", "args", "backend"})
+        self.assertEqual({(item["event"], item["subject"], item["actor"]) for item in events},
+                         {("agent_entry_change", "ada@demo", None)})
+        self.assertEqual(next(item["data"] for item in events if item["data"]["key"] == "model"),
+                         {"agent": "ada", "key": "model", "old": None, "new": "m"})
 
     def test_a_list_valued_field_with_several_values_stays_a_list(self):
         self.ok_entry("add", "Ada", "--purpose", "p", "--tui", "claude", "--backend", "b1", "--backend", "b2",

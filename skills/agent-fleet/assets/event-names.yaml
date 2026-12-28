@@ -8,7 +8,7 @@
 # An event with no `required` keys is one whose specification names no data keys; its optional keys are the
 # typed ones the specification names beside it.
 events:
-  agent_entry_change: {optional: {agent: string, field: string, old: any, new: any}}
+  agent_entry_change: {optional: {agent: string, key: string, old: any, new: any}}
   agent_lane_board: {optional: {agent: string, lane: string, old: scalar?, new: scalar?}}
   agent_lane_map: {optional: {agent: string, lane: string, old: scalar?, new: scalar?}}
   agent_lane_move: {optional: {agent: string, lane: string, old: scalar?, new: scalar?}}

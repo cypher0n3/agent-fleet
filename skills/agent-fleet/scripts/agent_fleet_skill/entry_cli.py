@@ -13,14 +13,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from agent_fleet_lib import envelope, fleet_config, tolerant_cli
+from agent_fleet_lib import caller, envelope, fleet_config, identity, tolerant_cli
 from agent_fleet_lib.errors import FleetError, UsageError, remedy
 from agent_fleet_lib.fleet_config import FleetConfig
 from agent_fleet_lib.input_repair import CommandSpec, Field, fold
 from agent_fleet_lib.records import result_record
 from agent_fleet_lib.tolerant_cli import Command
 
-from . import entries, inbox, roles
+from . import entries, event_writer, inbox, roles
 from .cli_run import Handled, Process
 
 LIST_CAP = 20
@@ -85,6 +85,19 @@ def _write(config: FleetConfig, action: str, name: str, fields: dict, key: str |
     return changes
 
 
+def _record_changes(config: FleetConfig, process: Process, name: str, changes: list[dict], notes: list[dict]) -> None:
+    """Append one `agent_entry_change` event for each changed field (`agent`, `key`, `old`, `new`)."""
+    try:
+        actor = identity.format_address(caller.agent_name(config, process.cwd).lower(), config.fleet)
+    except FleetError:
+        actor = None
+    for change in changes:
+        event_writer.record(process.environ, config.fleet, process.clock(),
+                            ("agent_entry_change", identity.format_address(name.lower(), config.fleet), actor),
+                            {"agent": name.lower(), "key": change["field"], "old": change["old"],
+                             "new": change["new"]}, notes=notes)
+
+
 def _show(config: FleetConfig, key: str) -> dict:
     return {"name": key, **config.agents[key], "role": roles.role_of(config, key)}
 
@@ -138,6 +151,8 @@ def handle(operation: tolerant_cli.Parsed, process: Process, extra: list[dict]) 
         if action in ("set", "unset") and key not in entries.SETTABLE:
             raise UsageError(f"entry {action} NAME KEY: KEY is one of {', '.join(entries.SETTABLE)}", subject="key")
         changes = _write(config, action, str(name), fields, str(key) if key else None, dry)
+        if not dry:
+            _record_changes(config, process, str(name), changes, notes)
         path = str(config.path)
         document = {"result": result_record("unchanged" if dry else {"add": "created", "remove": "removed"}.get(
             action, "updated"), "entry", name, path, changes)}

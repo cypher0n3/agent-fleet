@@ -16,17 +16,15 @@ These details are not decided anywhere, and each needs a decision before the cod
    The lists in the specifications are initial lists derived from the code audits, and each must be checked against every place the code writes such a value.
    Each error code must also be classified as retryable or permanent by R-OUT-022.
 2. Closed by Q-DYM: the did-you-mean candidates of R-FLEET-253 come from `difflib`, and a single-edit close match is applied as the `close_match` step ([Close Match](cli-tolerance.md#close-match)).
-3. The carried role-free `agents` map fallback, which finds a captain and an envoy by name when no entry has a `role` key.
+3. Closed by Q-ROLES: the role-free `agents` map fallback is dropped, and such a map is an old format refused with `old_format` (exit `11`).
    R-COMPAT-001 reads only the new formats, so the fallback may be an old format, and the specification keeps it until the owner rules.
 
 ## Differences Between Documents
 
 These are places where two source documents disagree, and the specification chose a reading that the owner should confirm or reverse.
 
-1. P-15 names an applied-default time for decision cards, and R-STATE-050 and the owner's answer 23 remove defaults.
-   The specification drops the applied-default time and keeps `archived_at` and `followed_up_at`.
-2. R-FMT-034 asks for the source of the agent type list to be confirmed in the specification.
-   The specification reads the file stems of the host skills collection's agent definitions, from the folder named by `agent_types.source`, defaulting to the folder `agent_sources` beside the skills root, and adds the built-in types `captain`, `admiral`, `watcher`, `human`, and `lane`, which have no definition files (OQ-TYPES), as the other `type` values.
+1. Closed by Q-P15: P-15's applied-default time is dropped, since R-STATE-050 and the owner's answer 23 remove defaults, and `archived_at` and `followed_up_at` stay.
+2. Closed by Q-TYPESRC: the agent types are the file stems of the definitions in dotagents' `agent_sources` folder, plus the five built-in types, as [Addresses and Identities](file-formats.md#addresses-and-identities) says.
 
 ## Specification Choices Without a Requirement
 
@@ -50,9 +48,18 @@ These choices fill a gap that the requirements leave, and each can change withou
     The notional gate's `--kind` and `data.kind` become `--tui` and `data.tui`, because they hold the TUI.
     The check tool's `--expect-kind` becomes `--expect-tui`.
     The evidence `where`, the output item, and the backend load `kind` become `type`.
-    Repair accepts old `kind` keys with a `normalized` note (File Repair).
-14. Closed: the typed reference's `kind`, `ref_kinds`, `card_ref_kinds`, the error code `unknown_ref_kind`, and the switches `--ref-kind` and `--remove-ref-kind` became `type`, `ref_types`, `card_ref_types`, `unknown_ref_type`, `--ref-type`, and `--remove-ref-type`, and old names repair with a `normalized` note (item 13, File Repair).
+    Repair accepts old `kind` keys with a `repaired` note whose `step` is `key_synonym` (File Repair).
+14. Closed: the typed reference's `kind`, `ref_kinds`, `card_ref_kinds`, the error code `unknown_ref_kind`, and the switches `--ref-kind` and `--remove-ref-kind` became `type`, `ref_types`, `card_ref_types`, `unknown_ref_type`, `--ref-type`, and `--remove-ref-type`, and old names repair with a `repaired` note whose `step` is `key_synonym` (item 13, File Repair).
     The file names `agent-kinds.yaml`, which the old-format refusal names, and herdr's own `--kind` switch are not renamed.
+15. Closed: the exit reason `approval_required`, status `17`, and the error code `force_required` come from the maintainer's direction, and the exit table of [Output Contracts](output-contracts.md#exit-codes) now lists them.
+16. The event names are the key `event_names` of `closed-lists.yaml`, not a separate `event-names.yaml`, so the one file holds every closed list.
+17. The `wake_read` event, with `data.wake_id` and `data.reason`, records every move of a wake file to `read/`.
+18. The data keys of the lane, rename, backend, seat, watch, and alert events, as [Event Data Keys](file-formats-agent-fleet.md#event-data-keys) lists them.
+19. The notifier's degraded conditions `notifier_missing`, `notifier_failing`, and `notifier_session_unreachable`.
+20. The check record fields `outcome`, `flagged`, and `reset_outcome`, written by `ack`, and the field-level co-ownership of the `wakes` and `checks` keys.
+21. `absent` is an entry source and never a listed state, and the watch list's removal ends in the new final state `forgotten`.
+22. The one `delivery` event, with `data.recipient`, `data.outcome`, and optional `data.pool`, `data.alert`, and `data.topic`.
+23. The `ack` outcomes `read`, `acting`, `deferred`, and `declined` belong to a captain wake, and `acted`, `escalated`, and `none_needed` to a duty wake.
 
 ## Carried Material
 

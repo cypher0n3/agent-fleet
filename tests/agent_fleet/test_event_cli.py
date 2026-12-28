@@ -23,8 +23,8 @@ class EntryChangeTests(EventCase):
 
     def test_an_entry_change_event_takes_any_old_and_new_value(self):
         self.ok("append", "agent_entry_change", "--fleet", "demo", "--subject", "worker1", "--data",
-                "agent: worker1\nfield: roles\nold: [a]\nnew: null")
-        self.assertEqual(self.events()[0]["data"], {"agent": "worker1", "field": "roles", "old": ["a"], "new": None})
+                "agent: worker1\nkey: roles\nold: [a]\nnew: null")
+        self.assertEqual(self.events()[0]["data"], {"agent": "worker1", "key": "roles", "old": ["a"], "new": None})
 
 
 class AppendTests(EventCase):
