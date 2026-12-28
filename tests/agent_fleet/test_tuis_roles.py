@@ -68,11 +68,8 @@ class RoleTests(FleetCase):
 
     def setUp(self):
         super().setUp()
-        (self.dir / "defs").mkdir()
-        for name in ("coder", "reviewer", "test-runner", "docs-writer", "spec-author", "feature-author", "planner",
-                     "researcher", "architect", "investigator", "extra"):
-            (self.dir / "defs" / f"{name}.md").write_text("x", encoding="utf-8")
-        self.types = {"source": str(self.dir / "defs")}
+        (self.defs / "extra.md").write_text("x", encoding="utf-8")
+        self.types = {"source": str(self.defs)}
 
     def of(self, **body):
         """Return a configuration whose agent definitions are in the scratch folder."""
@@ -103,14 +100,21 @@ class RoleTests(FleetCase):
         error = self.refused(self.of(roles={"x": {**good, "subagent": "ghost"}}))
         self.assertIn("ghost", error.message)
 
-    def test_the_role_of_an_entry_and_the_name_fallback(self):
+    def test_a_map_with_no_role_key_is_old_format_and_no_role_is_read_from_a_name(self):
         plain = self.of(agents={"Captain": {}, "Envoy": {}, "worker": {}})
-        self.assertEqual([roles.role_of(plain, key) for key in plain.agents], ["captain", "envoy", None])
+        for call in (lambda: roles.role_of(plain, "Captain"), lambda: roles.check_entry_roles(plain)):
+            with self.assertRaises(FleetError) as caught:
+                call()
+            self.assertEqual(caught.exception.code, "old_format")
+            self.assertEqual(caught.exception.remedies[0]["command"], ["agent-fleet-migrate"])
+        self.assertEqual(roles.check_entry_roles(self.of()), [])
+
+    def test_the_role_of_an_entry(self):
         keyed = self.of(agents={"Captain": {"role": "builder"}, "worker": {}})
         self.assertEqual([roles.role_of(keyed, key) for key in keyed.agents], ["builder", None])
 
     def test_entry_roles_are_checked_against_the_merged_list_and_lane_peers_must_agree(self):
-        self.assertEqual(roles.check_entry_roles(self.of(agents={"a": {}})), [])
+        self.assertEqual(roles.check_entry_roles(self.of(agents={"a": {"role": "builder"}})), [])
         found = roles.check_entry_roles(self.of(agents={
             "a": {"role": "builder", "lane": "l"}, "b": {"role": "reviewer", "lane": "l"}, "c": {"role": "nope"},
             "d": {}}))
@@ -119,10 +123,11 @@ class RoleTests(FleetCase):
         self.assertTrue(any("lane" in text for text in found))
 
     def test_the_standalone_captain(self):
-        self.assertEqual(roles.standalone_captain(self.of(agents={"Captain": {}})), "Captain")
+        self.assertEqual(roles.standalone_captain(self.of(agents={"Captain": {"role": "captain"}})), "Captain")
         self.assertEqual(roles.standalone_captain(self.of(agents={"lead": {"role": "captain"}})), "lead")
         self.assertIsNone(roles.standalone_captain(self.of(agents={"lead": {"role": "builder"}})))
-        self.assertIsNone(roles.standalone_captain(self.of(agents={"captain": {}, "b": {}})))
+        two = {"captain": {"role": "captain"}, "b": {"role": "builder"}}
+        self.assertIsNone(roles.standalone_captain(self.of(agents=two)))
         self.assertIsNone(roles.standalone_captain(self.of()))
 
     def test_relays(self):

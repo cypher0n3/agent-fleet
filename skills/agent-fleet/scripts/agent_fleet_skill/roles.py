@@ -3,7 +3,7 @@
 Satisfies R-ROLE-001 (the shipped list is data, `references/roles.yaml`), R-ROLE-002 (the project's `roles` map is
 merged over it by role name, and a role may redefine a shipped one), R-ROLE-005 (a role's subagent is a definition in
 `agent_sources/`; one that is not there is a configuration error), R-ROLE-003 and R-ROLE-004 (the role is the entry's
-`role` field and never the name; a map with no `role` keys falls back to the names `captain` and `envoy`),
+`role` field and never the name; a map with no `role` keys is refused as `old_format`, owner ruling Q-ROLES),
 R-ROLE-023 (the standalone captain), R-ROLE-027 and R-ROLE-028 (`relays` and `routine_work`).
 
 The catalog is read only when a caller asks for it, so a caller with no role overrides or entry roles never loads it.
@@ -12,7 +12,7 @@ The catalog is read only when a caller asks for it, so a caller with no role ove
 from __future__ import annotations
 
 from agent_fleet_lib import caller, identity, yaml_subset
-from agent_fleet_lib.errors import FleetError
+from agent_fleet_lib.errors import FleetError, remedy
 from agent_fleet_lib.fileio import read_text
 from agent_fleet_lib.fleet_config import FleetConfig
 from agent_fleet_lib.input_repair import MAX_CANDIDATES
@@ -21,7 +21,6 @@ from .tuis import REFERENCES
 
 ROLE_KEYS = frozenset({"purpose", "subagent", "dispatched", "read_only"})
 ROUTINE_ITEMS = ("status-report", "read-only-check", "written-plan", "skills-sync")
-FALLBACK_NAMES = {"captain": "captain", "envoy": "envoy"}
 
 
 def _bad(message: str, subject: object, **details: object) -> FleetError:
@@ -58,20 +57,23 @@ def merged(config: FleetConfig) -> dict:
     return {name: _check_role(name, role, known) for name, role in found.items()}
 
 
+def _require_roles(config: FleetConfig) -> None:
+    """Refuse a map with no `role` key in any entry: it is the old format, and no role is read from a name."""
+    if config.agents and not any("role" in entry for entry in config.agents.values()):
+        raise FleetError("old_format", "no entry of the agents map has a role key; the map is in the old format",
+                         subject="agents", remedies=[remedy("migrate the fleet files", ["agent-fleet-migrate"])])
+
+
 def role_of(config: FleetConfig, key: str) -> str | None:
-    """Return the role of the agent `key`: its `role` field, else `captain` or `envoy` by name in a map with no
-    `role` keys (the fallback renames no agent), else None."""
-    entries = config.agents
-    if any("role" in entry for entry in entries.values()):
-        return entries[key].get("role")
-    return FALLBACK_NAMES.get(key.lower())
+    """Return the `role` of the agent `key`, or None for an entry with none; a map with no `role` keys is refused."""
+    _require_roles(config)
+    return config.agents[key].get("role")
 
 
 def check_entry_roles(config: FleetConfig) -> list[str]:
     """Return a problem for each entry whose role is not in the merged list, and for each lane whose peers differ."""
+    _require_roles(config)
     entries = config.agents
-    if not any("role" in entry for entry in entries.values()):
-        return []
     names = sorted(merged(config))
     problems = [f"{key}: the role {entry['role']!r} is not in the role list" for key, entry in entries.items()
                 if "role" in entry and entry["role"] not in names]
