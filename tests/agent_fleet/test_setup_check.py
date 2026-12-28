@@ -134,6 +134,10 @@ class HerdrAreaTests(SetupCase):
         self.items(fake=later)
         self.assertEqual({row["agent"]: row["started_at"] for row in self.temp_rows()},
                          {"Scout": started["Scout"]})
+        self.assertIn({"code": "returned_existing", "file": str(temp_agents.path(self.env)), "agent": "Scout"},
+                      self.ctx.notes)
+        self.assertNotIn({"code": "created", "file": str(temp_agents.path(self.env)), "agent": "Scout"},
+                         self.ctx.notes)
 
     def test_a_dry_run_reports_would_create_and_writes_nothing(self):
         found = self.seats([seat("Scout", "codex")], dry_run=True)

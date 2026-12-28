@@ -19,7 +19,7 @@ from ..run_support import gone
 from .daemon_support import DaemonCase, daemon_ports, load
 
 herdr_ports, board_source, real_ports = load("herdr_ports"), load("board_source"), load("real_ports")
-notifier = load("notifier")
+notifier, temp_agents = load("notifier"), load("temp_agents")
 
 
 def agent(status="idle", ready=True):
@@ -354,6 +354,20 @@ class AssemblyTests(DaemonCase):
                 ports = real_ports.assemble(self.env, "demo", self.clock, self.tool)
             self.assertEqual(ports.upkeep.notifier().mode, mode)
             self.assertEqual(ports.escalation.cards.show.__self__.notice.desktop, mode)
+
+    def test_the_detector_records_the_workspaces_agents_and_leaves_the_rest_and_the_known(self):
+        rows = [{"name": "Scout", "agent": "codex", "pane_id": "w1:p1", "workspace_id": "w1"},
+                {"name": "Far", "agent": "codex", "pane_id": "w2:p1", "workspace_id": "w2"},
+                {"name": "worker1", "agent": "claude", "pane_id": "w1:p2", "workspace_id": "w1"},
+                {"name": "Odd Name", "agent": "codex", "pane_id": "w1:p3", "workspace_id": "w1"}]
+        kit = SimpleNamespace(runner=SimpleNamespace(HerdrRunner=lambda environ: None,
+                                                     list_agents=lambda runner: rows))
+        file = temp_agents.path(self.env)
+        detect = real_ports.detector(kit, self.env, "demo", self.dir, {"w1"}, self.clock)
+        refused = detect()
+        self.assertEqual(list(refused), ["Odd Name"])
+        self.assertEqual([row["agent"] for row in temp_agents.load(file)], ["Scout"])
+        self.assertEqual(real_ports.detector(kit, self.env, "demo", self.dir, set(), self.clock)(), {})
 
     def test_the_cards_know_each_captains_work_area(self):
         self.policy.write_text("captains:\n  - name: captain\n    work_area: /w\n  - name: other\n  - name: odd\n"

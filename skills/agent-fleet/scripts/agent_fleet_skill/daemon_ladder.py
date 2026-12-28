@@ -48,7 +48,7 @@ class Ladder:
                  log: Callable[[dict], None]) -> None:
         self.ports, self.body, self.save, self.emit = ports, body, save, emit
         self.stuck = StuckInput(ports, body, save)
-        self.memory = SimpleNamespace(hung={}, missing={}, admiral_owed=set(), entries=[])
+        self.memory = SimpleNamespace(hung={}, missing={}, admiral_owed=set(), entries=[], refused=set())
         self.duty = DutyWakes(ports, body, save, emit, log, self.memory)
 
     def duties(self, policy: Policy, seen: Mapping[str, Observation | None], now: datetime) -> None:

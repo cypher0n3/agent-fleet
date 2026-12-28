@@ -40,6 +40,10 @@ class Live:
         """Return herdr's agent list rows (`name`, `agent`, `cwd`, `pane_id`)."""
         return list(self.runner.list_agents(self.herdr))
 
+    def workspaces(self) -> list[dict]:
+        """Return herdr's workspace rows, each with its id and label."""
+        return list(self.runner.list_workspaces(self.herdr))
+
     def at_prompt(self, pane: str) -> bool | None:
         """Return whether the pane is at a shell prompt (`shell_pid` equals `foreground_process_group_id`), or None."""
         info = self.info(pane)

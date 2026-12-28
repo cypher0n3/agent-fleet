@@ -16,14 +16,14 @@ from agent_fleet_lib import fleet_config, yaml_subset
 from agent_fleet_lib.errors import FleetError
 from agent_fleet_lib.skill_loader import require_skill
 
-from . import notice_policy, notifier
+from . import detected_agents, notice_policy, notifier
 from .board_source import TodosBoard
 from .daemon_ports import Clock, Escalation, Ports, Upkeep
 from .desk_notes import DeskNotes
 from .duty_alerts import AlertFiles
 from .escalation_ports import DecisionCards, TodosEvidence
 from .fleet_capacity import LiveCapacity
-from .herdr_ports import HerdrFleetReader, HerdrSender, load_kit
+from .herdr_ports import HerdrFleetReader, HerdrSender, Kit, load_kit
 from .herdr_restore import HerdrSeatRestorer
 from .herdr_watch import HerdrWatcher
 from .pool_board import PENDING, TodosPool
@@ -87,14 +87,13 @@ def assemble(environ: Mapping[str, str], fleet: str, clock: Clock, tool_file: st
     """Return the real ports of `fleet`, the sibling skills found from the tool at `tool_file`."""
     document = policy_document(environ, fleet)
     areas = work_areas(document)
-    config = fleet_config.load(None, environ, Path(next(iter(areas.values()), Path.cwd())), fleet)
+    root = Path(next(iter(areas.values()), Path.cwd()))
+    config = fleet_config.load(None, environ, root, fleet)
     boards = boards_of(document)
     kit, herdr_scripts = load_kit(tool_file)
     todos = require_skill("task-management", tool_file) / "todos.py"
     board = TodosBoard(todos, board_path(document, config), environ, boards=boards)
     names = [item["name"] for item in captains_of(document)]
-    watcher = HerdrWatcher(kit, environ, worker_workspaces(document), config.tuis, names,
-                           FileLists(environ, fleet, Path(__file__).parents[1] / "fleet_monitor_policy.py"))
     desk = DeskNotes(notifier.real_host(environ), notice_policy.notice_of(document), clock.now)
     cards = DecisionCards(require_skill("decision-log", tool_file) / "decision_log.py", environ, fleet,
                           work_areas(document), show=desk.show)
@@ -104,9 +103,33 @@ def assemble(environ: Mapping[str, str], fleet: str, clock: Clock, tool_file: st
     upkeep = Upkeep(desk.found, WakeTidy(config, fleet),
                     HerdrSeatRestorer(kit, environ, names, config.agents),
                     TodosPool(TodosBoard(todos, board.board, environ, filters=PENDING),
-                              [boards.get(name, board.board) for name in names]), capacity)
+                              [boards.get(name, board.board) for name in names]), capacity,
+                    detector=detector(kit, environ, fleet, root, set(worker_workspaces(document).values()), clock))
+    lists = FileLists(environ, fleet, Path(__file__).parents[1] / "fleet_monitor_policy.py")
     return Ports(HerdrFleetReader(kit, environ), board, HerdrSender(herdr_scripts, environ, fleet, config), clock,
-                 watcher=watcher, escalation=escalation, upkeep=upkeep)
+                 watcher=HerdrWatcher(kit, environ, worker_workspaces(document), config.tuis, names, lists),
+                 escalation=escalation, upkeep=upkeep)
+
+
+def detector(kit: Kit, environ: Mapping[str, str], fleet: str, cwd: Path, scope: set[str],
+             clock: Clock) -> Callable[[], dict[str, str]]:
+    """Return what the daemon runs each tick to record the detected agents of `scope`, as temporary agents.
+
+    The map is read again each time, so an agent made permanent leaves the record. The result names each detected
+    agent that could not be recorded, with the reason.
+    """
+    runner = kit.runner.HerdrRunner(environ)
+
+    def detect() -> dict[str, str]:
+        if not scope:
+            return {}
+        config = fleet_config.load(None, environ, cwd, fleet)
+        rows = kit.runner.list_agents(runner)
+        keep, refused = detected_agents.candidates(config, rows, scope)
+        detected_agents.record(environ, fleet, rows, keep, clock.now())
+        return refused
+
+    return detect
 
 
 def policy_changes(environ: Mapping[str, str], fleet: str) -> Callable[[], bool]:

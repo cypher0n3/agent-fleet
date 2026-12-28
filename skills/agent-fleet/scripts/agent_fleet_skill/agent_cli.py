@@ -7,10 +7,12 @@ from __future__ import annotations
 
 from agent_fleet_lib import fleet_config
 from agent_fleet_lib.errors import UsageError
+from agent_fleet_lib.fleet_config import FleetConfig
 from agent_fleet_lib.input_repair import CommandSpec, Field, fold
+from agent_fleet_lib.records import note
 from agent_fleet_lib.tolerant_cli import Command, Parsed
 
-from . import agent_check, agent_launch, agent_options, agent_relaunch, agent_temp
+from . import agent_check, agent_launch, agent_options, agent_relaunch, agent_temp, detected_agents, temp_agents
 from .cli_run import Handled, Process
 
 ACTIONS = ("check", "launch", "relaunch", "stop", "temp")
@@ -34,6 +36,20 @@ def _options(given: dict) -> agent_options.Options:
         **{key: bool(given.get(key)) for key in ("clean", "dry_run", "trust")})
 
 
+def _register(config: FleetConfig, process: Process, rows: list[dict], labels: list[dict]) -> list[dict]:
+    """Record the detected agents of the fleet's workspace as temporary agents; return the notes of what was done.
+
+    Nothing is recorded with no fleet selected: the rows belong to a fleet (docs/specs/fleet-config.md#detected-agents).
+    """
+    if not config.fleet:
+        return []
+    keep, _refused = detected_agents.candidates(config, rows, detected_agents.scope_of(config, process.environ, labels))
+    created, unchanged = detected_agents.record(process.environ, config.fleet, rows, keep, process.clock())
+    file = str(temp_agents.path(process.environ))
+    return [*({**note("created", file=file), "agent": name} for name in created),
+            *({**note("returned_existing", file=file), "agent": name} for name in unchanged)]
+
+
 def handle(operation: Parsed, process: Process, extra: list[dict]) -> Handled:
     """Run one `agent` operation and return its document."""
     given = operation.arguments
@@ -43,7 +59,10 @@ def handle(operation: Parsed, process: Process, extra: list[dict]) -> Handled:
     config = fleet_config.load(given.get("config"), process.environ, process.cwd, given.get("fleet"))
     notes = [*extra, *operation.notes]
     if action == "check":
-        document = agent_check.check(config, process.herdr().agents(), bool(given.get("all")))
+        herdr = process.herdr()
+        rows = herdr.agents()
+        document = agent_check.check(config, rows, bool(given.get("all")))
+        notes += _register(config, process, rows, herdr.workspaces())
     else:
         if given.get("name") is None:
             raise UsageError(f"agent {action} needs the agent NAME", subject="name")

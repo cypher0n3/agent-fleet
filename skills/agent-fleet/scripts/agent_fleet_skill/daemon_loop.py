@@ -204,6 +204,7 @@ class Daemon:
         self.ladder.memory.entries.clear()
         holders = [item.name for item in policy.duties.holders.values() if item.name not in policy.captains]
         self._restore(policy, now)
+        self._detect(now)
         try:
             seen = self.ports.reader.read((*policy.captains, *holders))
         except HerdrDown:
@@ -251,6 +252,20 @@ class Daemon:
         except HerdrDown:
             return
         self._save(lambda body: body.update(seat_anchor=anchors), time_forms.format_instant(now))
+
+    def _detect(self, now: datetime) -> None:
+        """Record the detected agents of the captains' workspaces; write a `note` for each one newly refused."""
+        if self.ports.upkeep.detector is None:
+            return
+        try:
+            refused = self.ports.upkeep.detector()
+        except (FleetError, OSError):
+            return
+        memory = self.ladder.memory
+        for name, reason in refused.items():
+            if name not in memory.refused:
+                self._emit(now, "note", name, {}, f"{name} was not recorded as a temporary agent: {reason}")
+        memory.refused = set(refused)
 
     def _notes(self, now: datetime) -> None:
         """Write a `notify` event for each desktop note shown for a card opened this tick."""

@@ -299,6 +299,7 @@ class Upkeep:
     pool: Pool | None = None
     capacity: Capacity | None = None
     renew: Callable[[], Ports | None] = lambda: None
+    detector: Callable[[], Mapping[str, str]] | None = None
 
 
 @dataclass(frozen=True)

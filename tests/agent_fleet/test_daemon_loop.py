@@ -136,28 +136,6 @@ class CycleTests(DaemonCase):
                          (["stall_likely"], "delivered"))
         self.assertEqual(self.capacity.asked, 1)
 
-    def test_new_ports_from_the_renewal_serve_the_next_tick_and_the_memory_of_the_ladder_is_kept(self):
-        daemon = self.run_tick(sent("w1"))
-        daemon.ladder.memory.hung["w1"] = 1
-        fresh_sender = FakeSender([sent("w2")])
-        fresh = daemon_ports.Ports(self.reader, self.board, fresh_sender, self.clock)
-        daemon.ports = replace(daemon.ports, upkeep=replace(daemon.ports.upkeep, renew=lambda: fresh))
-        self.tick(seconds=600)
-        daemon.tick()
-        self.assertEqual(len(fresh_sender.sent), 1)
-        self.assertEqual(len(self.sender.sent), 1)
-        self.assertEqual((daemon.ports, daemon.ladder.ports), (fresh, fresh))
-        self.assertEqual(daemon.ladder.memory.hung, {"w1": 1})
-
-    def test_the_notes_shown_for_new_cards_are_written_as_notify_events(self):
-        cards = FakeCards()
-        self.escalation = daemon_ports.Escalation(FakeEvidence(), cards, FakeAlerts())
-        cards.notes = [("no-idle:captain", "failed", "notifier_failing", "notify-send exited 1")]
-        self.run_tick(sent())
-        data = {"key": "no-idle:captain", "result": "failed", "cause": "notifier_failing"}
-        self.assertEqual([item for item in self.events_written if item[0] == "notify"],
-                         [("notify", "no-idle:captain", data, "notify-send exited 1")])
-
     def test_a_fleet_at_its_minimum_or_a_working_captain_holds_work_pending_and_names_why(self):
         self.capacity = FakeCapacity(False, "minimum")
         daemon = self.run_tick()
@@ -201,6 +179,54 @@ class CycleTests(DaemonCase):
                                         "warnings": [{"code": "pool_low", "subject": "main"}]}}
         self.run_tick(sent())
         self.assertEqual(self.entries()[0]["warnings"], [{"code": "pool_low", "subject": "main"}])
+
+
+class PortsTests(DaemonCase):
+    """What the daemon does with its ports beyond the wake: renewal, detected agents, and the notes of cards."""
+
+    def test_new_ports_from_the_renewal_serve_the_next_tick_and_the_memory_of_the_ladder_is_kept(self):
+        daemon = self.run_tick(sent("w1"))
+        daemon.ladder.memory.hung["w1"] = 1
+        fresh_sender = FakeSender([sent("w2")])
+        fresh = daemon_ports.Ports(self.reader, self.board, fresh_sender, self.clock)
+        daemon.ports = replace(daemon.ports, upkeep=replace(daemon.ports.upkeep, renew=lambda: fresh))
+        self.tick(seconds=600)
+        daemon.tick()
+        self.assertEqual(len(fresh_sender.sent), 1)
+        self.assertEqual(len(self.sender.sent), 1)
+        self.assertEqual((daemon.ports, daemon.ladder.ports), (fresh, fresh))
+        self.assertEqual(daemon.ladder.memory.hung, {"w1": 1})
+
+    def test_the_detector_runs_each_tick_and_a_name_it_refuses_is_noted_once(self):
+        answers = [{"Odd Name": "bad name"}, {"Odd Name": "bad name"}, {}, {"Odd Name": "bad name"}]
+        daemon = self.started()
+        daemon.ports = replace(daemon.ports, upkeep=replace(daemon.ports.upkeep, detector=lambda: answers.pop(0)))
+        for _ in range(4):
+            self.tick(seconds=60)
+            self.sender.reports.append(sent())
+            daemon.tick()
+        notes = [item for item in self.events_written if item[0] == "note"]
+        self.assertEqual([(item[1], item[3]) for item in notes],
+                         [("Odd Name", "Odd Name was not recorded as a temporary agent: bad name")] * 2)
+
+    def test_a_detector_that_cannot_read_herdr_is_left_to_the_reader(self):
+        def broken():
+            raise FleetError("herdr_error", "herdr is not on the PATH")
+
+        daemon = self.started()
+        daemon.ports = replace(daemon.ports, upkeep=replace(daemon.ports.upkeep, detector=broken))
+        self.sender.reports.append(sent())
+        daemon.tick()
+        self.assertEqual(self.entries()[-1]["result"], "delivered")
+
+    def test_the_notes_shown_for_new_cards_are_written_as_notify_events(self):
+        cards = FakeCards()
+        self.escalation = daemon_ports.Escalation(FakeEvidence(), cards, FakeAlerts())
+        cards.notes = [("no-idle:captain", "failed", "notifier_failing", "notify-send exited 1")]
+        self.run_tick(sent())
+        data = {"key": "no-idle:captain", "result": "failed", "cause": "notifier_failing"}
+        self.assertEqual([item for item in self.events_written if item[0] == "notify"],
+                         [("notify", "no-idle:captain", data, "notify-send exited 1")])
 
 
 class LookupTests(DaemonCase):

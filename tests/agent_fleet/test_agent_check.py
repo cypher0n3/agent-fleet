@@ -5,7 +5,7 @@ Cites R-FLEET-132, R-FLEET-212, R-FLEET-005.
 
 import unittest
 
-from .support import FleetCase
+from .support import FakeHerdr, FleetCase, load
 
 
 class AgentCheckTests(FleetCase):
@@ -55,6 +55,29 @@ class AgentCheckTests(FleetCase):
         run = self.agent("check", rows=rows)
         self.assertEqual(self.codes(run), [("unlisted", "fresh"), ("unmapped", "fresh")])
         self.assertEqual(run.doc["unverified"], [{"agent": "worker1", "model": "unverified", "effort": "unverified"}])
+
+    def test_a_detected_agent_of_the_fleets_workspace_is_recorded_and_a_rerun_reports_it_as_existing(self):
+        temp = load("temp_agents")
+        scout = {**self.row("Scout", "codex"), "workspace_id": "w1"}
+        elsewhere = {**self.row("Other", "codex"), "workspace_id": "w9", "pane_id": "w9:p1"}
+        spaces = [{"workspace_id": "w1", "label": "Demo"}, {"workspace_id": "w9", "label": "else"}]
+        rows = [self.row("worker1"), scout, elsewhere]
+        first = self.agent("check", "--fleet", "demo", herdr=FakeHerdr(rows, spaces))
+        file = str(temp.path(self.env))
+        self.assertEqual([item for item in first.doc["notes"] if item["code"] != "defaulted"],
+                         [{"code": "created", "file": file, "agent": "Scout"}])
+        self.assertEqual([(row["agent"], row["pane"]) for row in temp.load(temp.path(self.env))], [("Scout", "w1:p1")])
+        again = self.agent("check", "--fleet", "demo", herdr=FakeHerdr(rows, spaces))
+        self.assertEqual([item for item in again.doc["notes"] if item["code"] != "defaulted"],
+                         [{"code": "returned_existing", "file": file, "agent": "Scout"}])
+
+    def test_with_no_fleet_selected_nothing_is_recorded(self):
+        path = self.dir / "agents" / "fleet-config.yaml"
+        path.write_text(path.read_text(encoding="utf-8").replace("fleet: demo\n", ""), encoding="utf-8")
+        scout = {**self.row("Scout", "codex"), "workspace_id": "w1"}
+        run = self.agent("check", herdr=FakeHerdr([scout], [{"workspace_id": "w1", "label": "Demo"}]))
+        self.assertNotIn("notes", run.doc)
+        self.assertFalse(load("temp_agents").path(self.env).exists())
 
     def test_an_unknown_action_is_a_usage_error(self):
         self.assertEqual(self.agent("frobnicate", "worker1").status, 2)

@@ -10,19 +10,14 @@ nowhere; a dry run reports `would_create` and writes nothing).
 from __future__ import annotations
 
 import json
-import re
-from collections.abc import Mapping
 
-from agent_fleet_lib import identity, time_forms
-from agent_fleet_lib.errors import FleetError
 from agent_fleet_lib.records import note
 
-from . import setup_policy, temp_agents, tuis
+from . import detected_agents, setup_policy, temp_agents, tuis
+from .detected_agents import is_ephemeral, workspace_of
 from .setup_context import Context
 from .setup_probe import HERDR_LIMIT, QUERY_LIMIT
 from .setup_report import item, step
-
-UNSET = "(no workspace)"
 
 
 def _json(ctx: Context, argv: list[str], limit: float) -> tuple[dict | None, str]:
@@ -37,38 +32,6 @@ def _json(ctx: Context, argv: list[str], limit: float) -> tuple[dict | None, str
     return (result, "") if isinstance(result, dict) else (None, "herdr printed no result mapping")
 
 
-def workspace_of(row: Mapping) -> str:
-    """Return the workspace id of a seat row, from its field or the front of its pane id."""
-    return str(row.get("workspace_id") or str(row.get("pane_id") or "").split(":", 1)[0] or UNSET)
-
-
-def is_ephemeral(row: Mapping) -> bool:
-    """Whether the seat's name is its herdr kind, a hyphen, and a unit token (case-insensitive full match)."""
-    kind = str(row.get("agent") or "")
-    pattern = re.escape(kind) + r"-[a-z0-9][a-z0-9_-]*"
-    return bool(kind) and re.fullmatch(pattern, str(row.get("name")), re.IGNORECASE) is not None
-
-
-def _resolved(ctx: Context, labels: list[dict]) -> set[str]:
-    """Return the workspaces registration resolves: the fleet's label, else only without a fleet the caller's own."""
-    if ctx.config.path is None:
-        return set()
-    if ctx.fleet:
-        return {str(row.get("workspace_id") or row.get("id")) for row in labels
-                if str(row.get("label") or row.get("name") or "").lower() == ctx.fleet.lower()}
-    own = ctx.environ.get("HERDR_WORKSPACE_ID", "").strip()
-    return {own} if own else set()
-
-
-def _problem_of(name: str, kind: str) -> str | None:
-    """Return why this detected agent cannot be recorded, or None."""
-    try:
-        identity.check_agent_name(name.lower())
-    except FleetError as error:
-        return error.message
-    return None if kind else "the seat has no herdr kind"
-
-
 def _record(ctx: Context, rows: list[dict], seats: list[dict]) -> None:
     """Record the seats as temporary agents of the fleet and prune the rows of gone seats, under the file's lock."""
     file = temp_agents.path(ctx.environ)
@@ -77,35 +40,17 @@ def _record(ctx: Context, rows: list[dict], seats: list[dict]) -> None:
     if ctx.dry_run:
         ctx.notes.extend({**note("would_create", file=str(file)), "agent": str(row["name"])} for row in seats)
         return
-    live = {(str(row.get("name") or "").lower(), str(row.get("pane_id"))) for row in rows}
-    at = time_forms.format_instant(ctx.host.clock())
-
-    def change(found: list[dict]) -> None:
-        found[:] = [item for item in found if (item["agent"].lower(), item["pane"]) in live]
-        for row in seats:
-            agent, pane = str(row["name"]), str(row.get("pane_id"))
-            if not any((item["agent"].lower(), item["pane"]) == (agent.lower(), pane) for item in found):
-                found.append({"fleet": ctx.fleet, "agent": agent, "pane": pane, "started_at": at})
-
-    temp_agents.update(file, change)
-    ctx.notes.extend({**note("created", file=str(file)), "agent": str(row["name"])} for row in seats)
+    created, unchanged = detected_agents.record(ctx.environ, ctx.fleet, rows, seats, ctx.host.clock())
+    ctx.notes.extend({**note("created", file=str(file)), "agent": name} for name in created)
+    ctx.notes.extend({**note("returned_existing", file=str(file)), "agent": name} for name in unchanged)
 
 
 def register(ctx: Context, rows: list[dict], scope: set[str]) -> list[dict]:
     """Record the detected agents of `scope` that have no entry as temporary agents (Q-REG); return the items for the
     ones that cannot be recorded. Nothing is written to the configuration."""
-    seats = [row for row in rows if row.get("name") and workspace_of(row) in scope and not is_ephemeral(row)
-             and ctx.config.entry_key(str(row["name"])) is None]
-    names = [str(row["name"]).lower() for row in seats]
-    found: list[dict] = []
-    keep: list[dict] = []
-    for row in seats:
-        name, kind = str(row["name"]), str(row.get("agent") or "")
-        problem = "detected names differ only in case" if names.count(name.lower()) > 1 else _problem_of(name, kind)
-        if problem:
-            found.append(item("herdr", f"register.{name}", "wrong", f"{name} was not recorded: {problem}"))
-        else:
-            keep.append(row)
+    keep, refused = detected_agents.candidates(ctx.config, rows, scope)
+    found = [item("herdr", f"register.{name}", "wrong", f"{name} was not recorded: {problem}")
+             for name, problem in refused.items()]
     if ctx.fleet:
         _record(ctx, rows, keep)
     return found
@@ -168,7 +113,7 @@ def check(ctx: Context) -> list[dict]:
     found.append(item("herdr", "agent-list", "present", f"{len(rows)} seats listed"))
     spaces, _reason = _json(ctx, ["herdr", "workspace", "list"], QUERY_LIMIT)
     labels = [row for row in (spaces or {}).get("workspaces", []) if isinstance(row, dict)]
-    scope = _resolved(ctx, labels)
+    scope = detected_agents.scope_of(ctx.config, ctx.environ, labels)
     problems = register(ctx, rows, scope)
     found += problems
     body, _unread = setup_policy.read(ctx)

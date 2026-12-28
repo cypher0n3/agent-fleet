@@ -42,6 +42,7 @@ def seam(runner):
     module = types.ModuleType("herdr_lib.runner")
     module.HerdrRunner = lambda: runner
     module.list_agents = lambda _runner: [{"name": "ada"}]
+    module.list_workspaces = lambda _runner: [{"workspace_id": "w1", "label": "demo"}]
     with mock.patch.object(herdr_live, "require_skill", lambda name: Path("/skills/herdr/scripts")), \
             mock.patch.dict(sys.modules, {"herdr_lib.runner": module}):
         return herdr_live.Live({"HOME": "/h"})
@@ -52,6 +53,9 @@ class LiveTests(unittest.TestCase):
 
     def test_the_rows_are_herdrs_agent_list(self):
         self.assertEqual(seam(FakeRunner()).agents(), [{"name": "ada"}])
+
+    def test_the_workspaces_are_herdrs_workspace_list(self):
+        self.assertEqual(seam(FakeRunner()).workspaces(), [{"workspace_id": "w1", "label": "demo"}])
 
     def test_a_pane_is_at_a_prompt_when_the_shell_is_the_foreground_group(self):
         for info, expected in (({"shell_pid": 7, "foreground_process_group_id": 7}, True),

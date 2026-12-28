@@ -58,14 +58,18 @@ def with_block(block, text=CONFIG):
 class FakeHerdr:
     """A stand-in for the live herdr seam: a real one needs a server, so a test says what herdr answers."""
 
-    def __init__(self, rows=(), **says):
-        self.rows, self.calls = list(rows), []
+    def __init__(self, rows=(), spaces=(), **says):
+        self.rows, self.spaces, self.calls = list(rows), list(spaces), []
         self.says = {"prompt": True, "ready": True, "sent": "sent", "check": "ready", "offline": True,
                      "renamed": "renamed", "home": True, **says}
 
     def agents(self):
         """Return the rows herdr lists."""
         return self.rows
+
+    def workspaces(self):
+        """Return the workspaces herdr lists."""
+        return self.spaces
 
     def at_prompt(self, pane):
         """Return whether the pane is at a shell prompt."""
