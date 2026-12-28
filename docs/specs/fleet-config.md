@@ -293,15 +293,17 @@ The ephemeral pattern is a case-insensitive full match of the seat's actual Herd
 For example, a `codex` seat named `codex-u12` or `CODEX-U12-a` is skipped, but a `codex` seat named `coder-u12` is not.
 The unit token has no length limit in this exclusion; it is checked before validating persistent agent names.
 Ignore unnamed seats and seats in other workspaces.
-Register the raw named Herdr rows before the agent check filters panes that have returned to a shell; keep that filtering for its live-difference report.
-Reject an unsafe persistent name, a missing Herdr kind, or detected names differing only in case before writing, including ephemeral names.
+Record the raw named Herdr rows before the agent check filters panes that have returned to a shell; keep that filtering for its live-difference report.
+Reject an unsafe persistent name, a missing Herdr kind, or detected names differing only in case before recording, including ephemeral names.
 A name matching an existing key case-insensitively keeps that entry and its spelling unchanged.
 
-Draft, pending an owner ruling, because it departs from R-FLEET-172, R-FLEET-173, and R-FLEET-175: a detected persistent name is not written to the map, because an entry with no `role` makes a map of only such entries an old format (Q-ROLES), and no role is guessed.
-The tool instead reports each such name, with its Herdr spelling, kind, pane, and workspace, so the setup check can raise a `missing` item with the step `entry add NAME --role ROLE --purpose TEXT --tui TUI`, and the entry is written when the operator gives the role.
-Nothing about an ephemeral name is reported or stored.
+A detected name that matches no key is handled as ephemeral (Q-REG): it is never written to the map, because an entry with no `role` makes a map of only such entries an old format (Q-ROLES), and no role is guessed.
+It is recorded as a row of `temp-agents.yaml` of [Seats With No Entry](backend-capacity.md#seats-with-no-entry), with the fleet, the Herdr spelling as the agent, the pane, and the start time, under that file's lock, and it is pruned when its seat is gone, as the temporary agents are.
+The setup check lists each as an informational ephemeral finding with the step `entry add NAME --role ROLE --purpose TEXT --tui TUI`, which makes it permanent.
+Nothing about a name that matches the ephemeral pattern is recorded.
 
-The shared registration helper writes only the existing selected configuration; with no selected file, it creates neither a configuration nor agent paths.
+Detection writes no configuration.
+The `entry add` that makes a detected agent permanent uses the shared helper, which writes only the existing selected configuration; with no selected file, it creates neither a configuration nor agent paths.
 Lock that file, reload its latest contents, check names and schema, and validate lane semantics and each new agent's planned paths before writing.
 A detected name that clashes with a lane is refused without changing the map or creating its home.
 When planning additions before homes exist, use absent peers' declared lanes for grouping and clashes; compare a declared lane to a folder only when that home exists.

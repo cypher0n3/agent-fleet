@@ -202,7 +202,7 @@ class ReleaseTests(BudgetCase):
         self.assertEqual(self.sent, ["+1 more since 10:01; see the decision log"])
         body = self.state_body()
         self.assertEqual(body["notifications"]["a"]["state"], "sent")
-        self.assertEqual(body["notifications"]["b"]["state"], "held_quiet_hours")
+        self.assertEqual(body["notifications"]["b"]["state"], "held_rate_limit")
         self.assertEqual(body["notes"]["held"], [])
         self.assertEqual(self.release(), [])
 
@@ -224,13 +224,15 @@ class ReleaseTests(BudgetCase):
         self.assertEqual(self.release(), [])
         self.assertEqual(len(self.state_body()["notes"]["held"]), 1)
 
-    def test_a_failed_send_leaves_the_note_held_and_is_recorded(self):
+    def test_a_failed_send_ends_the_hold_in_failed(self):
         self.hold("a")
         answers = self.release("no display")
         self.assertEqual((answers[0]["action"], answers[0]["shown"]), ("show", False))
         body = self.state_body()
         self.assertEqual(body["notes"]["recent"][-1]["result"], "failed")
-        self.assertEqual(len(body["notes"]["held"]), 1)
+        self.assertEqual(body["notes"]["held"], [])
+        self.assertEqual((body["notifications"]["a"]["state"], body["notifications"]["a"]["detail"]),
+                         ("failed", "no display"))
 
     def test_a_released_note_with_no_stored_state_is_entered_as_sent(self):
         self.hold("a")

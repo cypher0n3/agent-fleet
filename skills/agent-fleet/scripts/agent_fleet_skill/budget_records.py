@@ -169,12 +169,13 @@ def authorize(environ: Mapping[str, str], roles: Roles, live: LiveSeats | None, 
 
 @dataclass(frozen=True)
 class Extra:
-    """The switches only some types take: `--due`, `--day`, `--stop-scope`, and `--warn`."""
+    """The switches only some types take, and `computed_day`, today's computed line for a `day_target` call."""
 
     due: str | None = None
     day: str | None = None
     stop_scope: str | None = None
     warn: float | None = None
+    computed_day: float | None = None
 
 
 @dataclass(frozen=True)
@@ -237,6 +238,9 @@ def _check_quartermaster_call(request: Request, records: list[dict], budget: Bud
         same_due = (record or {}).get("due") == request.extra.due
         easy = (current is not None and same_due
                 and abs(request.value - current) <= budget.small_adjustment_max_percent)
+    if kind == "day_target":
+        computed = request.extra.computed_day
+        easy = computed is not None and abs(request.value - computed) <= budget.small_adjustment_max_percent
     if not easy:
         raise UsageError(f"a {kind} needs the operator's words: use --source and --source-date",
                          subject="quartermaster_call",

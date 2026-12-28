@@ -12,7 +12,9 @@ from agent_fleet_lib import envelope, time_forms, yaml_subset
 
 from .support import load
 
+monitor_state = load("monitor_state")
 owned_state = load("owned_state")
+state_access = load("state_access")
 budget_policy = load("budget_policy")
 budget_records = load("budget_records")
 budget_readings = load("budget_readings")
@@ -89,7 +91,7 @@ class BudgetCase(unittest.TestCase):
         (folder / "policy.yaml").write_text(self.policy_text, encoding="utf-8")
         self.now = START
         self.state_path = self.dir / "state" / "fleet-monitor" / "qm" / "state.yaml"
-        self.state = owned_state.StateAccess(self.state_path)
+        self.state = state_access.StateAccess(self.state_path, self.clock)
 
     @staticmethod
     def _restore_zone(previous):
@@ -110,9 +112,9 @@ class BudgetCase(unittest.TestCase):
     def make_state(self, **keys):
         """Write a monitor state file holding the given keys (the others empty) and return its access."""
         self.state_path.parent.mkdir(parents=True, exist_ok=True)
-        body = {key: owned_state.DEFAULTS[key] for key in owned_state.DEFAULTS}
+        body = monitor_state.new_body(instant(self.now))
         body.update(keys)
-        envelope.save(self.state_path, owned_state.PARTIAL_SCHEMA, body)
+        envelope.save(self.state_path, monitor_state.SCHEMA, body)
         return self.state
 
     def state_body(self):

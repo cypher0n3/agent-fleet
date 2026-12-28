@@ -6,9 +6,7 @@ Cites R-FLEET-106, R-FLEET-107, R-FLEET-113, R-STATE-026, R-STATE-015.
 import unittest
 from datetime import timedelta
 
-from agent_fleet_lib import schema_lite
-
-from .budget_support import START, BudgetCase, budget_readings as readings, instant, owned_state, reading
+from .budget_support import START, BudgetCase, budget_readings as readings, instant, reading
 
 HOUR = timedelta(hours=1)
 
@@ -29,8 +27,8 @@ class StoreTests(BudgetCase):
         for slot in ("latest", "latest_ok", "latest_live", "latest_settled", "last_no_drift", "day_start"):
             self.assertEqual(record[slot], stored)
         self.assertEqual(record["recent"], [stored])
-        self.assertEqual(schema_lite.iter_errors({"schema": 1, "kind": "agent-fleet-monitor-state",
-                                                  "readings": body}, owned_state.PARTIAL_SCHEMA.root), [])
+        self.make_state(readings=body)
+        self.assertEqual(self.state.read()["readings"], body)
 
     def test_an_unchanged_reading_is_not_stored_but_a_new_day_is(self):
         body = {}

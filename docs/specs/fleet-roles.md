@@ -181,7 +181,7 @@ Known pitfalls the design covers:
 - Idle is not finished: the result file decides, not the pane.
 - A long-lived seat fills its context: start a fresh seat on the same brief rather than compact.
 - Every seat costs budget, and the captain counts each ephemeral seat in its budget lines.
-- A persistent agent omitted from the map is registered under [Detected Agents](fleet-config.md#detected-agents), and setup asks for its role.
+- A persistent agent omitted from the map is handled as ephemeral under [Detected Agents](fleet-config.md#detected-agents), and setup lists it with the step that makes it permanent with a role.
 
 ## On-Call Agents
 

@@ -9,26 +9,29 @@ from datetime import timedelta
 from agent_fleet_lib.errors import FleetError
 
 from .budget_support import (START, BudgetCase, budget_records, budget_watch, grant_state, instant, owned_state,
+                             state_access,
                              pool_tasks, reading)
+
+
+class PartialAccessTests(BudgetCase):
+    """The state module's own reader of the owned keys."""
+
+    def test_a_missing_file_reads_empty_and_an_existing_one_reads_its_keys(self):
+        access = owned_state.StateAccess(self.state_path)
+        self.assertEqual(access.read(), {})
+        self.make_state()
+        self.assertEqual(access.read()["readings"], {})
 
 
 class StateAccessTests(BudgetCase):
     """The one way the owning modules write the state file."""
 
-    def test_a_missing_file_reads_empty_and_is_not_created_by_default(self):
+    def test_a_missing_file_reads_empty_and_the_first_update_starts_it(self):
         self.assertEqual(self.state.read(), {})
-        self.state_path.parent.mkdir(parents=True)
-        with self.assertRaises(FleetError) as caught:
-            self.state.update("grants", lambda grants: None)
-        self.assertEqual(caught.exception.code, "file_missing")
-        self.assertFalse(self.state_path.exists())
-
-    def test_a_creator_starts_a_missing_file(self):
-        access = owned_state.StateAccess(self.state_path, create=lambda: {})
-        self.state_path.parent.mkdir(parents=True)
-        access.update("grants", lambda grants: grants.update(a={"status": "granted", "started_at": None,
-                                                                "baseline": None}))
-        self.assertEqual(access.read()["grants"]["a"]["status"], "granted")
+        self.state.update("grants", lambda grants: grants.update(a={"status": "granted", "started_at": None,
+                                                                    "baseline": None}))
+        self.assertEqual(self.state.read()["grants"]["a"]["status"], "granted")
+        self.assertEqual(self.state.read()["meta"]["updated"], instant(self.now))
 
     def test_update_changes_one_key_and_keeps_the_others(self):
         self.make_state()
@@ -40,26 +43,29 @@ class StateAccessTests(BudgetCase):
         self.assertEqual(body["notes"]["held"][0]["key"], "k")
         self.assertEqual(body["readings"], {})
 
-    def test_update_keys_writes_several_in_one_write_and_a_bad_value_changes_nothing(self):
+    def test_update_keys_writes_one_owners_keys_in_one_write_and_a_bad_value_changes_nothing(self):
         self.make_state()
 
         def good(values):
-            values["grants"]["a"] = {"status": "granted", "started_at": None, "baseline": None}
+            values["notes"]["last_shown"]["fyi"] = instant(START)
             values["notifications"]["k"] = {"state": "sent", "at": instant(START), "detail": "shown"}
 
-        found = self.state.update_keys(good, "grants", "notifications")
-        self.assertEqual(set(found), {"grants", "notifications"})
+        found = self.state.update_keys(good, "notes", "notifications")
+        self.assertEqual(set(found), {"notes", "notifications"})
 
         def bad(values):
-            values["grants"]["b"] = {"status": "nonsense", "started_at": None, "baseline": None}
+            values["notifications"]["b"] = {"state": "nonsense", "at": instant(START), "detail": "x"}
 
         with self.assertRaises(FleetError):
-            self.state.update_keys(bad, "grants")
-        self.assertEqual(list(self.state.read()["grants"]), ["a"])
+            self.state.update_keys(bad, "notifications")
+        self.assertEqual(list(self.state.read()["notifications"]), ["k"])
 
-    def test_the_schema_names_the_five_keys(self):
-        self.assertEqual(set(owned_state.STATE_PROPERTIES), {"readings", "notional", "notes", "grants",
-                                                             "notifications"})
+    def test_keys_of_two_owners_are_not_written_together(self):
+        with self.assertRaises(ValueError):
+            self.state.update_keys(lambda values: None, "grants", "notes")
+
+    def test_the_default_clock_is_the_real_one(self):
+        self.assertIs(state_access.StateAccess(self.state_path).clock, state_access.time_forms.now_datetime)
         self.assertEqual(owned_state.empty_pool_readings()["recent"], [])
 
 
@@ -180,8 +186,6 @@ class BudgetWatchFileTests(BudgetCase):
             pool["last_sample"] = {"used": 70, "read_at": instant(START), "window": window, "target": 100}
             pool["last_window"] = {"at": instant(START), "used": 90, "target": 100, "short": 10}
             pool["book"]["stop:1"] = alert
-            pool["amount_markers"].append({"type": "amount", "window": window, "scope": "pool", "line": 50,
-                                           "day": "2026-12-27"})
 
         budget_watch.update(file, change)
         loaded = budget_watch.load(file)

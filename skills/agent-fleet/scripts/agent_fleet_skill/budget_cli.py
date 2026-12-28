@@ -13,22 +13,21 @@ state file, and the meter runner.
 
 from __future__ import annotations
 
-import os
 import re
-import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from typing import TextIO
 
-from agent_fleet_lib import exit_help, fleet_config, records, time_forms, tolerant_cli
+from agent_fleet_lib import fleet_config, locked_file, records, time_forms, tolerant_cli
 from agent_fleet_lib.errors import FleetError, UsageError, remedy
 from agent_fleet_lib.input_repair import CommandSpec, Field
 from agent_fleet_lib.tolerant_cli import Cli, Command
 
-from . import budget_policy, budget_records, budget_windows, grant_state, meter
-from .owned_state import StateAccess
+from . import (budget_policy, budget_pool, budget_records, budget_report, budget_tick, budget_watch,
+               budget_windows, cli_run, event_audit, grant_state, meter, state_paths, watch_alerts, watch_crew,
+               watch_outside)
+from .state_access import StateAccess
 
 COMMON = ("fleet", "dry_run")
 LIST_CAP = 20
@@ -40,6 +39,9 @@ TABLE = {
     "end": ("End one active record by its ID, or by POOL TYPE", "id type source source_date", "", "", "id type"),
     "list": ("List the active records, or every record with --all", "", "all", "", ""),
     "window": ("Print a pool's window", "pool", "", "", "pool"),
+    "check-in": ("Print the budget result and write the pace file", "", "", "", ""),
+    "watch": ("Run one tick of the budget watch", "", "", "", ""),
+    "hints": ("Print the cost hints of a pool", "pool", "", "", "pool"),
 }
 SYNONYMS = {"list": {"full": "all"}}
 _DURATION = re.compile(r"(\d+(?:\.\d+)?)([smhdw])")
@@ -47,11 +49,7 @@ _UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}
 Audit = Callable[[str, dict], None]
 
 
-def _ignore_audit(_event: str, _data: dict) -> None:
-    """The default event writer: it writes nothing, until the event log writer is given."""
-
-
-REQUIRED = {"add": ("type", "pool"), "window": ("pool",), "end": ("id",)}
+REQUIRED = {"add": ("type", "pool"), "window": ("pool",), "end": ("id",), "hints": ("pool",)}
 
 
 def _command(name: str) -> Command:
@@ -73,30 +71,31 @@ class Seams:
     """What a run reads from outside the budget: herdr seats, the event log writer, the state file, the meter."""
 
     live: budget_records.LiveSeats | None = None
-    audit: Audit = _ignore_audit
+    audit: Audit | None = None
     state: Callable[[Mapping[str, str], str], StateAccess] | None = None
     run: meter.Run = meter.run_command
     kind_timeouts: Mapping[str, int] = field(default_factory=dict)
+    roster: Callable[[str], list[watch_crew.Seat]] | None = None
+    send: Callable[[str, str], str] | None = None
 
 
 @dataclass
-class Process:
-    """What the run reads from the process: environment, clock, standard input, and the outside seams."""
+class Process(cli_run.Process):
+    """The shared process of a tool run, and the outside seams of the budget."""
 
-    environ: Mapping[str, str] = field(default_factory=lambda: os.environ)
-    clock: Callable[[], datetime] = time_forms.now_datetime
-    stdin: TextIO = field(default_factory=lambda: sys.stdin)
     seams: Seams = field(default_factory=Seams)
 
 
 def state_access(process: Process, fleet: str) -> StateAccess:
-    """Return the fleet's monitor state file: the state module's, else `<state>/fleet-monitor/<fleet>/state.yaml`."""
+    """Return the fleet's monitor state file, the one `state_paths` names, unless the state seam gives another."""
     if process.seams.state is not None:
         return process.seams.state(process.environ, fleet)
-    base = process.environ.get("XDG_STATE_HOME", "").strip()
-    home = process.environ.get("HOME", "").strip()
-    root = Path(base) if base else Path(home or Path.home()) / ".local" / "state"
-    return StateAccess(root / "fleet-monitor" / fleet / "state.yaml")
+    return StateAccess(state_paths.state_file(process.environ, fleet), process.clock)
+
+
+def audit_of(process: Process, fleet: str) -> Audit:
+    """Return the event writer: the audit seam, else the event log writer of the fleet."""
+    return process.seams.audit or event_audit.writer(process.environ, fleet, process.clock)
 
 
 @dataclass(frozen=True)
@@ -106,6 +105,8 @@ class Loaded:
     fleet: str
     budget: budget_policy.Budget
     roles: budget_records.Roles
+    operator_inbox: str | None = None
+    urgent_push: tuple[str, ...] = ()
 
 
 def load_policy(arguments: dict, process: Process) -> Loaded:
@@ -116,7 +117,10 @@ def load_policy(arguments: dict, process: Process) -> Loaded:
     folder = fleet_config.config_folder(process.environ)
     budget, body = budget_policy.load(budget_policy.policy_path(folder, str(fleet)), process.seams.kind_timeouts)
     names = {role: (body.get(role) or {}).get("name") for role in ("quartermaster", "admiral")}
-    return Loaded(str(fleet), budget, budget_records.Roles(str(fleet), names["quartermaster"], names["admiral"]))
+    roles = budget_records.Roles(str(fleet), names["quartermaster"], names["admiral"])
+    holder = (body.get("quartermaster") if names["quartermaster"] else body.get("admiral")) or {}
+    inbox = (body.get("quartermaster") or {}).get("operator_inbox") or body.get("operator_inbox")
+    return Loaded(str(fleet), budget, roles, inbox, tuple(holder.get("urgent_push") or ()))
 
 
 def when(text: str, now: datetime, switch: str) -> datetime:
@@ -204,26 +208,65 @@ def _scope(arguments: dict) -> dict:
     return {key: value for key, value in scope.items() if value}
 
 
-def _until(arguments: dict, day: str | None, now: datetime) -> datetime | None:
-    """Return the expiry: the end of the day for a `day_target`, else `--until`."""
+def _readings(loaded: Loaded, process: Process, pool: str) -> dict | None:
+    return state_access(process, loaded.fleet).read().get("readings", {}).get(pool)
+
+
+def _reset_time(text: str, pool: str, loaded: Loaded, process: Process) -> datetime:
+    """Return the `resets_at` of the last readable reading of `pool`, for `--until reset` or `reset:<pool>`."""
+    name = loaded.budget.pool(text.partition(":")[2] or pool).name
+    reading = (_readings(loaded, process, name) or {}).get("latest_ok")
+    if reading is None:
+        raise UsageError(f"--until {text} needs a readable reading of {name}, and there is none", subject="until",
+                         remedies=[remedy("read the meter", ["meter_reader.py", "--fleet", loaded.fleet, name])])
+    return time_forms.parse(reading["resets"])
+
+
+def _until(arguments: dict, day: str | None, now: datetime,
+           reset: Callable[[str], datetime]) -> datetime | None:
+    """Return the expiry: the end of the day for a `day_target`, else `--until`, which may be `reset`."""
     until = arguments.get("until")
     if day is not None:
         if until is not None:
             raise UsageError("a day_target ends with its day: leave out --until", subject="until")
         return (datetime.fromisoformat(day) + timedelta(days=1)).astimezone()
-    return None if until is None else when(str(until), now, "until")
+    if until is None:
+        return None
+    text = str(until).strip()
+    return reset(text) if text == "reset" or text.startswith("reset:") else when(text, now, "until")
 
 
-def _request(arguments: dict, loaded: Loaded, now: datetime, in_pane: bool,
-             notes: list[dict]) -> budget_records.Request:
+def _computed_day(arguments: dict, loaded: Loaded, process: Process, now: datetime) -> float | None:
+    """Return today's computed line for the pool, before any `day_target` record, or None when it has none."""
+    pool = loaded.budget.pool(str(arguments["pool"]))
+    found = budget_records.load(budget_records.store_path(process.environ))
+    plain = [item for item in found if item["type"] != "day_target"]
+    sample = budget_watch.load(budget_watch.path(process.environ)).get(pool.name, {}).get("last_sample")
+    shown = budget_pool.view(pool, budget_pool.Inputs(loaded.budget, plain, _readings(loaded, process, pool.name),
+                                                      sample, loaded.fleet), now)
+    return None if shown.line is None else shown.line.target
+
+
+def _request(arguments: dict, loaded: Loaded, process: Process, notes: list[dict]) -> budget_records.Request:
+    now = process.clock()
+    in_pane = bool(process.environ.get("HERDR_PANE_ID"))
     value, warn, due = arguments.get("value"), arguments.get("warn"), arguments.get("due")
     day = _day(arguments, now, notes)
+    source = _source(arguments, in_pane, now, notes)
+    computed = (_computed_day(arguments, loaded, process, now)
+                if arguments["type"] == "day_target" and source["text"] == budget_records.QUARTERMASTER_CALL
+                else None)
     extra = budget_records.Extra(None if due is None else _due(str(due), now), day, arguments.get("stop_scope"),
-                                 None if warn is None else _number(warn, "warn", notes))
+                                 None if warn is None else _number(warn, "warn", notes), computed)
+    pool = str(arguments["pool"])
+
+    def reset(text: str) -> datetime:
+        return _reset_time(text, pool, loaded, process)
+
     return budget_records.Request(
-        arguments["type"], loaded.budget.pool(str(arguments["pool"])),
-        None if value is None else _number(value, "value", notes), _scope(arguments), _until(arguments, day, now),
-        _source(arguments, in_pane, now, notes), extra)
+        arguments["type"], loaded.budget.pool(pool),
+        None if value is None else _number(value, "value", notes), _scope(arguments),
+        _until(arguments, day, now, reset), source, extra)
 
 
 def _event_name(record: dict) -> str:
@@ -232,8 +275,7 @@ def _event_name(record: dict) -> str:
 
 def _add(arguments: dict, loaded: Loaded, process: Process, notes: list[dict]) -> dict:
     now = process.clock()
-    in_pane = bool(process.environ.get("HERDR_PANE_ID"))
-    request = _request(arguments, loaded, now, in_pane, notes)
+    request = _request(arguments, loaded, process, notes)
     path = budget_records.store_path(process.environ)
     writer = budget_records.Writer(path, loaded.roles, loaded.budget, process.environ, process.seams.live)
     written = budget_records.add(writer, request, now, notes, bool(arguments.get("dry_run")))
@@ -244,8 +286,9 @@ def _add(arguments: dict, loaded: Loaded, process: Process, notes: list[dict]) -
     for item in written:
         if item["type"] == "grant" and state.path.exists():
             state.update("grants", lambda grants, record=item: grant_state.ensure(grants, record["id"]))
-        process.seams.audit("budget_add", {"id": item["id"], "type": item["type"], "pool": item["pool"],
-                                           "value": item.get("value"), "name": _event_name(item)})
+        value = "none" if item.get("value") is None else item["value"]
+        audit_of(process, loaded.fleet)("budget_add", {"id": item["id"], "type": item["type"], "pool": item["pool"],
+                                                       "value": value, "name": _event_name(item)})
     return {"result": records.result_record("created", "budget_record", written[0]["id"], str(path)),
             "records": written}
 
@@ -265,7 +308,7 @@ def _end(arguments: dict, loaded: Loaded, process: Process, notes: list[dict]) -
     if ended["type"] == "grant" and state.path.exists():
         everything = budget_records.load(path)
         state.update("grants", lambda grants: grant_state.settle(grants, everything, now))
-    process.seams.audit("budget_end", {"id": ended["supersedes"], "name": _event_name(ended)})
+    audit_of(process, loaded.fleet)("budget_end", {"id": ended["supersedes"], "name": _event_name(ended)})
     change = records.change("until", None, ended["until"])
     return {"result": records.result_record("updated", "budget_record", ended["supersedes"], str(path), [change]),
             "records": [ended]}
@@ -303,9 +346,68 @@ def _window(arguments: dict, loaded: Loaded, process: Process) -> dict:
     return budget_windows.window_object(pool.name, reading, pool.window_hours)
 
 
+def _outside(loaded: Loaded, process: Process) -> budget_tick.Outside:
+    seams = process.seams
+    return budget_tick.Outside(
+        audit_of(process, loaded.fleet), state_access(process, loaded.fleet), seams.roster or budget_tick.no_seats,
+        seams.send or budget_tick.not_sent,
+        watch_outside.file_inbox(loaded.operator_inbox, loaded.fleet, process.clock) or budget_tick.no_inbox,
+        watch_outside.command_push(loaded.urgent_push, seams.run), seams.run)
+
+
+def _tick(arguments: dict, loaded: Loaded, process: Process) -> dict:
+    now, dry = process.clock(), bool(arguments.get("dry_run"))
+    outside = _outside(loaded, process)
+    found = budget_records.load(budget_records.store_path(process.environ))
+    setting = watch_alerts.Setting(loaded.budget, loaded.roles, found, outside.roster(loaded.fleet), loaded.fleet)
+    results = budget_tick.run_all(budget_tick.Run(now, setting, outside, dry), budget_watch.path(process.environ))
+    pools = [item.entry for item in results]
+    document: dict = {"generated_at": time_forms.format_instant(now), "alerts": [a for r in results for a in r.alerts]}
+    counts = {"pools": len(pools), "alerts": len(document["alerts"])}
+    document.update(pools=pools, summary={"text": f"{counts['pools']} pools, {counts['alerts']} alerts",
+                                          "counts": counts})
+    if dry:
+        document["dry_run"] = True
+    if any(item["status"] in ("stale", "unknown", "error") for item in pools):
+        document["exit"] = "general_error"
+    return document
+
+
+def _watch(arguments: dict, loaded: Loaded, process: Process, notes: list[dict]) -> dict:
+    """Run one tick under `budget-watch.lock`, which it does not wait for."""
+    file = budget_watch.path(process.environ)
+    file.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with locked_file.locked(file.with_name("budget-watch"), timeout=0):
+            return _tick(arguments, loaded, process)
+    except FleetError as error:
+        if error.code != "lock_timeout":
+            raise
+    notes.append(records.note("skipped_locked"))
+    return {"summary": {"text": "another watch tick holds the lock", "counts": {"pools": 0, "alerts": 0}}}
+
+
+def _check_in(loaded: Loaded, process: Process) -> dict:
+    return budget_report.check_in(loaded.budget, loaded.fleet, process.environ, state_access(process, loaded.fleet),
+                                  process.clock())
+
+
+def _hints(arguments: dict, loaded: Loaded, process: Process) -> dict:
+    pool = loaded.budget.pool(str(arguments["pool"]))
+    stored = state_access(process, loaded.fleet).read().get("notional", {}).get(pool.name, {})
+    found = budget_records.load(budget_records.store_path(process.environ))
+    return budget_report.hints(pool, found, stored, loaded.fleet, process.clock())
+
+
 def _handle(operation: tolerant_cli.Parsed, process: Process, notes: list[dict]) -> dict:
     arguments = operation.arguments
     loaded = load_policy(arguments, process)
+    if operation.command == "check-in":
+        return _check_in(loaded, process)
+    if operation.command == "watch":
+        return _watch(arguments, loaded, process, notes)
+    if operation.command == "hints":
+        return _hints(arguments, loaded, process)
     if operation.command == "add":
         return _add(arguments, loaded, process, notes)
     if operation.command == "end":
@@ -315,35 +417,14 @@ def _handle(operation: tolerant_cli.Parsed, process: Process, notes: list[dict])
     return _window(arguments, loaded, process)
 
 
-def run(argv: list[str], process: Process) -> tuple[dict, int]:
-    """Run one call and return its document and exit status."""
-    if [part.lower().replace("_", "-") for part in argv[:2]] == ["help", "exit-codes"]:
-        return exit_help.help_document(argv[2] if len(argv) > 2 else None), 0
-    resolved = tolerant_cli.resolve(CLI, argv, process.stdin, process.environ,
-                                    fleet_config.config_folder(process.environ))
-    if resolved.help is not None:
-        return resolved.help, 0
-
-    def one(operation: tolerant_cli.Parsed) -> dict:
-        notes = [*resolved.notes, *operation.notes]
-        document = _handle(operation, process, notes)
-        return {**document, **({"notes": notes} if notes else {})}
-
-    if len(resolved.operations) == 1:
-        return one(resolved.operations[0]), 0
-    return tolerant_cli.run_batch(resolved.operations, one)
+def handle(operation: tolerant_cli.Parsed, process: Process, shared: list[dict]) -> cli_run.Handled:
+    """Run one operation; return its document, with the notes of the call and of the operation."""
+    notes = [*shared, *operation.notes]
+    document = _handle(operation, process, notes)
+    return {**document, **({"notes": notes} if notes else {})}, []
 
 
 def main(argv: list[str] | None = None, stdout: TextIO | None = None, stderr: TextIO | None = None,
          process: Process | None = None) -> int:
     """Run the command line; every failure is an error record on standard output, and the status is its exit code."""
-    stdout, stderr = stdout or sys.stdout, stderr or sys.stderr
-    status: list[int] = []
-
-    def command() -> dict:
-        document, code = run(sys.argv[1:] if argv is None else argv, process or Process())
-        status.append(code)
-        return document
-
-    failed = records.run(command, stdout, stderr)
-    return failed or (status[0] if status else 0)
+    return cli_run.main(CLI, handle, argv, stdout, stderr, process or Process())

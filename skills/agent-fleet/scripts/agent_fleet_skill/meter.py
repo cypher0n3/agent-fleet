@@ -25,7 +25,7 @@ from agent_fleet_lib.errors import FleetError
 
 from . import budget_readings
 from .budget_policy import Pool
-from .owned_state import StateAccess
+from .state_access import StateAccess
 
 TYPES = {"used_percent": 1000, "used_amount": None, "balance_amount": None}
 Run = Callable[[list[str], float], tuple[int, str]]
@@ -134,15 +134,15 @@ def read(argv: list[str], timeout: float, now: datetime, dry_run: bool = False,
     return {**base, "result": "ok", **fields, "drift": "none", "early_reset": False}, None
 
 
-def event_data(pool: str, reading: dict, detail: str | None) -> dict:
+def event_data(pool: str, reading: dict) -> dict:
     """Return the `data` of the `meter` event, the audit copy of a stored reading (R-FLEET-037).
 
     It holds `pool`, `read_at`, `result`, and for an ok reading `used`, `start`, `resets`, and the free-reset
-    values the meter printed; for an unreadable one `error`, with the text as `detail`.
+    values the meter printed; for an unreadable one `error`.
     """
     data = {"pool": pool, "read_at": reading["read_at"], "result": reading["result"]}
     if reading["result"] == "unreadable":
-        return {**data, "error": reading["error"], "detail": detail}
+        return {**data, "error": reading["error"]}
     fields = ("used", "start", "resets", "free_resets", "applicable", "free_expires")
     return {**data, **{name: reading[name] for name in fields if name in reading}}
 
@@ -163,5 +163,5 @@ def observe(pool: Pool, state: StateAccess, audit: Callable[[str, dict], None], 
 
     state.update("readings", change)
     if found[1]:
-        audit("meter", event_data(pool.name, found[0], detail))
+        audit("meter", event_data(pool.name, found[0]))
     return found[0], detail

@@ -50,14 +50,11 @@ ALERT_RECORD = _object({
     "state": {"enum": list(ALERT.states)},
     "steps_done": {"type": "array", "items": {"$ref": "closed-lists#/alert_steps"}}},
                      ("day", "type", "pool", "recipients", "outcomes", "state", "steps_done"))
-MARKER = _object({"type": _STR, "window": WINDOW, "scope": _STR, "line": _NUMBER, "day": _DAY},
-                 ("type", "window", "scope", "line", "day"))
 POOL_WATCH = _object({
     "last_sample": {**SAMPLE, "type": ["object", "null"]}, "last_window": LAST_WINDOW,
     "down": {"type": "boolean"}, "failures": {"type": "integer", "minimum": 0},
-    "book": {"type": "object", "additionalProperties": ALERT_RECORD},
-    "amount_markers": {"type": "array", "items": MARKER}},
-                     ("last_sample", "last_window", "down", "failures", "book", "amount_markers"))
+    "book": {"type": "object", "additionalProperties": ALERT_RECORD}},
+                     ("last_sample", "last_window", "down", "failures", "book"))
 SCHEMA = schema_for(KIND, {"properties": {"pools": {"type": "object", "additionalProperties": POOL_WATCH}},
                            "required": ["pools"], "additionalProperties": False})
 
@@ -71,7 +68,7 @@ def path(environ: Mapping[str, str]) -> Path:
 
 def empty_pool() -> dict:
     """Return the watch state of a pool the watch has not seen: no sample, not down, no failures, nothing sent."""
-    return {"last_sample": None, "last_window": None, "down": False, "failures": 0, "book": {}, "amount_markers": []}
+    return {"last_sample": None, "last_window": None, "down": False, "failures": 0, "book": {}}
 
 
 def load(file: Path) -> dict:

@@ -66,6 +66,7 @@ note_codes:
   - repaired
   - returned_existing
   - saved_original
+  - skipped_locked
   - source_ignored
   - would_create
   - would_repair

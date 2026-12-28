@@ -87,13 +87,13 @@ Each area uses the tools' own validators; only the documented automatic registra
 The areas are checked in this order:
 
 1. `herdr`: the `herdr` command is installed, and `herdr agent list` answers within the fixed 30 second limit of the fleet specification.
-   Report detected persistent agents through [Detected Agents](fleet-config.md#detected-agents), preserving workspace scope and the ephemeral exclusion; nothing is written for them until the operator gives a role.
-   Each is a `missing` item with its pane, workspace, and fleet, and the step `entry add NAME --role ROLE --purpose TEXT --tui TUI`.
+   Report detected agents through [Detected Agents](fleet-config.md#detected-agents), preserving workspace scope and the ephemeral exclusion; they are handled as ephemeral and never written to the map (Q-REG).
+   Each is an `info` ephemeral item with its pane, workspace, and fleet, and the step `entry add NAME --role ROLE --purpose TEXT --tui TUI` to make it permanent.
 2. `agent-clis`: for each agent in the `agents` map, the command its kind starts with, from the merged agent kinds, is on the path: the kind's `command` value when it has one, else the kind's name.
 3. `names`: the `agents` map has a captain and, when the user wants one, an envoy, each found by its `role` key.
    With no captain, an entry with `role: admiral` acts as captain, as [Armada](armada.md) allows, and the item names the admiral as acting captain; with neither, the item is `missing` and names both a captain and an admiral acting as captain.
    When the fleet has a valid policy, one item per policy captain compares its name with the agents map, as [Policy Captains](#policy-captains) defines.
-   A detected persistent agent has no entry and so no role; the `herdr` area's item for it asks which role it should have.
+   A detected agent has no entry and so no role; its `info` item names the step that asks for one.
    Every other configured agent also needs one role.
    An entry with a `role` that is not in the merged role list of [Fleet Roles](fleet-roles.md) is `wrong`.
    When the map has no entries for the captain or the envoy, or the user has not yet chosen names, the step asks what to name each agent, as The Setup Flow describes.
@@ -126,7 +126,7 @@ The areas are checked in this order:
 14. `envoy`: the agents map has an entry with `role: envoy`.
     A fleet with none gets a step that asks whether the user wants one, with the reasons of [Why an Envoy](fleet-setup-check.md#the-report), unless the configuration holds `setup.envoy: declined`; for a standalone captain it is `info`.
 
-The `herdr` area first lists detected persistent agents through [Detected Agents](fleet-config.md#detected-agents), preserving workspace scope and the ephemeral exclusion, and writes no entry for them.
+The `herdr` area first lists detected agents through [Detected Agents](fleet-config.md#detected-agents), preserving workspace scope and the ephemeral exclusion, and writes no entry for them.
 The `herdr` and `agent-homes` areas then list remaining unregistered live seats as informational items with pane, workspace, and fleet; identify an excluded ephemeral seat as ephemeral and a persistent seat awaiting configuration as unconfigured persistent.
 These informational items write no seat record and are not errors.
 

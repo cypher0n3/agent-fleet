@@ -13,8 +13,10 @@ from datetime import timedelta
 from unittest import mock
 
 from .budget_support import (GOOD_METER, START, BudgetCase, budget_cli as cli, budget_records, instant, meter_cli,
-                             reading)
-from .support import SCRIPTS_TOOL, Run
+                             read_yaml, reading)
+from .support import SCRIPTS_TOOL, Run, load
+
+cli_run = load("cli_run")
 
 HOUR = timedelta(hours=1)
 
@@ -32,7 +34,7 @@ class CliCase(BudgetCase):
         """Return the process of one call."""
         seams = cli.Seams(live=lambda: self.seats, audit=lambda event, data: self.events.append((event, data)),
                           run=lambda argv, timeout: self.meter_output, kind_timeouts={"claude": 40})
-        return cli.Process({**self.env, **(env or {})}, self.clock, io.StringIO(stdin), seams)
+        return cli.Process(environ={**self.env, **(env or {})}, clock=self.clock, stdin=io.StringIO(stdin), seams=seams)
 
     def fleet(self, *argv, env=None, stdin="", tool=cli):
         """Run a command of the tool and return what it printed."""
@@ -54,7 +56,7 @@ class AddTests(CliCase):
         item = run.doc["records"][0]
         self.assertEqual((item["type"], item["value"], item["source"]["text"]), ("target", 98, "go to 98"))
         self.assertEqual(run.doc["result"]["outcome"], "created")
-        self.assertEqual([note["code"] for note in run.notes], ["normalized", "defaulted"])
+        self.assertEqual([note["code"] for note in run.notes], ["defaulted", "normalized"])
         self.assertEqual(self.events[0][0], "budget_add")
         self.assertEqual(self.events[0][1]["name"], "operator")
 
@@ -162,6 +164,56 @@ class AddTests(CliCase):
         self.assertEqual(self.fleet("add", "hold", "main", "--surprise", "1").status, 2)
 
 
+class UntilResetTests(CliCase):
+    """`--until reset` and the quartermaster's `day_target` call."""
+
+    def store_reading(self, pool="main", used=30):
+        """Store a readable reading so a pool has a window."""
+        self.meter_output = (0, GOOD_METER.replace("61", str(used)))
+        self.make_state()
+        self.assertEqual(self.meter(pool).status, 0)
+
+    def test_reset_is_the_end_of_the_pools_window(self):
+        self.store_reading()
+        run = self.fleet("add", "hold", "main", "--until", "reset", "--source", "x")
+        self.assertEqual(run.doc["records"][0]["until"], "2027-01-02T12:00:00-05:00")
+        run = self.fleet("add", "hold", "paid", "--until", "reset:main", "--source", "x")
+        self.assertEqual(run.doc["records"][0]["until"], "2027-01-02T12:00:00-05:00")
+
+    def test_reset_with_no_reading_or_an_unknown_pool_is_refused(self):
+        self.make_state()
+        run = self.fleet("add", "hold", "main", "--until", "reset", "--source", "x")
+        self.assertEqual((run.status, run.error["code"]), (2, "usage"))
+        self.assertEqual(run.error["remedies"][0]["command"][0], "meter_reader.py")
+        self.assertEqual(self.fleet("add", "hold", "main", "--until", "reset:nope", "--source", "x").status, 2)
+
+    def day_call(self, value):
+        """Record a day_target on the quartermaster's call."""
+        return self.fleet("add", "day_target", "main", str(value), "--quartermaster-call")
+
+    def test_a_day_target_call_within_the_points_of_the_computed_line_is_allowed(self):
+        self.store_reading(used=30)
+        computed = cli.budget_pool.view(
+            self.process_pool(), cli.budget_pool.Inputs(self.loaded_budget(), [], self.state.read()["readings"]["main"],
+                                                        None, "qm"), self.now).line.target
+        self.assertEqual(self.day_call(round(computed + 1, 2)).status, 0)
+        run = self.day_call(round(computed + 5, 2))
+        self.assertEqual(run.status, 2, run.out)
+        self.assertIn("needs the operator's words", run.error["message"])
+
+    def test_a_day_target_call_for_a_pool_with_no_line_is_refused(self):
+        self.make_state()
+        self.assertEqual(self.day_call(50).status, 2)
+
+    def process_pool(self):
+        """Return the declared pool main."""
+        return self.loaded_budget().pool("main")
+
+    def loaded_budget(self):
+        """Return the policy's budget."""
+        return cli.load_policy({}, self.process()).budget
+
+
 class EndAndListTests(CliCase):
     """`end` and `list`."""
 
@@ -210,7 +262,7 @@ class EndAndListTests(CliCase):
         for number in range(cli.LIST_CAP + 3):
             added = self.fleet("add", "hold", "main", "--scope-fleet", f"f{number}", "--source", "x")
             self.assertEqual(added.status, 0, added.out)
-        document, status = cli.run(["list"], self.process())
+        document, status, _ = cli_run.run(cli.CLI, cli.handle, ["list"], self.process())
         self.assertEqual((status, len(document["records"]), document["left_out"]), (0, cli.LIST_CAP, 3))
         self.assertEqual(document["remedies"][0]["command"], ["fleet_budget.py", "list", "--all"])
 
@@ -254,7 +306,7 @@ class WindowTests(CliCase):
         self.make_state()
         seen = []
         seams = cli.Seams(state=lambda environ, fleet: seen.append(fleet) or self.state, run=lambda *_: (0, GOOD_METER))
-        process = cli.Process(dict(self.env), self.clock, io.StringIO(), seams)
+        process = cli.Process(environ=dict(self.env), clock=self.clock, stdin=io.StringIO(), seams=seams)
         out = io.StringIO()
         self.assertEqual(meter_cli.main(["main"], out, io.StringIO(), process), 0)
         self.assertEqual(seen, ["qm"])
@@ -276,11 +328,19 @@ class HelpTests(CliCase):
         process = cli.Process()
         self.assertIs(process.environ, os.environ)
         self.assertIsNone(process.seams.live)
-        self.assertEqual(cli.state_access(cli.Process({"HOME": "/h"}), "f").path.as_posix(),
+        self.assertEqual(cli.state_access(cli.Process(environ={"HOME": "/h"}), "f").path.as_posix(),
                          "/h/.local/state/fleet-monitor/f/state.yaml")
-        self.assertEqual(cli.state_access(cli.Process({"XDG_STATE_HOME": "/s", "HOME": "/h"}), "f").path.as_posix(),
-                         "/s/fleet-monitor/f/state.yaml")
-        self.assertIsNone(cli.Seams().audit("e", {}))
+        process = cli.Process(environ={"XDG_STATE_HOME": "/s", "HOME": "/h"})
+        self.assertEqual(cli.state_access(process, "f").path.as_posix(), "/s/fleet-monitor/f/state.yaml")
+
+    def test_the_default_audit_appends_to_the_event_log(self):
+        out = io.StringIO()
+        process = cli.Process(environ=dict(self.env), clock=self.clock, stdin=io.StringIO())
+        self.assertEqual(cli.main(["add", "hold", "main", "--source", "x"], out, io.StringIO(), process), 0)
+        log = self.dir / "state" / "fleet-monitor" / "qm" / "event_log.yaml"
+        entry = read_yaml(log)["events"][0]
+        self.assertEqual((entry["event"], entry["subject"], entry["data"]["type"]), ("budget_add", "main", "hold"))
+        self.assertEqual(entry["data"]["value"], "none")
 
     def test_main_reads_argv_and_the_real_streams(self):
         out = io.StringIO()

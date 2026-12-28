@@ -25,7 +25,8 @@ from agent_fleet_lib import time_forms
 
 from . import budget_policy, budget_readings, budget_records, budget_windows, grant_state, pool_tasks
 from .budget_policy import Budget, Pool
-from .owned_state import StateAccess, empty_pool_notional
+from .owned_state import empty_pool_notional
+from .state_access import StateAccess
 
 DEFAULT_BURN_MINUTES = 15
 HISTORY = 10
@@ -124,7 +125,7 @@ def cost_hint(pool: Pool, records: list[dict], notional: dict, seat: Seat, now: 
         if (record["pool"], record["type"]) == (pool.name, "cost_hint") and budget_records.scope_matches(
                 record, model=seat.model, effort=seat.effort, fleet=fleet):
             return record["value"]
-    measured = notional.get("burn", {}).get(seat.model, {}).get(seat.effort, [])
+    measured = notional.get("burn", {}).get(seat.model or "", {}).get(seat.effort or "", [])
     return None if pool.shared or not measured else statistics.median(measured)
 
 
@@ -307,18 +308,18 @@ def _remember(gate: Gate, look: Look, seat: Seat | None, burn: Burn) -> None:
             history.append(rate)
             del history[:-HISTORY]
         if seat is not None:
-            pool["seats"][seat.name] = {"tui": seat.tui, "model": seat.model, "effort": seat.effort,
+            pool["seats"][seat.name] = {"tui": seat.tui, "model": seat.model or "", "effort": seat.effort or "",
                                         "started_at": look.reading["read_at"], "used": look.used,
                                         "resets": look.reading["resets"]}
 
     gate.state.update("notional", change)
     if burn.measured is not None:
-        gate.audit("burn", {"pool": look.pool.name, "model": burn.measured[0], "effort": burn.measured[1],
+        gate.audit("burn", {"pool": look.pool.name, "model": burn.measured[0] or "", "effort": burn.measured[1] or "",
                             "points_per_hour": burn.measured[2]})
     if seat is not None:
         gate.audit("notional_start", {"pool": look.pool.name, "seat": seat.name, "tui": seat.tui,
-                                      "model": seat.model, "effort": seat.effort, "read_at": look.reading["read_at"],
-                                      "used": look.used})
+                                      "model": seat.model or "", "effort": seat.effort or "",
+                                      "read_at": look.reading["read_at"], "used": look.used})
 
 
 def _measure(gate: Gate, pool: Pool, allowance: object, now: datetime) -> tuple[Look | None, dict | None]:
