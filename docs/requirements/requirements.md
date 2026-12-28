@@ -153,7 +153,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-CFG-012: Launch and relaunch commands SHALL be generated from the entry and kind, never stored.
 - R-CFG-013: Each TUI SHALL be defined as data, and an unverified TUI SHALL refuse to start.
 - R-CFG-014: The agent tool SHALL provide launch, relaunch, stop, temp, check, and entry commands, run only by permitted callers.
-- R-CFG-015: Relaunch SHALL continue the session by default, with a clean relaunch starting a fresh session and a quit line read behind any prompt.
+- R-CFG-015: Relaunch SHALL continue the session by default, with a clean relaunch starting a fresh session and a quit line read behind a shell prompt prefix.
 - R-CFG-016: The agent check SHALL compare the map with live agents and SHALL report unmapped folders.
 - R-CFG-017: A trust switch SHALL prove trust on the main checkout before granting trust for a new home.
 - R-CFG-018: A relaunch SHALL move the session to the configured home with checks before the exit, and SHALL copy memory where the kind keeps it.

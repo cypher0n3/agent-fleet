@@ -193,7 +193,7 @@ The caller's herdr pane decides who may run a command: an agent's configured cap
    With no record the tool starts the agent and on the dialog stops with `needs_trust`, reason `target_not_ready` (exit 14), leaves the agent up, includes in its report the command the operator runs after accepting the dialog, and sends no naming line (idle alone is not ready until the dialog or the ready screen shows within the bound; a timeout names the pane and last lines).
 4. Wait within the exit-clear bound until the pane's shell is the foreground and the old name is gone from the agent list (before every start, and after every exit, a stop included; after a stop, a relaunch, and a custom template); start in the home; wait a bounded time for ready; a non-zero start with `agent_not_ready` is not a failed start (treated as the dialog or not ready yet).
 5. Name the session through the kind's `naming` with `--no-handoff` and `--again` (not `--disable-working` or `--wait 0`); only `result: sent` counts; a refused or queued send is a failed step with the remaining command; the naming line is sent once more when it does not take, and a failure after that names the naming command; the title check uses the kind's `title` (`{name}` matches exactly, `{name} | *` matches a continuation).
-A launch takes no session arguments (a fresh start) and records the seat's session as [Seat Session](#seat-session) states.
+A launch records the seat's session as [Seat Session](#seat-session) states.
 A pane is at a shell prompt when `herdr pane process-info` reports equal `shell_pid` and `foreground_process_group_id` (a busy pane or an unreadable record stays unverified); a herdr row at a confirmed shell prompt counts as down even when its agent field is still set; `agent check` inspects every row, and single-agent waits filter by target name first.
 The ready wait requires a verified empty input box for every kind (herdr idle is not enough); a kind whose `ready` is unverified fails at once; a start the agent rejects at once (returns to the shell, prints `No conversation found`) fails with the pane text without waiting.
 `agent relaunch`, in order (a failed pre-exit check exits non-zero and changes nothing):
@@ -224,30 +224,32 @@ A preview or a real run is chosen by `--dry-run` alone; no kind setting changes 
 Traces To: R-CFG-015
 
 The seat's `session` in the monitor state holds the best-known id of the agent in that seat (OQ-17a): `known` with an `id`, `pending` with a `since` time, or `unknown`.
+A kind trusts herdr unless its `quit_line` sets `herdr: false` (the `quit_line.herdr` key, default true); a kind that does not trust herdr never uses herdr's `agent_session`, live or new (agy takes none from the quit line).
 Learning a real id is never a loss, so each id learned is stored at once as `known`: herdr's live id, a quit-line id read after the exit, and the id a resume was given.
-Nothing replaces a known id before a start is confirmed (ready and named).
-`pending` is stored only when no id is known, and only while the tool waits for the exit line.
+The most recently learned real id wins, for every command: a quit-line id B replaces a stored A in the record, in the id to resume, and in `old_session`.
+Nothing else replaces a known id before a start is confirmed (ready and named).
+`pending` is stored only when no id is known and only while the tool waits for the exit line; `--clean` and `--session` never store it, and a down relaunch never does (it has no exit).
 
-The id to resume is the first of these that gives one: `--session ID`, herdr's live `agent_session`, the stored `known` id, then the id the quit line prints after the exit.
-A kind whose `quit_line` sets `herdr: false` never uses herdr's `agent_session` (agy takes none from the quit line).
+The id to resume is the first of these that gives one: `--session ID`, the quit-line id read after the exit, herdr's live `agent_session`, then the stored `known` id; `--clean` reads no quit line and resumes nothing.
 A relaunch, up or down, with no id starts clean as `--clean` does, and its result carries the `clean_fallback` note (names agent, pane, last lines, and both remedy commands); it is not refused.
+A launch never resumes: it is a fresh start with no session arguments.
+A confirmed clean start replaces the old session, so the record becomes the new id when the kind trusts herdr, else `unknown`, and any earlier id is stale.
 
 Case values (before the start; start confirmed; start stops first or fails):
 
-- `agent launch`, no known id: `unknown`; new id `known` if the kind trusts herdr, else `unknown`; `unknown`.
-- `agent launch`, known id: unchanged; new id `known` if the kind trusts herdr, else the known id; the known id.
-- `agent relaunch` that resumes an id: the id as `known`; the id as `known`; the id.
-- `agent relaunch --clean`, or with no id found: herdr's live id as `known` when one is read, else unchanged; new id `known` if the kind trusts herdr, else `unknown`; the record before the start.
+- `agent launch`, no known id: `unknown`; new id as `known` if the kind trusts herdr, else `unknown`; `unknown`.
+- `agent launch`, known id: unchanged; new id as `known` if the kind trusts herdr, else the known id; the known id as `known`.
+- `agent relaunch` that resumes an id: the id as `known`; the id as `known`; the id as `known`.
+- `agent relaunch --clean`, or with no id found: herdr's live id as `known` when one is read, else unchanged; new id as `known` if the kind trusts herdr, else `unknown`; the record before the start.
 
-- A start stops first on `needs_trust`, a ready timeout, a failed naming send, or `agent_not_ready`; a failed start keeps the record as it stood just before the start, so a quit-line id learned during the exit stays.
-- A launch never takes `--clean` or `--session`, and a down relaunch never stores `pending` (it has no exit).
-- An up relaunch with no id from `--session`, herdr, or the stored record, and a kind with a quit line, stores `pending` before the exit and resolves it on every path: to the quit-line id as `known` when the exit line names one, else to its prior record (`unknown`) when the exit line names none, the exit fails, an `exit_prompt` stops the tool, the exit times out, the stop `NAME is not offline in PANE` occurs, or the seat returns on `exit_not_confirmed`.
-- A launch or relaunch that finds a `pending` older than the exit bound resolves it to its prior record first; a younger one is refused with `session_pending` (exit 10, nothing closed, no event), with the remedy to rerun once the exit resolves.
-- `agent stop` stores herdr's session when the kind trusts herdr and returns one, else the quit-line id (a later quit line naming another id wins over a stored resume id), else leaves the record unchanged.
+- A start stops first on `needs_trust`, a ready timeout, a failed naming send, or `agent_not_ready`; a failed or stopped start keeps the record as it stood just before the start, so an id learned during the exit stays.
+- An up relaunch with no id known, no `--clean`, no `--session`, and a kind with a quit line stores `pending` before the exit and resolves it on every path: to the quit-line id as `known` when the exit line names one, else to its prior record (`unknown`) when the exit line names none, the exit fails, an `exit_prompt` stops the tool, the exit times out, the stop `NAME is not offline in PANE` occurs, or the seat returns on `exit_not_confirmed`.
+- The pre-exit checks and the refusals run first and change nothing; only a launch or relaunch that goes on to act resolves a `pending` older than the exit bound to its prior record, and a younger one is refused with `session_pending` (exit 10, nothing closed, no event), with the remedy to rerun once the exit resolves.
+- `agent stop` stores herdr's session when the kind trusts herdr and returns one, else the quit-line id, else leaves the record unchanged.
 - A refused launch or relaunch (including a failed pre-exit check) changes nothing and prints no session fields.
-- A dry run changes nothing and prints `old_session` as the stored record and `new_session` as the id it would resume, `from the exit line` when only the exit gives it, or `unknown` for a clean start.
-- Every other launch and relaunch result, and the stopped or timed-out report, prints `old_session` (the record just before the start, so after a quit line the quit-line id) and `new_session` (the record after the start is confirmed), each an id or `unknown` and never null; they are equal when the start keeps the record or fails.
-- A relaunch result also prints `session_kind`: `resumed` when the start used an id, else `clean`.
+- A dry run changes nothing and prints `old_session` as the stored record, and `new_session` as the id it would resume, `from the exit line` when only the exit gives it, or `unknown` for a clean start or a launch.
+- Every other launch and relaunch result, and the stopped or timed-out report, prints `old_session` (the record just before the start, so after a quit line the quit-line id) and `new_session` (the record after the start is confirmed); each is an id (`known`), or `unknown`, and `pending` only in a dry run, never null; they are equal when the start keeps the record or fails.
+- A relaunch result also prints `session_kind`, which reports what the start attempted (`resumed` when it used an id, else `clean`); a failure shows in the outcome.
 
 ## Self Relaunch
 
@@ -287,7 +289,7 @@ Relaunch into the configured home (an up relaunch that resumes, not `--clean` or
 2. When the id is known before the exit, the id and source checks run before anything is sent (for a `start_folder` kind with `session_files` even when no move is planned); a failure stops with nothing sent, recorded, or closed and names the path at fault and the remedy; an id from the exit line is checked after the exit.
 3. After the exit and the old process is gone (checks that passed before the exit run again): the id must be a UUID (8-4-4-4-12 hex); the source is `<id>.jsonl` (and an `<id>/` folder) in the old folder's `transcripts` (else exactly one match across every folder the `transcripts` template names, none or several stopping with each match named); the target is the same names in the home's `transcripts`; a source equal to the target needs no move; an existing target stops.
    The tool creates the target, renames the file then the folder (renaming the file back on failure), then starts; after ready and a taken naming, it polls within the exit-seen bound for a `running` record whose `sessionId` is the id and whose `cwd` resolves to the home.
-4. A stop after the exit appends `agents stop NAME pane=PANE session=ID` first; a later `agent relaunch NAME` resumes as down without moving files; no session file is overwritten or deleted; a confirmed resume adds `moved` (`from`, `to`); an unconfirmed start logs `session=unknown` in the event only, leaves the seat's session as [Seat Session](#seat-session) states, reports `resumed: false`, and exits 14 with remedy `agent relaunch NAME --session ID`.
+4. A stop after the exit appends `agents stop NAME pane=PANE session=ID` first; a later `agent relaunch NAME` resumes as down without moving files; no session file is overwritten or deleted; a confirmed resume adds `moved` (`from`, `to`); an unconfirmed start logs `session=unknown` in the event only, leaves the seat's session as [Seat Session](#seat-session) states, reports `session_kind: resumed` with a failed outcome, and exits 14 with remedy `agent relaunch NAME --session ID`.
 `session_scope` is `start_folder` or `global`; `session_files` has `transcripts`, `running`, and optional `memory` (the name of the memory folder inside the transcripts directory; a leading `~` is the user home; `{folder}` is the resolved folder with every non-alphanumeric character as `-`).
 Memory copy (only a relaunch of a running agent, with or without `--clean`, of a kind with `session_files.memory`, claude only) runs after the old process is gone and any move, before the start; `{folder}` is the main checkout of the repository holding the folder (or the folder itself outside a repository); the target is that folder for the home; sources are that folder for the live `cwd` and the memory folder beside a moved transcript.
 Sources equal to the target (also through a link) or absent are skipped; the tool creates each copied file with its times and mode, never writes an existing file, keeps (reporting when content differs) an existing target file, skips links and special files, removes a partial copy and reports a failed file while copying the rest, and never changes sources; dry runs show `memory_copy`.
