@@ -20,6 +20,7 @@ from .board_source import TodosBoard
 from .daemon_ports import Clock, Ports
 from .herdr_ports import HerdrFleetReader, HerdrSender, load_kit
 from .herdr_watch import HerdrWatcher
+from .wake_files import WakeTidy
 
 
 def policy_document(environ: Mapping[str, str], fleet: str) -> dict:
@@ -63,7 +64,7 @@ def assemble(environ: Mapping[str, str], fleet: str, clock: Clock, tool_file: st
     watcher = HerdrWatcher(kit, environ, worker_workspaces(document), config.tuis,
                            [item["name"] for item in captains_of(document)])
     return Ports(HerdrFleetReader(kit, environ), board, HerdrSender(herdr_scripts, environ, fleet, config), clock,
-                 watcher=watcher)
+                 watcher=watcher, tidier=WakeTidy(config, fleet))
 
 
 def build(environ: Mapping[str, str], fleet: str, clock: Clock) -> Ports:

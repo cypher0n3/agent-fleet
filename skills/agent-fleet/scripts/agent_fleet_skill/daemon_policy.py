@@ -1,7 +1,8 @@
 """Read the daemon's policy values from the fleet's policy file.
 
 Satisfies R-STATE-018 (the loop reads `tick_seconds`, `prompting.cooldown_seconds`, `prompting.max_prompts_per_hour`,
-`prompting.duty_seconds`, `prompting.check_in_delay_bound_seconds`, `log.max_entries`, and the captains' names) and
+`prompting.duty_seconds`, `prompting.check_in_delay_bound_seconds`, `prompting.wake_file_ttl_seconds`,
+`prompting.wake_file_retention_days`, `log.max_entries`, and the captains' names) and
 docs/specs/agent-fleet.md#fleet-monitor-daemon (an invalid policy is config-fatal at start and a degraded condition
 on a reload). The policy tool belongs to another unit and validates the whole file; this reads only these keys.
 """
@@ -48,6 +49,10 @@ def read(environ: Mapping[str, str], fleet: str) -> Policy:
         duties=Duties(_integer(document, ("prompting", "duty_seconds"), defaults.duties.seconds),
                       _integer(document, ("prompting", "check_in_delay_bound_seconds"), None)),
         max_log_entries=_integer(document, ("log", "max_entries"), defaults.max_log_entries),
+        wake_file_ttl_seconds=_integer(document, ("prompting", "wake_file_ttl_seconds"),
+                                       defaults.wake_file_ttl_seconds),
+        wake_file_retention_days=_integer(document, ("prompting", "wake_file_retention_days"),
+                                          defaults.wake_file_retention_days),
         captains=names, hang=hang_watch.Settings(
             stall_seconds=_integer(document, ("stall", "seconds"), defaults.hang.stall_seconds),
             miss_ticks=_integer(document, ("hang_watch", "miss_ticks"), defaults.hang.miss_ticks),

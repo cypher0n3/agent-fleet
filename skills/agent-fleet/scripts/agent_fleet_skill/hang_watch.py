@@ -78,6 +78,7 @@ class Found:
     warnings: list[dict] = field(default_factory=list)
     events: list[tuple[str, str, dict]] = field(default_factory=list)
     drops: list[str] = field(default_factory=list)  # seat keys whose watch list entry is due to be removed
+    evidence: dict[str, str] = field(default_factory=dict)  # the output tail of each agent a reason names
 
 
 def digest(tail: str, kind: Kind) -> str:
@@ -116,12 +117,14 @@ def _evaluate(record: dict, name: str, sighting: Sighting, tick: Tick) -> None:
     record["pane"] = sighting.pane
     if _blocked(sighting, kind):
         found.reasons.append({"code": "blocked", "subject": name})
+        found.evidence[name] = sighting.tail
     fingerprint = digest(sighting.tail, kind)
     if record.get("output_hash") != fingerprint:
         record.update(output_hash=fingerprint, since=time_forms.format_instant(tick.now))
     elif sighting.status == "working" and kind.verified and (
             tick.now - time_forms.parse(record["since"])).total_seconds() >= tick.settings.stall_seconds:
         found.reasons.append({"code": "stall_likely", "subject": name})
+        found.evidence[name] = sighting.tail
 
 
 def _forget(record: dict) -> None:

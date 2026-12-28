@@ -56,7 +56,9 @@ class StallTests(WatchCase):
         self.assertEqual(self.watch(seats, [], scan).reasons, [])
         scan = Scan({"w1": self.worker(tail="step 9s")})
         self.assertEqual(self.watch(seats, [], scan, 29).reasons, [])
-        self.assertEqual(self.watch(seats, [], scan, 30).reasons, [{"code": "stall_likely", "subject": "w1"}])
+        found = self.watch(seats, [], scan, 30)
+        self.assertEqual(found.reasons, [{"code": "stall_likely", "subject": "w1"}])
+        self.assertEqual(found.evidence, {"w1": "step 9s"})
 
     def test_a_changed_tail_restarts_the_clock(self):
         seats = {"w1@demo": seat()}

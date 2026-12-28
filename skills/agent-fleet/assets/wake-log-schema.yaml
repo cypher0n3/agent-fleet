@@ -84,4 +84,6 @@ properties:
             exit_code: {type: integer}
             retryable: {type: boolean}
             stop: {type: boolean}
+        delivery_form: {enum: [inline, file]}
+        wake_file: {type: string}
         focused: {type: boolean}

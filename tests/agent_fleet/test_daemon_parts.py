@@ -118,6 +118,15 @@ class PolicyTests(DaemonCase):
         self.assertEqual((policy.max_prompts_per_hour, policy.duties.seconds), (6, 14400))
         self.assertEqual(daemon_policy.reader(self.env, "demo")().tick_seconds, 90)
 
+    def test_the_wake_file_values_are_read_and_default(self):
+        self.write("captains:\n  - name: captain\n")
+        policy = daemon_policy.read(self.env, "demo")
+        self.assertEqual((policy.wake_file_ttl_seconds, policy.wake_file_retention_days), (86400, 7))
+        self.write("prompting:\n  wake_file_ttl_seconds: 600\n  wake_file_retention_days: 2\n"
+                   "captains:\n  - name: captain\n")
+        policy = daemon_policy.read(self.env, "demo")
+        self.assertEqual((policy.wake_file_ttl_seconds, policy.wake_file_retention_days), (600, 2))
+
     def test_the_hang_watch_values_are_read_and_default(self):
         self.write("captains:\n  - name: captain\n")
         self.assertEqual(daemon_policy.read(self.env, "demo").hang, daemon_policy.hang_watch.Settings())

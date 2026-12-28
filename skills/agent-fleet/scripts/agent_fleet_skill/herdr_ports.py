@@ -30,10 +30,12 @@ from agent_fleet_lib.fleet_config import FleetConfig
 from agent_fleet_lib.skill_loader import require_skill
 
 from . import inbox, wakes
-from .daemon_ports import HerdrDown, Observation, SendReport
+from .daemon_ports import Body, HerdrDown, Observation, SendReport
 
 STATUS = {"idle": "ready", "done": "ready", "working": "working", "blocked": "blocked"}
 DRAFT = ("typed_text",)
+CLEAN_REFUSALS = ("refused_retryable", "target_not_ready", "target_missing", "target_invalid", "message_dead",
+                  "usage_error", "invalid_input", "not_in_herdr")
 Run = Callable[[list[str], str | None, Mapping[str, str]], tuple[int, str]]
 
 
@@ -107,19 +109,39 @@ class HerdrSender:
         self.environ, self.fleet, self.config, self.run = environ, fleet, config, run
         self.sender = f"fleet-monitor@{fleet}"
 
-    def _compose(self, captain: str, reasons: list[dict], moment: datetime, retry_id: str | None) -> wakes.Composed:
+    def _compose(self, captain: str, reasons: list[dict], moment: datetime, retry_id: str | None,
+                 body: Body) -> wakes.Composed:
         key = self.config.entry_key(captain) or captain
-        draft = wakes.Draft(reasons, "", wakes.INLINE_LIMIT)
+        draft = wakes.Draft(reasons, body.text, body.ttl_seconds)
         paths = inbox.ensure(self.config, key, False, [])
-        composed = wakes.compose(paths, moment, "fleet-monitor", f"{key.lower()}@{self.fleet}", draft)
-        if retry_id is None or composed.form == "file":
-            return composed
-        tokens = ", ".join(wakes.token(item) for item in reasons)
-        return wakes.Composed(retry_id, "inline", None, f"WAKE: {tokens}\nWake id: {retry_id}\n", reasons)
+        return wakes.compose(paths, moment, "fleet-monitor", f"{key.lower()}@{self.fleet}", draft, wake_id=retry_id)
 
-    def send(self, captain: str, reasons: list[dict], moment: datetime, retry_id: str | None = None) -> SendReport:
-        """Compose the wake, send it, and turn the report into a `SendReport`."""
-        composed = self._compose(captain, reasons, moment, retry_id)
+    def _drop_file(self, composed: wakes.Composed, report: dict) -> bool:
+        """Delete the wake file of a send that left nothing delivered, once its saved pointer is confirmed dropped.
+
+        A pointer that was saved is dropped by its message id, and the file stays when that drop fails. A send that
+        was never saved has no pointer to drop. Return whether the file was deleted.
+        """
+        if report.get("kept") is True:
+            message_id = report.get("message_id")
+            if not isinstance(message_id, str):
+                return False
+            status, _ = self.run([sys.executable, self.script, "pending", "drop", message_id], None, self.environ)
+            if status:
+                return False
+        if composed.file is not None:
+            composed.file.unlink(missing_ok=True)
+        return True
+
+    def send(self, captain: str, reasons: list[dict], moment: datetime, retry_id: str | None = None,
+             reminder: str = "", body: Body = Body()) -> SendReport:
+        """Compose the wake, send it, and turn the report into a `SendReport`.
+
+        A long wake is a file in the captain's inbox. It stays when the send was delivered or its delivery is
+        uncertain, and it is deleted when the send is clean and not delivered.
+        """
+        text = f"{body.text}{reminder}\n" if reminder else body.text
+        composed = self._compose(captain, reasons, moment, retry_id, Body(text, body.ttl_seconds))
         argv = [sys.executable, self.script, "prompt", captain, "-", "--from", self.sender, "--external-caller",
                 "--no-handoff", "--wait", "0"]
         status, out = self.run(argv, composed.text, self.environ)
@@ -130,9 +152,11 @@ class HerdrSender:
         if not isinstance(report, dict) or "outcome" not in report:
             return SendReport("herdr_error", composed, exit_code=status)
         reason = report.get("reason")
-        return SendReport(str(report["outcome"]), composed, reason if isinstance(reason, str) else None,
+        outcome = str(report["outcome"])
+        removed = composed.form == "file" and outcome in CLEAN_REFUSALS and self._drop_file(composed, report)
+        return SendReport(outcome, composed, reason if isinstance(reason, str) else None,
                           report.get("retryable") is True, report.get("stop") is True, report.get("kept") is True,
-                          status)
+                          status, removed)
 
     def sweep(self, captain: str) -> None:
         """Drop the messages this daemon left saved for the captain; a failure is left for the next tick."""

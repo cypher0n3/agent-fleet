@@ -45,6 +45,8 @@ class Policy:
     max_log_entries: int = 2000
     captains: tuple[str, ...] = ()
     hang: hang_watch.Settings = hang_watch.Settings()
+    wake_file_ttl_seconds: int = 86400
+    wake_file_retention_days: int = 7
 
 
 @dataclass(frozen=True)
@@ -70,8 +72,19 @@ class Reasons:
 
 
 @dataclass(frozen=True)
+class Body:
+    """What a wake says beyond its reasons: the draft text, and how long an unread wake file lives."""
+
+    text: str = ""
+    ttl_seconds: int = 86400
+
+
+@dataclass(frozen=True)
 class SendReport:
-    """What the sender reports: the outcome of the send and its fields, and the composed wake that was sent."""
+    """What the sender reports: the outcome of the send and its fields, and the composed wake that was sent.
+
+    `file_removed` is True when the send left no delivery and its wake file was deleted with the saved pointer.
+    """
 
     outcome: str
     composed: Composed | None = None
@@ -80,6 +93,7 @@ class SendReport:
     stop: bool = False
     kept: bool = False
     exit_code: int = 0
+    file_removed: bool = False
 
 
 class FleetReader(Protocol):
@@ -99,8 +113,12 @@ class Board(Protocol):
 class Sender(Protocol):
     """Sends one wake to a captain and drops saved messages."""
 
-    def send(self, captain: str, reasons: list[dict], moment: datetime, retry_id: str | None = None) -> SendReport:
-        """Compose the wake for these reasons and send it, under `retry_id` when an uncertain send is retried."""
+    def send(self, captain: str, reasons: list[dict], moment: datetime, retry_id: str | None = None,
+             reminder: str = "", body: Body = Body()) -> SendReport:
+        """Compose the wake for these reasons and send it, under `retry_id` when an uncertain send is retried.
+
+        `reminder` is text that rides on this wake, and `body` is the rest of what the wake says.
+        """
 
     def sweep(self, captain: str) -> None:
         """Drop the messages this daemon left saved for the captain."""
@@ -120,6 +138,17 @@ class Watcher(Protocol):
 
     def drop(self, captain: str, name: str) -> str | None:
         """Remove a name from the watch list; return None when done, else the error text."""
+
+
+class Tidier(Protocol):
+    """Tidies a captain's inbox of the wake files this daemon wrote."""
+
+    def tidy(self, captain: str, moment: datetime, wakes: dict, delivered_at: str | None,
+             retention_days: int) -> list[tuple[str, str]]:
+        """Move the expired and superseded unread wake files to `read/` and delete the read ones past retention.
+
+        A file a record of `wakes` protects stays. Return `(wake id, reason)` for each file moved.
+        """
 
 
 class Clock(Protocol):
@@ -142,3 +171,4 @@ class Ports:
     clock: Clock
     notifier: Callable[[], Found] | None = None
     watcher: Watcher | None = None
+    tidier: Tidier | None = None

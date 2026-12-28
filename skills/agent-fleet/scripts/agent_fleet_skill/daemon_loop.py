@@ -23,8 +23,8 @@ from pathlib import Path
 from agent_fleet_lib import time_forms
 from agent_fleet_lib.errors import FleetError
 
-from . import daemon_health, duties, hang_watch, monitor_state, notifier_health, wake_log, wakes
-from .daemon_ports import BoardUnreadable, HerdrDown, Observation, Policy, Ports
+from . import daemon_health, duties, hang_watch, monitor_state, notifier_health, wake_log, wake_text, wakes
+from .daemon_ports import BoardUnreadable, Body, HerdrDown, Observation, Policy, Ports
 
 OWNER = "fleet_monitor"
 WAKEABLE = ("ready", "working")
@@ -137,6 +137,23 @@ class Daemon:
         self._save(lambda body: daemon_health.move(body, "starting", at), at)
         for captain in policy.captains:
             self.ports.sender.sweep(captain)
+            self._tidy(captain, now)
+
+    def _tidy(self, captain: str, now: datetime) -> None:
+        """Tidy the captain's wake files and write a `wake_read` event for each one moved; a failure is logged."""
+        if self.ports.tidier is None:
+            return
+        body, policy = self._body(), self.policy
+        delivered = body["captains"].get(captain, {}).get("pacing", {}).get("last_wake_at")
+        try:
+            moved = self.ports.tidier.tidy(captain, now, body["wakes"], delivered, policy.wake_file_retention_days)
+        except (FleetError, OSError) as error:
+            return self._log({"at": time_forms.format_instant(now), "captain": captain, "decision": "error",
+                              "result": "error", "warnings": [{"code": "degraded", "subject": daemon_health.COMPONENT,
+                                                               "message": f"wake file tidy failed: {error}"}]})
+        for wake_id, reason in moved:
+            self._emit(now, "wake_read", captain, {"wake_id": wake_id, "reason": reason})
+        return None
 
     def run(self, max_ticks: int | None = None) -> None:
         """Tick until stopped (or `max_ticks`), sleeping between ticks, then stop cleanly."""
@@ -422,11 +439,16 @@ class Daemon:
         pending = next((key for key, item in body["wakes"].items()
                         if item["actor"] == captain and item["state"] == "ambiguous"), None)
         retry = pending if pending and wakes.same_reasons(body["wakes"][pending]["reasons"], reasons) else None
-        report = self.ports.sender.send(captain, reasons, now, retry)
+        self._tidy(captain, now)
+        text = wake_text.draft(reasons, work.hang.evidence, warnings=work.entry.get("warnings", []))
+        report = self.ports.sender.send(captain, reasons, now, retry, body=Body(text, policy.wake_file_ttl_seconds))
         work.entry["send"] = {"outcome": report.outcome, "retryable": report.retryable, "stop": report.stop,
                               "exit_code": report.exit_code}
         if report.composed is not None:
             work.entry["send"]["wake_id"] = report.composed.id
+            work.entry["delivery_form"] = report.composed.form
+            if report.composed.file is not None and not report.file_removed:
+                work.entry["wake_file"] = str(report.composed.file)
         if report.reason is not None:
             work.entry["send"]["reason"] = report.reason
         if report.kept:

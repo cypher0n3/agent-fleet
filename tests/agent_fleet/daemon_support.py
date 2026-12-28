@@ -62,11 +62,13 @@ class FakeSender:
     """Sends nothing: it answers each send with the next report the test queued, and records what it was asked."""
 
     def __init__(self, reports=()):
-        self.reports, self.sent, self.swept = list(reports), [], []
+        self.reports, self.sent, self.swept, self.bodies = list(reports), [], [], []
 
-    def send(self, captain, reasons, moment, retry_id=None):
+    def send(self, captain, reasons, moment, retry_id=None, reminder="", body=None):
         """Record the send and return the next report."""
+        del reminder
         self.sent.append((captain, reasons, retry_id, moment))
+        self.bodies.append(body)
         return self.reports.pop(0)
 
     def sweep(self, captain):
