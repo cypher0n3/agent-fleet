@@ -52,7 +52,7 @@ class LaunchdTests(unittest.TestCase):
 
     def render(self, tool):
         """Return the parsed plist of a tool."""
-        text = unit_templates.render_plist(tool, "demo", "/Users/op", "/Users/op/.local/state")
+        text = unit_templates.render_plist(tool, "demo", "/h", "/h/state")
         for placeholder in unit_templates.PLACEHOLDERS:
             self.assertNotIn(placeholder, text)
         return plistlib.loads(text.encode("utf-8"))
@@ -75,8 +75,8 @@ class LaunchdTests(unittest.TestCase):
             found = self.render(tool)
             self.assertIn("/opt/homebrew/bin", found["EnvironmentVariables"]["PATH"])
             self.assertIn("/usr/local/bin", found["EnvironmentVariables"]["PATH"])
-            self.assertEqual(found["EnvironmentVariables"]["HOME"], "/Users/op")
-            self.assertTrue(found["StandardOutPath"].startswith("/Users/op/.local/state/fleet-monitor/demo/"))
+            self.assertEqual(found["EnvironmentVariables"]["HOME"], "/h")
+            self.assertTrue(found["StandardOutPath"].startswith("/h/state/fleet-monitor/demo/"))
             self.assertEqual(found["StandardErrorPath"], found["StandardOutPath"])
             self.assertNotIn("KeepAlive", found)
 
