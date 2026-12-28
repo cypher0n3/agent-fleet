@@ -78,19 +78,36 @@ class FakeHerdr:
         self.calls.append(("send", name, text, external, *((exit_line, again) if exit_line else ())))
         return self.says["sent"]
 
-    def ready_to_exit(self, name):
-        """Record the check and return what it found."""
-        self.calls.append(("ready_to_exit", name))
+    def ready_to_exit(self, name, wait=0):
+        """Record the check, with its wait when it has one, and return what it found."""
+        self.calls.append(("ready_to_exit", name, *((wait,) if wait else ())))
         return self.says["check"]
+
+    def screen(self, pane, source="recent-unwrapped"):
+        """Return the lines the test scripted for the pane, one list for each read, the last one repeated."""
+        self.calls.append(("screen", pane, source))
+        found = self.says.get("screen", [[]])
+        return list(found.pop(0) if len(found) > 1 else found[0])
+
+    def tab_create(self, workspace, home, label):
+        """Record the new tab and return its root pane and tab ids."""
+        self.calls.append(("tab_create", workspace, str(home), label))
+        return "w1:p9", "w1:t9"
+
+    def tab_close(self, tab):
+        """Record the close of a tab."""
+        self.calls.append(("tab_close", tab))
 
     def rename(self, name):
         """Record the rename and return its result."""
         self.calls.append(("rename", name))
         return self.says["renamed"]
 
-    def offline(self, name, pane):
+    def offline(self, name, pane, watch=None):
         """Record the wait and return whether the pane went offline (a list answers one wait at a time)."""
         self.calls.append(("offline", name, pane))
+        if watch:
+            watch()
         gone = self.says["offline"]
         return gone.pop(0) if isinstance(gone, list) else gone
 

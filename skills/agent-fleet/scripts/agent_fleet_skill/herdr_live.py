@@ -12,7 +12,7 @@ import shlex
 import subprocess
 import sys
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 from agent_fleet_lib import yaml_subset
@@ -22,6 +22,7 @@ from agent_fleet_lib.skill_loader import require_skill
 NOT_READY = "agent_not_ready"
 EXIT_TRIES = 30
 EXIT_PAUSE = 1.0
+SCREEN_LINES = 200
 HOME_TRIES = 10
 HOME_PAUSE = 0.3
 
@@ -98,9 +99,27 @@ class Live:
                    *(["--wait", "0", "--disable-working"] if exit_line else [])]
         return self._herdr_send(command + (["--external-caller", "--from", "fleet-agents"] if external else []))
 
-    def ready_to_exit(self, name: str) -> str:
-        """Return `ready` when the agent is idle or done, its input box is empty, and no dialog shows; else why not."""
-        return self._herdr_send(["check", name, "--wait", "0", "--disable-working"])
+    def ready_to_exit(self, name: str, wait: int = 0) -> str:
+        """Return `ready` when the agent is idle or done, its input box is empty, and no dialog shows; else why not.
+
+        `wait` seconds are given for a working agent to finish its turn; nothing interrupts it.
+        """
+        return self._herdr_send(["check", name, "--wait", str(wait), "--disable-working"])
+
+    def screen(self, pane: str, source: str = "recent-unwrapped") -> list[str]:
+        """Return the lines of the pane's terminal (`recent-unwrapped` by default, or `visible`)."""
+        return self.herdr.read_text(["pane", "read", pane, "--source", source, "--lines", str(SCREEN_LINES)]
+                                    ).splitlines()
+
+    def tab_create(self, workspace: str, home: Path, label: str) -> tuple[str, str]:
+        """Create a tab in the workspace whose shell starts in `home`; return its root pane id and its tab id."""
+        found = self.herdr.run(["tab", "create", "--workspace", workspace, "--cwd", str(home), "--label", label])
+        result = found.get("result", {})
+        return str(result["root_pane"]["pane_id"]), str(result["tab"]["tab_id"])
+
+    def tab_close(self, tab: str) -> None:
+        """Close a tab this tool created, after its launch failed."""
+        self.herdr.run(["tab", "close", tab])
 
     def rename(self, name: str) -> str:
         """Name the agent with `herdr agent rename` (a TUI with no `naming`); return `renamed` or `failed`."""
@@ -110,11 +129,16 @@ class Live:
             return "failed"
         return "renamed"
 
-    def offline(self, name: str, pane: str) -> bool:
-        """Wait up to the exit-clear bound for the pane to be at a shell prompt and herdr to release the name."""
+    def offline(self, name: str, pane: str, watch: Callable[[], None] | None = None) -> bool:
+        """Wait up to the exit-clear bound for the pane to be at a shell prompt and herdr to release the name.
+
+        `watch` runs on every poll and may raise to stop the wait.
+        """
         for attempt in range(EXIT_TRIES):
             if attempt:
                 time.sleep(EXIT_PAUSE)
+            if watch:
+                watch()
             if self.at_prompt(pane) is True and not any(
                     str(row.get("name") or "").lower() == name.lower() for row in self.agents()):
                 return True

@@ -15,16 +15,23 @@ from .cli_run import Handled, Process
 
 ACTIONS = ("check", "launch", "relaunch", "stop", "temp")
 SWITCHES = ("all", "dry_run", "over_allocation", "budget_override", "clean", "trust")
-FIELDS = ("action", "name", "pane", "config", "fleet", "session", *SWITCHES)
+FIELDS = ("action", "name", "pane", "config", "fleet", "session", "wait", *SWITCHES)
 COMMAND = Command(CommandSpec("agent", tuple(Field(item) for item in FIELDS), {}, changes=True),
                   frozenset(SWITCHES), frozenset(), ("action", "name", "pane"),
                   summary="Check what is running, or launch, relaunch, stop, or record an agent")
 
 
 def _options(given: dict) -> agent_options.Options:
+    try:
+        wait = int(given.get("wait") or 0)
+    except ValueError as error:
+        raise UsageError("--wait takes a whole number of seconds", subject="wait") from error
+    if wait < 0:
+        raise UsageError("--wait takes a whole number of seconds", subject="wait")
     return agent_options.Options(
-        given.get("pane"), given.get("session"), **{key: bool(given.get(key)) for key in (
-            "clean", "dry_run", "trust", "over_allocation", "budget_override")})
+        given.get("pane"), given.get("session"), wait,
+        overridden=tuple(key for key in ("over_allocation", "budget_override") if given.get(key)),
+        **{key: bool(given.get(key)) for key in ("clean", "dry_run", "trust")})
 
 
 def handle(operation: Parsed, process: Process, extra: list[dict]) -> Handled:

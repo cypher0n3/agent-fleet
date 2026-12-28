@@ -5,13 +5,18 @@
 agy: {verified: false}
 claude:
   command: claude
+  start_args: ["--name", "{name}"]
   session_args: ["--resume", "{session_uuid}"]
   setting_args:
     model: ["--model", "{model}"]
     effort: ["--effort", "{effort}"]
+  ready: '(?m)^❯ '
+  title: "* {name}"
+  quit: "/exit"
   trust: {step: prompt_per_folder, record: "~/.claude.json", form: claude_json}
-  verified: false
-  notes: "2026-12-27: `claude --help` (2.1.353) confirms --resume, --model, and --effort; ~/.claude.json holds projects.<path>.hasTrustDialogAccepted. The ready screen, title, naming and quit lines are not yet checked live."
+  verified: true
+  stall_ignore_reason: "the live check of 2026-12-27 looked for no animated output, so none is ignored yet"
+  notes: "2026-12-27: checked live with claude 2.1.353 and herdr 0.9.5. `claude --name {name}` names the session at the start, so there is no `naming`. The ready screen is the `❯ ` prompt at a line start. The title is one status glyph (✳ when idle), a space, then the name. The trust dialog `Trust this folder?` lists `No, exit` first, so accepting it takes Down then Enter; the record is ~/.claude.json projects.<path>.hasTrustDialogAccepted. `/exit` prints no quit line, so there is no `quit_line`, and the session comes from herdr's agent_session. `exit_prompt` is not set: no prompt text was captured."
 codex: {verified: false}
 cursor: {verified: false}
 grok: {verified: false}

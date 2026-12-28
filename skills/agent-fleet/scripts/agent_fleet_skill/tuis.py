@@ -22,9 +22,9 @@ SCHEMA = yaml_subset.loads(read_text(Path(__file__).resolve().parents[2] / "asse
 PLACEHOLDERS = frozenset({"session_uuid", "model", "effort", "backend", "seat_dir", "home", "name"})
 SETTINGS = ("model", "effort", "backend")
 KEYS = frozenset({"command", "launch", "start_args", "session_args", "setting_args", "ready", "title", "naming", "quit",
-                  "trust", "verified", "notes", "session_scope", "session_files", "session_source", "compacting",
-                  "goal_loop", "state_field", "stall_ignore", "stall_ignore_reason", "worker_only",
-                  "meter_timeout_seconds"})
+                  "quit_line", "exit_prompt", "trust", "verified", "notes", "session_scope", "session_files",
+                  "session_source", "compacting", "goal_loop", "state_field", "stall_ignore", "stall_ignore_reason",
+                  "worker_only", "meter_timeout_seconds"})
 TEMPLATE_KEYS = ("launch", "start_args", "session_args", "setting_args", "title")
 LAUNCH_KEYS = frozenset({"env", "command", "final_args"})
 _TOKEN = re.compile(r"\{([^{}]*)\}")
@@ -49,6 +49,19 @@ def _check_templates(name: str, where: str, value: object) -> None:
                 raise _bad(name, f"{where} holds the unknown placeholder {{{token}}}", template=where, token=token)
 
 
+def _check_patterns(name: str, definition: dict) -> None:
+    """Refuse a `quit_line.session` or `exit_prompt` that is not a regular expression, or a session with no `id`."""
+    found = {"exit_prompt": definition.get("exit_prompt"), "quit_line.session":
+             (definition.get("quit_line") or {}).get("session")}
+    for where, pattern in found.items():
+        try:
+            compiled = re.compile(pattern) if pattern is not None else None
+        except re.error as error:
+            raise _bad(name, f"{where} is not a regular expression ({error})", template=where) from error
+        if where == "quit_line.session" and compiled and "id" not in compiled.groupindex:
+            raise _bad(name, "quit_line.session needs the named group `id`", template=where)
+
+
 def check(name: str, definition: object) -> dict:
     """Return one TUI definition after checking its keys, shapes, and placeholders; else raise `config_invalid`."""
     if not isinstance(definition, dict):
@@ -70,6 +83,7 @@ def check(name: str, definition: object) -> dict:
     found = iter_errors({name: definition}, SCHEMA)
     if found:
         raise _bad(name, f"it does not match the agent-tuis schema ({found[0]})", problems=found[:8])
+    _check_patterns(name, definition)
     for key in TEMPLATE_KEYS:
         _check_templates(name, key, definition.get(key))
     _check_templates(name, "naming", (definition.get("naming") or {}).get("command"))
@@ -89,9 +103,9 @@ def require_verified(name: str, definition: dict) -> None:
                                    remedy("start the agent by hand")])
 
 
-def arguments(definition: dict, entry: dict, session: str | None = None) -> list[str]:
+def arguments(definition: dict, entry: dict, session: str | None = None, name: str | None = None) -> list[str]:
     """Return the start arguments: the fixed ones, a resume of `session`, the settings the entry sets, its own args."""
-    values = {"session_uuid": session, "model": entry.get("model"), "effort": entry.get("effort"),
+    values = {"name": name, "session_uuid": session, "model": entry.get("model"), "effort": entry.get("effort"),
               "backend": entry.get("backend"), "seat_dir": entry.get("seat_dir")}
     templates = [*definition.get("start_args", []), *(definition.get("session_args", []) if session else [])]
     for setting in SETTINGS:

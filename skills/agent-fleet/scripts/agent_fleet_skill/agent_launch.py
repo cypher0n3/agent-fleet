@@ -2,16 +2,18 @@
 
 Satisfies R-FLEET-124 and the order of docs/specs/fleet-config.md#agent-tool: (1) refuse an unverified TUI
 (`template_unconfirmed`), an agent that is running, and a start the budget or allocation checks refuse; (2) use the
-given pane, which must be at a shell prompt; (3) read the TUI's trust step before starting, and under `--trust` grant
-it when the proof holds, and stop at `needs_trust` when its dialog shows; (4) start the agent and wait until herdr
+given pane, which must be at a shell prompt, or else a new tab made in the home (`herdr tab create --cwd HOME`);
+(3) read the TUI's trust step before starting, and under `--trust` grant it when the proof holds, and stop at
+`needs_trust` when its dialog shows; (4) start the agent and wait until herdr
 reports it ready; (5) name the session with the TUI's `naming` command, where only a send reported `sent` counts, or
 with `herdr agent rename` alone when the TUI has no `naming`. `--dry-run` prints the generated commands and the checks'
-results and changes nothing (R-FLEET-133). The tool never answers a dialog, kills a process, or closes a tab.
+results and changes nothing (R-FLEET-133). The tool never answers a dialog or kills a process, and closes only a tab
+it made, when the launch fails before the agent started. The home must exist, and the pane's folder is made the home
+before the start.
 
-`start` is the part a relaunch shares: it finishes as launch does, from the trust check onward.
+`begin` (the trust grant and the pending event) and `start` are the parts a relaunch shares.
 
-Not built: a missing PANE (a new tab; the shape of `herdr tab create`'s output is not verified), and the
-`agent_not_ready` wait for a registered name.
+Not built: the `agent_not_ready` wait for a registered name.
 """
 
 from __future__ import annotations
@@ -25,6 +27,8 @@ from agent_fleet_lib.fleet_config import FleetConfig
 from . import agent_auth, agent_options, event_writer, seat_session, trust_grant, trust_records, tuis
 
 START_TIMEOUT_MS = 60000
+NEW_TAB = "<new tab>"
+STARTED = ("needs_trust", "ready_timeout", "naming_failed")
 trusted = trust_records.trusted
 
 
@@ -83,7 +87,7 @@ def plan_start(config: FleetConfig, process: object, key: str, pane: str, sessio
     if not home.is_dir():
         raise FleetError("target_missing", f"the home {home} of {key} does not exist", subject=str(home),
                          remedies=[remedy("create the agent's home, then run the command again")])
-    args = tuis.arguments(definition, entry, session)
+    args = tuis.arguments(definition, entry, session, key)
     naming = _naming(definition, key)
     grant = trust_grant.decide(definition, home, process.environ) if options.trust else None
     _check_workspaces(definition, home, process.environ, bool(grant))
@@ -146,22 +150,48 @@ def start(config: FleetConfig, process: object, action: str, plan: dict) -> dict
     return {k: v for k, v in plan.items() if not k.startswith("_")}
 
 
+def _pane(config: FleetConfig, process: object, key: str, options: agent_options.Options) -> tuple[str, str | None]:
+    """Return the pane to start in and the tab made for it: the given PANE, or a new tab that starts in the home.
+
+    A given pane must be at a shell prompt. A dry run makes no tab and shows `NEW_TAB` for the pane.
+    """
+    herdr = process.herdr()
+    if options.pane is not None:
+        if herdr.at_prompt(options.pane) is not True:
+            raise FleetError("pane_not_at_prompt", f"pane {options.pane} is not at a shell prompt",
+                             subject=options.pane)
+        return options.pane, None
+    if options.dry_run:
+        return NEW_TAB, None
+    return herdr.tab_create(process.environ["HERDR_WORKSPACE_ID"], home_of(config, key), key)
+
+
 def launch(config: FleetConfig, process: object, name: str, options: agent_options.Options) -> dict:
-    """Run the launch, or with `dry_run` the same checks and the commands it would run; return the document."""
+    """Run the launch, or with `dry_run` the same checks and the commands it would run; return the document.
+
+    Without a PANE the agent starts in a new tab made in the home; that tab is closed again when the launch fails
+    before the agent started.
+    """
     key, _entry, _definition = find(config, name)
     herdr = process.herdr()
     agent_auth.authorize(config, process.environ, herdr, "launch", key)
-    if options.pane is None:
-        raise UsageError(f"agent launch {key} needs the PANE of a shell prompt; starting in a new tab is not built",
-                         subject="pane")
+    if options.pane is None and not options.dry_run and not process.environ.get("HERDR_WORKSPACE_ID"):
+        raise UsageError(f"agent launch {key} needs the PANE of a shell prompt, or a herdr workspace "
+                         f"(HERDR_WORKSPACE_ID) for its new tab", subject="pane")
     if running(herdr, key) is not None:
         raise FleetError("agent_already_running", f"{key} is already running", subject=key,
                          remedies=[remedy("relaunch it", ["fleet_agents.py", "agent", "relaunch", key])])
     process.tools.seat_start(config, process.environ, key, options.overrides())
-    if herdr.at_prompt(options.pane) is not True:
-        raise FleetError("pane_not_at_prompt", f"pane {options.pane} is not at a shell prompt", subject=options.pane)
-    plan = plan_start(config, process, key, options.pane, None, options)
-    if options.dry_run:
-        return {"result": {**{k: v for k, v in plan.items() if not k.startswith("_")}, "outcome": "unchanged"}}
-    begin(config, process, "launch", plan)
-    return {"result": {**start(config, process, "launch", plan), "outcome": "started"}}
+    plan_start(config, process, key, options.pane or NEW_TAB, None, options)
+    pane, tab = _pane(config, process, key, options)
+    try:
+        plan = plan_start(config, process, key, pane, None, options)
+        if options.dry_run:
+            return {"result": {**{k: v for k, v in plan.items() if not k.startswith("_")}, "outcome": "unchanged"}}
+        begin(config, process, "launch", plan)
+        done = start(config, process, "launch", plan)
+    except FleetError as error:
+        if tab is not None and error.code not in STARTED:
+            herdr.tab_close(tab)
+        raise
+    return {"result": {**done, **({"tab": tab} if tab else {}), "outcome": "started"}}

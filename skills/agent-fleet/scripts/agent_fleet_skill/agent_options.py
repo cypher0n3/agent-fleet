@@ -11,12 +11,12 @@ class Options:
 
     pane: str | None = None
     session: str | None = None
+    wait: int = 0
     clean: bool = False
     dry_run: bool = False
     trust: bool = False
-    over_allocation: bool = False
-    budget_override: bool = False
+    overridden: tuple[str, ...] = ()
 
     def overrides(self) -> dict[str, bool]:
         """Return the operator's two overrides, as the seat-start check takes them."""
-        return {"over_allocation": self.over_allocation, "budget_override": self.budget_override}
+        return {name: name in self.overridden for name in ("over_allocation", "budget_override")}

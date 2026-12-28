@@ -18,9 +18,13 @@ PILOT = {"command": "pilot", "start_args": ["--fixed"], "session_args": ["--resu
          "trust": {"step": "prompt_per_folder", "record": "~/.claude.json", "form": "claude_json"}, "verified": True}
 WSPACE = {"command": "ws", "verified": True, "ready": "^>", "title": "{name}",
           "trust": {"step": "trusted_workspaces", "record": "~/ws.json", "form": "trusted_list"}}
+QUITTER = {"command": "q", "verified": True, "quit": "/bye", "trust": {"step": "none"},
+           "session_args": ["--resume", "{session_uuid}"], "exit_prompt": "background tasks",
+           "quit_line": {"session": "resume (?P<id>\\S+)"}}
 CONFIG = {
     "schema": 1, "kind": "agent-fleet-config", "fleet": "demo", "agent_types": {"source": "DEFS"},
-    "tuis": {"pilot": PILOT, "wspace": WSPACE,
+    "tuis": {"pilot": PILOT, "quitter": QUITTER,
+             "solo": {**QUITTER, "quit_line": {"session": "resume (?P<id>\\S+)", "herdr": False}}, "wspace": WSPACE,
              "plain": {"command": "plain", "verified": True, "trust": {"step": "none"}},
              "calm": {"command": "calm", "verified": True, "quit": "/q", "trust": {"step": "none"}},
              "keeper": {"command": "keeper", "verified": True, "trust": {"step": "none"},
@@ -31,9 +35,10 @@ CONFIG = {
         ("Captain", "pilot", "captain", {}),
         ("ada", "pilot", "builder", {"captain": "Captain", "model": "big", "args": ["--x"]}),
         ("bob", "plain", "builder", {"captain": "Captain"}),
-        ("cy", "claude", "builder", {"captain": "Captain"}), ("dee", "calm", "builder", {"captain": "Captain"}),
+        ("cy", "agy", "builder", {"captain": "Captain"}), ("dee", "calm", "builder", {"captain": "Captain"}),
         ("eve", "keeper", "builder", {"captain": "Captain"}), ("fay", "loose", "builder", {"captain": "Captain"}),
-        ("gus", "wspace", "builder", {"captain": "Captain"}))}}
+        ("gus", "wspace", "builder", {"captain": "Captain"}), ("hal", "quitter", "builder", {"captain": "Captain"}),
+        ("ivy", "solo", "builder", {"captain": "Captain"}))}}
 
 
 class LaunchCase(FleetCase):
@@ -96,7 +101,7 @@ class LaunchTests(LaunchCase):
 
     def test_an_unverified_tui_is_refused_first_with_the_remedy(self):
         run, fake = self.run_launch("cy", "w1:p1")
-        self.assertEqual((run.status, run.error["code"], run.error["subject"]), (10, "template_unconfirmed", "claude"))
+        self.assertEqual((run.status, run.error["code"], run.error["subject"]), (10, "template_unconfirmed", "agy"))
         self.assertEqual(fake.calls, [])
         self.assertEqual(self.events(), [])
 
@@ -113,6 +118,7 @@ class LaunchTests(LaunchCase):
         self.assertEqual(self.run_launch("cy", "w1:p1", "--dry-run")[0].status, 10)
 
     def test_refusals_before_the_start(self):
+        self.home().mkdir()
         self.assertEqual(self.run_launch("ghost", "w1:p1")[0].error["code"], "agent_not_found")
         self.assertEqual(self.run_launch("ada")[0].status, 2)
         self.assertEqual(self.agent("launch").status, 2)
@@ -151,12 +157,39 @@ class LaunchTests(LaunchCase):
         self.assertNotIn("dialog", run.error["message"])
         self.assertEqual(run.error["remaining"][0]["argv"][0], "herdr_send.py")
 
+    def test_without_a_pane_the_agent_starts_in_a_new_tab_made_in_the_home(self):
+        self.home().mkdir()
+        self.trust(self.home())
+        env = {**self.env, "HERDR_WORKSPACE_ID": "w3"}
+        fake = FakeHerdr()
+        run = self.agent("launch", "ada", herdr=fake, env=env)
+        self.assertEqual(run.status, 0, run.out)
+        self.assertEqual((run.doc["result"]["pane"], run.doc["result"]["tab"]), ("w1:p9", "w1:t9"))
+        self.assertEqual(fake.calls[0], ("tab_create", "w3", str(self.home()), "ada"))
+        self.assertNotIn("at_prompt", [call[0] for call in fake.calls])
+        dry = self.agent("launch", "ada", "--dry-run", herdr=FakeHerdr())
+        self.assertEqual((dry.status, dry.doc["result"]["pane"]), (0, "<new tab>"))
+
+    def test_a_launch_in_a_new_tab_that_fails_before_the_start_closes_the_tab_and_a_started_one_stays(self):
+        self.home().mkdir()
+        env = {**self.env, "HERDR_WORKSPACE_ID": "w3"}
+        failed = FakeHerdr(home=False)
+        run = self.agent("launch", "ada", herdr=failed, env=env)
+        self.assertEqual(run.error["code"], "target_error")
+        self.assertEqual(failed.calls[-1], ("tab_close", "w1:t9"))
+        up = FakeHerdr(ready=False)
+        self.assertEqual(self.agent("launch", "ada", herdr=up, env=env).error["code"], "ready_timeout")
+        self.assertNotIn("tab_close", [call[0] for call in up.calls])
+        self.assertEqual(self.agent("launch", "ada", herdr=FakeHerdr()).status, 2)
+        pane = self.agent("launch", "ada", "w1:p1", herdr=FakeHerdr(home=False))
+        self.assertEqual(pane.error["code"], "target_error")
+
     def test_a_missing_home_is_refused_before_anything_starts_and_in_a_dry_run(self):
         for extra in ((), ("--dry-run",)):
             run, fake = self.run_launch("ada", "w1:p1", *extra)
             self.assertEqual((run.status, run.error["code"]), (1, "target_missing"))
             self.assertEqual(run.error["subject"], str(self.home()))
-            self.assertEqual([call[0] for call in fake.calls], ["at_prompt"])
+            self.assertEqual(fake.calls, [])
         self.assertEqual(self.events(), [])
 
     def test_a_pane_that_cannot_be_moved_into_the_home_refuses_with_the_remaining_commands(self):
@@ -176,7 +209,7 @@ class LaunchTests(LaunchCase):
                          (10, "trust_refused", "trusted_workspaces"))
         self.assertEqual((run.error["subject"], run.error["record"]), (str(self.home("gus")), str(record)))
         self.assertEqual(self.events(), [])
-        self.assertEqual([call[0] for call in fake.calls], ["at_prompt"])
+        self.assertEqual(fake.calls, [])
         record.write_text(json.dumps({"trustedWorkspaces": [str(self.home("gus"))]}), encoding="utf-8")
         self.assertEqual(self.run_launch("gus", "w1:p1")[0].status, 0)
         record.write_text("{", encoding="utf-8")
