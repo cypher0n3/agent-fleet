@@ -44,7 +44,7 @@ def policy_document(environ: Mapping[str, str], fleet: str) -> dict:
     return document if isinstance(document, dict) else {}
 
 
-def _todos(document: Mapping) -> Path:
+def todos_name(document: Mapping) -> Path:
     """Return the board path the policy names in `work.todos`; a policy that names none is a `config_invalid` error."""
     work = document.get("work")
     named = work.get("todos") if isinstance(work, dict) else None
@@ -55,7 +55,7 @@ def _todos(document: Mapping) -> Path:
 
 def board_path(document: Mapping, config: fleet_config.FleetConfig) -> Path:
     """Return the board file the policy names in `work.todos`, relative to the work root when not absolute."""
-    return config.work_root / _todos(document)
+    return config.work_root / todos_name(document)
 
 
 def boards_of(document: Mapping) -> dict[str, Path]:
@@ -63,7 +63,7 @@ def boards_of(document: Mapping) -> dict[str, Path]:
 
     A captain with no `work_area` is not listed and reads the board of the work root (`board_path`).
     """
-    named = _todos(document)
+    named = todos_name(document)
     return {name: Path(area) / named for name, area in work_areas(document).items()}
 
 

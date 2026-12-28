@@ -41,11 +41,17 @@ class Seams:
     live: backend_start.Live | None = None
 
 
-def board_tasks(environ: Mapping[str, str], config: FleetConfig, body: dict) -> list[dict]:
-    """Return every task of the fleet's board (`work.todos` of the policy), through `todos.py`."""
+def board_tasks(environ: Mapping[str, str], config: FleetConfig, body: dict, cwd: Path | None = None) -> list[dict]:
+    """Return every task of the board (`work.todos` of the policy), through `todos.py`.
+
+    The board is the one in the `work_area` of the captain whose folder holds `cwd`; with none, the work root's.
+    """
     script = require_skill("task-management") / "todos.py"
+    here = (cwd or Path.cwd()).resolve()
+    areas = [Path(area) for area in real_ports.work_areas(body).values()]
+    area = next((item for item in areas if here.is_relative_to(item.resolve())), config.work_root)
     try:
-        items, _ = TodosBoard(script, real_ports.board_path(body, config), environ, filters=ALL_TASKS).read()
+        items, _ = TodosBoard(script, area / real_ports.todos_name(body), environ, filters=ALL_TASKS).read()
     except BoardUnreadable as error:
         raise FleetError("file_unreadable", f"the board {error} cannot be read, so the burn check cannot count "
                          "the running seats", subject=str(error)) from error
@@ -106,7 +112,7 @@ def answer(environ: Mapping[str, str], fleet: str, seat: dict, seams: Seams | No
         _local(environ, config, registry, seams),
         lambda pool: meter.observe(pool, state, event_audit.writer(environ, fleet, seams.clock), seams.clock(),
                                    run=seams.run),
-        lambda: (seams.tasks or board_tasks)(environ, config, body),
+        lambda: (seams.tasks or board_tasks)(environ, config, body, seams.cwd or Path.cwd()),
         lambda name: backend_registry.local_backend(registry, _entry_of(config, name)))
     gate = notional_gate.Gate(notional_gate.Sources(budget, stored, fleet, overrides_of(body)), outside, state,
                               event_audit.writer(environ, fleet, seams.clock), seams.clock)

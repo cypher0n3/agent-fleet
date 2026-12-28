@@ -143,6 +143,29 @@ class HelperTests(unittest.TestCase):
             tasks = live.board_tasks({}, config, {"work": {"todos": "board.yaml"}})
         self.assertEqual(tasks, [{"id": "t1"}])
 
+    def test_the_board_is_read_from_the_work_area_of_the_captain_the_seat_runs_in(self):
+        paths = []
+
+        class Board:
+            """A board that records its path."""
+
+            def __init__(self, _script, path, _environ, filters):
+                paths.append(path)
+                del filters
+
+            @staticmethod
+            def read():
+                """Return no tasks."""
+                return [], False
+
+        body = {"work": {"todos": "board.yaml"}, "captains": [{"name": "one", "work_area": "/a"},
+                                                              {"name": "two", "work_area": "/b"}]}
+        config = mock.Mock(work_root=Path("/w"))
+        with mock.patch.object(live, "TodosBoard", Board), mock.patch.object(live, "require_skill", skills):
+            for cwd in ("/b/agents/two", "/a", "/elsewhere"):
+                live.board_tasks({}, config, body, Path(cwd))
+        self.assertEqual(paths, [Path("/b/board.yaml"), Path("/a/board.yaml"), Path("/w/board.yaml")])
+
     def test_an_unreadable_board_is_a_file_error(self):
         class Broken:
             """A board that cannot be read."""
