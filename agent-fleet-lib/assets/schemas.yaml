@@ -1,0 +1,30 @@
+# The file-kind index (docs/specs/agent-fleet-lib.md, File Envelope).
+# kinds is the closed list of file kinds; schemas lists each kind's schema, version, path, and example.
+kinds:
+  - agent-fleet-config
+  - agent-fleet-policy
+  - agent-fleet-monitor-state
+  - agent-fleet-wake-log
+  - agent-fleet-event-log
+  - agent-fleet-message
+  - agent-fleet-backend-registry
+  - agent-fleet-budget-watch
+  - agent-fleet-budget-records
+  - agent-fleet-backend-seats
+  - agent-fleet-pace
+  - agent-fleet-hygiene
+  - agent-fleet-temp-agents
+  - agent-fleet-hang-watch
+  - agent-fleet-fleet-rename
+  - agent-fleet-todo
+  - agent-fleet-todo-settings
+  - agent-fleet-decision-log
+  - agent-fleet-work-log-root
+  - agent-fleet-work-log-day
+  - agent-fleet-saved-message
+  - agent-fleet-deliverer-log
+schemas:
+  - kind: agent-fleet-todo
+    version: 1
+    path: task-management/assets/todos-schema.yaml
+    example: task-management/assets/todos-example.yaml

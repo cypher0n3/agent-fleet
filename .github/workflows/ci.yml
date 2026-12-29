@@ -14,6 +14,7 @@ jobs:
         with:
           node-version: lts/*
       - uses: extractions/setup-just@v4
+      - uses: astral-sh/setup-uv@v10.4.2
       - name: Install markdownlint
         run: npm install -g markdownlint-cli2
       - name: Write the private-name patterns

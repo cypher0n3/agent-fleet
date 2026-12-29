@@ -1,0 +1,240 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: agent-fleet-todo/1
+title: Task board
+description: >-
+  The shared task file, kind agent-fleet-todo (docs/specs/task-management.md, File and Validation).
+  Cross-field rules (a reason exactly when cancelled, a claim only while in_progress, a status equal to the last
+  history entry) are checked by models.check_task, not here.
+type: object
+required: [schema, kind, meta, todos]
+additionalProperties: false
+properties:
+  schema:
+    const: 1
+  kind:
+    const: agent-fleet-todo
+  meta:
+    type: object
+    required: [created, updated]
+    additionalProperties: false
+    properties:
+      title:
+        type: string
+        minLength: 1
+      created:
+        $ref: '#/$defs/instant'
+      updated:
+        $ref: '#/$defs/instant'
+  config:
+    description: The board's settings; only ref_types and trackers are allowed.
+    type: object
+    additionalProperties: false
+    properties:
+      ref_types:
+        type: array
+        uniqueItems: true
+        items:
+          $ref: '#/$defs/ref_name'
+      trackers:
+        $ref: '#/$defs/trackers'
+  todos:
+    type: array
+    items:
+      $ref: '#/$defs/task'
+$defs:
+  instant:
+    description: ISO 8601 with the host's local offset and whole seconds; never Z, never a fraction.
+    type: string
+    pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+-][0-9]{2}:[0-9]{2}$'
+  date:
+    type: string
+    pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+  ref_name:
+    description: A lowercase letter, then up to 31 lowercase letters, digits, hyphens, or underscores.
+    type: string
+    pattern: '^[a-z][a-z0-9_-]{0,31}$'
+  identity:
+    description: An identity record, used for assignment and acting (docs/specs/agent-fleet-lib.md, File Envelope).
+    type: object
+    required: [name, fleet, type]
+    additionalProperties: false
+    properties:
+      name:
+        type: string
+        minLength: 1
+      fleet:
+        type: string
+        minLength: 1
+      type:
+        type: string
+        minLength: 1
+      tui:
+        type: string
+        minLength: 1
+  trackers:
+    type: object
+    additionalProperties:
+      type: object
+      required: [type]
+      additionalProperties: false
+      properties:
+        type:
+          enum: [github, gitlab, jira, other]
+        url:
+          type: string
+          minLength: 1
+  ref:
+    type: object
+    required: [type, id]
+    additionalProperties: false
+    properties:
+      type:
+        $ref: '#/$defs/ref_name'
+      tracker:
+        $ref: '#/$defs/ref_name'
+      id:
+        type: string
+        minLength: 1
+      url:
+        type: string
+        minLength: 1
+  history_entry:
+    type: object
+    required: [status, at, actor]
+    additionalProperties: false
+    properties:
+      status:
+        $ref: '#/$defs/status'
+      at:
+        $ref: '#/$defs/instant'
+      actor:
+        $ref: '#/$defs/identity'
+      reopen:
+        const: true
+      historical:
+        const: true
+      recorded_at:
+        $ref: '#/$defs/instant'
+  status:
+    enum: [pending, in_progress, blocked, in_review, done, cancelled, superseded, duplicate]
+  gate_evidence:
+    oneOf:
+      - type: object
+        required: [child, commit, command, exit_status, at]
+        additionalProperties: false
+        properties:
+          child:
+            type: string
+            minLength: 1
+          commit:
+            type: string
+            minLength: 1
+          command:
+            type: string
+            minLength: 1
+          exit_status:
+            type: integer
+          at:
+            $ref: '#/$defs/instant'
+      - type: object
+        required: [child, commit, request, passed, at]
+        additionalProperties: false
+        properties:
+          child:
+            type: string
+            minLength: 1
+          commit:
+            type: string
+            minLength: 1
+          request:
+            type: string
+            minLength: 1
+          passed:
+            type: boolean
+          at:
+            $ref: '#/$defs/instant'
+  string_list:
+    type: array
+    items:
+      type: string
+      minLength: 1
+  task:
+    type: object
+    required: [title, status, status_history]
+    additionalProperties: false
+    properties:
+      id:
+        type: string
+        minLength: 1
+      title:
+        type: string
+        minLength: 1
+      description:
+        type: string
+      priority:
+        enum: [low, medium, high, critical]
+      depends_on:
+        $ref: '#/$defs/string_list'
+      files:
+        $ref: '#/$defs/string_list'
+      acceptance_criteria:
+        $ref: '#/$defs/string_list'
+      tags:
+        $ref: '#/$defs/string_list'
+      repos:
+        type: array
+        uniqueItems: true
+        items:
+          type: string
+          minLength: 1
+      lands_together:
+        const: true
+      refs:
+        type: array
+        items:
+          $ref: '#/$defs/ref'
+      due:
+        $ref: '#/$defs/date'
+      created:
+        $ref: '#/$defs/instant'
+      historical:
+        const: true
+      recorded_at:
+        $ref: '#/$defs/instant'
+      subtasks:
+        type: array
+        items:
+          $ref: '#/$defs/task'
+      gate_evidence:
+        type: array
+        items:
+          $ref: '#/$defs/gate_evidence'
+      status:
+        $ref: '#/$defs/status'
+      status_history:
+        type: array
+        items:
+          $ref: '#/$defs/history_entry'
+      blocked_reason:
+        type: string
+        minLength: 1
+      reason:
+        type: string
+        minLength: 1
+      superseded_by:
+        type: string
+        minLength: 1
+      duplicate_of:
+        type: string
+        minLength: 1
+      claim:
+        type: object
+        required: [by, at]
+        additionalProperties: false
+        properties:
+          by:
+            $ref: '#/$defs/identity'
+          at:
+            $ref: '#/$defs/instant'
+      assignee:
+        $ref: '#/$defs/identity'

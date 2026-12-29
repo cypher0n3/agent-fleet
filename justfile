@@ -4,7 +4,7 @@ set positional-arguments
 root_dir := justfile_directory()
 
 # The one gate: every check the repository requires.
-ci: lint-md scan-private
+ci: lint-md scan-private check-contracts
     @:
 
 # Link the shared custom markdownlint rules as .markdownlint-rules, from DOCS_AS_CODE_TOOLS or a local clone.
@@ -92,3 +92,7 @@ scan-private:
     else
         echo "scan-private: skipped: no pattern file at $patterns"
     fi
+
+# Check each file-format schema: valid JSON Schema, inside the schema_lite subset, indexed, and accepting its example.
+check-contracts:
+    uv run --no-project --with pyyaml --with jsonschema python3 scripts/check_contracts.py
