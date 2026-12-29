@@ -119,3 +119,8 @@ schemas:
     model: contracts.pace:PaceFile
     path: agent-fleet/assets/pace-schema.yaml
     example: agent-fleet/assets/pace-example.yaml
+  - kind: agent-fleet-monitor-state
+    version: 1
+    model: contracts.monitor_state:MonitorStateFile
+    path: agent-fleet/assets/monitor-state-schema.yaml
+    example: agent-fleet/assets/monitor-state-example.yaml
