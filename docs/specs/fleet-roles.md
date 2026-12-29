@@ -2,8 +2,8 @@
 
 ## Overview
 
-This specification defines agent names, roles, TUIs, lifetimes, identities, the armada hierarchy, the envoy, and how senders are named.
-Name, role, TUI, and lifetime are four separate things: who it is, what job it does, which program it runs, and how long it lives.
+This specification defines agent names, roles, harnesses, lifetimes, identities, the armada hierarchy, the envoy, and how senders are named.
+Name, role, harness, and lifetime are four separate things: who it is, what job it does, which program it runs, and how long it lives.
 The role catalog is data and configuration may override it.
 The requirements are in [Requirements](../requirements/requirements.md).
 The agent-fleet skill refers to another skill's role vocabulary only when that skill is in use.
@@ -47,7 +47,7 @@ There is one subagent definition per role and no per-entry override.
 A specialization (such as Go for a reviewer) is not a role; an entry may record it in the optional informational `specializations` field.
 The agent's home `AGENTS.md` starts from its role's subagent body and wins over it where they differ, and a captain's dispatch brief to the seat starts from the same subagent definition; roles with no subagent start from the setup examples.
 
-## Name, TUI, and Lifetime
+## Name, Harness, and Lifetime
 
 Traces To: R-ROLE-004, R-ROLE-005, R-ROLE-006
 
@@ -55,13 +55,13 @@ Traces To: R-ROLE-004, R-ROLE-005, R-ROLE-006
   The role is the `role` field and is never a key or part of the identity; no tool derives one from the other, and the setup only suggests a name.
   Several agents may hold one role; peers of a lane share one role.
   An `agents` map with entries and no `role` key anywhere is an old format, refused as `old_format` (exit 11) with the migrate remedy (Q-ROLES).
-- `tui` is the program, passed straight through as herdr's `--kind` (one vocabulary); a fleet-only TUI that herdr refuses starts through its `launch` template in `agent-tuis.yaml`.
-  A herdr TUI with no entry in `agent-tuis.yaml` cannot be used.
+- `harness` is the program, passed straight through as herdr's `--kind` (one vocabulary); a fleet-only harness that herdr refuses starts through its `launch` template in `agent-harnesses.yaml`.
+  A herdr harness with no entry in `agent-harnesses.yaml` cannot be used.
 - `lifetime` is `persistent` (default for an entry: full entry, home, `AGENTS.md`, inbox) or `on-call`; `ephemeral` is never written.
 - On-call: a known agent started on demand by its captain or the admiral and closed by its starter with the ephemeral close checklist; it keeps its entry, home, inbox, and todos; its absence is never an alarm, and the hang watch watches it only while running.
 - Ephemeral: one agent in one tab, a herdr pane started by the owning captain for one or two units, with no agents-map entry, home, inbox, or todos; any record of it (a `temp-agents.yaml` row, its seat's backend) lives only as long as its seat.
-  The repository's `AGENTS.md` applies through its worktree; the brief carries TUI, model, role, worktree, brief path, and result path.
-  The default name is `<tui>-<unit>` lowercase (a short suffix for a second seat, such as `grok-<unit>rev`); the captain may choose another; the tool checks only for collisions with map keys and reserved names.
+  The repository's `AGENTS.md` applies through its worktree; the brief carries harness, model, role, worktree, brief path, and result path.
+  The default name is `<harness>-<unit>` lowercase (a short suffix for a second seat, such as `grok-<unit>rev`); the captain may choose another; the tool checks only for collisions with map keys and reserved names.
   Its owner captain is the one whose `worker_workspace_id` matches the seat's workspace (a one-captain fleet needs no derivation), and its fleet comes from that workspace.
   The brief names a result file; the seat's last line is `RESULT WRITTEN <path> <verdict>` (free text, read by the captain as a person); the captain reads the result file, never the pane, because an idle pane is not finished; a seat is finished only when the result file exists and its last line is written.
   The daemon watches every live agent in the fleet's workspaces, so an ephemeral seat is watched by default and nothing is added to `hang_watch.yaml`, which remains the watch list for a seat outside the fleet workspaces.
@@ -129,7 +129,7 @@ A native message's first line is `<name>@<fleet> (<role>)` and says it is not fr
 Traces To: R-ENVOY-001, R-ENVOY-002, R-ENVOY-003
 
 The envoy gives the user one clean thread for direction, free of agent chatter.
-It has an `agents` entry with `role: envoy`, a `purpose`, a `tui`, and no `captain`; its default name is `Envoy` (setup asks).
+It has an `agents` entry with `role: envoy`, a `purpose`, a `harness`, and no `captain`; its default name is `Envoy` (setup asks).
 Duties: post todos on the board with `todos.py` and tell the captain; record cards and answers with the decision log (`recorded_by.agent` is the envoy); find items needing the owner (open cards, questions in the owner-question folder, findings from captains and reviewers); grill the owner on each with `grill-me`, one question at a time with lettered options and a recommendation, recording the owner's own words as the evidence.
 It owns no shared resource and no cross-fleet priority, does not apply an answer (it tells the captain), and needs no admiral or quartermaster.
 The daemon's hang and wake tracking treat an envoy like any other seat, and no wake rule makes a captain dispatch to it.

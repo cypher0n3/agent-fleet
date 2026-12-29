@@ -14,7 +14,7 @@ $defs:
       type:
         minLength: 1
         type: string
-      tui:
+      harness:
         minLength: 1
         type: string
       requires_human_review:
@@ -50,6 +50,7 @@ $defs:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
     required:
     - by
     - at
@@ -73,6 +74,7 @@ $defs:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
     required:
     - child
     - commit
@@ -99,6 +101,7 @@ $defs:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
     required:
     - child
     - commit
@@ -125,6 +128,7 @@ $defs:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
       actor:
         $ref: '#/$defs/Identity'
       reopen:
@@ -137,6 +141,7 @@ $defs:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
     required:
     - status
     - at
@@ -156,7 +161,7 @@ $defs:
       type:
         minLength: 1
         type: string
-      tui:
+      harness:
         minLength: 1
         type: string
     required:
@@ -175,10 +180,12 @@ $defs:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
       updated:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
     required:
     - created
     - updated
@@ -262,6 +269,7 @@ $defs:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
       historical:
         const: true
         type: boolean
@@ -269,6 +277,7 @@ $defs:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
       subtasks:
         items:
           $ref: '#/$defs/Task'

@@ -1,10 +1,10 @@
 """The fleet configuration, kind agent-fleet-config (docs/specs/fleet-config.md, File Format).
 
 Rules that need another file or a key comparison are checked by the tool, not here: a name is unique ignoring
-case; `tui`, `role`, `captain`, and `backend` name existing entries; `root` and `meta.path` are relative and never
+case; `harness`, `role`, `captain`, and `backend` name existing entries; `root` and `meta.path` are relative and never
 escape the work root; `layout` placeholders; `work_log.root` is absolute or starts `~/`; `fleet` holds no `@`;
 `relays` are unique ignoring case; `meta.pin_owner` is an agent name or `captain`; `args` hold no credentials.
-Map keys (agent, TUI, and role names, `meta.gates`) cannot be pattern-checked in the schema subset.
+Map keys (agent, harness, and role names, `meta.gates`) cannot be pattern-checked in the schema subset.
 """
 
 from __future__ import annotations
@@ -16,7 +16,8 @@ from pydantic import Field
 from .common import Record, Text
 
 Name = Annotated[str, Field(pattern=r"^[A-Za-z][A-Za-z0-9_-]{0,31}$")]
-Address = Annotated[str, Field(pattern=r"^[A-Za-z][A-Za-z0-9_-]{0,31}@[A-Za-z][A-Za-z0-9_-]{0,31}$")]
+Address = Annotated[str, Field(pattern=r"^[A-Za-z][A-Za-z0-9_-]{0,31}@[A-Za-z][A-Za-z0-9_-]{0,31}$",
+                                json_schema_extra={"x-format": "address"})]
 Strings = list[Text]
 Unique = {"uniqueItems": True}
 
@@ -65,7 +66,7 @@ class SessionFiles(Record):
     memory: Text | None = None
 
 
-class Tui(Record):
+class Harness(Record):
     command: Text | None = None
     launch: Launch | None = None
     start_args: Strings | None = None
@@ -94,7 +95,7 @@ class Tui(Record):
 
 class Agent(Record):
     purpose: str = Field(min_length=1, max_length=300)
-    tui: Text
+    harness: Text
     role: Text | None = None
     lifetime: Literal["persistent", "on-call"] | None = None
     captain: Name | None = None
@@ -144,7 +145,7 @@ class FleetConfigFile(Record):
     fleet: Text | None = None
     root: Text | None = None
     layout: Layout | None = None
-    tuis: dict[str, Tui] | None = None
+    harnesses: dict[str, Harness] | None = None
     agents: dict[str, Agent] | None = None
     roles: dict[str, Role] | None = None
     relays: Annotated[list[Address], Field(json_schema_extra=Unique)] | None = None

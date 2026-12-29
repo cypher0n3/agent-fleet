@@ -29,14 +29,17 @@ $defs:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
       suspect_since:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
       last_check_at:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
       consecutive_failures:
         minimum: 0
         type: integer
@@ -47,6 +50,7 @@ $defs:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
       endpoint:
         minLength: 1
         type: string
@@ -57,7 +61,7 @@ $defs:
         type: array
       load:
         $ref: '#/$defs/Load'
-      tuis:
+      harnesses:
         items:
           minLength: 1
           type: string

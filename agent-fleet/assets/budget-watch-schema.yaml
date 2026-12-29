@@ -31,6 +31,7 @@ $defs:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
       window:
         $ref: '#/$defs/Window'
       scope:
@@ -85,6 +86,7 @@ $defs:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
       used:
         minimum: 0
         type: number
@@ -196,6 +198,7 @@ $defs:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
       window:
         $ref: '#/$defs/SampleWindow'
       target:
@@ -215,10 +218,12 @@ $defs:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
       resets_at:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
       state:
         enum:
         - pending-start
@@ -238,10 +243,12 @@ $defs:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
       resets_at:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
     required:
     - start
     - resets_at

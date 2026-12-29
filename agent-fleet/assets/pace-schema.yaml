@@ -29,6 +29,7 @@ $defs:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
       due:
         description: A local-offset instant or `start+<hours>h`.
         pattern: ^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}|start\+\d+h)$
@@ -44,6 +45,7 @@ $defs:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
       supersedes:
         minLength: 1
         type: string
@@ -70,6 +72,7 @@ $defs:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
     title: FreeResets
     type: object
   LastWindow:
@@ -79,6 +82,7 @@ $defs:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
       used:
         minimum: 0
         type: number
@@ -156,6 +160,7 @@ $defs:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
       day_target:
         type: number
       mark:
@@ -177,6 +182,7 @@ $defs:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
       baseline_hours:
         type: number
       projection:
@@ -319,6 +325,7 @@ $defs:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
       kind:
         enum:
         - stop
@@ -395,14 +402,17 @@ $defs:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
       resets_at:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
       read_at:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
       length_hours:
         type: number
       expected_hours:
@@ -438,6 +448,7 @@ properties:
     description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
     pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
     type: string
+    x-format: instant
   records:
     items:
       $ref: '#/$defs/BudgetRecord'

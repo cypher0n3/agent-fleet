@@ -7,7 +7,8 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field
 
 Instant = Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$",
-                               description="ISO 8601, local offset, whole seconds; never Z, never a fraction.")]
+                               description="ISO 8601, local offset, whole seconds; never Z, never a fraction.",
+                               json_schema_extra={"x-format": "instant"})]
 Date = Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}$")]
 Text = Annotated[str, Field(min_length=1)]
 RefName = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,31}$")]
@@ -27,6 +28,6 @@ class Identity(Record):
     name: Text
     fleet: Text
     type: Text
-    tui: Text | None = None
+    harness: Text | None = None
 
 Scalar = str | float | bool

@@ -8,7 +8,7 @@ $defs:
         maxLength: 300
         minLength: 1
         type: string
-      tui:
+      harness:
         minLength: 1
         type: string
       role:
@@ -58,7 +58,7 @@ $defs:
         type: array
     required:
     - purpose
-    - tui
+    - harness
     title: Agent
     type: object
   CurrentFile:
@@ -88,6 +88,83 @@ $defs:
     required:
     - screen
     title: CurrentScreen
+    type: object
+  Harness:
+    additionalProperties: false
+    properties:
+      command:
+        minLength: 1
+        type: string
+      launch:
+        $ref: '#/$defs/Launch'
+      start_args:
+        items:
+          minLength: 1
+          type: string
+        type: array
+      session_args:
+        items:
+          minLength: 1
+          type: string
+        type: array
+      setting_args:
+        $ref: '#/$defs/SettingArgs'
+      ready:
+        minLength: 1
+        type: string
+      title:
+        minLength: 1
+        type: string
+      naming:
+        minLength: 1
+        type: string
+      quit:
+        minLength: 1
+        type: string
+      quit_line:
+        $ref: '#/$defs/QuitLine'
+      exit_prompt:
+        minLength: 1
+        type: string
+      blocked_pattern:
+        minLength: 1
+        type: string
+      current:
+        oneOf:
+        - $ref: '#/$defs/CurrentFile'
+        - $ref: '#/$defs/CurrentScreen'
+      bang:
+        type: boolean
+      trust:
+        $ref: '#/$defs/Trust'
+      verified:
+        type: boolean
+      goal_loop:
+        type: boolean
+      worker_only:
+        type: boolean
+      stall_ignore:
+        items:
+          minLength: 1
+          type: string
+        type: array
+      stall_ignore_reason:
+        minLength: 1
+        type: string
+      compacting:
+        minLength: 1
+        type: string
+      session_scope:
+        enum:
+        - start_folder
+        - global
+        type: string
+      session_files:
+        $ref: '#/$defs/SessionFiles'
+      meter_timeout_seconds:
+        minimum: 1
+        type: integer
+    title: Harness
     type: object
   Launch:
     additionalProperties: false
@@ -261,83 +338,6 @@ $defs:
     - step
     title: Trust
     type: object
-  Tui:
-    additionalProperties: false
-    properties:
-      command:
-        minLength: 1
-        type: string
-      launch:
-        $ref: '#/$defs/Launch'
-      start_args:
-        items:
-          minLength: 1
-          type: string
-        type: array
-      session_args:
-        items:
-          minLength: 1
-          type: string
-        type: array
-      setting_args:
-        $ref: '#/$defs/SettingArgs'
-      ready:
-        minLength: 1
-        type: string
-      title:
-        minLength: 1
-        type: string
-      naming:
-        minLength: 1
-        type: string
-      quit:
-        minLength: 1
-        type: string
-      quit_line:
-        $ref: '#/$defs/QuitLine'
-      exit_prompt:
-        minLength: 1
-        type: string
-      blocked_pattern:
-        minLength: 1
-        type: string
-      current:
-        oneOf:
-        - $ref: '#/$defs/CurrentFile'
-        - $ref: '#/$defs/CurrentScreen'
-      bang:
-        type: boolean
-      trust:
-        $ref: '#/$defs/Trust'
-      verified:
-        type: boolean
-      goal_loop:
-        type: boolean
-      worker_only:
-        type: boolean
-      stall_ignore:
-        items:
-          minLength: 1
-          type: string
-        type: array
-      stall_ignore_reason:
-        minLength: 1
-        type: string
-      compacting:
-        minLength: 1
-        type: string
-      session_scope:
-        enum:
-        - start_folder
-        - global
-        type: string
-      session_files:
-        $ref: '#/$defs/SessionFiles'
-      meter_timeout_seconds:
-        minimum: 1
-        type: integer
-    title: Tui
-    type: object
   WorkLog:
     additionalProperties: false
     properties:
@@ -363,9 +363,9 @@ properties:
     type: string
   layout:
     $ref: '#/$defs/Layout'
-  tuis:
+  harnesses:
     additionalProperties:
-      $ref: '#/$defs/Tui'
+      $ref: '#/$defs/Harness'
     type: object
   agents:
     additionalProperties:
@@ -379,6 +379,7 @@ properties:
     items:
       pattern: ^[A-Za-z][A-Za-z0-9_-]{0,31}@[A-Za-z][A-Za-z0-9_-]{0,31}$
       type: string
+      x-format: address
     type: array
     uniqueItems: true
   routine_work:

@@ -47,7 +47,7 @@ class SavedMessage(Record):
     refusal_reason: Text | None = None
     reported_at: Instant | None = None
     tier: int = Field(ge=1)
-    tui: Text | None = None
+    harness: Text | None = None
     disable_working: bool
     raw_fallback: bool
     ended_at: Instant | None = None

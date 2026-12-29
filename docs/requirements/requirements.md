@@ -58,7 +58,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-SEND-003: A top rule SHALL be matched by its width, an empty box SHALL be exactly one line, and placeholders SHALL be matched exactly.
 - R-SEND-004: Each profile SHALL be pinned by a captured fixture, and the pasted-rule gap SHALL be documented.
 - R-SEND-005: A send SHALL try three tiers in order, each only after the one before refused for a profile or detection reason.
-- R-SEND-006: A working target SHALL be steered through its TUI profile, and every send SHALL report how it steered.
+- R-SEND-006: A working target SHALL be steered through its harness profile, and every send SHALL report how it steered.
 - R-SEND-007: A second Enter SHALL be pressed only when confirmed, and a queued follow-up SHALL refuse the send.
 - R-SEND-008: A failed send SHALL never be resent, and a repeated identical prompt within the window SHALL NOT be saved or sent twice.
 - R-SEND-009: A refused send SHALL be saved and delivered in the background, oldest first.
@@ -159,7 +159,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-CFG-010: The agents map SHALL record intended setup only, with a closed key set.
 - R-CFG-011: Detected agents SHALL be recorded as temporary agents and SHALL NOT be written to the map.
 - R-CFG-012: Launch and relaunch commands SHALL be generated from the entry and kind, never stored.
-- R-CFG-013: Each TUI SHALL be defined as data, and an unverified TUI SHALL refuse to start.
+- R-CFG-013: Each harness SHALL be defined as data, and an unverified harness SHALL refuse to start.
 - R-CFG-014: The agent tool SHALL provide launch, relaunch, stop, temp, check, and entry commands, run only by permitted callers.
 - R-CFG-015: Relaunch SHALL continue the session by default, with a clean relaunch starting a fresh session and a quit line read behind a shell prompt prefix.
 - R-CFG-016: The agent check SHALL compare the map with live agents and SHALL report unmapped folders.
@@ -168,9 +168,9 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-CFG-019: An agent SHALL be renamed by one command that plans and checks everything first.
 - R-CFG-020: A user SHALL be able to type `! agent-relaunch`, with no arguments or prompts, in any named herdr agent pane, in a fleet or not, and get the same agent back with a clean context, its model and reasoning level kept, started detached, with one line printed before the quit and, on failure, a shell prompt and the reason (Q-RELAUNCH, Q-RELAUNCH-intent).
 - R-CFG-021: The agent tool SHALL let an agent relaunch itself, and no other action on itself (Q-RELAUNCH).
-- R-CFG-022: Each TUI definition SHALL record where to read the current model and reasoning level and whether `!` runs a shell command, confirmed by its live check (Q-RELAUNCH, Q-RELAUNCH-bang).
+- R-CFG-022: Each harness definition SHALL record where to read the current model and reasoning level and whether `!` runs a shell command, confirmed by its live check (Q-RELAUNCH, Q-RELAUNCH-bang).
 - R-CFG-023: Converting an agent to a lane SHALL accept `--add N` to add peers, SHALL NOT write the lane's shared `AGENTS.md`, and SHALL change nothing on a repeat.
-- R-CFG-024: The tool SHALL read a seat's subagents read-only from the TUI's own records for a TUI with a defined reader, and every other TUI SHALL report subagents as `unknown`.
+- R-CFG-024: The tool SHALL read a seat's subagents read-only from the harness's own records for a harness with a defined reader, and every other harness SHALL report subagents as `unknown`.
 - R-CFG-025: Only `entry add`, `entry rename`, `entry lane`, and the setup repair SHALL create an agent home; every other tool SHALL resolve folders from the configuration and refuse retryably when a home is missing (Q-MAIL-FIX-ORDER).
 
 ## Monitor Requirements
@@ -203,7 +203,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-MON-025: The notional gate SHALL be the only authority that opens a notional cloud seat.
 - R-MON-026: A setup guide SHALL install the one daemon unit by manual steps.
 - R-MON-027: The daemon SHALL apply policy and configuration changes at the next tick without a restart, SHALL keep the last good policy and report the error on an invalid edit, and SHALL report restart-only settings as pending.
-- R-MON-028: The working-agent count SHALL include each seat's running and waiting subagents, read read-only from the TUI's own records, and SHALL be `unknown`, never 0, when they cannot be read; running subagents SHALL count for the gate, alarm, outcome check, lane use, and refusing a seat start at the lane limit, and waiting ones only for the gate, alarm, and outcome check until `subagents.waiting_seconds` (default 7200) passes.
+- R-MON-028: The working-agent count SHALL include each seat's running and waiting subagents, read read-only from the harness's own records, and SHALL be `unknown`, never 0, when they cannot be read; running subagents SHALL count for the gate, alarm, outcome check, lane use, and refusing a seat start at the lane limit, and waiting ones only for the gate, alarm, and outcome check until `subagents.waiting_seconds` (default 7200) passes.
 - R-MON-030: All background work of a fleet SHALL run in one service, each feature switched on or off and timed by the policy.
 - R-MON-029: A captain wake SHALL list a seat that ends or idles past the stall limit (`stall.seconds`) while it holds an `in_progress` claim, with the task id.
 

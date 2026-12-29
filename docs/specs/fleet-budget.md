@@ -40,8 +40,8 @@ A pool declaration is a closed record under `budget.pools` (list of pool); `name
 - `money`: boolean, default false; a pool paid for with money, whose spending limits only the operator sets.
 - `window_hours`: number, at least 1, in hours; the expected window length, checked by the window object.
 - `meter` (record): `command` (argv, required in the record; the first word is the executable, and the command's words are never split by a shell), `step` (number, at least 0, default 1; the smallest change the meter reports), `timeout_seconds` (integer, at least 1; seconds), and `max_age_seconds` (integer, at least 1, default 1800; seconds).
-  When `timeout_seconds` is omitted and every `members` entry names one TUI (compared ignoring case) whose built-in definition has `meter_timeout_seconds`, that value applies; otherwise 10, including a pool with no members or a member naming no TUI.
-- `members`: list of record `name_pattern` (string; a regex over the whole herdr name) and `tui` (string), at least one key each; a seat is a member when one entry matches, and an entry with both keys needs both.
+  When `timeout_seconds` is omitted and every `members` entry names one harness (compared ignoring case) whose built-in definition has `meter_timeout_seconds`, that value applies; otherwise 10, including a pool with no members or a member naming no harness.
+- `members`: list of record `name_pattern` (string; a regex over the whole herdr name) and `harness` (string), at least one key each; a seat is a member when one entry matches, and an entry with both keys needs both.
 - `coordinators`: list of string (herdr names) told of every stop on the pool; default empty.
 - `coordination_only`: boolean, default false; true when only captains and the quartermaster spend the pool.
 - `shared`: boolean, default false; true when others outside the fleet spend it; a shared pool learns no cost hints, sends jumps only as below, and says its usage includes outside use.
@@ -330,7 +330,7 @@ Each entry is one local backend or one cloud account or plan.
 
 - `name` (unique, `[a-z][a-z0-9_-]{0,31}`), `type` (`local` or `cloud`), `lanes` (required integer, at least 1; most threads at once across fleets), `status` (`available`, `reserved`, `away`, `suspect`; state machine in Backend Status below), `reserved_for`, `away_until`, `suspect_since`, `last_check_at`, `consecutive_failures`, and `set_by` and `set_at` of the last status change.
 - Local only: `endpoint` (required), `models` (required, non-empty list of strings), optional `load` (mapping; `type` `prometheus` or `ollama_ps` and `path` required, the path appended to `endpoint`; `metric`, required for prometheus, the gauge whose value is the number of requests in flight).
-- Cloud only: optional `tuis` (the TUIs the plan serves).
+- Cloud only: optional `harnesses` (the harnesses the plan serves).
   Each API key has its own entry, named without the key, and an entry never holds the key.
   An agent with no `backend` counts against the one cloud entry listing its kind; several entries mean the agent's entry must name its backend and validation reports that; an agent counted with no entry or several is `unassigned` and is never guessed from its model.
 - Both: optional `notes` (at most 500 characters; read by captains and the quartermaster, acted on by no tool, printed by `usage` and `show`, omitted from wakes) and optional `lane_limits`: list of `holder` (string, unique), `lanes` (integer at least 0; shown in wakes), `agents` (integer at least 0; allocation; default `lanes`; enforced at seat start), and `ruling` (`<log-id>:<number>`, naming the quartermaster's, admiral's, or acting captain's decision log).
@@ -358,7 +358,7 @@ Traces To: R-BND-004, R-BND-005
 The daemon never refuses a dispatch; wakes only inform.
 `agent launch` and `relaunch` and the notional gate's local check enforce allocation.
 
-- An entry's `backend` is a name or an ordered list of names, and every backend in the list must serve that agent; with none named, the unique cloud entry listing its TUI is used and several matches refuse; the tool computes, for each `available` backend, the fleet's room (its `agents` allocation minus its live agents recorded there), starts on the backend with the most room (ties: most room across fleets, then list order), and passes it through the kind's `backend` template.
+- An entry's `backend` is a name or an ordered list of names, and every backend in the list must serve that agent; with none named, the unique cloud entry listing its harness is used and several matches refuse; the tool computes, for each `available` backend, the fleet's room (its `agents` allocation minus its live agents recorded there), starts on the backend with the most room (ties: most room across fleets, then list order), and passes it through the kind's `backend` template.
   A backend with no `lane_limits` entry for the fleet is not checked.
 - With no room it refuses with exit `target_not_ready` (14) naming each backend's allocation, live agents, and the quartermaster to ask.
   A relaunch onto the backend the agent already uses counts it as there.
@@ -383,14 +383,14 @@ A live seat that no configured fleet names, as a reserved name, an agents-map en
 
 `temp-agents.yaml` (kind `agent-fleet-temp-agents`, beside `backend-seats.yaml`, locked) holds `agents` of `fleet`, `agent`, `pane`, `started_at`; a row matches a seat by both name and pane; every read with a live listing prunes dead rows (read-only `usage` only skips them); a row whose agent has an entry anywhere is ignored; recording again replaces the row, and another fleet's row is replaced only by the quartermaster or operator; any other replacement is refused naming the recorded fleet.
 `fleet_agents.py agent temp` refuses a seat that is not live and a seat that has an agents-map entry.
-A seat with no entry uses the one cloud entry listing its TUI (else `unassigned`), via `backend_allocation.kind_backends`.
+A seat with no entry uses the one cloud entry listing its harness (else `unassigned`), via `backend_allocation.kind_backends`.
 
 ## Counting and Wake Section
 
 Traces To: R-BND-007, R-BND-008, R-MON-028
 
 One `working` agent is one thread; idle uses none.
-The working-agent count is the seats plus their running and waiting subagents, read read-only from the TUI's own subagent records ([Generated Commands and TUI Definitions](fleet-config.md#generated-commands-and-tui-definitions)) for every seat in the captain's scope; a kind with no reader, or a record that cannot be read, gives `unknown`, never 0.
+The working-agent count is the seats plus their running and waiting subagents, read read-only from the harness's own subagent records ([Generated Commands and harness Definitions](fleet-config.md#generated-commands-and-harness-definitions)) for every seat in the captain's scope; a kind with no reader, or a record that cannot be read, gives `unknown`, never 0.
 Running subagents count for the gate, the alarm, the outcome check, lane use, and refusing a seat start at the lane limit; waiting ones count for the gate, the alarm, and the outcome check only, and stop counting after `subagents.waiting_seconds`; wakes show the split.
 A local backend's load is shown beside the count; Ollama's reading is `load unknown (<n> models loaded)`.
 An unreadable value is `unknown`, never 0.
@@ -414,8 +414,8 @@ Traces To: R-BND-009, R-BND-010
 Read commands: `list [--type local|cloud]` (prints the entries in YAML with limits and notes), `show NAME`, `validate`, `usage [--fleet NAME]`.
 The mutating commands are these.
 
-- `add NAME --type --lanes N [--ruling] [--status] [--notes] [--endpoint] [--model ...] [--tui ...]` (`status` defaults to `available`).
-- `set NAME KEY VALUE` (`lanes`, `status`, `notes`, `endpoint`, `type`, `models --model ...` replacing the list, `load` with exactly one `--type` plus `--path [--metric]`, `tuis --tui ...` replacing the list; a duplicate `add` name is refused, naming `set`).
+- `add NAME --type --lanes N [--ruling] [--status] [--notes] [--endpoint] [--model ...] [--harness ...]` (`status` defaults to `available`).
+- `set NAME KEY VALUE` (`lanes`, `status`, `notes`, `endpoint`, `type`, `models --model ...` replacing the list, `load` with exactly one `--type` plus `--path [--metric]`, `harnesses --harness ...` replacing the list; a duplicate `add` name is refused, naming `set`).
 - `unset NAME notes|load`.
 - `limit NAME FLEET N --ruling`.
 - `limit NAME FLEET --remove`.

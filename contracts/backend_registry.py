@@ -2,7 +2,7 @@
 Backend Status).
 
 Rules the tool checks, not the model: names unique; a `local` entry holds `endpoint` and a non-empty `models`;
-`tuis` only on a `cloud` entry; `reserved_for` required (and only) while `reserved`; `away_until` required while
+`harnesses` only on a `cloud` entry; `reserved_for` required (and only) while `reserved`; `away_until` required while
 `away`; `suspect_since` while `suspect`; each `lane_limits` `holder` unique; no entry holds credentials or account
 identifiers.
 """
@@ -47,7 +47,7 @@ class Backend(Record):
     endpoint: Text | None = None
     models: list[Text] | None = None
     load: Load | None = None
-    tuis: list[Text] | None = None
+    harnesses: list[Text] | None = None
     notes: str | None = Field(None, max_length=500)
     lane_limits: list[LaneLimit] | None = None
 

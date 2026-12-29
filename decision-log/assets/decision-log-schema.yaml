@@ -27,6 +27,7 @@ $defs:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
       interim_result:
         enum:
         - confirms
@@ -151,14 +152,17 @@ $defs:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
       archived_at:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
       followed_up_at:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
       supersedes:
         items:
           pattern: ^[A-Z]+$
@@ -175,6 +179,7 @@ $defs:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
       historical:
         const: true
         type: boolean
@@ -182,6 +187,7 @@ $defs:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
       answer:
         $ref: '#/$defs/Answer'
       closed:
@@ -210,6 +216,7 @@ $defs:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
     required:
     - at
     title: Closed
@@ -226,6 +233,7 @@ $defs:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
     required:
     - quote
     - where
@@ -268,6 +276,7 @@ $defs:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
       actor:
         $ref: '#/$defs/Identity'
       note:
@@ -292,7 +301,7 @@ $defs:
       type:
         minLength: 1
         type: string
-      tui:
+      harness:
         minLength: 1
         type: string
     required:
@@ -316,6 +325,7 @@ $defs:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
     required:
     - option
     - reason
@@ -336,10 +346,12 @@ $defs:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
       updated:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
       last_ruling:
         minimum: 0
         type: integer
@@ -390,6 +402,7 @@ $defs:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
+        x-format: instant
       options:
         items:
           $ref: '#/$defs/Option'

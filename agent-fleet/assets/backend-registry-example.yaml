@@ -23,6 +23,6 @@ backends:
     away_until: '2026-12-30T00:00:00-05:00'
     set_by: admiral@demo
     set_at: '2026-12-29T09:00:00-05:00'
-    tuis:
+    harnesses:
       - claude
     notes: Plan limit reached; returns at midnight.

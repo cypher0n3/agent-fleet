@@ -177,7 +177,7 @@ On any non-zero exit whose report has `kept: true` the daemon runs `herdr_send.p
 Outcome handling by send report (`outcome`, `reason`, `retryable`, `stop`, `kept`; never wording):
 
 - `sent`: start the cooldown.
-- `usage_error`, `not_in_herdr`, `invalid_input`, a missing TUI profile (`no_profile`, which fails before the save and drops nothing), or an ambiguous target, wrong agent kind, agent-owned `run` target, or own pane: configuration-fatal, log and exit 16.
+- `usage_error`, `not_in_herdr`, `invalid_input`, a missing harness profile (`no_profile`, which fails before the save and drops nothing), or an ambiguous target, wrong agent kind, agent-owned `run` target, or own pane: configuration-fatal, log and exit 16.
 - `refused_retryable` or `target_not_ready`: drop the saved wake, log the skip, do not consume the cooldown, retry next tick (check for stuck input, a scrolled screen, a dialog, or an `unknown` status).
 - `target_missing` and `target_invalid`: a missing captain (no agents found, not found) is a skip with backoff, a `captain_missing` log entry naming cause and remedy (`herdr agent name <name> not found in workspace <id>`), and the sweep stays pending; `message_dead` (another caller dropped or expired it) needs nothing.
 - `herdr_error`: log, do not consume the cooldown, retry (drop only if `kept: true`; a failed send marks the saved message `dead` with reason `send_failed`); a persistent failed fleet read is backoff.
@@ -270,13 +270,13 @@ An alert failing its schema on read is `damaged` with nothing written, a repair 
 Traces To: R-MON-015, R-MON-016
 
 Lookup order, stopping at the first step that finds the seat: (1) the herdr agent name equal to `captains[].name` in the captain's workspace, matched by `workspace_label` (resolved to an id each tick; `workspace_id` is used only when no label is set).
-(2) the remembered anchor in `seat_anchor` (matching `pane_id`, `terminal_id`, `tui`, and `cwd` with an equal `server_instance`, which is `<pid>:<start time>` of the socket listener that `herdr status --json` names; a differing `session` on a matching anchor is the same pane with a new session, recorded with a `captain-session-changed` warning).
+(2) the remembered anchor in `seat_anchor` (matching `pane_id`, `terminal_id`, `harness`, and `cwd` with an equal `server_instance`, which is `<pid>:<start time>` of the socket listener that `herdr status --json` names; a differing `session` on a matching anchor is the same pane with a new session, recorded with a `captain-session-changed` warning).
 (3) the fallback over the tab label (`herdr tab list` joined by `tab_id`), the `terminal_title_stripped` matched whole, and for pi the session-name segment of `<app title> - <session name> - <cwd basename>`; (4) missing.
 Fallbacks exclude seats of `worker_only` kinds; the title strip removes every control character, then leading characters from the Braille patterns block (U+2800 to U+28FF), the quadrant circles (U+25D0 to U+25D3), the dingbat asterisks and stars (U+2722 to U+273D), and the middle dot (U+00B7), with the whitespace between them; matching is case-insensitive.
 Exactly one match is the captain (a fallback match delivers normally with one warning line naming how it matched and the fix `herdr agent rename <pane id> <name>`); none is missing; several is missing with the `ambiguous_captain` warning (`count`) on the log entry and card.
 A watched worker missing by name (`watch_miss`) or matched only by fallback gets a wake line with its fix (`herdr agent rename <pane> <name>` when exactly one pane matches by the same rules, else find the pane and rename it or update the watch list); the identification only suggests and never adds to a watch list; all herdr values pass through `one_line`.
-Seat name restore: the daemon anchors every watched seat of a captain (the captain, its watched names, and its worker-workspace seats) when exactly one seat carries its name in any workspace, refreshing the anchor; before each captain's lookup it considers each anchored name no seat carries (ignoring case), only unnamed seats and never a pane two missing names match: with an equal `server_instance`, the seat matching all of `pane_id`, `terminal_id`, `tui`, `cwd`.
-Otherwise (after a herdr restart) seats whose `tui` and `cwd` equal the anchor's, a tie broken by pane id; exactly one seat is renamed with `herdr agent rename <pane> <name>`, treated as named for the tick, and the wake carries a `seat_name_restored` notice (subject the name; detail the pane and the step `anchor`, `tui_cwd`, or `tui_cwd_pane`) and warning record, tried on every tick so the first tick after start restores names lost while the daemon was down.
+Seat name restore: the daemon anchors every watched seat of a captain (the captain, its watched names, and its worker-workspace seats) when exactly one seat carries its name in any workspace, refreshing the anchor; before each captain's lookup it considers each anchored name no seat carries (ignoring case), only unnamed seats and never a pane two missing names match: with an equal `server_instance`, the seat matching all of `pane_id`, `terminal_id`, `harness`, `cwd`.
+Otherwise (after a herdr restart) seats whose `harness` and `cwd` equal the anchor's, a tie broken by pane id; exactly one seat is renamed with `herdr agent rename <pane> <name>`, treated as named for the tick, and the wake carries a `seat_name_restored` notice (subject the name; detail the pane and the step `anchor`, `harness_cwd`, or `harness_cwd_pane`) and warning record, tried on every tick so the first tick after start restores names lost while the daemon was down.
 None, a tie, a pane claimed by two names, a failed rename, or a herdr without `agent rename` is reported once per episode as `seat_name_unrestored` (in the captain's next wake and as one `note` event; the episode ends when the name is listed again).
 Every tick drops the anchor of a name no seat carries when the instance is current and its pane is at its shell prompt; an owed notice is not stored.
 
@@ -358,12 +358,12 @@ A key is absent until its owner first writes it, except `meta`, which is require
   - `herdr_status` (string, optional): herdr's raw status string, stored only when it is none of `working`, `idle`, `done`, `blocked`, or `unknown`.
   - `output_hash` (string, optional): the hex SHA-256 of the output tail after the kind's `stall_ignore` patterns, written by the daemon.
   - `since` (instant, optional): when `output_hash` took its current value, written by the daemon.
-  - `pane` (string, optional): the pane id; `tui` (string, optional).
+  - `pane` (string, optional): the pane id; `harness` (string, optional).
   - `session` (record, optional; `state`, `id`, and `since` with `pending` only; values and rules in [Seat Session](fleet-config.md#seat-session)): the only stored record of an agent's session, owned by `fleet_agents.py`, which may create a seat record of only `state: unknown` and `session`.
   - `watch` (record, optional; the daemon): `state` (`watched`, `missing`, `dropped`, `released`, or `forgotten`) and `misses` (integer, at least 0; consecutive misses).
 - `seat_anchor` (map of seat name to record; `fleet_monitor.py`): the key is the herdr name, lowercase.
   - `server_instance` (string): `<pid>:<start time>` of the herdr socket listener, compared whole.
-  - `pane_id` (string), `terminal_id` (string), `tui` (string), and `cwd` (path), all required.
+  - `pane_id` (string), `terminal_id` (string), `harness` (string), and `cwd` (path), all required.
   - `session` (string, optional): the session id herdr reported for the pane.
   - `unrestored` (instant, optional): when the `seat_name_unrestored` report of the current episode was made; absent when the name is listed.
 - `captains` (map of captain name to record; `fleet_monitor.py`): the key is a policy captain name.
@@ -412,7 +412,7 @@ A key is absent until its owner first writes it, except `meta`, which is require
   - An `ok` reading also holds `type` (`used_percent`, `used_amount`, or `balance_amount`), `used` (number, at least 0; a percent of the window for `used_percent`, 0 to 1000, else an amount), `start` and `resets` (instants), `drift` (`mismatch`, `moved`, or `none`), and `early_reset` (boolean), and, when the meter printed them, `free_resets` (integer, at least 0), `applicable` (boolean), and `free_expires` (instant).
   - An `unreadable` reading holds `error` (`command_failed`, `command_timeout`, or `invalid_output`).
 - `notional` (map of pool name to record; `fleet_monitor_policy.py`).
-  - `seats` (map of seat name to record): `tui`, `model`, and `effort` (strings, as declared), `backend` (string, optional), `started_at` (instant), and `used` (number; the reading's `used` at the gate).
+  - `seats` (map of seat name to record): `harness`, `model`, and `effort` (strings, as declared), `backend` (string, optional), `started_at` (instant), and `used` (number; the reading's `used` at the gate).
   - `burn_check` (record, optional): `started_at` (instant) and `used` (number; usage at its start).
   - `burn` (list of record): `model` (string), `effort` (string, optional), and `points_per_hour` (list of number, at least 0; the last ten, oldest first).
 - `send_exceptions` (map of id to record; `event_log.py`): `target` (string), `wrapper_error` (string, one line), `result` (`delivered`, `not_delivered`, or `unknown`), `at` (instant), and an optional later `final` (record of `result` and `at`).
@@ -510,7 +510,7 @@ The result holds `key`, `level`, `outcome`, `shown`; exit 0 shown, 1 not shown (
 
 Traces To: R-MON-025
 
-`fleet-monitor-policy notional-gate SEAT --tui T --model M --effort E [--pool P] [--backend B]` (synonyms `--reasoning-effort` for `--effort` and `--budget-pool` for `--pool`) is the one authority that opens a notional seat; the captain declares the facts at gate time and opens the seat with exactly them; the gate runs at each wake, and a later denying reading stops a running notional seat.
+`fleet-monitor-policy notional-gate SEAT --harness H --model M --effort E [--pool P] [--backend B]` (synonyms `--reasoning-effort` for `--effort` and `--budget-pool` for `--pool`) is the one authority that opens a notional seat; the captain declares the facts at gate time and opens the seat with exactly them; the gate runs at each wake, and a later denying reading stops a running notional seat.
 Rules in order, the first decision ends it:
 
 1. A seat on a readable `local` registry entry is local and allowed only when the backend has room in the fleet's allocation.
@@ -524,7 +524,7 @@ Rules in order, the first decision ends it:
 8. Burn check: running seats are board tasks `in_progress` or `in_review` tagged `notional` and `budget:<pool>` (a `blocked` task is not counted; its stored seat record is kept; a task with no `budget:<pool>` tag on a non-local or unknown seat counts on every pool; malformed tags count the same; a notional task with no assignee or no local entry counts as non-local); with none running one is allowed.
    When the gate allows a cloud seat it stores it in the pool's `seats` map with the declared facts and the reading, and starts a `burn_check` at the earliest `started_at` of the running tasks' records (reset when none run); after `burn_check_minutes` the burn is the rise in usage since the check's start divided by seats that ran (a zero rise counts as one meter step); another seat is allowed only when `used + burn * (seats running + 1)` stays below the line.
    A running task with no stored seat record means the check has not passed and no further seat is allowed until it ends.
-A seat name, `--tui`, `--model`, or `--effort` that is not one word of printable characters is a usage error (exit 2).
+A seat name, `--harness`, `--model`, or `--effort` that is not one word of printable characters is a usage error (exit 2).
 Output includes the decision, reason, and `cost_hint`; a denial for lack of a grant carries `grant_command`, and the captain sends the role holder the seat, pool, reason, and command (never a decision card) - the holder decides, routing money decisions to the operator, and with no holder the operator rung applies.
 `meter_reader.py` (`meter-read POOL`) runs the pool's `meter.command` as argv without a shell within `meter.timeout_seconds` (killing its processes), which prints YAML `used_percent` (0 to 1000), `window_start`, `resets_at` (later); it stores the reading in the `readings` map only when the gate decides or the value differs from `latest` (and first of each local day) and writes a `meter` event.
 Exit 0 ok, 14 unreadable (non-zero exit, timeout, invalid YAML, a missing key, or an out-of-range value; a `latest_ok` older than `meter.max_age_seconds` (default 1800) is stale and unreadable, as is a pool with no reading), 2 for a bad fleet or pool, 16 for a bad policy; `read_at` comes from the clock before the line is written.

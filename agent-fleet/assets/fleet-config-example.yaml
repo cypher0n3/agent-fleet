@@ -5,7 +5,7 @@ root: agents
 layout:
   agents_file: '{root}/{name}/AGENTS.md'
   inbox: '{root}/{name}/_inbox/'
-tuis:
+harnesses:
   claude:
     command: claude
     launch:
@@ -37,7 +37,7 @@ tuis:
 agents:
   alpha:
     purpose: Captain of the demo fleet.
-    tui: claude
+    harness: claude
     role: captain
     lifetime: persistent
     specializations: [planning, review]
@@ -45,7 +45,7 @@ agents:
     args: [--verbose]
   worker:
     purpose: Builds one unit at a time.
-    tui: claude
+    harness: claude
     captain: alpha
     lane: build
 roles:

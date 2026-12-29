@@ -20,7 +20,7 @@ Rules that tie fields together are checked by the tool, not here:
   declares pools, and a budget-only policy that turns on `hygiene` or `seat_watch` is refused.
 - Operator-only budget keys are refused from inside a herdr pane; `liveness.watchdog_seconds` is marked
   `x-restart-only`.
-- `title_max` and `body_max` are characters; `meter.timeout_seconds` defaults per the members' TUI definitions, else 10.
+- `title_max` and `body_max` are characters; `meter.timeout_seconds` defaults per the members' harness definitions, else 10.
 """
 
 from __future__ import annotations
@@ -170,7 +170,7 @@ class Meter(Record):
 
 class Member(Record):
     name_pattern: Text | None = None
-    tui: Text | None = None
+    harness: Text | None = None
 
 
 class AllowedModel(Record):

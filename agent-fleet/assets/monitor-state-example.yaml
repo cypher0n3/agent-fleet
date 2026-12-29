@@ -22,7 +22,7 @@ seats:
     output_hash: 0123abcd
     since: '2026-12-29T08:30:00-05:00'
     pane: w1:p6
-    tui: claude
+    harness: claude
     session:
       state: known
       id: abc-123
@@ -34,7 +34,7 @@ seat_anchor:
     server_instance: '4242:1766999999'
     pane_id: w1:p6
     terminal_id: t1
-    tui: claude
+    harness: claude
     cwd: /work/demo
 captains:
   alpha:
@@ -147,7 +147,7 @@ notional:
   claude:
     seats:
       worker-one:
-        tui: claude
+        harness: claude
         model: sonnet
         effort: high
         started_at: '2026-12-29T08:30:00-05:00'

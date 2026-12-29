@@ -83,7 +83,7 @@ class Seat(Record):
     output_hash: Text | None = None
     since: Instant | None = None
     pane: Text | None = None
-    tui: Text | None = None
+    harness: Text | None = None
     session: Session | None = None
     watch: SeatWatch | None = None
 
@@ -92,7 +92,7 @@ class SeatAnchor(Record):
     server_instance: Text
     pane_id: Text
     terminal_id: Text
-    tui: Text
+    harness: Text
     cwd: AbsolutePath
     session: Text | None = None
     unrestored: Instant | None = None
@@ -276,7 +276,7 @@ class PoolReadings(Record):
 
 
 class NotionalSeat(Record):
-    tui: Text
+    harness: Text
     model: Text
     effort: Text
     backend: Text | None = None

@@ -333,7 +333,7 @@ $defs:
       name_pattern:
         minLength: 1
         type: string
-      tui:
+      harness:
         minLength: 1
         type: string
     title: Member

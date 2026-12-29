@@ -57,7 +57,7 @@ budget:
         timeout_seconds: 10
       members:
         - name_pattern: '^worker-.*'
-          tui: claude
+          harness: claude
       spills_to: api
       models: [sonnet]
       allowed_models:

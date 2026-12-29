@@ -65,7 +65,7 @@ Traces To: R-LIB-010, R-LIB-011, R-LIB-012, R-LIB-013
 
 Every tool-maintained file starts with `schema` (integer, `1`) then `kind` (a file type from the closed list below).
 A front-matter file holds them first in its front matter; an NDJSON file holds them in every record.
-`kind` names only a file format, in every file (OQ-11); a field that holds a TUI is `tui`, and a field that holds a type is `type`.
+`kind` names only a file format, in every file (OQ-11); a field that holds a harness is `harness`, and a field that holds a type is `type`.
 A format change bumps `schema`, and a tool reads exactly the versions it implements.
 Each format is defined once, as a Pydantic model in `contracts/` used only at development time (Q-CONTRACT-TOOL, R-LIB-070).
 `just gen-schemas` generates from the models one schema per file kind, `assets/<name>-schema.yaml` of the owning skill, inside the schema subset below, and the index `assets/schemas.yaml` (kind, version, path); no schema is written by hand, and the gate fails when a committed schema differs from its model.
@@ -89,7 +89,7 @@ An id or file name may hold one compact local time, `YYYYMMDDTHHMMSS` plus `+HHM
 A task `due` is a date.
 
 Addresses and identities.
-`name@fleet` is plain attribution (who sent or wrote); an identity record `{name, fleet, type, tui?}` is assignment or acting (OQ-12).
+`name@fleet` is plain attribution (who sent or wrote); an identity record `{name, fleet, type, harness?}` is assignment or acting (OQ-12).
 Strings: message `from` and `to`, event `actor`, a card's `requester`, `owner`, `answer.by`, and `recorded_by`, a work log `agent` and `by`, a saved message `from`, a budget alert `recipient`.
 Records: a task `assignee`, `claim.by`, and each `status_history.actor`, each card `history.actor`, and `interim.applied_by`.
 The operator is `operator@<fleet>`, the monitor `fleet-monitor@<fleet>`, a lane `<lane>@<fleet>`; a pane is never part of an address and has its own `pane` field.
@@ -97,7 +97,7 @@ The operator is `operator@<fleet>`, the monitor `fleet-monitor@<fleet>`, a lane 
 Reserved sender names (`operator*`, `fleet-monitor`) are a closed list, matched ignoring case; input is case-insensitive and stored addresses are lowercase.
 Agent types are the built-ins `captain`, `admiral`, `watcher`, `human`, `lane` (no definition files; OQ-TYPES) plus the file stems of the `*.md` agent definitions in the dotagents `agent_sources` folder (default beside the skills root, override `agent_types.source`; Q-TYPESRC).
 A definition counts when its front matter `name` equals its stem; `README.md` and a mismatch are skipped with a `source_ignored` note.
-An unknown type is refused, and a name or `tui` is never stored as a type.
+An unknown type is refused, and a name or `harness` is never stored as a type.
 
 Field lists.
 A specification states a format as a field list: `key` (type, required or optional, allowed values, unit, default).
@@ -404,10 +404,10 @@ Schema subset.
 Supported: annotations (`$schema`, `$id`, `$comment`, `title`, `description`, `default`, `examples`, `format`) and the `x-` extension annotations below, `$defs` and `$ref` into the same schema, `type` (one or a list; a boolean is never a number), `enum`, `const`, `properties`, `required`, `additionalProperties`, `items`, `uniqueItems`, `minLength`, `maxLength`, `pattern` (`re.search`), `minimum`, `maximum`, `oneOf`.
 Other keywords raise `SchemaError` when reached; a subschema validation never reaches (under an unused `$defs` entry or a property the instance lacks) is not inspected.
 A float with no fraction counts as an integer for `type`, and `additionalProperties` is a boolean or a schema.
-A string outside its `enum` goes through the value steps of input repair (punctuation, case, separator, and the `x-aliases` domain dictionary) before the file is refused, and a repaired file is written back at the next save.
+A string outside its `enum` goes through the value steps of input repair (punctuation, case, separator, and alias) before the file is refused, and a repaired file is written back at the next save.
 Conventions: a schema describes the whole file with `schema` and `kind` as required constants; `$ref: "closed-lists#/<list>"` stands for an enum of that list.
 Extension annotations (resolving the `x-id-counter` mark): every keyword starting `x-` is an annotation and never raises `SchemaError`.
-`validate` asserts only `x-format` (`instant` or `address`) and ignores the rest; the tools read `x-id-counter` (a counter field that never decreases), `x-aliases` (names the alias domain of an enum, used by stored-file repair together with `default` for a missing property), and `x-restart-only` (a setting applied only at start, [Live Configuration](#live-configuration)).
+`validate` asserts only `x-format`, set to `instant` on every instant field and `address` on every address field, and ignores the rest; the tools read `x-id-counter` (a counter field that never decreases) and `x-restart-only` (a setting applied only at start, [Live Configuration](#live-configuration)).
 The model emits each through Pydantic's `json_schema_extra`.
 
 ## Locked Writes
@@ -456,7 +456,7 @@ A requested state outside the allowed set fails `transition_refused` (`subject`,
 A stored value outside `states` fails `state_unknown_value` (`subject`, `value`, `allowed`) and the file is unchanged, after the repair steps (case, alias, near-miss; OQ-05); herdr's own status string is the one outside value read as `unknown`.
 
 Seat state (`seat_state.SEAT_STATE`).
-`seat_state.normalize(herdr_row, tui, overrides)` is the only reader of a herdr status.
+`seat_state.normalize(herdr_row, harness, overrides)` is the only reader of a herdr status.
 States: `working`, `ready`, `blocked` (with `blocked_cause`), `unknown` (with `unknown_cause`); every pair of states is allowed on `read` and none is final or waits; the cause exists exactly in those two states.
 Mapping, in order:
 
@@ -467,7 +467,7 @@ Mapping, in order:
 5. A missing state field is `unknown` (`missing_field`).
 6. Any other string is `unknown` (`unclassified`) and the raw string stays in `herdr_status`.
 7. A pane with no agent listed is `unknown` (`pane_without_agent`).
-8. A `ready` seat whose screen matches the TUI's blocked pattern is `blocked` (`screen_pattern`).
+8. A `ready` seat whose screen matches the harness's blocked pattern is `blocked` (`screen_pattern`).
 9. A `ready` watcher seat with an `in_progress` task assigned to it is `blocked` (`idle_with_work`).
 The caller supplies `pane_process`, `screen`, and `in_progress_tasks` in `overrides`; a missing key skips its step (the seat watcher passes no board).
 `interactive_ready` (boolean, absent when unknown) stays a separate field.

@@ -29,7 +29,7 @@ todos:
           name: builder1
           fleet: demo
           type: coder
-          tui: codex
+          harness: codex
     assignee:
       name: builders
       fleet: demo
@@ -39,7 +39,7 @@ todos:
         name: builder1
         fleet: demo
         type: coder
-        tui: codex
+        harness: codex
       at: '2026-12-29T09:15:00-05:00'
     repos:
       - parser
