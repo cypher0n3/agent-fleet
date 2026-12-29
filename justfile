@@ -54,7 +54,15 @@ scan-private:
     #!/usr/bin/env bash
     set -euo pipefail
     cd "{{ root_dir }}"
-    mapfile -d '' files < <(git ls-files -z -co --exclude-standard)
+    # Submodules run their own scan, so their entries (folders, not files) are left out.
+    mapfile -d '' all < <(git ls-files -z -co --exclude-standard)
+    mapfile -t subs < <(git config -f .gitmodules --get-regexp '\.path$' 2>/dev/null | awk '{print $2}')
+    files=()
+    for f in "${all[@]}"; do
+      skip=0
+      for sub in "${subs[@]}"; do [ "$f" = "$sub" ] && skip=1; done
+      [ "$skip" -eq 1 ] || files+=("$f")
+    done
     # grep exits 1 for no match; anything higher is a read or pattern error and fails the scan.
     list() {
         local status=0 out
