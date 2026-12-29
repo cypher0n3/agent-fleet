@@ -4,7 +4,7 @@ set positional-arguments
 root_dir := justfile_directory()
 
 # The one gate: every check the repository requires.
-ci: lint-md scan-private
+ci: lint-md scan-private check-verbatim test
     @:
 
 # Link the shared custom markdownlint rules as .markdownlint-rules, from DOCS_AS_CODE_TOOLS or a local clone.
@@ -91,4 +91,40 @@ scan-private:
         exit 1
     else
         echo "scan-private: skipped: no pattern file at $patterns"
+    fi
+
+# Fail when a skill's SKILL.md or references/ differ from dotagents' public main, which is their source.
+# DOTAGENTS_DIR names a checkout of that main; without it, a shallow clone goes to tmp/dotagents.
+check-verbatim:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{ root_dir }}"
+    src="${DOTAGENTS_DIR:-}"
+    if [ -z "$src" ]; then
+      src=tmp/dotagents
+      rm -rf "$src"
+      git clone -q --depth 1 https://github.com/cypher0n3/dotagents.git "$src"
+    fi
+    status=0
+    for skill in agent-fleet decision-log herdr task-management work-log; do
+      for item in SKILL.md references; do
+        if [ -e "$src/skills/$skill/$item" ] || [ -e "$skill/$item" ]; then
+          diff -rq "$src/skills/$skill/$item" "$skill/$item" || status=1
+        fi
+      done
+    done
+    [ "$status" -eq 0 ] || { echo "Error: copy the files above unchanged from dotagents; change them there first." >&2; exit 1; }
+    echo "check-verbatim: all skill text matches dotagents"
+
+# Run the test suite's own gate from the tests/ submodule, which a plain clone does not fetch.
+test:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{ root_dir }}"
+    [ -f tests/justfile ] || { echo "Error: tests/ is missing; run: git submodule update --init tests" >&2; exit 1; }
+    if find tests -name 'test_*.py' -not -path '*/.git/*' | grep -q .; then
+      just --justfile tests/justfile --working-directory tests ci
+    else
+      just --justfile tests/justfile --working-directory tests scan-private
+      echo "test: tests/ holds no test files yet"
     fi

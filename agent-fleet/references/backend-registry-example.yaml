@@ -1,0 +1,45 @@
+# Backend registry example: placeholder hosts and example ruling numbers only.
+# The real registry lives in private configuration, by default ~/.config/agent-fleet/backends.yaml.
+backends:
+  - name: gpu-a
+    type: local
+    endpoint: http://gpu-server-a.example:8080
+    models:
+      - example-coder-32b
+    lanes: 4
+    status: available
+    load:
+      kind: prometheus
+      path: /metrics
+      metric: llamacpp:requests_processing
+    lane_limits:
+      - holder: alpha
+        lanes: 2
+        ruling: example-log:1
+      - holder: workstation-b.example
+        lanes: 2
+        ruling: example-log:2
+  - name: gpu-b
+    type: local
+    endpoint: http://gpu-server-b.example:11434
+    models:
+      - example-general-8b
+    lanes: 2
+    status: reserved
+    load:
+      kind: ollama_ps
+      path: /api/ps
+  - name: example-cloud
+    type: cloud
+    lanes: 6
+    status: available
+    notes: >-
+      Best for long reviews.
+      Slow in the early afternoon, so start big jobs before noon.
+    lane_limits:
+      - holder: alpha
+        lanes: 4
+        ruling: example-log:3
+      - holder: beta
+        lanes: 2
+        ruling: example-log:3

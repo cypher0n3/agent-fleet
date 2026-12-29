@@ -154,7 +154,7 @@ The rename output holds these fields.
 
 ## Setup Check
 
-Traces To: R-SETUP-001, R-SETUP-002, R-SETUP-003, R-SETUP-004, R-SETUP-005
+Traces To: R-SETUP-001, R-SETUP-002, R-SETUP-003, R-SETUP-004, R-SETUP-005, R-SETUP-006
 
 `fleet_setup_check.py [--config PATH] [--dry-run] [--all|--full]` reports local fleet setup and the safe fixes it made, in one setup session; it uses the shared reader, check report, and `cli_tolerance`, runs every check after a failure, and `--dry-run` creates nothing (each safe fix is a `would_create` note).
 A `fleets.yaml` with one entry needs no fleet name; with several, the fleet comes from `FLEET_MONITOR_FLEET`, and with none the check exits 2 naming it.
@@ -173,7 +173,7 @@ Areas in order:
 2. `agent-clis`: each agent's kind command (the kind's `command`, else its name) is on the path.
 3. `names`: a captain and, if wanted, an envoy, found by `role` (an admiral acts as captain with an item saying so; neither is `missing`); one item per policy captain compares its name with the map as in Policy Captains below; every other agent needs one role from the merged list (an unknown role is `wrong`); `relays` is `missing` while the key is absent.
 4. `config`: which configuration files exist and which is used; `wrong` when the file sits in the work root itself or under `agent_files/` (nothing reads it there), fails its schema or names another fleet, the work root tracks both files, both a tracked and per-user file exist (the tracked one is ignored with a note), or an agent name or `lane` is unsafe (such entries are left out of other areas); `missing` when none exists, with the step per-user (recommended) or tracked.
-5. `work-root`: `agents/` and `agents/_data/` exist.
+5. `work-root`: `agents/` and `agents/_data/` exist, and `agents/.gitignore` holds every entry of the standard template `agent-fleet/assets/gitignore`: `*.lock` and `*.lock.break` (the lock files of [Locked Writes](agent-fleet-lib.md#locked-writes)), `_inbox/`, and `tmp/`; a missing file or entry is added as a safe fix with a `created` note (`would_create` on a dry run), and existing lines stay unchanged.
 6. `agent-homes`: each agent has its folder; `wrong` when a `lane` key mismatches its folder, a folder or lane folder has no entry, a lane equals an agent name, or a lane's peers name different captains or roles.
 7. `inboxes`: known agents' homes and inboxes are completed through the shared helper before the home checks (each created path reported once; unknown names get none; layout rediscovered; dry runs keep the findings and print `would_create`).
 8. `task-board`: `agents/_data/todos.yaml` exists and parses (`info` for a standalone captain).

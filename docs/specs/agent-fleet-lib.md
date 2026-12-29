@@ -10,12 +10,16 @@ Each section starts with `Traces To:`, which cites requirement ids from the [req
 
 ## Repository and Loading
 
-Traces To: R-LIB-001, R-LIB-002, R-LIB-003, R-LIB-004, R-LIB-068
+Traces To: R-LIB-001, R-LIB-002, R-LIB-003, R-LIB-004, R-LIB-068, R-LIB-069
 
 - The repository holds six skill folders at its top level, each with a `SKILL.md`, `scripts/`, `references/`, and `assets/`, plus `docs/` and `tests/`.
 - `tests/` is a git submodule holding the whole test suite in its own repository: `just ci` requires it and refuses to run without it, CI checks it out, and a plain clone, a pull, or the host skills collection's install neither fetches nor installs it.
   Skill, script, command, and switch names are fixed, because instructions and service units call them.
   There is no compiled part and no build step.
+- The `SKILL.md` and `references/` files of `agent-fleet`, `decision-log`, `herdr`, `task-management`, and `work-log` are verbatim copies of the same files on dotagents' main branch (Q-VERBATIM).
+  A text change lands in dotagents first and is then copied here unchanged, including when the rebuilt tools need different text.
+  `just check-verbatim`, part of `just ci`, compares them with a dotagents checkout named by `DOTAGENTS_DIR`, or with a fresh shallow clone, and fails on any difference.
+  `agent-fleet-lib` has no dotagents copy, so its text lives here.
 - One git source entry in the host skills collection installs all six skills side by side.
   The repository holds no installer and no host-specific configuration.
 - Installing all skills together is the supported setup; a split install works through the two-root lookup below (Q-LOAD, Q-LOAD-2).
