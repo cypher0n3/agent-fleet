@@ -26,25 +26,71 @@ Both tools derive the fleet from `FLEET_MONITOR_FLEET` and take no fleet switch;
 Validation runs at write time, at daemon start (an invalid policy fails fast, visible in systemd), and at hot reload ([Hot Reload](#hot-reload)).
 A reload that changes a captain's `work_area` or `name` resets that captain's state.
 Layout: policy at `~/.config/agent-fleet/fleets/<fleet>/policy.yaml` (with seeded `policy-schema.yaml`); state `state.yaml` and logs in `~/.local/state/fleet-monitor/<fleet>/`; systemd template unit `fleet-monitor@<fleet>.service` (`Type=notify`, `WatchdogSec` from `liveness.watchdog_seconds`, `After=herdr.service`, `Restart=on-failure`, `RestartPreventExitStatus=11 16`) started by hand, never by setup; it is the fleet's only unit (see [Features](#features)).
-Policy keys (the schema `policy-schema.yaml` is the one definition; defaults in parentheses):
-- Top: `tick_seconds`, `send`, `subagents`, `captains[]` (`name`, `work_area` required; `inbox`, `workspace_id`, `worker_workspace_id`, `workspace_label`, `quartermaster`, `quartermaster_inbox`, `admiral`, `admiral_inbox`), `admiral`, `quartermaster`, `work`, `gates`, `stall`, `hang_watch`, `prompting`, `no_idle`, `evergreen`, `schedule`, `backups`, `log`, `notify`, `prompt`, `backends`, `budget`, `features`, `liveness`, `watchdog_startup_grace_seconds` (integer, at least 0, default two ticks).
-- `liveness`: `watchdog_seconds`; the old `watchdog_startup_grace_seconds` is an old-format key that `agent-fleet-migrate` drops.
-- `work`: `todos`, `statuses` (`pending`, `in_progress`), `assignee_types` (`agent`); `work.todos` resolves against the captain's `work_area`.
-- `subagents.waiting_seconds` (7200): how long a waiting subagent counts ([Counting and Wake Section](fleet-budget.md#counting-and-wake-section)); `send.profile_drift_seconds` (300).
-- `gates.min_other_agents_working` (integer, at least 0, default 1; 0 turns it off), `stall.seconds` (1800), `hang_watch.min_minutes_between_wakes`, `hang_watch.miss_ticks` (3).
-- `prompting`: `cooldown_seconds`, `max_prompts_per_hour`, `duty_seconds` (14400, at least 60), `check_in_delay_bound_seconds` (the cadence, at least 60), `stuck_input_ticks` (5, at least 1), `wake_file_ttl_seconds` (86400, at least 1), `wake_file_retention_days` (7, at least 1).
-- `no_idle`: `outcome_window_minutes` (10, at least 1), `missing_captain_refire_hours` (integer at least 1, default 4); `evergreen.min_units` (3); `backups.keep` (10); `log.max_entries`.
-- `schedule`: `duties[]` (`name`, `result_file`, `max_age_minutes` required; exactly one of `every_minutes` or `at`; `max_age_minutes` and `every_minutes` are integers of at least 1, a list of local `HH:MM`; no other key) and `quiet_hours`.
-- `admiral`: `name`, `inbox`, `operator_inbox`, `urgent_push` required; optional `work_area`, `workspace_id`, `worker_workspace_id`, `workspace_label`, `hygiene`, `event_log`.
-- `quartermaster`: `name`, `operator_inbox` required; `urgent_push`, `hygiene` (`branch_cap`, `worktree_cap`, each at least 1, default 20), `event_log.max_entries` (2000).
-- `urgent_push` (admiral or quartermaster) is a string the daemon splits as `shlex` does and runs without a shell, for a real emergency; absent means no push.
-- `notify`: `desktop` (`auto`), `urgency`, `hung_excerpt` (true), `quiet_hours`, `notes`.
-- `prompt.*` text overrides (`header`, `verify_pointer` for every wake, `evidence_pointer` for a wake with evidence, `backend_pointer` for a wake with the Backends section, `review_pointer` for the backlog review, `duties_pointer` for `routine_duties`, `duty:<name>`, and `duty_flagged` wakes, `no_idle_violation`) replace pointer lines, a set `header` adds a line above `WAKE: <reasons>`, overrides count toward message length, and an empty value means the built-in text.
-  A policy that already sets a `prompt.*` key keeps its old text until the key is cleared with `fleet-monitor-policy set prompt.<key> ''`, and the skill's upgrade note says so.
-  The built-in texts live in the daemon, and every wake keeps at least one pointer to the captain's "Handling a WAKE".
-- Operator-only budget keys (refused from inside a pane): `budget.small_adjustment_max_percent` and every `budget.pools[]` entry's whole entry, `name`, `money`, `meter`, `allowance`, and `fleet_override`; `budget.over_pace_percent`, `budget.behind_pace_percent`, and `budget.quiet_hours` are not operator-only.
-Removed keys (`prompting.backlog_review_seconds`, `prompting.review_seconds`, `gates.running_review_max_agents`, `quartermaster_captain`, `seats.local`, a `budget` under `admiral` or `quartermaster`) make a policy an old format; a policy holding the first three loads and `check` and the daemon's log name them as ignored.
+The policy keys, their types, and their defaults are in [Policy Format](#policy-format).
 Every captain in the list gets the full wake evaluation against its own board, state, cooldown, and rate limit; its long wakes go to its own `inbox`.
+
+## Policy Format
+
+Traces To: R-MON-002, R-MON-023, R-MON-027, R-MON-030
+
+`policy.yaml` has kind `agent-fleet-policy`.
+The format is defined once by its model in `contracts/`, generated to the schema `policy-schema.yaml` that the policy tool seeds beside the policy ([File Envelope](agent-fleet-lib.md#file-envelope)); the lists below state that model in the field-list notation of the same section.
+Every record is closed, so a key not listed here is refused (a removed key is an old format, below), and each default applies only when the key is absent.
+Three forms recur.
+
+- argv: a list of strings, each non-empty, with the executable first; the daemon runs it without a shell and never splits a string.
+- quiet window: the record `start` and `end`, both required `clock` values; the window holds each time from `start` up to but not including `end`, passes midnight when `start` is later than `end`, and holds no time when they are equal.
+- inbox: a `path` of a directory.
+
+A fleet policy requires `tick_seconds`, `captains`, `work`, `gates`, `stall`, `prompting`, `evergreen`, `log`, and `hang_watch`; a budget-only policy ([Pools in Policy](fleet-budget.md#pools-in-policy)) takes each of them from its default.
+Every other top-level key is optional.
+
+- `tick_seconds` (integer, at least 10, default 600; seconds): the time between ticks.
+- `send.profile_drift_seconds` (integer, at least 1, default 300; seconds).
+- `subagents.waiting_seconds` (integer, at least 0, default 7200; seconds): how long a waiting subagent counts ([Counting and Wake Section](fleet-budget.md#counting-and-wake-section)).
+- `captains` (list of captain, may be empty); a captain holds these keys.
+  - `name` (name, required).
+  - `work_area` (path, required): the captain's project work root.
+  - `inbox` (inbox, optional): where its long wakes go, default the work area's configured `layout.inbox` for the captain.
+  - `workspace_id` (string, optional): the herdr workspace of the captain, used only when `workspace_label` is absent.
+  - `workspace_label` (string, optional): the herdr workspace label, compared ignoring case and resolved to an id each tick.
+  - `worker_workspace_id` (string, optional): the herdr workspace of its workers.
+  - `quartermaster` (name, optional) and `quartermaster_inbox` (inbox, optional): set together or both absent.
+  - `admiral` (name, optional) and `admiral_inbox` (inbox, optional): set together or both absent.
+- `admiral` (record, optional): `name` (name), `inbox` (inbox), and `operator_inbox` (inbox) are required; `urgent_push` (argv, optional; absent or an empty list means no push, and the daemon runs it, for a real emergency, with the alert text as its last argument); `work_area` (path), `workspace_id` (string), `worker_workspace_id` (string), and `workspace_label` (string), all optional, with the first three set together for an acting captain; `hygiene`; `event_log`.
+- `quartermaster` (record, optional): `name` (name), `inbox` (inbox), and `operator_inbox` (inbox) are required; `urgent_push` (argv, optional; as for the admiral); `hygiene`; `event_log`.
+- `hygiene` (record, optional, under the admiral or quartermaster): `branch_cap` and `worktree_cap` (integers, at least 1, default 20; a count of branches or of worktrees per repository).
+- `event_log` (record, optional, under the admiral or quartermaster): `max_entries` (integer, at least 100, default 2000).
+- `work` (record): `todos` (string, optional; a path relative to the captain's `work_area`, default the configured todo file), `statuses` (list of string, default `pending` and `in_progress`), `assignee_types` (list of agent type, default `agent`).
+- `gates.min_other_agents_working` (integer, at least 0, default 1; 0 turns it off).
+- `stall` (record): `seconds` (integer, at least 60, default 1800; seconds of unchanged output tail), `hash_lines` (integer, at least 1, default 20; tail lines hashed), `evidence_lines` (integer, at least 1, default 12; tail lines a stall wake carries).
+- `hang_watch` (record): `file` (string, default `hang_watch.yaml`; a file name inside the policy's folder), `min_minutes_between_wakes` (integer, at least 1, default 30; minutes), `miss_ticks` (integer, at least 1, default 3).
+- `prompting` (record): `cooldown_seconds` (integer, at least 0, default 300), `max_prompts_per_hour` (integer, at least 1, default 6), `duty_seconds` (integer, at least 60, default 14400), `check_in_delay_bound_seconds` (integer, at least 60, default the effective `duty_seconds`), `stuck_input_ticks` (integer, at least 1, default 5), `wake_file_ttl_seconds` (integer, at least 1, default 86400), `wake_file_retention_days` (integer, at least 1, default 7); all in seconds except the ticks and days.
+- `no_idle` (record, optional): `outcome_window_minutes` (integer, at least 1, default 10; minutes) and `missing_captain_refire_hours` (integer, at least 1, default 4; hours).
+- `evergreen.min_units` (integer, at least 0, default 3): the unstarted pool tasks the board keeps.
+- `schedule` (record, optional): `duties` (list of duty) and `quiet_hours` (quiet window, optional; the admiral's status notes send only problems inside it).
+  A duty holds `name` (name, unique among duties), `result_file` (string; absolute, or relative to `$XDG_STATE_HOME/quartermaster`), `max_age_minutes` (integer, at least 1; minutes), and exactly one of `every_minutes` (integer, at least 1; minutes) or `at` (non-empty list of `clock` values, local time); no other key.
+- `backups.keep` (integer, at least 1, default 10).
+- `log.max_entries` (integer, at least 100, default 2000): the wake log's rotation size.
+- `backends` (record, optional): `registry` (string; an absolute or `~`-relative path, default `$XDG_CONFIG_HOME/agent-fleet/backends.yaml`), `holders` (list of string, default the fleet name), `timeout_seconds` (integer, at least 1, default 3; seconds); the suspect-check keys are `backend_check.every_seconds` (integer, at least 60, default 900) and `backend_check.limit_seconds` (integer, at least 1, default 60), both seconds, with `backend_check` a top-level record.
+- `budget` (record, optional): the keys and types are in [Pools in Policy](fleet-budget.md#pools-in-policy).
+- `features` (record, optional): [Features](#features).
+- `liveness` (record, optional): [Liveness](#liveness).
+- `notify` (record, optional): `desktop` (`auto`, `on`, or `off`; default `auto`), `urgency` (`low`, `normal`, or `critical`; absent means the notifier's own), `hung_excerpt` (boolean, default true), `quiet_hours` (quiet window; absent means none), and `notes`; the effects are in [Liveness](#liveness).
+- `notify.notes` (record, optional; every key optional; an unknown key or an out-of-range value is refused; who may send and the two level names are fixed):
+  - `title_max` (integer, 1 to 200, default 60; characters) and `body_max` (integer, 1 to 400, default 300; characters).
+  - `urgent` (record): `per_sender_seconds` (integer, at least 0, default 900; seconds, 0 turns the limit off) and `quiet_hours` (`send` or `hold`, default `send`).
+  - `fyi` (record): `per_fleet_seconds` (integer, at least 0, default 3600; seconds, 0 turns the limit off) and `quiet_hours` (`hold`, `send`, or `drop`, default `hold`).
+- `prompt` (record, optional): text overrides, each a string (multi-line allowed) whose absence or empty value means the built-in text.
+  The fixed keys are `header` (adds a line above `WAKE: <reasons>`), `verify_pointer` (every wake), `evidence_pointer` (a wake with evidence), `backend_pointer` (a wake with the Backends section), `review_pointer` (the backlog review), `duties_pointer` (the `routine_duties` and `duty_flagged` wakes, and a duty wake with no `duty:<name>` key), and `no_idle_violation` (the violation body); each replaces a pointer line.
+  A dynamic key `duty:<name>`, with `<name>` a `schedule.duties[].name`, replaces the pointer line of that duty's wake; a key for a name that is not a configured duty is refused.
+  Overrides count toward message length, and the built-in texts live in the daemon, with every wake keeping at least one pointer to the captain's "Handling a WAKE".
+  A policy that already sets a `prompt.*` key keeps its old text until the key is cleared with `fleet-monitor-policy set prompt.<key> ''`, and the skill's upgrade note says so.
+
+`work.todos` resolves against the captain's `work_area`.
+`liveness.watchdog_seconds` is restart-only ([Hot Reload](#hot-reload)).
+Operator-only budget keys (refused from inside a pane): `budget.small_adjustment_max_percent` and every `budget.pools[]` entry's whole entry, `name`, `money`, `meter`, `allowance`, and `fleet_override`; `budget.over_pace_percent`, `budget.behind_pace_percent`, and `budget.quiet_hours` are not operator-only.
+Removed keys (`prompting.backlog_review_seconds`, `prompting.review_seconds`, `gates.running_review_max_agents`, `quartermaster_captain`, `seats.local`, `watchdog_startup_grace_seconds`, a `budget` under `admiral` or `quartermaster`) make a policy an old format, and `agent-fleet-migrate` drops them; a policy holding only the first three loads, and `check` and the daemon's log name them as ignored.
 
 ## Hot Reload
 
@@ -62,7 +108,12 @@ Traces To: R-MON-003, R-MON-004, R-MON-029
 The hang watch is part of the daemon.
 It tracks agents by name, keyed with the pane id: when a name vanishes but a tracked pane persists under a new name the state carries over; when both are gone it is dropped.
 When a tracked pane is still in herdr's pane listing but the agent list shows no agent for it (detection lost), the pane-id fallback keeps the saved agent while the pane's foreground process group is not its shell (`herdr pane process-info`; unreadable keeps the fallback); an agent shown outside the captain's scope is not a fallback and is dropped.
-The list `hang_watch.yaml` (kind `agent-fleet-hang-watch`, in the fleet's config folder, written only by `fleet-monitor-policy watch add CAPTAIN ENTRY`, `watch remove CAPTAIN ENTRY`, and `watch show`) maps a captain to records holding exactly one of `name` (lowercase herdr name) or `pane` (`pane:<id>` on the command line) for a seat herdr cannot name.
+The list `hang_watch.yaml` (kind `agent-fleet-hang-watch`, in the fleet's config folder, written only by `fleet-monitor-policy watch add CAPTAIN ENTRY`, `watch remove CAPTAIN ENTRY`, and `watch show`) has the standard envelope, `schema` then `kind`, and one more key.
+
+- `captains` (map of name to list of record, required, empty when nothing is watched): the key is a policy captain name, unique ignoring case; a captain with no record is absent from the map.
+- A record is closed and holds exactly one of `name` (a name, the lowercase herdr name) or `pane` (string, a herdr pane id of `[A-Za-z0-9_-]+` parts joined by `:`, such as `w1:p6`; the command line gives it as `pane:<id>`) for a seat herdr cannot name.
+- The records of one captain are unique: names compare ignoring case, and pane ids compare exactly.
+
 The writer takes the shared lock, writes a temporary file and renames it, and copies the old file to `hang_watch.yaml.bak-<timestamp>-<tag>` keeping `backups.keep`.
 The list holds only name-to-captain mappings, never status, panes for named seats, or counts (the miss count lives in the seat record); a `pane` record is looked up by pane id (miss counter keyed `pane:<id>@<fleet>`) and replaced by a `name` record when the pane later has a name.
 Beside the list the daemon watches every non-captain seat in the captain's `worker_workspace_id`.
@@ -151,7 +202,7 @@ A wake log entry also holds these.
 The skip codes are `captain_not_wakeable`, `input_not_empty`, `input_unverified`, `compacting`, `board_unreadable`, `no_reason`, `role_missing`, `cooldown`, `rate_limit`, `captain_missing`, `captain_missing_backoff`, `send_missing_backoff`, `send_refused`, `send_ambiguous`, `herdr_unreachable`, `no_idle_miss_written`, `no_idle_operator_card_open`, `no_idle_admiral_pinged`, `no_idle_cleared`, and `stopping`; readers match on `code`, never wording.
 A tick ends in exactly one result: `captain_missing`, `captain_missing_backoff`, `send_backoff`, `board_unreadable`, `skipped`, `delivered`, `not_delivered`, or `error`.
 Over `log.max_entries` the log renames to `wake_log.1.yaml`; an unparsable log is renamed `wake_log.bad-<local compact time>.yaml` and a new file starts with an `error` entry naming it.
-The captain's wake record in the state holds `state`, `backoff` (`lookup`, `send` each with `delay_seconds`, `until`), `pacing` (`last_wake_at`, `wakes`), `hold.reasons`, and `dispatch` (`last_work_pending_at`, `running_at_last_work_pending`; both null until a work-pending wake is delivered, so never woken is told apart from last wake not work-pending by the time field); backoff doubling is capped by one tick, one hour, and the outcome window.
+The captain's wake record in the state holds `state`, `backoff` (`lookup`, `send` each with `delay_seconds`, `until`), `pacing` (`last_wake_at`, `wakes`), `hold.reasons`, and `dispatch` (`last_work_pending_at`, `running_at_last_work_pending`; both absent until a work-pending wake is delivered, so never woken is told apart from last wake not work-pending by the time field); backoff doubling is capped by one tick, one hour, and the outcome window.
 Restart: the daemon loads `state.yaml` and drops agents herdr no longer lists; cooldown, rate-limit, and cadence clocks are timestamps and survive restarts.
 The relaunch commands update the seat record under the state file's lock, and the daemon reads the file again on each tick.
 
@@ -291,14 +342,81 @@ Traces To: R-MON-021, R-MON-022
 
 `state.yaml` (kind `agent-fleet-monitor-state`, one per fleet) (OQ-17b: keys seats, wakes, grants, backends, and the routine-duties stamp) lists every key in its schema and is checked on load and before every write; each top-level key has one owning module that writes it under the file's lock; a key its owner never reads is removed; there are explicit states and no flag that only makes sense with another.
 
-- `meta` (`created`, `updated`), `heartbeat` (`at`, `next_tick_due`), `daemon` (`state`, `backoff_seconds`, `since`), `run` (`id`, `started_at`, `clean_stop`), `features` (`<name>.last_start_at`): `fleet_monitor.py`.
-- `seats`: `name@fleet` to a record of `state`, `blocked_cause`, `unknown_cause`, `herdr_status` (raw, only if unknown to the list), `output_hash`, `since`, `pane`, `tui`, `session` (`state`, `id`, and `since` with `pending` only; values and rules in [Seat Session](fleet-config.md#seat-session)), and `watch` (`state`, `misses`): owned by `seat_watch.py`, with the stall hash fields and `watch` written by the daemon.
-  The `session` record is the only stored record of an agent's session, owned by `fleet_agents.py`, which may create a seat record of only `state: unknown` and `session`.
-- `seat_anchor` (`server_instance`, `pane_id`, `terminal_id`, `tui`, `cwd`, `session`, optional `unrestored`), `captains` (`state`, `backoff`, `pacing`, `hold`, `dispatch`, `routine_duties`, `cadence.hang_at`, `duty_wakes`, `stuck`), `episodes`, and the monitor's `degraded` conditions: `fleet_monitor.py`.
-- `checks` and `wakes` (uncertain wakes: `actor`, `role`, `reasons`, `form`, `file`, `first_attempt_at`, `state`, `outcome`): the daemon, except that `event_log.py` owns a check's `state`, `outcome`, `flagged`, `reset_outcome` and a wake's `state` and `outcome` because `ack` writes them.
-- `degraded` (`<component>.<condition>` to `component`, `condition`, `since`, `subject`, `detail`): the daemon for `fleet-monitor`, `seat_watch.py` for `seat-watch`, `fleet_notify.py` for `notifier`, and `herdr_send.py` for `send`, which holds `profile_drift` only.
-- `notifications`, `notes` (`last_shown`, `held`, `recent`): `fleet_notify.py`; `readings` (per pool `latest`, `latest_ok`, `latest_live`, `latest_settled`, `last_no_drift`, `day_start`, `recent`; a reading holds `read_at`, `result`, `dry_run`, and for ok `type`, `used`, `start`, `resets`, `drift`, `early_reset`, the free-reset values; unreadable holds `error` from `command_failed`, `command_timeout`, `invalid_output`): `meter_reader.py`.
-  `notional` (per pool `seats`, `burn_check`, `burn`, the last ten points per hour by model and effort): `fleet_monitor_policy.py`; `send_exceptions`: `event_log.py`; `grants` (`status`, `started_at`, `baseline`): `fleet_backends.py`.
+Every record below is closed.
+A reason reference is the record `code` (string, a reason or alarm code) and optional `subject` (string).
+A key is absent until its owner first writes it, except `meta`, which is required.
+
+- `meta` (record, required; `fleet_monitor.py`): `created` (instant) and `updated` (instant, rewritten on each write).
+- `heartbeat` (record; `fleet_monitor.py`): `at` (instant) and `next_tick_due` (instant), both required.
+- `daemon` (record; `fleet_monitor.py`): `state` (`starting`, `running`, `backing_off`, or `stopped`; required), `since` (instant, when `state` last changed; required), and `backoff_seconds` (integer, at least 1, seconds; present only in `backing_off`).
+- `run` (record; `fleet_monitor.py`): `id` (string, the compact local time of `started_at`, with `-2`, `-3` on a clash), `started_at` (instant), and `clean_stop` (boolean, only ever `true`; absent until an orderly stop).
+- `features` (map of feature name to record; `fleet_monitor.py`): the name is `budget_watch`, `budget_check_in`, `hygiene`, or `seat_watch`, and the record holds `last_start_at` (instant).
+- `seats` (map of address to record; `seat_watch.py`, with the stall hash fields and `watch` written by the daemon): the key is `name@fleet`.
+  - `state` (required): `working`, `ready`, `blocked`, or `unknown` of the seat state machine ([Shared Library](agent-fleet-lib.md#state-machines)).
+  - `blocked_cause` (optional): `dialog`, `screen_pattern`, or `idle_with_work`, stored in `blocked`.
+  - `unknown_cause` (optional): `unclassified`, `missing_field`, or `pane_without_agent`, stored in `unknown`; absent in the record `fleet_agents.py` creates.
+  - `herdr_status` (string, optional): herdr's raw status string, stored only when it is none of `working`, `idle`, `done`, `blocked`, or `unknown`.
+  - `output_hash` (string, optional): the hex SHA-256 of the output tail after the kind's `stall_ignore` patterns, written by the daemon.
+  - `since` (instant, optional): when `output_hash` took its current value, written by the daemon.
+  - `pane` (string, optional): the pane id; `tui` (string, optional).
+  - `session` (record, optional; `state`, `id`, and `since` with `pending` only; values and rules in [Seat Session](fleet-config.md#seat-session)): the only stored record of an agent's session, owned by `fleet_agents.py`, which may create a seat record of only `state: unknown` and `session`.
+  - `watch` (record, optional; the daemon): `state` (`watched`, `missing`, `dropped`, `released`, or `forgotten`) and `misses` (integer, at least 0; consecutive misses).
+- `seat_anchor` (map of seat name to record; `fleet_monitor.py`): the key is the herdr name, lowercase.
+  - `server_instance` (string): `<pid>:<start time>` of the herdr socket listener, compared whole.
+  - `pane_id` (string), `terminal_id` (string), `tui` (string), and `cwd` (path), all required.
+  - `session` (string, optional): the session id herdr reported for the pane.
+  - `unrestored` (instant, optional): when the `seat_name_unrestored` report of the current episode was made; absent when the name is listed.
+- `captains` (map of captain name to record; `fleet_monitor.py`): the key is a policy captain name.
+  - `state` (required): `found` or `missing`, the result of the latest lookup.
+  - `backoff` (record, optional): `lookup` and `send`, each optional and each a record of `delay_seconds` (integer, at least 1, seconds) and `until` (instant); a part is absent when it holds no backoff.
+  - `pacing` (record, optional): `last_wake_at` (instant, the last delivered wake) and `wakes` (list of instant; delivered wakes of the last hour, oldest first).
+  - `hold` (record, optional): `reasons` (list of string; reason codes held, such as `work_pending`).
+  - `dispatch` (record, optional): `last_work_pending_at` (instant) and `running_at_last_work_pending` (integer, at least 0); both are absent until a work-pending wake is delivered.
+  - `routine_duties` (record, optional): `first_seen_at` (instant; when the daemon first found the captain, the due time while `last_wake_at` is absent) and `last_wake_at` (instant).
+  - `cadence` (record, optional): `hang_at` (instant; the last delivered hang wake).
+  - `duty_wakes` (map of duty name to record, optional): `last_wake_at` (instant).
+  - `stuck` (record, optional): `state` (`clear`, `counting`, or `card_open`; required), `draft_hash` (string, the hex SHA-256 of the visible screen lines), `ticks` (integer, at least 1; ticks the draft has been unchanged), and `card_key` (string; only in `card_open`); `draft_hash` and `ticks` are absent in `clear`.
+- `episodes` (map of group to map of captain name to record; `fleet_monitor.py`): the group is `hung_pane`, `missing_captain`, or `board_unparsable`.
+  - `state` (required): `missing`, `found_closing`, or `closed`.
+  - `since` (instant, required).
+  - `last_card_at` (instant, optional).
+  - `cards` (list of string, required): the card keys opened.
+  - `end_condition` (`lookup` or `delivery`, required).
+- `degraded` (map to record; `fleet_monitor.py` for `fleet-monitor`, `seat_watch.py` for `seat-watch`, `fleet_notify.py` for `notifier`, and `herdr_send.py` for `send`, which holds `profile_drift` only): the key is `<component>.<condition>`, with `.<subject>` added when the record has a `subject`.
+  - `component` (`fleet-monitor`, `seat-watch`, `notifier`, or `send`) and `condition` (a condition listed below), both required.
+  - `since` (instant, required).
+  - `subject` (string, optional): the pane, path, or name the condition is about.
+  - `detail` (string, optional): one line.
+- `checks` (map of key to record; the daemon, except that `event_log.py` owns `state`, `outcome`, `flagged`, and `reset_outcome` because `ack` writes them): the key is `<scope>:<subject>`.
+  - `scope` (`captain`, `duty`, or `admiral_duty`) and `subject` (string, the captain or duty holder), required.
+  - `state` (required): a check state ([No-Idle Protocol](#no-idle-protocol)).
+  - `trigger_reason` (string, a reason token) and `wake_ids` (list of string), required.
+  - `wake_at` and `due_at` (instants, required): the delivery and the end of the outcome window.
+  - `digest` (string, optional): the hex SHA-256 of the board's task ids, statuses, and assignees at the wake; absent for a duty check.
+  - `outcome` (string, optional): the acknowledged outcome (captain `read`, `acting`, `deferred`, `declined`; duty `acted`, `escalated`, `none_needed`).
+  - `flagged` (boolean, required).
+  - `reset_outcome` (string, optional): the visible outcome that reset the ladder (`board`, `notional`, `blocked_card`, `motion`, `fleet_full`, `minimum_working`, `duty_acted`, `duty_escalated`, `duty_none_needed`).
+  - `miss_count` (integer, at least 0) and `rung` (`none`, `reprompt`, `admiral`, `operator`), required.
+  - `card` (`none`, `pending`, `open`; a captain check) or `alert` (`none`, `pending`, `open`; a duty check), with `alert_key` (string; the alert's key, set with the alert).
+- `wakes` (map of wake id to record; uncertain wakes; the daemon, except that `event_log.py` owns `state` and `outcome` because `ack` writes them).
+  - `actor` (string, an address) and `role` (`captain`, `quartermaster`, or `admiral`), required.
+  - `reasons` (list of reason reference, required).
+  - `form` (`inline` or `file`) and `file` (path, only for `file`).
+  - `first_attempt_at` (instant, required).
+  - `state` (required): `ambiguous`, `acknowledged`, `superseded`, or `abandoned`.
+  - `outcome` (string, optional): the acknowledged outcome.
+- `notifications` (map of card or alert key to record; `fleet_notify.py`): `state` (`sent`, `failed`, `held_quiet_hours`, `held_rate_limit`, or `dropped`), `at` (instant), and `detail` (string, optional; one line).
+- `notes` (record; `fleet_notify.py`): `last_shown` (instant, optional), `held` (list of record `key`, `at`, `cause` of `quiet_hours` or `rate_limit`, and `level`), and `recent` (list of record `key`, `at`, `level`, and `sender`; shown notes of the last 24 hours); `level` is `urgent` or `fyi`.
+- `readings` (map of pool name to record; `meter_reader.py`): `latest`, `latest_ok`, `latest_live`, `latest_settled`, `last_no_drift`, and `day_start` (each a reading, optional), and `recent` (list of reading, oldest first; every stored reading of the last 24 hours).
+  - A reading holds `read_at` (instant) and `result` (`ok` or `unreadable`), required, and `dry_run` (boolean, only ever `true`).
+  - An `ok` reading also holds `type` (`used_percent`, `used_amount`, or `balance_amount`), `used` (number, at least 0; a percent of the window for `used_percent`, 0 to 1000, else an amount), `start` and `resets` (instants), `drift` (`mismatch`, `moved`, or `none`), and `early_reset` (boolean), and, when the meter printed them, `free_resets` (integer, at least 0), `applicable` (boolean), and `free_expires` (instant).
+  - An `unreadable` reading holds `error` (`command_failed`, `command_timeout`, or `invalid_output`).
+- `notional` (map of pool name to record; `fleet_monitor_policy.py`).
+  - `seats` (map of seat name to record): `tui`, `model`, and `effort` (strings, as declared), `backend` (string, optional), `started_at` (instant), and `used` (number; the reading's `used` at the gate).
+  - `burn_check` (record, optional): `started_at` (instant) and `used` (number; usage at its start).
+  - `burn` (list of record): `model` (string), `effort` (string, optional), and `points_per_hour` (list of number, at least 0; the last ten, oldest first).
+- `send_exceptions` (map of id to record; `event_log.py`): `target` (string), `wrapper_error` (string, one line), `result` (`delivered`, `not_delivered`, or `unknown`), `at` (instant), and an optional later `final` (record of `result` and `at`).
+- `grants` (map of budget record id to record; `fleet_backends.py`): `status` (`granted`, `started`, `expired`, or `revoked`; required), `started_at` (instant, optional), and `baseline` (number, optional; the usage at first use).
 A reload changing a captain's work area or name removes that captain's record; the old wake file stays protected between removing the old record and writing the new one, and until its wake is abandoned.
 Uncertain wake states: `ambiguous` (the same id is retried), `acknowledged`, `superseded` (a wake with a different reason set replaced it; a new id is minted), `abandoned` (the actor left the policy or retention ended); reason sets are compared as sets of `code` and `subject`; a protected wake file is exactly one whose record is `ambiguous` or `superseded`, derived from the record (the one exception is the reload above).
 The daemon reads only the stored record, so a rotated or edited event log changes nothing.
@@ -326,14 +444,14 @@ At each tick start the daemon compares the previous heartbeat with the clock and
 Traces To: R-MON-030, R-MON-004, R-MON-018
 
 `fleet-monitor@<fleet>` is the fleet's only service: every background job runs inside it as a feature, and a host with only a budget-only policy runs the same service under that policy's name.
-The policy's `features` block switches each feature and sets its interval; a feature runs the same library code as its hand-run tool, logs `feature_start` and `feature_end` with the feature name, writes its result file, and a failure is logged and reported without stopping the daemon or the other features.
+The policy's `features` block (a record, optional; each feature a record whose keys are all optional) switches each feature and sets its interval; a feature runs the same library code as its hand-run tool, logs `feature_start` and `feature_end` with the feature name, writes its result file, and a failure is logged and reported without stopping the daemon or the other features.
 
-- `budget_watch`: `enabled` (default true when the policy declares pools, else false), `every_minutes` (5); runs `fleet-budget watch`.
-- `budget_check_in`: `enabled` (same default), `every_minutes` (60); runs `fleet-budget check-in`.
-- `hygiene`: `enabled` (true, false under a budget-only policy), `every_minutes` (60); runs `repo_hygiene.py` with the caps of [Quartermaster](#quartermaster).
-- `seat_watch`: `enabled` (true, false under a budget-only policy); runs the seat watcher for the daemon's whole life.
+- `budget_watch`: `enabled` (boolean, default true when the policy declares pools, else false), `every_minutes` (integer, at least 1, default 5; minutes); runs `fleet-budget watch`.
+- `budget_check_in`: `enabled` (boolean, same default), `every_minutes` (integer, at least 1, default 60; minutes); runs `fleet-budget check-in`.
+- `hygiene`: `enabled` (boolean, default true, false under a budget-only policy), `every_minutes` (integer, at least 1, default 60; minutes); runs `repo_hygiene.py` with the caps of [Quartermaster](#quartermaster).
+- `seat_watch`: `enabled` (boolean, default true, false under a budget-only policy), with no interval; runs the seat watcher for the daemon's whole life.
 
-An interval is a whole number of minutes, at least 1; a feature that has never run, including one just enabled, is due at once, and after that it is due that long after its last start, kept as `features.<name>.last_start_at` in the monitor state so a restart keeps the schedule; and a feature still running when due is skipped with a `feature_skipped` log line, never run twice at once.
+An interval is a whole number of minutes; a feature that has never run, including one just enabled, is due at once, and after that it is due that long after its last start, kept as `features.<name>.last_start_at` in the monitor state so a restart keeps the schedule; and a feature still running when due is skipped with a `feature_skipped` log line, never run twice at once.
 A hot reload applies a changed `features` block at the next tick; turning a feature off stops it after its current run, and `seat_watch` closes its event stream within 10 seconds; a budget-only policy that turns on `hygiene` or `seat_watch` is refused at validation.
 The setup check reports a policy that declares pools with `budget_watch` off as `wrong`.
 
@@ -343,7 +461,8 @@ Traces To: R-MON-023, R-MON-024
 
 The daemon reports its liveness to the service manager, which restarts it; there is no separate watchdog.
 On Linux the unit is `Type=notify`: the daemon sends `READY=1` and a first `WATCHDOG=1` once its policy and state load, before any tick work, then `WATCHDOG=1` after every tick and every 30 seconds through a planned wait (a herdr backoff, a sleep to `next_tick_due`), over `$NOTIFY_SOCKET` (standard library socket, no extra package).
-systemd kills and restarts a daemon silent for `liveness.watchdog_seconds` (default three ticks, at least 60), and the unit's `TimeoutStartSec` is 60 seconds, which loading must meet.
+The `liveness` block (a record, optional) holds one key, `watchdog_seconds` (integer, at least 60, default `3 * tick_seconds`; seconds, restart-only).
+systemd kills and restarts a daemon silent for `liveness.watchdog_seconds`, and the unit's `TimeoutStartSec` is 60 seconds, which loading must meet.
 On macOS the launchd agent sets `KeepAlive.SuccessfulExit=false`, and the daemon's own stall guard ends the process with exit 1 when one tick's work (not a planned wait) runs longer than `liveness.watchdog_seconds`, so launchd restarts it; Linux runs the same guard, and the 30-second keepalive keeps a planned wait from ever counting as a stall.
 Each run writes a `run` record in the monitor state at start (`id`, `started_at`) and sets `run.clean_stop` only on an orderly stop; at start the daemon reads the previous record, and any previous run without `clean_stop` (including one that died before its first heartbeat) means it failed.
 The daemon then writes one alert keyed `daemon-restarted:<fleet>` naming the fleet, the previous run's start, and its last heartbeat if any, and replaces the record with its own; the first tick that completes after that closes the alert (`state: closed`, `closed_at`, a `recovered` event with `data.component` `fleet-monitor` and `data.condition` `heartbeat`).
@@ -357,7 +476,7 @@ Secrets are masked in it: `sk-`, `ghp_`, `gho_`, `github_pat_`, `glpat-`, `xoxa-
 The notifier (one library module) builds a platform command as an argv list without a shell, killed after 5 seconds: Linux `notify-send` (with `--urgency`) over the session bus, macOS `osascript` with a fixed script reading arguments (never interpolated), and WSL (`WSL_DISTRO_NAME` or `microsoft` in `/proc/sys/kernel/osrelease`, with no freedesktop server) a toast through `powershell.exe -NoProfile -NonInteractive` with a fixed script that takes the title and body as UTF-8 base64 arguments.
 Native Windows and a desktop with no server resolve `auto` to off (disabled interop or missing `powershell.exe` too, with the reason in status).
 Values pass through `one_line`, capped at 200 characters for the title and 400 for the body; `&`, `<`, `>` become entities for `notify-send`.
-Policy `notify.desktop` is `auto`, `on` (a missing or failing notifier is degraded), or `off`; `urgency` is `low`, `normal`, or `critical` (notify-send only; absent runs `notify-send` without `--urgency`, so the notifier's own urgency applies); `quiet_hours` (`start`, `end` as `HH:MM`) suppresses notifications as `skipped` with cause `quiet_hours`, except for the daemon-restarted and herdr-unreachable alerts; a note follows its level's `quiet_hours` instead.
+Policy `notify.desktop` is `auto`, `on` (a missing or failing notifier is degraded), or `off`; `urgency` is `low`, `normal`, or `critical` (notify-send only; absent runs `notify-send` without `--urgency`, so the notifier's own urgency applies); `quiet_hours` (a quiet window) suppresses notifications as `skipped` with cause `quiet_hours`, except for the daemon-restarted and herdr-unreachable alerts; a note follows its level's `quiet_hours` instead.
 `auto` sends when a notifier command exists and the session bus socket exists, and otherwise resolves to off with the reason in `fleet-monitor status`.
 On macOS an urgent note stays on screen only when Script Editor's alert style is Alerts in System Settings.
 Systemd unit templates set `Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=%t/bus`; a launchd agent needs no bus setup.
@@ -384,7 +503,7 @@ The held line counts rate-limit and quiet-hours holds since the last shown note,
 The daemon sends held-quiet notes at its first tick after quiet hours, oldest first, through the rate limit again, recording each that fails as `skipped` with cause `rate_limit` so the next shown note counts it.
 Title at most 60 characters, body at most 300, link at most 1000 (a local path becomes an absolute `file://` URL, else an `https://` URL, and a link that is neither an existing local path nor `https://` is refused; limits apply after sanitizing and trimming; the body keeps its line breaks and loses other control characters).
 An empty or over-long field or a bad link is a usage error naming the limit and nothing is truncated; control characters in the title become spaces before the card is written and the link passes through `one_line`; the shown body is the note body, the captain line, the held line, then the link on its last line, within a 1600-character cap.
-`notify.notes` keys (all optional): `title_max` (1 to 200, 60), `body_max` (1 to 400, 300), `urgent.per_sender_seconds` (900, 0 or more, 0 off), `urgent.quiet_hours` (`send` default, or `hold`), `fyi.per_fleet_seconds` (3600, 0 or more, 0 off), `fyi.quiet_hours` (`hold` default, `send`, `drop`); an unknown key or an out-of-range value is refused; who may send and the two level names are fixed.
+The `notify.notes` keys, their limits, and their defaults are in [Policy Format](#policy-format).
 The result holds `key`, `level`, `outcome`, `shown`; exit 0 shown, 1 not shown (`card_written` and a `cause` from `no_session_bus`, `notifier_missing`, `notifier_failing`, `quiet_hours`, `rate_limit`, `desktop_off`, `content`, `sender`, `policy_invalid`, `card_failed`), 2 usage; a note never reported as delivered unless shown; a note held for quiet hours is `skipped` with cause `quiet_hours`, a dropped one `quiet_hours_dropped`, and one over its rate limit `rate_limit`.
 
 ## Notional Gate
@@ -410,7 +529,8 @@ Output includes the decision, reason, and `cost_hint`; a denial for lack of a gr
 `meter_reader.py` (`meter-read POOL`) runs the pool's `meter.command` as argv without a shell within `meter.timeout_seconds` (killing its processes), which prints YAML `used_percent` (0 to 1000), `window_start`, `resets_at` (later); it stores the reading in the `readings` map only when the gate decides or the value differs from `latest` (and first of each local day) and writes a `meter` event.
 Exit 0 ok, 14 unreadable (non-zero exit, timeout, invalid YAML, a missing key, or an out-of-range value; a `latest_ok` older than `meter.max_age_seconds` (default 1800) is stale and unreadable, as is a pool with no reading), 2 for a bad fleet or pool, 16 for a bad policy; `read_at` comes from the clock before the line is written.
 The mark is `100 * (now - window_start) / (resets_at - window_start)` limited to 0 through 100, from one shared function; nothing projects from a short-interval rate.
-The allowance policy (`budget.pools[]`): `name`, `money`, `meter` (`command`, `timeout_seconds`, `max_age_seconds`), `allowance` (`reserve_percent` 0 to 100, default 15; `reset_eve_hours` default 0 off; `cheap_models` list of `model` and optional `effort`, required and non-empty with an allowance; `burn_check_minutes` default 15), and `fleet_override` (same keys, only more restrictive; `set` refuses an override that raises the allowance and an override on a pool with no allowance).
+The allowance policy (`budget.pools[]`): `name`, `money`, `meter` (`command`, `timeout_seconds`, `max_age_seconds`), `allowance`, and `fleet_override` (same keys, each optional, only more restrictive; `set` refuses an override that raises the allowance and an override on a pool with no allowance).
+The `allowance` keys are `reserve_percent` (integer 0 to 100, default 15), `reset_eve_hours` (integer at least 0, default 0 off), `cheap_models` (list of records of `model`, a required string, and `effort`, an optional string; required and non-empty with an allowance), and `burn_check_minutes` (integer at least 1, default 15).
 Only the operator changes allowance keys.
 Grants: a grant is a budget record written by `fleet-budget add grant POOL AMOUNT --until TIME` (refused for an unknown pool, an amount outside 1 to 100 on a percent pool, and an `--until` not in the future); `end ID` revokes it; status is `granted`, `started`, `expired`, or `revoked` in the `grants` map; the policy holds none.
 The grant guard (also for `add` and `end` of budget records) runs in order: a caller with no `HERDR_PANE_ID` is the operator and is allowed (a `money: true` pool skips the next two steps for pane callers).

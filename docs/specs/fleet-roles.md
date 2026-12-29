@@ -38,7 +38,7 @@ The former lead is the captain everywhere; an old input name is an old format (s
 Traces To: R-ROLE-002, R-ROLE-003
 
 The shipped list is `agent-fleet/references/roles.yaml`, checked by `roles-schema.yaml`.
-It is a `roles` mapping; each role holds `purpose`, `subagent` (the one definition from `agent_sources/`, or null), `dispatched` (true when captains dispatch to it), and optional `read_only` (true for the reviewer, as a role property; the agent reviews and reports and does not edit code).
+It is a `roles` mapping; each role holds `purpose`, `subagent` (the one definition from `agent_sources/`; absent for none), `dispatched` (true when captains dispatch to it), and optional `read_only` (true for the reviewer, as a role property; the agent reviews and reports and does not edit code).
 The shipped roles are `captain`, `envoy`, `quartermaster`, `admiral`, `watcher` (no subagent, not dispatched to), and `builder` (`coder`), `reviewer` (`reviewer`), `tester` (`test-runner`), `writer` (`docs-writer`), `spec-author`, `feature-author`, `planner`, `researcher`, `architect`, `investigator` (each its own name).
 `dispatched: false` is instruction prose only; no tool enforces it.
 The fleet configuration's `roles` map has the same shape and merges by role name; a project role may redefine a shipped one; a role naming an unknown subagent is a configuration error.

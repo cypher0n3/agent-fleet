@@ -19,17 +19,95 @@ Configuration lives under `${XDG_CONFIG_HOME:-~/.config}/agent-fleet/` (a blank 
 Systemd unit templates name no path in a fleet's folder (each unit sets `FLEET_MONITOR_FLEET` from its instance name), so moving the folder needs no `systemctl` call.
 A fleet rename record in progress is `fleets/.fleet-rename.yaml` (kind `agent-fleet-fleet-rename`, keys `old`, `new`, `started_at`).
 
+## File Format
+
+Traces To: R-CFG-002, R-CFG-003
+
+The format is one Pydantic model in `contracts/`, generated to the schema `assets/fleet-config-schema.yaml` of the `agent-fleet` skill (see [File Envelope](agent-fleet-lib.md#file-envelope)); this section is the contract the model states, and every tool validates against the generated schema first.
+Types are string, integer, number, boolean, instant, date, list of X, and map of X to Y.
+Absent means unset: no field is ever stored as null, and no field of this file is an instant, a date, or a number that is not an integer.
+A string is never empty; a list or map may be empty, and an empty one is stored only where its entry below says it differs from absent.
+A name is a string matching `[a-z][a-z0-9_-]{0,31}` in any case (see [Agent Folders and Lanes](#agent-folders-and-lanes)); a path is a nonempty string.
+An unknown key anywhere in the file, except a key of a map of names, is a configuration error naming the key.
+`fleets.yaml` starts with the envelope, then holds `fleets` (map of fleet name to a fleet document with every key below except `schema` and `kind`); the selected fleet document is validated as `fleet-config.yaml` is.
+
+The top-level keys, in the order a tool writes them:
+
+- `schema`: integer, required, `1`.
+- `kind`: string, required, `agent-fleet-config`.
+- `fleet`: string, optional; the fleet name, a nonempty string with no `@` (see [Fleet Identity and Sender Names](fleet-roles.md#fleet-identity-and-sender-names)); required in a tracked file that holds one fleet.
+- `root`: path, optional, default `agents`; relative to the work root, never absolute or escaping it.
+- `layout`: map, optional; keys `agents_file` (path template, default `{root}/{name}/AGENTS.md`) and `inbox` (path template, default `{root}/{name}/_inbox/`), each optional, closed key set; the placeholders and their rules are in [Configuration Schema](#configuration-schema).
+- `tuis`: map of TUI name to TUI definition, optional; absent means the built-in definitions alone, and a key merges over the built-in of the same name.
+- `agents`: map of agent name to agent entry, optional; absent means no entries.
+- `roles`: map of role name to role, optional; absent means the shipped roles alone.
+- `relays`: list of string, optional; each item `name@fleet` (two names, unique ignoring case); absent and `[]` differ (see [Trusted Relays and Routine Work](fleet-roles.md#trusted-relays-and-routine-work)).
+- `routine_work`: list of string, optional; each item one of `status-report`, `read-only-check`, `written-plan`, `skills-sync`, unique; absent means all four and `[]` means none.
+- `meta`: map, optional; absent means a plain fleet.
+- `setup`: map, optional; keys `envoy`, `fleet_monitor`, `agent_relaunch`, each string with the one allowed value `declined`; a key is absent until the user declines the step, and a closed key set.
+- `mail`: map, optional; key `drain_limit` (integer, at least 1, default 10), closed key set.
+- `work_log`: map, optional; key `root` (string, absolute or starting `~/`, default per [Work Log](work-log.md)), closed key set.
+
+An agent entry is a map with this closed key set; each field is optional unless stated, and a field is removed with `entry unset` rather than emptied (rules in [Agents Map](#agents-map)):
+
+- `purpose`: string, required, 1 to 300 characters.
+- `tui`: string, required; a key of the merged `tuis`.
+- `role`: string, optional; a key of the merged role list.
+- `lifetime`: string, optional, `persistent` (default) or `on-call`.
+- `captain`: name, optional.
+- `lane`: name, optional.
+- `specializations`: string, or list of string; optional.
+- `seat_dir`: path, optional.
+- `model`: string, optional.
+- `effort`: string, optional.
+- `backend`: string, or list of unique strings; optional; each a backend registry name.
+- `args`: list of string, optional; may be empty and never holds credentials.
+
+A role (the same shape as the shipped list in [The Role List](fleet-roles.md#the-role-list)) is a map with this closed key set:
+
+- `purpose`: string, required.
+- `subagent`: string, optional; the subagent definition name, absent for a role with none.
+- `dispatched`: boolean, required.
+- `read_only`: boolean, optional, default `false`.
+
+The `meta` map (meaning in [Fleet and Configuration](meta-repos.md#fleet-and-configuration)) has this closed key set:
+
+- `path`: path, required; relative to the work root, never absolute.
+- `worktree_layout`: string, optional, `child-worktrees-in-meta` (default) or `siblings`.
+- `pin_owner`: string, optional, default `captain`; an agent name or `captain`.
+- `owner_questions`: path, optional; relative to the meta checkout; absent is the finding `owner_questions_unset`.
+- `gates`: map of child name to string (a command), optional, default empty.
+
+A TUI definition (meaning in [Generated Commands and TUI Definitions](#generated-commands-and-tui-definitions)) is a map with this closed key set, every field optional:
+
+- `command`: string, default the TUI name.
+- `launch`: map with `command` (list of string, required), `env` (map of string to string), `final_args` (list of string).
+- `start_args`, `session_args`: list of string.
+- `setting_args`: map with `model`, `effort`, `backend`, each a list of string; a missing key means it cannot be set.
+- `ready`, `title`: string (a regex; a pattern with `{name}` and `*`).
+- `naming`: map with `command` (string, required) and `confirm` (string).
+- `quit`: string.
+- `quit_line`: map with `session` (string, a regex with group `id`, required) and `herdr` (boolean, default `true`).
+- `exit_prompt`: string (a regex).
+- `current`: map holding either `file` (path), `model`, and `effort` (strings, field names), or `screen` (string, a regex with groups `model` and `effort`), never both.
+- `subagents`: map of string to string (the reader's path templates).
+- `bang`: boolean.
+- `trust`: map with `step` (`none`, `prompt_per_folder`, or `trusted_workspaces`, required), `record` (path), and `form` (`claude_json`, `codex_toml`, `grok_toml`, `cursor_marker`, or `trusted_list`).
+- `verified`, `goal_loop`, `worker_only`: boolean; `verified` and `worker_only` default `false`.
+- `stall_ignore`: list of string (a regex) or map with `regex`, `sample`, `stripped`, `apply` (`line` or `strip`); `stall_ignore_reason`: string.
+- `notes`, `session_source`, `compacting`, `state_field`: string.
+- `session_scope`: string, `start_folder` or `global`.
+- `session_files`: map with `transcripts` and `running` (paths, required) and `memory` (string, a folder name).
+- `meter_timeout_seconds`: integer, at least 1.
+
 ## Configuration Schema
 
 Traces To: R-CFG-002, R-CFG-003
 
-`fleet-config.yaml` is a mapping; every key is optional:
-
-- `root` (default `agents`), `layout.agents_file` (default `{root}/{name}/AGENTS.md`), `layout.inbox` (default `{root}/{name}/_inbox/`), relative to the work root.
-- `tuis`: TUI definitions merged key by key over the built-ins (Q-KIND).
-- `roles`, `fleet`, `setup` (`envoy: declined`, `fleet_monitor: declined`, `agent_relaunch: declined`), `agents`, `relays`, `routine_work`, `meta` (see [Meta Repositories](meta-repos.md)), `mail.drain_limit` (integer, at least 1, default 10), `work_log.root` (absolute or `~/` path).
-An unknown top-level key, `layout` key, or agent-entry key is a configuration error.
-The schema `agent-fleet/references/fleet-config-schema.yaml` (the schema subset of the shared library) fixes keys, types, the 300-character `purpose` limit, and closed key sets, and every tool validates against it first.
+`fleet-config.yaml` is a mapping whose keys, types, and defaults are in [File Format](#file-format); every key except the envelope is optional.
+The `{root}` and `layout` values are relative to the work root.
+An unknown key in a closed key set of File Format is a configuration error.
+The generated schema fixes keys, types, the 300-character `purpose` limit, and closed key sets, and every tool validates against it first.
 Rules needing another file or a key comparison stay in code: names differing only in case, whether `tui`, `captain`, and `backend` exist, whether a TUI has a template for each value the entry sets, and lane checks.
 `fleet_agents.py entry validate` runs the schema and those checks and names the key and rule for each error.
 Placeholders: `{Name}` (as written), `{name}` (lowercase), `{root}`; any other token, an absolute path, or a path escaping the work root is an error naming the key.

@@ -30,29 +30,40 @@ Traces To: R-BUD-002, R-BUD-003
 The `budget.pools[]` entries of the quartermaster's policy are the only pool declarations.
 A captain fleet's policy names a pool and keeps a `fleet_override` entry where it lowers an allowance.
 The quartermaster's policy is the one policy under `$XDG_CONFIG_HOME/agent-fleet/fleets/*/policy.yaml` that the captain's policy names as its quartermaster; none, several, or an undeclared pool name is an error naming the candidates.
-A host with no fleet keeps pools in a budget-only policy: a `quartermaster` section, no `captains`, no `admiral`; the schema's fleet keys (`captains`, `work`, `gates`, `stall`) are then optional and a missing one takes its default.
+A host with no fleet keeps pools in a budget-only policy: a `quartermaster` section, no `captains`, no `admiral`; the schema's fleet keys (`tick_seconds`, `captains`, `work`, `gates`, `stall`, `prompting`, `evergreen`, `log`, `hang_watch`) are then optional and a missing one takes its default.
 The budget-only quartermaster is a lead recipient of each stop and does not count as a fleet, so it never turns a one-fleet host into two.
 It runs the same one service, `fleet-monitor@<name>`, with only the budget features on, and the same stores and logs.
-A pool declaration holds these optional keys, set with `fleet-monitor-policy set`:
+A pool declaration is a closed record under `budget.pools` (list of pool); `name` is required and every other key is optional, set with `fleet-monitor-policy set`.
 
+- `name` (name, unique among pools).
 - `unit`: `percent` (default) or `amount`.
 - `money`: boolean, default false; a pool paid for with money, whose spending limits only the operator sets.
-- `window_hours`: number, at least 1; the expected window length, checked by the window object.
-- `meter.step`: number, at least 0, default 1; the smallest change the meter reports.
-- `meter.timeout_seconds`: the operator's per-meter timeout; when omitted and every `members` entry names one TUI (compared ignoring case) whose built-in definition has `meter_timeout_seconds`, that value; otherwise 10, including a pool with no members or a member naming no TUI.
-- `members`: list of `name_pattern` (regex over the whole herdr name), `tui`, or both; a seat is a member when one entry matches, and an entry with both keys needs both.
-- `coordinators`: herdr names told of every stop on the pool; default empty.
+- `window_hours`: number, at least 1, in hours; the expected window length, checked by the window object.
+- `meter` (record): `command` (argv, required in the record; the first word is the executable, and the command's words are never split by a shell), `step` (number, at least 0, default 1; the smallest change the meter reports), `timeout_seconds` (integer, at least 1; seconds), and `max_age_seconds` (integer, at least 1, default 1800; seconds).
+  When `timeout_seconds` is omitted and every `members` entry names one TUI (compared ignoring case) whose built-in definition has `meter_timeout_seconds`, that value applies; otherwise 10, including a pool with no members or a member naming no TUI.
+- `members`: list of record `name_pattern` (string; a regex over the whole herdr name) and `tui` (string), at least one key each; a seat is a member when one entry matches, and an entry with both keys needs both.
+- `coordinators`: list of string (herdr names) told of every stop on the pool; default empty.
 - `coordination_only`: boolean, default false; true when only captains and the quartermaster spend the pool.
 - `shared`: boolean, default false; true when others outside the fleet spend it; a shared pool learns no cost hints, sends jumps only as below, and says its usage includes outside use.
-- `spills_to` (the name of a declared amount pool, charged once this pool reaches 100) with `models` (required and non-empty with it, refused without; matched against the `model` of each seat's agent entry).
-- `allowed_models`: list of `model` and optional `efforts`; the only models and efforts any seat on the pool may use.
+- `spills_to` (string, the name of a declared amount pool, charged once this pool reaches 100) with `models` (list of string, required and non-empty with it, refused without; matched against the `model` of each seat's agent entry).
+- `allowed_models`: list of record `model` (string, required) and `efforts` (list of string, optional); the only models and efforts any seat on the pool may use.
 - `stop_scope`: `workers` (default) or `all` (every stop is quiet-mode).
 - `stop_mode`: `finish` (default) or `hard`.
-- `amount_alert_percents`: list of numbers; the pool's own alert shares, in place of the shared list.
-The shared `budget` mapping holds: `breach_margin_points` (default 1), `jump_points` (5), `restop_points` (0.5), `meter_down_reads` (3), `amount_alert_percents` (`[50, 90]`), `reset_near_points` (5), `reset_expiry_days` (3), `over_pace_percent` (5), `behind_pace_percent` (15), `small_adjustment_max_percent` (2), `quiet_hours`, and optional `quiet_days` (a list of local dates).
-The point and day settings are numbers at least 0, `meter_down_reads` is an integer at least 1, alert shares are numbers, and `over_pace_percent`, `behind_pace_percent`, and `small_adjustment_max_percent` are integers at least 0.
+- `amount_alert_percents`: list of number; the pool's own alert shares, in place of the shared list.
+- `allowance` and `fleet_override` (records): the keys are in [Notional Gate](fleet-monitor.md#notional-gate).
+
+The shared `budget` mapping holds these optional keys.
+
+- `breach_margin_points` (number, default 1), `jump_points` (5), `restop_points` (0.5), `reset_near_points` (5), and `reset_expiry_days` (3), all at least 0.
+- `meter_down_reads` (integer, at least 1, default 3).
+- `amount_alert_percents` (list of number, default `[50, 90]`).
+- `over_pace_percent` (5), `behind_pace_percent` (15), and `small_adjustment_max_percent` (2), integers at least 0.
+- `quiet_hours` (a quiet window, [Policy Format](fleet-monitor.md#policy-format)): no notional work opens inside it without a grant.
+- `quiet_days` (list of date): local dates with no waking time.
+- `pools` (list of pool).
+
 `budget.grants` is refused with an error naming `fleet-budget add grant`; grants are records.
-`urgent_push` under `admiral` or `quartermaster` is an optional argv (a missing key or an empty list turns it off) run without a shell, with the alert text as its last argument, ended after 30 seconds; a failure is booked under recipient `operator` and retried next tick, and the inbox file is written either way.
+`urgent_push` under `admiral` or `quartermaster` is an optional argv ([Policy Format](fleet-monitor.md#policy-format); a missing key or an empty list turns it off) run without a shell, with the alert text as its last argument, ended after 30 seconds; a failure is booked under recipient `operator` and retried next tick, and the inbox file is written either way.
 
 ## Budget Records
 
@@ -63,7 +74,7 @@ A record holds:
 
 - `id`: `<pool>-<type>-<compact local time of set_at>`, with `-2`, `-3` for records of the same pool and type set in the same second; never reused.
 - `pool`, `type`, `value` (number, any size; absent for `hold`), `scope` (optional `agent`, `model` list, `effort`, `fleet`), `until`, `due`, `day`, `source` (`text` verbatim or `quartermaster call`, and `date`), `set_by` (`address`, `role`, `pane`), `set_at`, `supersedes`, and `stop_scope: all` (a `cap` only).
-- `value` is required for every type but `hold`; `scope` is a mapping, empty by default; `until`, `due`, and `set_at` are local-offset timestamps; `source.text` is the operator's words verbatim on one line and `source.date` a local date; `set_by.role` is `quartermaster`, `admiral`, or `operator`, and `set_by.pane` is `HERDR_PANE_ID` or null outside herdr.
+- `value` is required for every type but `hold`; `scope` is a mapping, empty by default; `until`, `due`, and `set_at` are local-offset timestamps; `source.text` is the operator's words verbatim on one line and `source.date` a local date; `set_by.role` is `quartermaster`, `admiral`, or `operator`, and `set_by.pane` is `HERDR_PANE_ID` and absent outside herdr.
 - - `type`, one of these.
   - `target` (the usage by window end, standing until superseded).
   - `ceiling` (a target that is a limit, so using less is not a miss).
@@ -128,7 +139,7 @@ A meter with no reset for a window not yet started prints the read time as `wind
 Window times within the tolerance (one hour, or a tenth of `window_hours` or of the reported length, if less) are the same time; a `meter` event for a change of window is written only beyond that tolerance, never for a pending window's moving times.
 A meter may also print `resets_available` (integer at least 0), `resets_applicable` (boolean, or a whole-number count at least 0 read as false at 0 and true above), and `resets_expire_at` (a timestamp with a time zone); each is optional, and a wrong type makes the reading unreadable.
 The `meter` event carries `free_resets` (integer), `applicable` (boolean), and `free_expires` (local-offset time) when printed, and a change in any is a change of the reading.
-`window POOL` prints `pool`, `state`, `start`, `resets_at`, `length_hours`, `expected_hours`, `read_at`, `drift`, and `early_reset`, derived from the current reading and the previous one (`latest_settled` in the monitor state `readings` map).
+`window POOL` prints `pool` and the pace entry's `window` keys (`state`, `start`, `resets_at`, `length_hours`, `expected_hours`, `read_at`, `drift`, `early_reset`; types in [Check-In](#check-in)), derived from the current reading and the previous one (`latest_settled` in the monitor state `readings` map).
 
 - `state` is `pending-start` when usage is 0 and `start` is at most 15 minutes before the read time, else `started`; a pending window has no drift, its times move with each reading, and its line runs from the read time to `resets_at` and takes effect when the window starts.
 - `early_reset` is true when `start` moved later by more than the tolerance while the read time is more than the tolerance before the previous reading's `resets_at`; the new window is in force at once and this is not drift.
@@ -170,12 +181,33 @@ The gate's window mark is `T * (now - start) / (resets_at - start)`, limited to 
 
 Traces To: R-BUD-013
 
-`fleet-budget check-in` prints, and writes to the pace result file (kind `agent-fleet-pace`, replaced whole; the daemon's hourly `budget_check_in` feature runs it), a document with `generated_at`, `records` (every active record), `pools`, and `alerts_today`.
-Each pool entry holds `status` (`ok`, `stale`, `unknown`), `used`, `window`, `target`, `due`, `day_target`, `mark`, `pace`, `rate_per_hour`, `projected`, `flags` (`over_pace`, `behind_pace`, `reset_mismatch`, `stale`, `unknown`, `early_reset`, `stop_pending`), `last_window`, and `free_resets` (`available`, `applicable`, `expires_at`, each null when not printed) when reported.
-`last_window` is `{at, used, target, short}` or null, and `alerts_today` lists each alert with its recipients and outcomes.
-`shared: true` and `note: usage includes use outside the fleet` mark a shared pool.
+`fleet-budget check-in` prints, and writes to the pace result file (kind `agent-fleet-pace`, replaced whole; the daemon's hourly `budget_check_in` feature runs it), a document of the keys below after `schema` and `kind`; every record is closed.
+
+- `generated_at` (instant, required).
+- `records` (list of budget record, required): every active record, each in the shape of [Budget Records](#budget-records).
+- `pools` (list of pool entry, required): one entry per declared pool, in policy order.
+- `alerts_today` (list of alert, required, may be empty): each alert of the local day from the watch book, with `at` (instant, the book alert's `created_at`), `kind`, `pool`, `text`, `state`, and `recipients` (list of record `recipient` and `outcome`), all as the [Watch State](#watch-state) states them.
+
+A pool entry holds these keys.
+
+- `pool` (name), `status` (`ok`, `stale`, or `unknown`), `unit` (`percent` or `amount`), and `flags` (list of `over_pace`, `behind_pace`, `reset_mismatch`, `stale`, `unknown`, `early_reset`, `stop_pending`; empty when none), all required.
+- `flag` (string, optional): the first of `flags`, present exactly when `flags` is not empty.
+- `used` (number, at least 0, in the pool's unit; optional): the last readable value, absent when the pool has never had a readable reading, and never taken as 0.
+- `age_seconds` (number, at least 0; optional) and `reason` (optional): the age of the reading behind `used` and why the status is not `ok`; `reason` is `stale`, `no_reading`, or a meter error code (`command_failed`, `command_timeout`, `invalid_output`).
+- `window` (record, optional; absent with no readable reading): `state` (`pending-start` or `started`), `start`, `resets_at`, and `read_at` (instants), `length_hours` (number, hours), `expected_hours` (number, hours; absent when the pool has no `window_hours`), `drift` (`mismatch`, `moved`, or `none`), and `early_reset` (boolean).
+- `target` (number; the effective target T), `due` (instant; the target's due time resolved against the window in force), `day_target` (number; D), `mark` (number), and `pace` (`on the mark`, `over`, or `behind`), each absent when the pool has no line.
+- `late_start` (boolean, only ever `true`): present when S came from a `day_start` reading over 15 minutes after B.
+- `rate_per_hour` (record `low` and `high`, numbers at least 0, points per hour) and `projected` (record `day`, the range at E, and `window`, the range at `resets_at`; each a record of `low`, `high`, numbers, and `verdict`, `projected_over`, `projected_miss`, or `on_track`), both absent without a projection.
+- `exhausts_at` (instant, optional): present only when the high projection reaches 100 before `resets_at`.
+- `baseline_hours` (number, hours, optional): present when the baseline is under three hours.
+- `projection` (string, only ever `unknown`; optional): present when the baseline is under one hour, with `rate_per_hour` and `projected` absent.
+- `last_window` (record, optional): `at` (instant), `used`, `target`, and `short` (numbers, at least 0).
+- `free_resets` (record, optional; present when the meter printed any value): `available` (integer, at least 0), `applicable` (boolean), and `expires_at` (instant), each absent when not printed.
+- `shared` (boolean, only ever `true`) and `note` (string, `usage includes use outside the fleet`), present together on a shared pool.
+- `budget` (number; the cap's value, else the target's) and `thresholds` (list of record `percent` and `amount`, numbers; empty when there is no budget), on an amount pool.
+
 `stop_pending` marks a pool at or past D whose `stop` marker is unset.
-An amount pool shows `used`, `unit`, its budget, and thresholds; one with no active `target` or `cap` has none of the day line, mark, pace, `behind_pace` and `over_pace` flags, or projections.
+An amount pool with no active `target` or `cap` has none of the day line, mark, pace, `behind_pace` and `over_pace` flags, or projections.
 
 ## The Watch
 
@@ -223,7 +255,37 @@ The first line of every alert names who was prompted and who relays; the `stop` 
 It stores the readings and `meter` events a tick stores (a stored reading carries `dry_run: true` and is read like any other, except as a jump baseline, which keeps the sample from before the dry run; with no watch state the baseline is `latest_live`), and takes the same lock and exit codes.
 `watch` and `check-in` need no unit of their own: they are the daemon's `budget_watch` and `budget_check_in` features, and the setup guide says how to switch over from another watcher.
 The setup check reports a policy that declares pools with `budget_watch` off.
-The watch state file (kind `agent-fleet-budget-watch`) holds `pools`, each with `last_sample`, `last_window`, `down`, `failures`, `book`, and markers; the records file (`agent-fleet-budget-records`) holds `records`; keys are never strings that join several fields.
+The watch state file is defined in [Watch State](#watch-state), and the records file (`agent-fleet-budget-records`) holds `records`; keys are never strings that join several fields.
+
+## Watch State
+
+Traces To: R-BUD-014, R-BUD-016, R-BUD-017
+
+`budget-watch.yaml` (kind `agent-fleet-budget-watch`) holds `schema`, `kind`, and `pools` (map of pool name to pool state, required, empty before the first run).
+A pool state is a closed record whose keys are all optional; an absent key is unset.
+
+- `last_sample` (record): `used` (number, at least 0; the amount spent for an amount pool), `read_at` (instant), and `window` (record `state`, `pending-start` or `started`, with `start` and `resets_at`, instants), required; `target` (number; T) and `day_target` (number; D), optional, kept for `window_end`, `day_end`, and the jump baseline.
+- `last_window` (record `at`, `used`, `target`, `short`): the same record the pace file shows.
+- `down` (boolean, only ever `true`): the meter is marked down; absent reads as not down, as does a state written before failure counts existed.
+- `failures` (integer, at least 0): consecutive failed reads; absent reads as 0.
+- `book` (list of alert): the book of [The Watch](#the-watch), holding only today and yesterday.
+- `markers` (list of marker): the once-only guards of [The Watch](#the-watch), holding only today and yesterday.
+
+An alert holds these keys, all required unless marked optional.
+
+- `kind`: `stop`, `breach`, `floor`, `jump`, `amount`, `amount_warn`, `amount_stop`, `spill`, `early_reset`, `window_drift`, `meter_down`, `meter_up`, `meter_stale`, `meter_unknown`, `meter_recovered`, `reset_usable`, or `reset_expiring`.
+- `day` (date; the local date the alert is for) and `created_at` (instant).
+- `window` (record `start` and `resets_at`, instants; the window in force).
+- `scope` (string, optional): the fleet name when a fleet-scoped record set the line; absent otherwise.
+- `line` (number, optional): the D, cap, or threshold the alert fired for, which the `restop_points` rule compares.
+- `values` (map of string to number or string): the figures the text states.
+- `text` (string) and `worker_text` (string, optional; the worker stop text).
+- `recipients` (list of record): `recipient` (address), `role` (`worker` or `lead`; a `worker` gets `worker_text` when present), `outcome` (`delivered`, `queued`, `blocked`, `missing`, or `error`, from the send outcome as stated above), and `exit_code` (integer, optional).
+- `steps_done` (list of `logged` or `inbox`).
+- `state`: `pending`, `partly_delivered`, `delivered`, or `abandoned`.
+
+A marker holds `kind` (an alert kind that fires once: `stop`, `breach`, `floor`, `amount`, `amount_warn`, `amount_stop`, `spill`, `early_reset`, `reset_usable`, `reset_expiring`, `meter_stale`, `meter_unknown`, or `meter_recovered`), `day` (date; the local date it was last observed), `window` (record `start` and `resets_at`, optional; absent for a once-per-day kind), and `line` (number, optional; D, the cap, the warn amount, or the alert share for `amount`).
+A marker tied to a window takes today's date on each tick while that window is still the last sample's window.
 
 ## Notional Work Gate
 

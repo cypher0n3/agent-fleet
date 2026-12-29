@@ -98,6 +98,13 @@ Agent types are the built-ins `captain`, `admiral`, `watcher`, `human`, `lane` (
 A definition counts when its front matter `name` equals its stem; `README.md` and a mismatch are skipped with a `source_ignored` note.
 An unknown type is refused, and a name or `tui` is never stored as a type.
 
+Field lists.
+A specification states a format as a field list: `key` (type, required or optional, allowed values, unit, default).
+The types are `string`, `integer`, `number`, `boolean`, `instant`, `date` (a local `YYYY-MM-DD`), `list of X`, `map of X to Y`, and a named record; a `name` is a string that matches `[a-z][a-z0-9_-]{0,31}` and is compared ignoring case, a `clock` is a local 24-hour `HH:MM`, and a `path` is an absolute path string unless the field says otherwise.
+A field is required unless the list marks it optional or gives it a default; a default applies when a reader finds the field absent, and a tool never writes a default back.
+A field that holds no value is absent from the file and is never stored as `null`; absent means unset.
+A record is closed, so a key its list does not name is refused, and `schema` and `kind` come first in every file.
+
 Counters.
 An id counter field, marked `x-id-counter` in the schema, holds the highest id assigned and is never reduced: `meta.last_ruling` (decision log) and `meta.last_entry` (work log day).
 Every field derivable from others is not stored; `meta.updated` is rewritten on each write.
@@ -320,7 +327,7 @@ Traces To: R-LIB-035
 Traces To: R-LIB-040, R-LIB-041
 
 A tool that is the only writer of a YAML file repairs hand edits through `file_repair.load_repaired(path, kind, tool, stream, dry_run)`, `load_held`, `editing`, and `save_copy`.
-Files in scope: the decision log, the task file, the policy, the hang watch list (a map of captain to unique agent names, no schema), and the event log.
+Files in scope: the decision log, the task file, the policy, the hang watch list ([Hang Watch](fleet-monitor.md#hang-watch)), and the event log.
 Each in-scope file names the commands whose run repairs it: the mutating commands of the decision log and `todos.py` except `init`, policy `set`, hang watch `watch add` and `watch remove`, and event log `append`, `exception`, and `ack`.
 `editing(path, kind, tool, stream, dry_run)` holds the lock while a command edits the file and yields the repaired data, so a mutating command locks and reads the file once.
 `save_copy(path, tool, original)` makes the repair copy for a tool that repairs a file outside `load_repaired`, such as the work log's root file.
@@ -340,7 +347,7 @@ Read commands never write, lock, or copy; they may normalize their view in memor
 Repairable drift, only where exactly one meaning is plausible:
 
 - What `yaml_lite` repairs (flow collections, a BOM, CRLF), and an event log `detail` re-quoted double.
-- Key order moved to the schema's order (`step: key_order`, one `repaired` note per file on every load that finds it, including one that writes nothing, `what` `put the keys in the schema order`; a key the schema does not list keeps its relative order after the listed keys; the hang watch list and event log have none; each tool writes a schema'd kind's keys in the schema's order, so a file the current tools wrote is never drift), enum case, and `close_match` of an enum (never for ids and names).
+- Key order moved to the schema's order (`step: key_order`, one `repaired` note per file on every load that finds it, including one that writes nothing, `what` `put the keys in the schema order`; a key the schema does not list keeps its relative order after the listed keys; the event log has none; each tool writes a schema'd kind's keys in the schema's order, so a file the current tools wrote is never drift), enum case, and `close_match` of an enum (never for ids and names).
 - A timestamp moved to the stored form (a `normalized` note), duplicate keys with equal values, and a duplicated hang-watch entry.
 - Old `kind` keys that did not name a file format are renamed, and in no other field:
   - `tui`: in an agent entry, a seat record, an identity record, and a notional seat.

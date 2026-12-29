@@ -14,7 +14,7 @@ Roles are in [Fleet Roles](fleet-roles.md); shared rules are in [Shared Library]
 Traces To: R-META-001
 
 One meta repository is one fleet in one herdr workspace; its children are the fleet's related projects.
-The optional `meta` key of `fleet-config.yaml` turns this on:
+The optional `meta` key of `fleet-config.yaml` turns this on; its field shapes are in [File Format](fleet-config.md#file-format):
 
 - `path` (required): the meta checkout, relative to the work root; never absolute, never nested in another checkout.
 - `worktree_layout`: `child-worktrees-in-meta` (default) or `siblings`.
