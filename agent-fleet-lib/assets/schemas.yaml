@@ -59,3 +59,8 @@ schemas:
     model: contracts.budget_records:BudgetRecordsFile
     path: agent-fleet/assets/budget-records-schema.yaml
     example: agent-fleet/assets/budget-records-example.yaml
+  - kind: agent-fleet-backend-registry
+    version: 1
+    model: contracts.backend_registry:BackendRegistryFile
+    path: agent-fleet/assets/backend-registry-schema.yaml
+    example: agent-fleet/assets/backend-registry-example.yaml
