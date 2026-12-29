@@ -41,7 +41,7 @@ class Entry(Record):
 class Meta(Record):
     created: Instant
     updated: Instant
-    last_entry: int = Field(ge=0)
+    last_entry: int = Field(ge=0, json_schema_extra={"x-id-counter": True})
 
 
 class WorkLogDayFile(Record):

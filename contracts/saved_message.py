@@ -5,8 +5,6 @@ record. Rules the tool checks, not the model: `dead_reason` exactly when `state`
 `dead_possibly_delivered` (`expired`, `target_gone`, `failed`, `sender_name_cutover` for the first;
 `interrupted_during_send`, `send_failed` for the second); `refusal_reason` only when `dead_reason` is `failed`;
 `ended_at` set when the state reaches `sent`, `dropped`, or a dead state, and equal to `sent_at` when sent.
-The spec stores `claimed_at`, `sent_at`, `last_refusal`, `ended_at`, `reported_at`, and `tui` as null until set;
-the schema subset allows no null, so here the key is absent instead.
 """
 
 from __future__ import annotations

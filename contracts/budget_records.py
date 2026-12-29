@@ -2,8 +2,7 @@
 
 Rules that tie fields together are checked by the tool, not here: `value` is required for every type but `hold`;
 `day` only on a `day_target`; `until` on a `grant`; `stop_scope` only on a `cap`; `target`, `day_target`, `cap`,
-`ceiling`, and `warn` take only the `fleet` scope key; `set_by.pane` is `HERDR_PANE_ID` and absent outside herdr
-(the spec writes null; the schema subset allows no null). An id is `<pool>-<type>-<compact local time of
+`ceiling`, and `warn` take only the `fleet` scope key. An id is `<pool>-<type>-<compact local time of
 set_at>`, with `-2`, `-3` for a clash.
 """
 

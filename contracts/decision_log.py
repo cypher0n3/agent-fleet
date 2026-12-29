@@ -10,9 +10,6 @@ quote, a ruling number, and status `answered` or `superseded`, and no `question`
 `ask` label exactly when in a session; `parent` names a top-level card of the same session; `revisit_at` exactly
 while `deferred`; `archived_at` only on a resolved card; the recommendation and each answer name existing option
 ids; each `option_history` options list is a prefix of the current one.
-
-The spec stores `archived_at`, `followed_up_at`, and `answer.recorded_by.pane` as present with a null value
-meaning "not done"; the schema subset allows no null, so here the key is absent instead.
 """
 
 from __future__ import annotations
@@ -124,6 +121,7 @@ class Card(Record):
     follows: Letter | None = None
     question: Text | None = None
     statement: Text | None = None
+    evidence: Evidence | None = None
     scope: Text | None = None
     tags: list[Text] | None = None
     ruling: int | None = Field(None, ge=1)
@@ -148,7 +146,6 @@ class Card(Record):
     recorded_at: Instant | None = None
     answer: Answer | None = None
     closed: Closed | None = None
-    evidence: Evidence | None = None
 
 
 class Meta(Record):
@@ -156,7 +153,7 @@ class Meta(Record):
     title: Text | None = None
     created: Instant
     updated: Instant
-    last_ruling: int = Field(ge=0)
+    last_ruling: int = Field(ge=0, json_schema_extra={"x-id-counter": True})
 
 
 class DecisionLogFile(Record):

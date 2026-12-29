@@ -49,6 +49,12 @@ class HistoryEntry(Record):
     recorded_at: Instant | None = None
 
 
+class Assignee(Identity):
+    """An identity record; `requires_human_review` is valid for an agent assignee only (checked by the tool)."""
+
+    requires_human_review: bool | None = None
+
+
 class GateRun(Record):
     child: Text
     commit: Text
@@ -95,7 +101,7 @@ class Task(Record):
     superseded_by: Text | None = None
     duplicate_of: Text | None = None
     claim: Claim | None = None
-    assignee: Identity | None = None
+    assignee: Assignee | None = None
 
 
 class TodoFile(Record):

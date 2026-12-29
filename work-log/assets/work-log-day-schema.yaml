@@ -99,6 +99,7 @@ $defs:
       last_entry:
         minimum: 0
         type: integer
+        x-id-counter: true
     required:
     - created
     - updated

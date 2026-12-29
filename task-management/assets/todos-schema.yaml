@@ -1,6 +1,30 @@
 # Generated from contracts.todo:TodoFile by `just gen-schemas`; edit the model, not this file.
 $schema: https://json-schema.org/draft/2020-12/schema
 $defs:
+  Assignee:
+    additionalProperties: false
+    description: An identity record; `requires_human_review` is valid for an agent assignee only (checked by the tool).
+    properties:
+      name:
+        minLength: 1
+        type: string
+      fleet:
+        minLength: 1
+        type: string
+      type:
+        minLength: 1
+        type: string
+      tui:
+        minLength: 1
+        type: string
+      requires_human_review:
+        type: boolean
+    required:
+    - name
+    - fleet
+    - type
+    title: Assignee
+    type: object
   BoardConfig:
     additionalProperties: false
     description: The board's settings; only ref_types and trackers.
@@ -285,7 +309,7 @@ $defs:
       claim:
         $ref: '#/$defs/Claim'
       assignee:
-        $ref: '#/$defs/Identity'
+        $ref: '#/$defs/Assignee'
     required:
     - title
     - status

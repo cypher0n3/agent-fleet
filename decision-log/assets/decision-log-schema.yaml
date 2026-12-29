@@ -98,6 +98,8 @@ $defs:
       statement:
         minLength: 1
         type: string
+      evidence:
+        $ref: '#/$defs/Evidence'
       scope:
         minLength: 1
         type: string
@@ -184,8 +186,6 @@ $defs:
         $ref: '#/$defs/Answer'
       closed:
         $ref: '#/$defs/Closed'
-      evidence:
-        $ref: '#/$defs/Evidence'
     required:
     - letter
     - type
@@ -343,6 +343,7 @@ $defs:
       last_ruling:
         minimum: 0
         type: integer
+        x-id-counter: true
     required:
     - id
     - created
