@@ -79,3 +79,8 @@ schemas:
     model: contracts.fleet_rename:FleetRenameFile
     path: agent-fleet/assets/fleet-rename-schema.yaml
     example: agent-fleet/assets/fleet-rename-example.yaml
+  - kind: agent-fleet-wake-log
+    version: 1
+    model: contracts.wake_log:WakeLogFile
+    path: agent-fleet/assets/wake-log-schema.yaml
+    example: agent-fleet/assets/wake-log-example.yaml

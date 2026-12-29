@@ -1,0 +1,33 @@
+schema: 1
+kind: agent-fleet-wake-log
+entries:
+  - at: '2026-12-29T09:00:00-05:00'
+    captain: captain
+    decision: skip
+    result: skipped
+    reason:
+      code: pane_missing
+      subject: captain
+      detail:
+        why: no pane
+        workspace: w1
+    remedy:
+      code: rename_pane
+      command:
+        - herdr
+        - pane
+        - rename
+  - at: '2026-12-29T10:00:00-05:00'
+    captain: captain
+    decision: wake
+    result: sent
+    reasons:
+      - code: work_pending
+        subject: captain
+    warnings:
+      - code: pool_low
+        subject: pool-a
+        count: 1
+    alarm:
+      code: under_dispatch
+      message: Fewer agents working than the minimum.
