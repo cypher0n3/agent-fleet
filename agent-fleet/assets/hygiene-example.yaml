@@ -1,0 +1,11 @@
+schema: 1
+kind: agent-fleet-hygiene
+generated_at: '2026-12-29T09:00:00-05:00'
+repositories:
+  - work_area: /work/demo
+    repository: project
+    branches: 4
+    worktrees: 2
+    branch_cap: 20
+    worktree_cap: 20
+    over_cap: false

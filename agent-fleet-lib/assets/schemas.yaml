@@ -99,3 +99,8 @@ schemas:
     model: contracts.saved_message:SavedMessage
     path: herdr/assets/saved-message-schema.yaml
     example: herdr/assets/saved-message-example.yaml
+  - kind: agent-fleet-hygiene
+    version: 1
+    model: contracts.hygiene:HygieneFile
+    path: agent-fleet/assets/hygiene-schema.yaml
+    example: agent-fleet/assets/hygiene-example.yaml
