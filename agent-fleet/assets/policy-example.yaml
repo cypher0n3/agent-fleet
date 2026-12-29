@@ -1,0 +1,95 @@
+schema: 1
+kind: agent-fleet-policy
+tick_seconds: 600
+captains:
+  - name: alpha
+    work_area: /work/demo
+    inbox: /work/demo/inbox
+    workspace_label: Demo
+    quartermaster: qm
+    quartermaster_inbox: /work/qm/inbox
+work:
+  statuses: [pending, in_progress]
+  assignee_types: [agent]
+gates:
+  min_other_agents_working: 1
+stall:
+  seconds: 1800
+hang_watch:
+  file: hang_watch.yaml
+prompting:
+  cooldown_seconds: 300
+evergreen:
+  min_units: 3
+log:
+  max_entries: 2000
+quartermaster:
+  name: qm
+  inbox: /work/qm/inbox
+  operator_inbox: /work/operator/inbox
+  urgent_push: [notify-send, Alert]
+  hygiene:
+    branch_cap: 20
+schedule:
+  duties:
+    - name: backup
+      result_file: backup.yaml
+      max_age_minutes: 120
+      every_minutes: 60
+    - name: report
+      result_file: /var/report.yaml
+      max_age_minutes: 1500
+      at: ['06:00', '18:30']
+  quiet_hours:
+    start: '22:00'
+    end: '07:00'
+backends:
+  registry: ~/backends.yaml
+  timeout_seconds: 3
+backend_check:
+  every_seconds: 900
+budget:
+  over_pace_percent: 5
+  quiet_days: ['2026-12-25']
+  pools:
+    - name: claude
+      unit: percent
+      window_hours: 168
+      meter:
+        command: [meter, claude]
+        timeout_seconds: 10
+      members:
+        - name_pattern: '^worker-.*'
+          tui: claude
+      spills_to: api
+      models: [sonnet]
+      allowed_models:
+        - model: sonnet
+          efforts: [high]
+      allowance:
+        reserve_percent: 15
+        cheap_models:
+          - model: sonnet
+            effort: high
+features:
+  budget_watch:
+    enabled: true
+    every_minutes: 5
+  seat_watch:
+    enabled: true
+liveness:
+  watchdog_seconds: 1800
+notify:
+  desktop: auto
+  quiet_hours:
+    start: '22:00'
+    end: '07:00'
+  notes:
+    title_max: 60
+    urgent:
+      per_sender_seconds: 900
+    fyi:
+      quiet_hours: hold
+prompt:
+  header: Read the board first.
+  duty:backup: Run the backup duty.

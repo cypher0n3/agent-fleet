@@ -124,3 +124,8 @@ schemas:
     model: contracts.monitor_state:MonitorStateFile
     path: agent-fleet/assets/monitor-state-schema.yaml
     example: agent-fleet/assets/monitor-state-example.yaml
+  - kind: agent-fleet-policy
+    version: 1
+    model: contracts.policy:PolicyFile
+    path: agent-fleet/assets/policy-schema.yaml
+    example: agent-fleet/assets/policy-example.yaml
