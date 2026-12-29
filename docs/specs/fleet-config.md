@@ -89,6 +89,7 @@ A TUI definition (meaning in [Generated Commands and TUI Definitions](#generated
 - `quit`: string.
 - `quit_line`: map with `session` (string, a regex with group `id`, required) and `herdr` (boolean, default `true`).
 - `exit_prompt`: string (a regex).
+- `blocked_pattern`: string (a regex over the visible screen); a ready seat whose screen matches it is `blocked` ([State Machines](agent-fleet-lib.md#state-machines)).
 - `current`: map holding either `file` (path), `model`, and `effort` (strings, field names), or `screen` (string, a regex with groups `model` and `effort`), never both.
 - `subagents`: map of string to string (the reader's path templates).
 - `bang`: boolean.
