@@ -1,0 +1,451 @@
+# Generated from contracts.decision_log:DecisionLogFile by `just gen-schemas`; edit the model, not this file.
+$schema: https://json-schema.org/draft/2020-12/schema
+$defs:
+  Answer:
+    additionalProperties: false
+    properties:
+      option:
+        pattern: ^[A-Z]$
+        type: string
+      note:
+        minLength: 1
+        type: string
+      by:
+        minLength: 1
+        type: string
+      ruling:
+        minimum: 1
+        type: integer
+      record:
+        minLength: 1
+        type: string
+      evidence:
+        $ref: '#/$defs/Evidence'
+      recorded_by:
+        $ref: '#/$defs/RecordedBy'
+      at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+      interim_result:
+        enum:
+        - confirms
+        - overrides
+        type: string
+    required:
+    - evidence
+    - recorded_by
+    - at
+    title: Answer
+    type: object
+  BlockRef:
+    additionalProperties: false
+    description: A typed reference whose type is from `card_ref_types`.
+    properties:
+      type:
+        enum:
+        - card
+        - issue
+        - pull_request
+        - task
+        - url
+        type: string
+      id:
+        minLength: 1
+        type: string
+      tracker:
+        minLength: 1
+        type: string
+      url:
+        minLength: 1
+        type: string
+    required:
+    - type
+    - id
+    title: BlockRef
+    type: object
+  Card:
+    additionalProperties: false
+    properties:
+      letter:
+        pattern: ^[A-Z]+$
+        type: string
+      type:
+        enum:
+        - decision
+        - question
+        - note
+        - ruling
+        type: string
+      key:
+        minLength: 1
+        type: string
+      session:
+        minLength: 1
+        type: string
+      ask:
+        pattern: ^Q[0-9]+[a-z]?$
+        type: string
+      parent:
+        pattern: ^[A-Z]+$
+        type: string
+      follows:
+        pattern: ^[A-Z]+$
+        type: string
+      question:
+        minLength: 1
+        type: string
+      statement:
+        minLength: 1
+        type: string
+      scope:
+        minLength: 1
+        type: string
+      tags:
+        items:
+          minLength: 1
+          type: string
+        type: array
+      ruling:
+        minimum: 1
+        type: integer
+      context:
+        minLength: 1
+        type: string
+      owner:
+        minLength: 1
+        type: string
+      options:
+        items:
+          $ref: '#/$defs/Option'
+        type: array
+      option_history:
+        items:
+          $ref: '#/$defs/OptionChange'
+        type: array
+      recommendation:
+        $ref: '#/$defs/Recommendation'
+      blocking:
+        type: boolean
+      note:
+        $ref: '#/$defs/NoteInfo'
+      status:
+        enum:
+        - open
+        - interim
+        - deferred
+        - answered
+        - withdrawn
+        - superseded
+        - duplicate
+        type: string
+      history:
+        items:
+          $ref: '#/$defs/HistoryEntry'
+        type: array
+      interim:
+        $ref: '#/$defs/Interim'
+      revisit_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+      archived_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+      followed_up_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+      supersedes:
+        items:
+          pattern: ^[A-Z]+$
+          type: string
+        type: array
+      requester:
+        minLength: 1
+        type: string
+      blocks:
+        items:
+          $ref: '#/$defs/BlockRef'
+        type: array
+      created:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+      historical:
+        const: true
+        type: boolean
+      recorded_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+      answer:
+        $ref: '#/$defs/Answer'
+      closed:
+        $ref: '#/$defs/Closed'
+      evidence:
+        $ref: '#/$defs/Evidence'
+    required:
+    - letter
+    - type
+    - status
+    - history
+    - created
+    title: Card
+    type: object
+  Closed:
+    additionalProperties: false
+    properties:
+      note:
+        minLength: 1
+        type: string
+      superseded_by:
+        pattern: ^[A-Z]+$
+        type: string
+      duplicate_of:
+        pattern: ^[A-Z]+$
+        type: string
+      at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+    required:
+    - at
+    title: Closed
+    type: object
+  Evidence:
+    additionalProperties: false
+    properties:
+      quote:
+        minLength: 1
+        type: string
+      where:
+        $ref: '#/$defs/EvidenceWhere'
+      when:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+    required:
+    - quote
+    - where
+    - when
+    title: Evidence
+    type: object
+  EvidenceWhere:
+    additionalProperties: false
+    properties:
+      type:
+        enum:
+        - session
+        - pane
+        - channel
+        - file
+        - url
+        type: string
+      ref:
+        minLength: 1
+        type: string
+    required:
+    - type
+    - ref
+    title: EvidenceWhere
+    type: object
+  HistoryEntry:
+    additionalProperties: false
+    properties:
+      status:
+        enum:
+        - open
+        - interim
+        - deferred
+        - answered
+        - withdrawn
+        - superseded
+        - duplicate
+        type: string
+      at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+      actor:
+        $ref: '#/$defs/Identity'
+      note:
+        minLength: 1
+        type: string
+    required:
+    - status
+    - at
+    - actor
+    title: HistoryEntry
+    type: object
+  Identity:
+    additionalProperties: false
+    description: Who is assigned or acting.
+    properties:
+      name:
+        minLength: 1
+        type: string
+      fleet:
+        minLength: 1
+        type: string
+      type:
+        minLength: 1
+        type: string
+      tui:
+        minLength: 1
+        type: string
+    required:
+    - name
+    - fleet
+    - type
+    title: Identity
+    type: object
+  Interim:
+    additionalProperties: false
+    properties:
+      option:
+        pattern: ^[A-Z]$
+        type: string
+      reason:
+        minLength: 1
+        type: string
+      applied_by:
+        $ref: '#/$defs/Identity'
+      at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+    required:
+    - option
+    - reason
+    - applied_by
+    - at
+    title: Interim
+    type: object
+  Meta:
+    additionalProperties: false
+    properties:
+      id:
+        pattern: ^[a-z0-9][a-z0-9._-]*$
+        type: string
+      title:
+        minLength: 1
+        type: string
+      created:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+      updated:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+      last_ruling:
+        minimum: 0
+        type: integer
+    required:
+    - id
+    - created
+    - updated
+    - last_ruling
+    title: Meta
+    type: object
+  NoteInfo:
+    additionalProperties: false
+    description: The record of a `note` card.
+    properties:
+      level:
+        enum:
+        - urgent
+        - fyi
+        type: string
+      link:
+        minLength: 1
+        type: string
+      captain:
+        minLength: 1
+        type: string
+    title: NoteInfo
+    type: object
+  Option:
+    additionalProperties: false
+    properties:
+      id:
+        pattern: ^[A-Z]$
+        type: string
+      text:
+        minLength: 1
+        type: string
+    required:
+    - id
+    - text
+    title: Option
+    type: object
+  OptionChange:
+    additionalProperties: false
+    description: The option list from before a change, with the exact text given for the new option.
+    properties:
+      at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+      options:
+        items:
+          $ref: '#/$defs/Option'
+        type: array
+      given:
+        minLength: 1
+        type: string
+    required:
+    - at
+    - options
+    - given
+    title: OptionChange
+    type: object
+  Recommendation:
+    additionalProperties: false
+    properties:
+      option:
+        pattern: ^[A-Z]$
+        type: string
+      reason:
+        minLength: 1
+        type: string
+    required:
+    - option
+    - reason
+    title: Recommendation
+    type: object
+  RecordedBy:
+    additionalProperties: false
+    properties:
+      pane:
+        minLength: 1
+        type: string
+      agent:
+        minLength: 1
+        type: string
+    title: RecordedBy
+    type: object
+additionalProperties: false
+description: The whole file.
+properties:
+  schema:
+    const: 1
+    type: integer
+  kind:
+    const: agent-fleet-decision-log
+    type: string
+  meta:
+    $ref: '#/$defs/Meta'
+  cards:
+    items:
+      $ref: '#/$defs/Card'
+    type: array
+required:
+- schema
+- kind
+- meta
+- cards
+title: DecisionLogFile
+type: object

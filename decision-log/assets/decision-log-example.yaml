@@ -1,0 +1,72 @@
+schema: 1
+kind: agent-fleet-decision-log
+meta:
+  id: demo
+  title: Example log
+  created: '2026-12-29T09:00:00-05:00'
+  updated: '2026-12-29T10:30:00-05:00'
+  last_ruling: 1
+cards:
+  - letter: A
+    type: decision
+    question: Which parser should the project use?
+    owner: operator
+    options:
+      - id: A
+        text: Hand-written
+      - id: B
+        text: Generated
+    recommendation:
+      option: B
+      reason: Less code to keep.
+    blocking: true
+    status: answered
+    history:
+      - status: open
+        at: '2026-12-29T09:00:00-05:00'
+        actor:
+          name: captain
+          fleet: demo
+          type: captain
+      - status: answered
+        at: '2026-12-29T10:00:00-05:00'
+        actor:
+          name: captain
+          fleet: demo
+          type: captain
+    archived_at: '2026-12-29T10:30:00-05:00'
+    requester: captain@demo
+    blocks:
+      - type: task
+        id: build-parser
+    created: '2026-12-29T09:00:00-05:00'
+    ruling: 1
+    answer:
+      option: B
+      by: operator@demo
+      ruling: 1
+      evidence:
+        quote: Use the generated one.
+        where:
+          type: pane
+          ref: p-1
+        when: '2026-12-29T09:59:00-05:00'
+      recorded_by:
+        pane: p-1
+        agent: captain@demo
+      at: '2026-12-29T10:00:00-05:00'
+  - letter: B
+    type: note
+    question: Build finished
+    note:
+      level: fyi
+      captain: captain
+    status: open
+    history:
+      - status: open
+        at: '2026-12-29T10:20:00-05:00'
+        actor:
+          name: builder1
+          fleet: demo
+          type: lane
+    created: '2026-12-29T10:20:00-05:00'
