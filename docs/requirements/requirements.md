@@ -111,7 +111,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-TASK-009: Status SHALL be a state machine with completion stamp rules and shortcuts.
 - R-TASK-010: A blocked reason SHALL set blocked and SHALL be removed on unblock.
 - R-TASK-011: Backdated tasks and status changes SHALL be accepted only as documented.
-- R-TASK-012: A task SHALL be claimed under lock, a claim SHALL exist only while the task is in progress, and a captain SHALL release a dead peer's claim.
+- R-TASK-012: A task SHALL be claimed under lock, a claim SHALL exist only while the task is in progress, only the claimant or its captain SHALL release it (a claimant with no captain releases its own), and a captain SHALL release a dead peer's claim.
 - R-TASK-013: A task SHALL hold typed refs from a closed type list, repaired by rule, and ref input forms SHALL be accepted.
 - R-TASK-014: Trackers, board settings, user settings, and a config command SHALL be provided, with ref inheritance.
 - R-TASK-015: Listing SHALL show open tasks by default, with filters, order, ready filter, search, and refs rollup.
@@ -177,7 +177,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-MON-002: The policy tool SHALL be the one validating writer, validated at write, start, and reload, and removed keys SHALL make a policy an old format.
   Removing a policy key the policy does not hold SHALL change nothing and succeed.
 - R-MON-003: The hang watch SHALL track agents by name with a pane-id fallback and SHALL hold only name-to-captain mappings.
-- R-MON-004: Seats SHALL be watched by a lease-bound watcher and a hygiene counter.
+- R-MON-004: Seats SHALL be watched by the daemon's seat-watch feature and counted by its hygiene feature.
 - R-MON-005: A captain wake SHALL pass fixed preconditions in a fixed order.
 - R-MON-006: The wake reasons SHALL be work pending, routine duties, stall, and blocked, with routine duties delayed and never skipped.
 - R-MON-007: A stuck draft SHALL open an operator card and SHALL NOT be a wake reason.
@@ -191,17 +191,18 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-MON-015: A captain SHALL be found by a fixed lookup order with a fallback.
 - R-MON-016: Seat names SHALL be restored when a seat loses its name.
 - R-MON-017: The hierarchy and role resolution SHALL be explicit and optional.
-- R-MON-018: The quartermaster duties SHALL run as tools on timers that the quartermaster only reads.
+- R-MON-018: The quartermaster duties SHALL run as daemon features whose results the quartermaster only reads.
 - R-MON-019: Peer messages SHALL NOT be approval, and operator-only actions SHALL NOT be taken by an agent.
 - R-MON-020: Quartermaster tools and state SHALL be single-writer and durable.
 - R-MON-021: The monitor state file SHALL have a schema with one owner per key and explicit states.
 - R-MON-022: Degraded states, logs, and board writes SHALL be recorded and reported.
-- R-MON-023: A heartbeat and an outside watchdog SHALL detect a stale daemon and an unreachable herdr.
+- R-MON-023: The daemon SHALL report its liveness to the service manager, which restarts a hung or crashed daemon, and SHALL alert the operator on such a restart and on an unreachable herdr.
 - R-MON-024: Operator cards, alerts, and agent notes SHALL send desktop notifications with real detail.
 - R-MON-025: The notional gate SHALL be the only authority that opens a notional cloud seat.
-- R-MON-026: A setup guide SHALL install the daemon, watchdog, hygiene, and seat-watch units by manual steps.
+- R-MON-026: A setup guide SHALL install the one daemon unit by manual steps.
 - R-MON-027: The daemon SHALL apply policy and configuration changes at the next tick without a restart, SHALL keep the last good policy and report the error on an invalid edit, and SHALL report restart-only settings as pending.
 - R-MON-028: The working-agent count SHALL include each seat's running and waiting subagents, read read-only from the TUI's own records, and SHALL be `unknown`, never 0, when they cannot be read; running subagents SHALL count for the gate, alarm, outcome check, lane use, and refusing a seat start at the lane limit, and waiting ones only for the gate, alarm, and outcome check until `subagents.waiting_seconds` (default 7200) passes.
+- R-MON-030: All background work of a fleet SHALL run in one service, each feature switched on or off and timed by the policy.
 - R-MON-029: A captain wake SHALL list a seat that ends or idles past the stall limit (`stall.seconds`) while it holds an `in_progress` claim, with the task id.
 
 ## Budget Requirements
