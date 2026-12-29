@@ -26,3 +26,5 @@ class Identity(Record):
     fleet: Text
     type: Text
     tui: Text | None = None
+
+Scalar = str | float | bool

@@ -1,0 +1,52 @@
+# Generated from contracts.event_log:EventLogFile by `just gen-schemas`; edit the model, not this file.
+$schema: https://json-schema.org/draft/2020-12/schema
+$defs:
+  Event:
+    additionalProperties: false
+    properties:
+      at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+      event:
+        minLength: 1
+        type: string
+      subject:
+        minLength: 1
+        type: string
+      actor:
+        minLength: 1
+        type: string
+      data:
+        additionalProperties:
+          oneOf:
+          - type: string
+          - type: number
+          - type: boolean
+        type: object
+      detail:
+        type: string
+    required:
+    - at
+    - event
+    title: Event
+    type: object
+additionalProperties: false
+description: The whole file.
+properties:
+  schema:
+    const: 1
+    type: integer
+  kind:
+    const: agent-fleet-event-log
+    type: string
+  events:
+    items:
+      $ref: '#/$defs/Event'
+    type: array
+required:
+- schema
+- kind
+- events
+title: EventLogFile
+type: object

@@ -84,3 +84,8 @@ schemas:
     model: contracts.wake_log:WakeLogFile
     path: agent-fleet/assets/wake-log-schema.yaml
     example: agent-fleet/assets/wake-log-example.yaml
+  - kind: agent-fleet-event-log
+    version: 1
+    model: contracts.event_log:EventLogFile
+    path: agent-fleet/assets/event-log-schema.yaml
+    example: agent-fleet/assets/event-log-example.yaml
