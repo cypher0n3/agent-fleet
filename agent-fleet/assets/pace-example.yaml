@@ -1,0 +1,66 @@
+schema: 1
+kind: agent-fleet-pace
+generated_at: '2026-12-29T09:00:00-05:00'
+records:
+  - id: claude-target-20261227T090000
+    pool: claude
+    type: target
+    value: 90
+    set_by:
+      address: admiral@demo
+      role: admiral
+    set_at: '2026-12-27T09:00:00-05:00'
+pools:
+  - pool: claude
+    status: ok
+    unit: percent
+    flags: [over_pace]
+    flag: over_pace
+    used: 46.2
+    age_seconds: 120
+    window:
+      state: started
+      start: '2026-12-27T00:00:00-05:00'
+      resets_at: '2027-01-03T00:00:00-05:00'
+      read_at: '2026-12-29T08:58:00-05:00'
+      length_hours: 168
+      expected_hours: 168
+      drift: none
+      early_reset: false
+    target: 90
+    due: '2027-01-03T00:00:00-05:00'
+    day_target: 45
+    mark: 40
+    pace: over
+    rate_per_hour:
+      low: 0.8
+      high: 1.2
+    projected:
+      day:
+        low: 50
+        high: 55
+        verdict: projected_over
+      window:
+        low: 88
+        high: 95
+        verdict: on_track
+    last_window:
+      at: '2026-12-27T00:00:00-05:00'
+      used: 88
+      target: 90
+      short: 2
+    free_resets:
+      available: 1
+      applicable: true
+      expires_at: '2027-01-02T00:00:00-05:00'
+    shared: true
+    note: usage includes use outside the fleet
+alerts_today:
+  - at: '2026-12-29T08:55:00-05:00'
+    kind: stop
+    pool: claude
+    text: Pool claude passed its day target.
+    state: delivered
+    recipients:
+      - recipient: lead@demo
+        outcome: delivered

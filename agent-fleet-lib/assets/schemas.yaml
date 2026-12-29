@@ -114,3 +114,8 @@ schemas:
     model: contracts.budget_watch:BudgetWatchFile
     path: agent-fleet/assets/budget-watch-schema.yaml
     example: agent-fleet/assets/budget-watch-example.yaml
+  - kind: agent-fleet-pace
+    version: 1
+    model: contracts.pace:PaceFile
+    path: agent-fleet/assets/pace-schema.yaml
+    example: agent-fleet/assets/pace-example.yaml
