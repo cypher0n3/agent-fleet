@@ -36,6 +36,7 @@ SUBSET = {
     "type", "enum", "const", "properties", "required", "additionalProperties", "items", "uniqueItems",
     "minLength", "maxLength", "pattern", "minimum", "maximum", "oneOf",
 }
+# Every `x-` keyword is an annotation too (same section).
 # Keywords whose value maps names to subschemas, so the names are not keywords.
 NAMED = {"properties", "$defs"}
 
@@ -45,7 +46,7 @@ def keywords_outside_subset(node: object, path: str = "#") -> list[str]:
     found: list[str] = []
     if isinstance(node, dict):
         for key, value in node.items():
-            if key not in SUBSET:
+            if key not in SUBSET and not key.startswith("x-"):
                 found.append(f"{path}/{key}")
             if key in NAMED and isinstance(value, dict):
                 for name, sub in value.items():
