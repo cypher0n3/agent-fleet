@@ -7,10 +7,6 @@ $defs:
       name:
         pattern: ^[a-z][a-z0-9_-]{0,31}$
         type: string
-      inbox:
-        description: An absolute path.
-        pattern: ^/
-        type: string
       operator_inbox:
         description: An absolute path.
         pattern: ^/
@@ -39,7 +35,6 @@ $defs:
         $ref: '#/$defs/EventLog'
     required:
     - name
-    - inbox
     - operator_inbox
     title: Admiral
     type: object
@@ -169,10 +164,6 @@ $defs:
         description: An absolute path.
         pattern: ^/
         type: string
-      inbox:
-        description: An absolute path.
-        pattern: ^/
-        type: string
       workspace_id:
         minLength: 1
         type: string
@@ -185,16 +176,8 @@ $defs:
       quartermaster:
         pattern: ^[a-z][a-z0-9_-]{0,31}$
         type: string
-      quartermaster_inbox:
-        description: An absolute path.
-        pattern: ^/
-        type: string
       admiral:
         pattern: ^[a-z][a-z0-9_-]{0,31}$
-        type: string
-      admiral_inbox:
-        description: An absolute path.
-        pattern: ^/
         type: string
     required:
     - name
@@ -333,6 +316,7 @@ $defs:
       watchdog_seconds:
         minimum: 60
         type: integer
+        x-restart-only: true
     title: Liveness
     type: object
   Log:
@@ -544,10 +528,6 @@ $defs:
       name:
         pattern: ^[a-z][a-z0-9_-]{0,31}$
         type: string
-      inbox:
-        description: An absolute path.
-        pattern: ^/
-        type: string
       operator_inbox:
         description: An absolute path.
         pattern: ^/
@@ -563,7 +543,6 @@ $defs:
         $ref: '#/$defs/EventLog'
     required:
     - name
-    - inbox
     - operator_inbox
     title: Quartermaster
     type: object

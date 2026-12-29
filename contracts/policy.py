@@ -5,9 +5,9 @@ Rules that tie fields together are checked by the tool, not here:
 - A fleet policy requires `tick_seconds`, `captains`, `work`, `gates`, `stall`, `prompting`, `evergreen`, `log`,
   and `hang_watch`; a budget-only policy (a `quartermaster` section, no `captains`, no `admiral`) takes each from
   its default, so the schema leaves them optional. A default applies only when the key is absent.
-- argv is a list of non-empty strings with the executable first; an inbox is the path of a directory.
-- A captain sets `quartermaster` with `quartermaster_inbox`, and `admiral` with `admiral_inbox`, both or neither;
-  `workspace_id` is used only when `workspace_label` is absent.
+- argv is a list of non-empty strings with the executable first; `operator_inbox` is the absolute path of a
+  directory. A policy names an agent by its name only; the tools resolve every agent inbox from the layout.
+- `workspace_id` is used only when `workspace_label` is absent.
 - On the admiral, `work_area`, `workspace_id`, and `worker_workspace_id` are set together for an acting captain.
 - A duty holds exactly one of `every_minutes` or `at` (a non-empty list); duty names are unique.
 - `prompt` holds the fixed keys below and the dynamic keys `duty:<name>`, with `<name>` a configured
@@ -18,7 +18,8 @@ Rules that tie fields together are checked by the tool, not here:
   with no allowance; `allowance` requires a non-empty `cheap_models`.
 - `budget.grants` is refused; features `budget_watch`, `budget_check_in` default on only when the policy
   declares pools, and a budget-only policy that turns on `hygiene` or `seat_watch` is refused.
-- Operator-only budget keys are refused from inside a herdr pane; `liveness.watchdog_seconds` is restart-only.
+- Operator-only budget keys are refused from inside a herdr pane; `liveness.watchdog_seconds` is marked
+  `x-restart-only`.
 - `title_max` and `body_max` are characters; `meter.timeout_seconds` defaults per the members' TUI definitions, else 10.
 """
 
@@ -31,7 +32,6 @@ from pydantic import ConfigDict, Field
 from .common import AbsolutePath, Clock, Date, Record, RefName, Text
 
 Argv = list[Text]
-Inbox = AbsolutePath
 
 
 class QuietWindow(Record):
@@ -53,20 +53,16 @@ class EventLog(Record):
 class Captain(Record):
     name: RefName
     work_area: AbsolutePath
-    inbox: Inbox | None = None
     workspace_id: Text | None = None
     workspace_label: Text | None = None
     worker_workspace_id: Text | None = None
     quartermaster: RefName | None = None
-    quartermaster_inbox: Inbox | None = None
     admiral: RefName | None = None
-    admiral_inbox: Inbox | None = None
 
 
 class Admiral(Record):
     name: RefName
-    inbox: Inbox
-    operator_inbox: Inbox
+    operator_inbox: AbsolutePath
     urgent_push: Argv | None = None
     work_area: AbsolutePath | None = None
     workspace_id: Text | None = None
@@ -78,8 +74,7 @@ class Admiral(Record):
 
 class Quartermaster(Record):
     name: RefName
-    inbox: Inbox
-    operator_inbox: Inbox
+    operator_inbox: AbsolutePath
     urgent_push: Argv | None = None
     hygiene: Hygiene | None = None
     event_log: EventLog | None = None
@@ -248,7 +243,7 @@ class Features(Record):
 
 
 class Liveness(Record):
-    watchdog_seconds: int | None = Field(None, ge=60)
+    watchdog_seconds: int | None = Field(None, ge=60, json_schema_extra={"x-restart-only": True})
 
 
 class UrgentNotes(Record):

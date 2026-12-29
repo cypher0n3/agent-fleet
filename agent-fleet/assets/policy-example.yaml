@@ -4,10 +4,8 @@ tick_seconds: 600
 captains:
   - name: alpha
     work_area: /work/demo
-    inbox: /work/demo/inbox
     workspace_label: Demo
     quartermaster: qm
-    quartermaster_inbox: /work/qm/inbox
 work:
   statuses: [pending, in_progress]
   assignee_types: [agent]
@@ -25,7 +23,6 @@ log:
   max_entries: 2000
 quartermaster:
   name: qm
-  inbox: /work/qm/inbox
   operator_inbox: /work/operator/inbox
   urgent_push: [notify-send, Alert]
   hygiene:
