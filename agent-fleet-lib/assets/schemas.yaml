@@ -64,3 +64,8 @@ schemas:
     model: contracts.backend_registry:BackendRegistryFile
     path: agent-fleet/assets/backend-registry-schema.yaml
     example: agent-fleet/assets/backend-registry-example.yaml
+  - kind: agent-fleet-backend-seats
+    version: 1
+    model: contracts.backend_seats:BackendSeatsFile
+    path: agent-fleet/assets/backend-seats-schema.yaml
+    example: agent-fleet/assets/backend-seats-example.yaml

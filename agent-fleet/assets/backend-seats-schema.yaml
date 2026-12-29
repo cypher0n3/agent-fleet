@@ -1,0 +1,45 @@
+# Generated from contracts.backend_seats:BackendSeatsFile by `just gen-schemas`; edit the model, not this file.
+$schema: https://json-schema.org/draft/2020-12/schema
+$defs:
+  Seat:
+    additionalProperties: false
+    properties:
+      fleet:
+        minLength: 1
+        type: string
+      agent:
+        minLength: 1
+        type: string
+      backend:
+        minLength: 1
+        type: string
+      started_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+    required:
+    - fleet
+    - agent
+    - backend
+    - started_at
+    title: Seat
+    type: object
+additionalProperties: false
+description: The whole file.
+properties:
+  schema:
+    const: 1
+    type: integer
+  kind:
+    const: agent-fleet-backend-seats
+    type: string
+  seats:
+    items:
+      $ref: '#/$defs/Seat'
+    type: array
+required:
+- schema
+- kind
+- seats
+title: BackendSeatsFile
+type: object
