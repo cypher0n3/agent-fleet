@@ -202,7 +202,8 @@ A timer, unit, or plain shell supplies the environment instead, such as `export 
 Each value comes from the first source below that has it, and a fallback is a `defaulted` note.
 
 - Caller pane: `HERDR_PANE_ID`; none means the caller is outside a pane (a service), shown as `@ext`.
-- Caller name: `AGENT_FLEET_AGENT`, else the agent home the working directory is in, else the herdr name of the caller's pane matched ignoring case to an `agents` key.
+- Caller name: every tool asks the one resolver `identity.caller`, which reads, strongest first, `AGENT_FLEET_AGENT`; the caller's herdr pane (its herdr agent name matched ignoring case to an `agents` key, else the entry whose known seat session is the pane's session); and last the agent home the working directory is in.
+  When two sources name different agents the tool refuses, naming each source and agent, and writes nothing; a source that cannot answer (no pane, herdr unreachable, no home) is skipped with a note.
 - Fleet: `FLEET_MONITOR_FLEET`, else the `fleet` key of the loaded configuration, else the lowercased herdr workspace `label` of the caller's pane.
 - Work root: `AGENT_WORK_ROOT`, else found by walking up from the working directory.
 - Configuration file: `AGENT_FLEET_CONFIG`, else the discovered file (the `--config` switch stays, since it names a file and not the caller).

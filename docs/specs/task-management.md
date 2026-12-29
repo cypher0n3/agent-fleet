@@ -120,10 +120,11 @@ Traces To: R-TASK-012
 Machine: `claims.CLAIM`; `claim` is `{by (identity record), at}`, present only while `in_progress`.
 Fleet todos share one board (default `agents/_data/todos.yaml`).
 Every peer sees lane-assigned tasks at kickoff; an individually assigned task is visible only to its agent; standalone task listing and human assignment keep their existing behavior.
-A fleet `start` (and `update --status in_progress`), under the lock: loads the task; confirms the caller (from the agent folder) is the named agent or a peer of the lane; refuses an `in_progress` task claimed by another peer, naming the claimant and writing nothing; sets `in_progress` and `claim` in one write; allows the same claimant to start again (including after compaction), keeping `at`.
+A fleet `start` (and `update --status in_progress`), under the lock: loads the task; confirms the caller (from the shared resolver, [Derived Values](agent-fleet-lib.md#derived-values)) is the named agent or a peer of the lane; refuses an `in_progress` task claimed by another peer, naming the claimant and writing nothing; sets `in_progress` and `claim` in one write; allows the same claimant to start again (including after compaction), keeping `at`.
 
 - `unclaimed` to `claimed` on `start`; `claimed` to `claimed` on `same_claimant_starts_again`; `claimed` to `unclaimed` on `status_leaves_in_progress` (every change out of `in_progress` clears it in the same write).
-- The captain releases a claim by setting the task `pending`; peers never take claims by pane state.
+- Only the claimant itself or the claimant's captain moves a claimed task out of `in_progress` (any status, which releases the claim); a claimant with no captain, such as a fleet's top captain, releases its own claim; anyone else is refused, naming who may release it, and nothing is written.
+- The captain releases a dead peer's claim by setting the task `pending`; peers never take claims by pane state.
 - Outside a fleet, `start` records no claim and adds the note `claim_skipped_no_fleet`.
 Dry runs perform the same checks without writing.
 
