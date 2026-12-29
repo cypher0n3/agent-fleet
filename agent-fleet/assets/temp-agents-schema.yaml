@@ -1,0 +1,45 @@
+# Generated from contracts.temp_agents:TempAgentsFile by `just gen-schemas`; edit the model, not this file.
+$schema: https://json-schema.org/draft/2020-12/schema
+$defs:
+  TempAgent:
+    additionalProperties: false
+    properties:
+      fleet:
+        minLength: 1
+        type: string
+      agent:
+        minLength: 1
+        type: string
+      pane:
+        minLength: 1
+        type: string
+      started_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+    required:
+    - fleet
+    - agent
+    - pane
+    - started_at
+    title: TempAgent
+    type: object
+additionalProperties: false
+description: The whole file.
+properties:
+  schema:
+    const: 1
+    type: integer
+  kind:
+    const: agent-fleet-temp-agents
+    type: string
+  agents:
+    items:
+      $ref: '#/$defs/TempAgent'
+    type: array
+required:
+- schema
+- kind
+- agents
+title: TempAgentsFile
+type: object

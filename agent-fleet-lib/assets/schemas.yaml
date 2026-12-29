@@ -69,3 +69,8 @@ schemas:
     model: contracts.backend_seats:BackendSeatsFile
     path: agent-fleet/assets/backend-seats-schema.yaml
     example: agent-fleet/assets/backend-seats-example.yaml
+  - kind: agent-fleet-temp-agents
+    version: 1
+    model: contracts.temp_agents:TempAgentsFile
+    path: agent-fleet/assets/temp-agents-schema.yaml
+    example: agent-fleet/assets/temp-agents-example.yaml
