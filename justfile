@@ -95,4 +95,8 @@ scan-private:
 
 # Check each file-format schema: valid JSON Schema, inside the schema_lite subset, indexed, and accepting its example.
 check-contracts:
-    uv run --no-project --with pyyaml --with jsonschema python3 scripts/check_contracts.py
+    uv run --no-project --with pyyaml --with jsonschema --with pydantic python3 scripts/check_contracts.py
+
+# Write each file kind's JSON Schema from its Pydantic model in contracts/.
+gen-schemas:
+    uv run --no-project --with pyyaml --with pydantic python3 scripts/gen_schemas.py

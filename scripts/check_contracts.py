@@ -10,6 +10,8 @@ from pathlib import Path
 import jsonschema
 import yaml
 
+import gen_schemas
+
 ROOT = Path(__file__).resolve().parents[1]
 INDEX = ROOT / "agent-fleet-lib" / "assets" / "schemas.yaml"
 
@@ -60,6 +62,8 @@ def check(entry: dict) -> list[str]:
     """Return the problems with one indexed schema and its example."""
     kind, problems = entry["kind"], []
     schema_path = ROOT / entry["path"]
+    if not schema_path.is_file() or schema_path.read_text(encoding="utf-8") != gen_schemas.generate(entry):
+        return [f"{kind}: {entry['path']} does not match {entry['model']}; run just gen-schemas"]
     schema = load(schema_path)
     try:
         jsonschema.Draft202012Validator.check_schema(schema)

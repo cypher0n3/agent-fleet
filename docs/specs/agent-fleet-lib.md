@@ -37,7 +37,7 @@ The duplicate-code check skips only the marked block, through the plugin `tools/
 
 ## The Gate
 
-Traces To: R-LIB-005, R-LIB-006
+Traces To: R-LIB-005, R-LIB-006, R-LIB-070, R-LIB-071
 
 `just ci` is the one gate, and hosted checks run the same recipe.
 It stops at the first failure of these checks, in order.
@@ -52,8 +52,10 @@ It stops at the first failure of these checks, in order.
    Hosted checks read the same patterns from an Actions secret and run the full scan.
    A pattern is never printed (OQ-08).
 5. The published-table test: each state machine, the exit table, and each closed list in this documentation equal the code's table.
-6. The traceability check: every requirement id appears in a `Traces To:` line and is cited by a test.
-7. Unit and acceptance tests on Python 3.11 and the latest release, line and branch coverage over all skill code, failing below 100 percent.
+6. The contract checks: each schema matches its model, stays in the schema subset, and accepts its example; and CrossHair finds no input that breaks a function contract.
+   A public function of the library or a tool states its preconditions and postconditions as PEP 316 docstring contracts or leading `assert` statements, so the shipped code needs no extra package (Q-PROGRAM-CONTRACTS).
+7. The traceability check: every requirement id appears in a `Traces To:` line and is cited by a test.
+8. Unit and acceptance tests on Python 3.11 and the latest release, line and branch coverage over all skill code, failing below 100 percent.
 
 The licence is MIT for code and tooling and CC BY 4.0 for skill and documentation content (R-LIB-006).
 
@@ -67,7 +69,7 @@ A front-matter file holds them first in its front matter; an NDJSON file holds t
 A format change bumps `schema`, and a tool reads exactly the versions it implements.
 Every file kind has one schema in YAML, `assets/<name>-schema.yaml` of its owning skill, in the schema subset below; `assets/schemas.yaml` indexes kind, version, and path, and `file_kinds.schema_file(kind)` returns the path.
 Each load and each write is checked against the schema; a failing write changes nothing and returns `validation_failed` with the schema path.
-The schema files are the one source of the formats, and `agent-fleet-migrate` loads them.
+Each format is defined once, as a Pydantic model in `contracts/` used only at development time (Q-CONTRACT-TOOL, R-LIB-070); `just gen-schemas` writes the schema files from the models, the gate fails when a committed schema differs from its model or rejects its example, and the shipped tools and `agent-fleet-migrate` read the generated schemas with the standard library.
 
 The file kinds, all prefixed `agent-fleet-`: `config`, `policy`, `monitor-state`, `wake-log`, `event-log`, `message` (every inbox file), `backend-registry`, `budget-watch`, `budget-records`, `backend-seats`, `pace`, `hygiene`, `temp-agents`, `hang-watch`, `fleet-rename`, `todo`, `todo-settings`, `decision-log`, `work-log-root`, `work-log-day`, `saved-message`, `deliverer-log`.
 An inbox file has `message_kind` from `message`, `wake`, `alert` (OQ-11).

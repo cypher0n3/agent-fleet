@@ -1,5 +1,5 @@
 # The file-kind index (docs/specs/agent-fleet-lib.md, File Envelope).
-# kinds is the closed list of file kinds; schemas lists each kind's schema, version, path, and example.
+# kinds is the closed list of file kinds; schemas lists each kind's model, version, generated schema path, and example.
 kinds:
   - agent-fleet-config
   - agent-fleet-policy
@@ -26,5 +26,6 @@ kinds:
 schemas:
   - kind: agent-fleet-todo
     version: 1
+    model: contracts.todo:TodoFile
     path: task-management/assets/todos-schema.yaml
     example: task-management/assets/todos-example.yaml
