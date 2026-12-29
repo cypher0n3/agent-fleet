@@ -89,3 +89,8 @@ schemas:
     model: contracts.event_log:EventLogFile
     path: agent-fleet/assets/event-log-schema.yaml
     example: agent-fleet/assets/event-log-example.yaml
+  - kind: agent-fleet-deliverer-log
+    version: 1
+    model: contracts.deliverer_log:DelivererLogFile
+    path: herdr/assets/deliverer-log-schema.yaml
+    example: herdr/assets/deliverer-log-example.yaml
