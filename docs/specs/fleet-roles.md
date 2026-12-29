@@ -77,7 +77,7 @@ A standalone captain is a captain with zero seats, not a new role: its `agents` 
 It keeps its `name@fleet` identity, inbox, and home.
 It does not dispatch, review a board, or wake seats (those duties have nothing to act on), and it may keep an optional local task list with the task-management skill and no fleet board.
 The setup check reports the daemon, a missing board, and a missing envoy as `info` (a board that exists is still checked); kickoff treats a missing board as no tasks and omits `evergreen`.
-Its duties are rollouts, upkeep of its host's checkouts, timers and services, directed tasks from the owner or a trusted relay, and reports.
+Its duties are rollouts, upkeep of its host's checkouts and its fleet service, directed tasks from the owner or a trusted relay, and reports.
 A task force is a set of on-call or ephemeral seats a standalone captain deploys for one piece of work, directed by the owner or by the admiral named in `captains[].admiral` (admiral direction is not routine work).
 While deployed the captain runs the full fleet for its whole lifetime, with no lighter supervision mode (normal layout, board, inboxes, monitor policy and unit); teardown closes every seat, stops the monitor unit, and removes the on-call entries, and never moves the captain's folder.
 Growing a standalone captain into a full fleet is the same deployment step without the teardown.

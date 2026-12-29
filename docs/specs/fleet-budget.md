@@ -32,7 +32,7 @@ A captain fleet's policy names a pool and keeps a `fleet_override` entry where i
 The quartermaster's policy is the one policy under `$XDG_CONFIG_HOME/agent-fleet/fleets/*/policy.yaml` that the captain's policy names as its quartermaster; none, several, or an undeclared pool name is an error naming the candidates.
 A host with no fleet keeps pools in a budget-only policy: a `quartermaster` section, no `captains`, no `admiral`; the schema's fleet keys (`captains`, `work`, `gates`, `stall`) are then optional and a missing one takes its default.
 The budget-only quartermaster is a lead recipient of each stop and does not count as a fleet, so it never turns a one-fleet host into two.
-Its timers are `quartermaster-budget-watch@<name>` and `quartermaster-budget-check-in@<name>`, with the same stores and logs.
+It runs the same one service, `fleet-monitor@<name>`, with only the budget features on, and the same stores and logs.
 A pool declaration holds these optional keys, set with `fleet-monitor-policy set`:
 
 - `unit`: `percent` (default) or `amount`.
@@ -170,7 +170,7 @@ The gate's window mark is `T * (now - start) / (resets_at - start)`, limited to 
 
 Traces To: R-BUD-013
 
-`fleet-budget check-in` prints, and writes to the pace result file (kind `agent-fleet-pace`, replaced whole; the same hourly timer runs `check-in`), a document with `generated_at`, `records` (every active record), `pools`, and `alerts_today`.
+`fleet-budget check-in` prints, and writes to the pace result file (kind `agent-fleet-pace`, replaced whole; the daemon's hourly `budget_check_in` feature runs it), a document with `generated_at`, `records` (every active record), `pools`, and `alerts_today`.
 Each pool entry holds `status` (`ok`, `stale`, `unknown`), `used`, `window`, `target`, `due`, `day_target`, `mark`, `pace`, `rate_per_hour`, `projected`, `flags` (`over_pace`, `behind_pace`, `reset_mismatch`, `stale`, `unknown`, `early_reset`, `stop_pending`), `last_window`, and `free_resets` (`available`, `applicable`, `expires_at`, each null when not printed) when reported.
 `last_window` is `{at, used, target, short}` or null, and `alerts_today` lists each alert with its recipients and outcomes.
 `shared: true` and `note: usage includes use outside the fleet` mark a shared pool.
@@ -181,7 +181,7 @@ An amount pool shows `used`, `unit`, its budget, and thresholds; one with no act
 
 Traces To: R-BUD-014, R-BUD-015, R-BUD-016, R-BUD-017
 
-`fleet-budget watch` is a oneshot run every five minutes by a user timer.
+`fleet-budget watch` is a oneshot that the daemon's `budget_watch` feature runs every five minutes by default ([Features](fleet-monitor.md#features)).
 It takes `budget-watch.lock` without waiting; if held, it gives a `skipped_locked` note and exits 0.
 Each pool, in policy order, is handled independently: read the meter (stored in the `readings` map when the value changes and at each local day's first tick), compute the window, early and free resets, the lines, then raise alerts, deliver, and write the watch file.
 An alert needing a current reading is skipped for a pool with none, and the run exits 1.
@@ -221,8 +221,8 @@ A recipient's `outcome` is made from the send outcome: `sent` gives `delivered`,
 The first line of every alert names who was prompted and who relays; the `stop` event holds `pool`, `used`, `day_target`, `cap` (null for none), `prompted` (addresses, empty for nobody), `relays` (the quartermaster's address).
 `watch --dry-run` decides everything and sends nothing: it prints `generated_at` and `alerts` (type, pool, values, text, would-be recipients; `already_sent: true` for one sent today), prompts no seat, writes no inbox file, runs no `urgent_push`, logs no alert, keeps `last_sample`, and leaves `budget-watch.yaml` and the record store unchanged.
 It stores the readings and `meter` events a tick stores (a stored reading carries `dry_run: true` and is read like any other, except as a jump baseline, which keeps the sample from before the dry run; with no watch state the baseline is `latest_live`), and takes the same lock and exit codes.
-The skill ships systemd and launchd templates for `watch` (every five minutes) and `check-in` (every hour) beside the other duty timers, and its setup guide says how to install them and how to switch over from another watcher.
-The setup check reports a policy that declares pools with no active budget-watch timer.
+`watch` and `check-in` need no unit of their own: they are the daemon's `budget_watch` and `budget_check_in` features, and the setup guide says how to switch over from another watcher.
+The setup check reports a policy that declares pools with `budget_watch` off.
 The watch state file (kind `agent-fleet-budget-watch`) holds `pools`, each with `last_sample`, `last_window`, `down`, `failures`, `book`, and markers; the records file (`agent-fleet-budget-records`) holds `records`; keys are never strings that join several fields.
 
 ## Notional Work Gate
