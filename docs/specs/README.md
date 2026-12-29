@@ -9,12 +9,12 @@ Skill migration belongs to `agent-fleet-migrate`, and skills sync belongs to dot
 
 ## Specification List
 
-- [Shared Library](agent-fleet-lib.md): loading, the gate, the file envelope, output, exit codes, tolerant input, repair, YAML subset, locks, and state machines.
+- [Shared Library](agent-fleet-lib.md): loading, the gate, the file envelope and its models, output, exit codes, derived values and the caller, tolerant input, repair, the YAML and schema subsets, locks, live configuration, and state machines.
 - [Safe Send](herdr.md): the checks, tiers, steering, retries, saved messages, and outcomes of the send tool.
 - [Decision Log](decision-log.md), [Work Log](work-log.md), and [Task Management](task-management.md): the three tools that keep shared records.
 - [Agent Fleet](agent-fleet.md): layout, content placement, kickoff, mail, search, fleet rename, and the setup check.
 - [Fleet Configuration](fleet-config.md): configuration, the agents map, TUI definitions, and the agent tool.
-- [Fleet Monitor](fleet-monitor.md): the daemon, wakes, the no-idle ladder, the quartermaster, liveness, notifications, and the monitor files.
+- [Fleet Monitor](fleet-monitor.md): the one daemon service with its features and built-in liveness, wakes, the no-idle ladder, the quartermaster, notifications, and the monitor files.
 - [Fleet Budget and Backends](fleet-budget.md): pools, records, the watch, backends, and seat allocation.
 - [Fleet Roles](fleet-roles.md): roles, lifetimes, identities, the armada, channels, and the envoy.
 - [Meta Repositories](meta-repos.md): the meta repository pattern, the pin, worktrees, and checks.

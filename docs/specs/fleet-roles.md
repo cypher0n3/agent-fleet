@@ -2,8 +2,8 @@
 
 ## Overview
 
-This specification defines agent names, roles, kinds, lifetimes, identities, the armada hierarchy, the envoy, and how senders are named.
-Name, role, kind, and lifetime are four separate things: who it is, what job it does, which program it runs, and how long it lives.
+This specification defines agent names, roles, TUIs, lifetimes, identities, the armada hierarchy, the envoy, and how senders are named.
+Name, role, TUI, and lifetime are four separate things: who it is, what job it does, which program it runs, and how long it lives.
 The role catalog is data and configuration may override it.
 The requirements are in [Requirements](../requirements/requirements.md).
 The agent-fleet skill refers to another skill's role vocabulary only when that skill is in use.
@@ -15,7 +15,7 @@ Traces To: R-ROLE-001
 - Agent: an individual worker.
 - Fleet: agents working toward shared objectives, one per herdr workspace by default.
 - Captain: an optional coordinator for one fleet.
-- Quartermaster: an optional seat that takes from the admiral the shared-resource duties across fleets: backend capacity, budget pacing, thread limits, the heavy-run lock, model hosts, reallocating inter-fleet shares, repository hygiene counts, seat watching, and the shared repository update relay.
+- Quartermaster: an optional seat that takes from the admiral the shared-resource duties across fleets: backend capacity, budget pacing, thread limits, the heavy-run lock, model hosts, reallocating inter-fleet shares, repository hygiene counts, seat watching, and the shared repository update relay (each a feature of the one `fleet-monitor` service whose results it reads).
 - Admiral: the standing role giving strategic direction (priorities, objectives, competing-priority resolution, resource policy, progress monitoring across fleets, operator-facing status, task forces); it also holds the quartermaster duties unless a separate quartermaster is configured, keeping priority and resource records separate.
 - Grand admiral: an optional role above the admirals of several fleets; its instructions win where an admiral's differ; a fleet with another owner follows it only after that owner agrees, and it has no authority over another owner's agents, budgets, or machines, and it grants no escalation.
 - Armada: cooperating fleets.
@@ -37,7 +37,7 @@ The former lead is the captain everywhere; an old input name is an old format (s
 
 Traces To: R-ROLE-002, R-ROLE-003
 
-The shipped list is `agent-fleet/references/roles.yaml`, checked by `roles-schema.yaml`.
+The shipped list is `agent-fleet/references/roles.yaml`, validated by its generated schema.
 It is a `roles` mapping; each role holds `purpose`, `subagent` (the one definition from `agent_sources/`; absent for none), `dispatched` (true when captains dispatch to it), and optional `read_only` (true for the reviewer, as a role property; the agent reviews and reports and does not edit code).
 The shipped roles are `captain`, `envoy`, `quartermaster`, `admiral`, `watcher` (no subagent, not dispatched to), and `builder` (`coder`), `reviewer` (`reviewer`), `tester` (`test-runner`), `writer` (`docs-writer`), `spec-author`, `feature-author`, `planner`, `researcher`, `architect`, `investigator` (each its own name).
 `dispatched: false` is instruction prose only; no tool enforces it.
@@ -47,7 +47,7 @@ There is one subagent definition per role and no per-entry override.
 A specialization (such as Go for a reviewer) is not a role; an entry may record it in the optional informational `specializations` field.
 The agent's home `AGENTS.md` starts from its role's subagent body and wins over it where they differ, and a captain's dispatch brief to the seat starts from the same subagent definition; roles with no subagent start from the setup examples.
 
-## Name, Kind, and Lifetime
+## Name, TUI, and Lifetime
 
 Traces To: R-ROLE-004, R-ROLE-005, R-ROLE-006
 
@@ -55,13 +55,13 @@ Traces To: R-ROLE-004, R-ROLE-005, R-ROLE-006
   The role is the `role` field and is never a key or part of the identity; no tool derives one from the other, and the setup only suggests a name.
   Several agents may hold one role; peers of a lane share one role.
   An `agents` map with entries and no `role` key anywhere is an old format, refused as `old_format` (exit 11) with the migrate remedy (Q-ROLES).
-- `tui` is the program, passed straight through as herdr's `--kind` (one vocabulary); one declared fleet-only kind that herdr refuses starts through the kind's `launch` template, marked in `agent-tuis.yaml`.
-  A herdr kind with no entry in `agent-tuis.yaml` cannot be used until an entry exists.
+- `tui` is the program, passed straight through as herdr's `--kind` (one vocabulary); a fleet-only TUI that herdr refuses starts through its `launch` template in `agent-tuis.yaml`.
+  A herdr TUI with no entry in `agent-tuis.yaml` cannot be used.
 - `lifetime` is `persistent` (default for an entry: full entry, home, `AGENTS.md`, inbox) or `on-call`; `ephemeral` is never written.
 - On-call: a known agent started on demand by its captain or the admiral and closed by its starter with the ephemeral close checklist; it keeps its entry, home, inbox, and todos; its absence is never an alarm, and the hang watch watches it only while running.
 - Ephemeral: one agent in one tab, a herdr pane started by the owning captain for one or two units, with no agents-map entry, home, inbox, or todos; any record of it (a `temp-agents.yaml` row, its seat's backend) lives only as long as its seat.
-  The repository's `AGENTS.md` applies through its worktree; the brief carries kind, model, role, worktree, brief path, and result path.
-  The default name is `<kind>-<unit>` lowercase (a short suffix for a second seat, such as `grok-<unit>rev`); the captain may choose another; the tool checks only for collisions with map keys and reserved names.
+  The repository's `AGENTS.md` applies through its worktree; the brief carries TUI, model, role, worktree, brief path, and result path.
+  The default name is `<tui>-<unit>` lowercase (a short suffix for a second seat, such as `grok-<unit>rev`); the captain may choose another; the tool checks only for collisions with map keys and reserved names.
   Its owner captain is the one whose `worker_workspace_id` matches the seat's workspace (a one-captain fleet needs no derivation), and its fleet comes from that workspace.
   The brief names a result file; the seat's last line is `RESULT WRITTEN <path> <verdict>` (free text, read by the captain as a person); the captain reads the result file, never the pane, because an idle pane is not finished; a seat is finished only when the result file exists and its last line is written.
   The daemon watches every live agent in the fleet's workspaces, so an ephemeral seat is watched by default and nothing is added to `hang_watch.yaml`, which remains the watch list for a seat outside the fleet workspaces.
@@ -102,14 +102,13 @@ Traces To: R-ROLE-009, R-ROLE-010
 
 - A fleet's name defaults to its herdr workspace `label` lowercased (a multi-workspace fleet takes the captain's workspace); the top-level `fleet` key overrides.
 - An identity is `<name>@<fleet>` stored lowercase (OQ-12); `@` is forbidden in agent and fleet names (setup replaces it with `_` and notes it); every agent in a fleet's map belongs to that fleet; a bare name works inside one fleet and `<name>@<fleet>` is required across fleets.
-- `herdr_send.py` names the sender from [Derived Values](agent-fleet-lib.md#derived-values): the `agents` map key as written plus the fleet.
-  A caller inside a pane with no `AGENT_FLEET_AGENT` is its herdr pane name matched ignoring case to a key (the key's spelling is used) plus the fleet from the pane's workspace; a caller outside a pane sets `AGENT_FLEET_AGENT`.
+- Every tool names the sender from [Derived Values](agent-fleet-lib.md#derived-values) (`identity.caller`: `AGENT_FLEET_AGENT`, then the herdr pane name, then the agent folder; a disagreement is refused): the `agents` map key as written plus the fleet.
   `--from`, `--from-role`, `--role`, `--sender`, `--name`, and `--external-caller` do not exist on the send tools (a usage error naming `AGENT_FLEET_AGENT`).
 - The header is `[agent <name>@<fleet> (<role>)@<pane id>, not operator]` with `, reply wanted` before the `]` and `@ext` for the pane when external; the role comes from the map by name, never typed by the sender; a nonprintable role label is refused.
 - `fleet-monitor` is reserved and accepted as a sender only outside a pane; `operator` and any name starting with it are reserved for no sender; setup and the config check refuse map keys that are reserved; both compare ignoring case.
 - Saved messages store the sender name; `pending list` and `pending drop` take `--target` and `--from NAME`; a name-filtered drop grants nothing beyond `pending drop --target NAME --all`.
 - The daemon's unit sets `AGENT_FLEET_AGENT=fleet-monitor` and `FLEET_MONITOR_FLEET`, and its drops filter with `--from fleet-monitor@<fleet>`.
-- A saved message that holds a role is an old format; `agent-fleet-migrate` moves such queued messages to `dead` (OQ-SKILL-MIGRATE).
+- A saved message that holds a role is an old format; `agent-fleet-migrate` moves such queued messages to `dead`.
 
 ## Channels
 

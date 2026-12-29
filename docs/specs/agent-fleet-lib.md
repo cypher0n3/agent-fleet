@@ -28,7 +28,7 @@ It does these steps in order.
 1. Derive the skills root from the tool's own path without resolving symbolic links, and look for `agent-fleet-lib/SKILL.md` there.
 2. If absent, derive the skills root from the path with links resolved and look again.
 3. If found, put `agent-fleet-lib/scripts` first on the module path.
-4. If still absent, print a hand-written YAML error and exit 13: `code: skill_missing`, a `message` that names `agent-fleet-lib` and says to install the agent-fleet skills with dotagents, `subject`, `retryable: false`; the record has no terminal `Error:` line.
+4. If still absent, print a YAML error the bootstrap writes itself and exit 13: `code: skill_missing`, a `message` that names `agent-fleet-lib` and says to install the agent-fleet skills with dotagents, `subject`, `retryable: false`; the record has no terminal `Error:` line.
 
 `skill_loader.require_skill(name)` applies the same two-root lookup to a sibling skill, puts its `scripts` on the module path, and returns it.
 The loader reports a missing sibling as the error `skill_missing` with exit 13, `subject` the skill, `remedy` to install the whole suite from the repository's git address, and `candidates` the roots searched.
@@ -67,9 +67,10 @@ Every tool-maintained file starts with `schema` (integer, `1`) then `kind` (a fi
 A front-matter file holds them first in its front matter; an NDJSON file holds them in every record.
 `kind` names only a file format, in every file (OQ-11); a field that holds a TUI is `tui`, and a field that holds a type is `type`.
 A format change bumps `schema`, and a tool reads exactly the versions it implements.
-Every file kind has one schema in YAML, `assets/<name>-schema.yaml` of its owning skill, in the schema subset below; `assets/schemas.yaml` indexes kind, version, and path, and `file_kinds.schema_file(kind)` returns the path.
+Each format is defined once, as a Pydantic model in `contracts/` used only at development time (Q-CONTRACT-TOOL, R-LIB-070).
+`just gen-schemas` generates from the models one schema per file kind, `assets/<name>-schema.yaml` of the owning skill, inside the schema subset below, and the index `assets/schemas.yaml` (kind, version, path); no schema is written by hand, and the gate fails when a committed schema differs from its model.
+The shipped tools and `agent-fleet-migrate` read the generated schemas with the standard library, and `file_kinds.schema_file(kind)` returns a path.
 Each load and each write is checked against the schema; a failing write changes nothing and returns `validation_failed` with the schema path.
-Each format is defined once, as a Pydantic model in `contracts/` used only at development time (Q-CONTRACT-TOOL, R-LIB-070); `just gen-schemas` writes the schema files from the models, the gate fails when a committed schema differs from its model or rejects its example, and the shipped tools and `agent-fleet-migrate` read the generated schemas with the standard library.
 
 The file kinds, all prefixed `agent-fleet-`: `config`, `policy`, `monitor-state`, `wake-log`, `event-log`, `message` (every inbox file), `backend-registry`, `budget-watch`, `budget-records`, `backend-seats`, `pace`, `hygiene`, `temp-agents`, `hang-watch`, `fleet-rename`, `todo`, `todo-settings`, `decision-log`, `work-log-root`, `work-log-day`, `saved-message`, `deliverer-log`.
 An inbox file has `message_kind` from `message`, `wake`, `alert` (OQ-11).
@@ -106,8 +107,8 @@ A field that holds no value is absent from the file and is never stored as `null
 A record is closed, so a key its list does not name is refused, and `schema` and `kind` come first in every file.
 
 Counters.
-An id counter field, marked `x-id-counter` in the schema, holds the highest id assigned and is never reduced: `meta.last_ruling` (decision log) and `meta.last_entry` (work log day).
-Every field derivable from others is not stored; `meta.updated` is rewritten on each write.
+An id counter field holds the highest id assigned and is never reduced: `meta.last_ruling` (decision log) and `meta.last_entry` (work log day); the model marks it, and the schema carries the mark as the annotation `x-id-counter` ([Schema subset](#yaml-lite-and-schema-lite)).
+A field derivable from others is not stored; `meta.updated` is rewritten on each write.
 
 Agent-only short records are NDJSON (the saved message only); a file a person may read is YAML or Markdown with YAML front matter.
 No command prints JSON unless asked with `--json`.
@@ -131,14 +132,14 @@ Keys, each present only when it applies:
   A listing's text is `N <things> listed` or `no <things> match` (tasks, cards, entries, backends, items, records); `agent check` gives the number of rows that need a fix; `hidden` is added when fine rows are not listed.
 - `notes`, `warnings` (`code`, `subject`, `message`: a condition that does not fail the command), `error`, and keys the command's own contract names.
 
-A field always has one type; a status that explains a missing value is its own field (`behind: {status: unknown, commits: null}`); multi-part values are separate fields (`window: {start, resets}`).
+A field always has one type; a status that explains a missing value is its own field (`behind: {status: unknown}` with no `commits` key); multi-part values are separate fields (`window: {start, resets}`).
 Free text stays free text only in message bodies, card questions and answers, quoted operator evidence, work log and task titles and bodies, and instruction text.
 A reason a thing was refused or skipped is a closed code, and the remedy is a separate field.
 A record that tells the reader to run something gives `command` as an argument list and any id as its own field.
 
 Error record: `code` (closed list in `assets/error-codes.yaml`, with default message and exit code; its members include `session_pending`, `needs_trust`, `agent_not_ready`, `exit_not_confirmed`, and `no_input_frame`), `message` (one sentence), `subject`, `candidates`, `remedies` (`label`, `command`), and `retryable`.
 When standard error is a terminal, a failed command also prints `Error: <message>; exit <code> (<reason>)` there; otherwise nothing is written to standard error.
-A tool writes no banner, colour, or progress except to a terminal; the tools write none.
+A tool writes no banner, colour, or progress.
 
 Notes record every value the tool defaulted, normalized, folded, repaired, or created: `code`, `switch` or `file`, `from`, `to`, and for repairs `step`.
 Note codes: `defaulted`, `normalized`, `folded_breaks`, `repaired`, `would_repair`, `saved_original`, `created`, `would_create`, `dropped`, `ignored`, `skipped_locked`, `no_captains`, `claim_skipped_no_fleet`, `split_message`, `clean_fallback`, `unknown_key_stripped`, `source_ignored` (an invalid setting fell back to its default), `output_not_saved` (long output could not be saved and was printed whole), `field_conflict`, `returned_existing`.
@@ -149,7 +150,6 @@ No tool reads a value back from a log or finds a value by matching the wording o
 
 Long output.
 `emit(document, out, tool, env)` writes the document, or when it is over 200 lines saves it to `<tool>-<random>.txt` in `agent-tool-output-<uid>` under `$TMPDIR` (else the system temporary folder), mode 0700 (a folder the user owns with looser permissions is reset; a symlink, non-folder, or foreign-owned folder is refused, never followed, and the whole document is printed with an `output_not_saved` note), and prints `output: {saved_to, lines}` and `summary`.
-When the file cannot be written, `emit` prints the whole document with an `output_not_saved` note.
 Each save deletes saved files older than 30 days; `AGENT_TOOL_OUTPUT_DAYS` (integer at least 1) replaces the 30, and any other value gives a `source_ignored` note.
 A listing helper set provides `--all` (alias `--full`), `cap(items, show_all)` (the first 20 items in their original order, reporting `left_out`, a `remedies` record to rerun with `--all`, and an optional pointer in `source`), `triage` (problems first in their original order, fine items counted in first-appearance order whether or not `--all` is set, shown only with `--all`, never capped), and `summary(text, counts, hidden)` (`hidden` only when above zero).
 The adopting commands are these.
@@ -349,11 +349,6 @@ Repairable drift, only where exactly one meaning is plausible:
 - What `yaml_lite` repairs (flow collections, a BOM, CRLF), and an event log `detail` re-quoted double.
 - Key order moved to the schema's order (`step: key_order`, one `repaired` note per file on every load that finds it, including one that writes nothing, `what` `put the keys in the schema order`; a key the schema does not list keeps its relative order after the listed keys; the event log has none; each tool writes a schema'd kind's keys in the schema's order, so a file the current tools wrote is never drift), enum case, and `close_match` of an enum (never for ids and names).
 - A timestamp moved to the stored form (a `normalized` note), duplicate keys with equal values, and a duplicated hang-watch entry.
-- Old `kind` keys that did not name a file format are renamed, and in no other field:
-  - `tui`: in an agent entry, a seat record, an identity record, and a notional seat.
-  - `type`: in a work log entry or append, a budget record or alert, an evidence record, a backend load record, a mapping of an item, and a typed reference (a task `refs` entry, a work log `refs` entry, and a card's `blocks` entry).
-  - `state`: in an input box reading.
-  - The settings `ref_kinds`, `card_ref_kinds`, `evidence_kinds`, `assignee_kinds`, and `kinds` read as `ref_types`, `card_ref_types`, `evidence_types`, `assignee_types`, and `tuis` (`step: key_synonym`; the header `kind` is never renamed).
 - Derivable fields (`step: derived`): the decision log `meta.last_ruling` below the highest ruling, and a saved message `sent` with no `ended_at` taking its `sent_at`.
 
 Ambiguity never guesses and never drops content: it fails with exit 1 and an error whose `subject` is the file and line and whose remedy names the one edit that fixes it.
@@ -406,12 +401,14 @@ Canonical output: two-space indent, first key of a sequence item on the `-` line
 
 Schema subset.
 `validate` raises `SchemaValidationError` with the JSON path of the first failure, `iter_errors` returns all, `resolve` follows local `$ref`.
-Supported: annotations (`$schema`, `$id`, `$comment`, `title`, `description`, `default`, `examples`, `format`), `$defs` and `$ref` into the same schema, `type` (one or a list; a boolean is never a number), `enum`, `const`, `properties`, `required`, `additionalProperties`, `items`, `uniqueItems`, `minLength`, `maxLength`, `pattern` (`re.search`), `minimum`, `maximum`, `oneOf`.
+Supported: annotations (`$schema`, `$id`, `$comment`, `title`, `description`, `default`, `examples`, `format`) and the `x-` extension annotations below, `$defs` and `$ref` into the same schema, `type` (one or a list; a boolean is never a number), `enum`, `const`, `properties`, `required`, `additionalProperties`, `items`, `uniqueItems`, `minLength`, `maxLength`, `pattern` (`re.search`), `minimum`, `maximum`, `oneOf`.
 Other keywords raise `SchemaError` when reached; a subschema validation never reaches (under an unused `$defs` entry or a property the instance lacks) is not inspected.
 A float with no fraction counts as an integer for `type`, and `additionalProperties` is a boolean or a schema.
 A string outside its `enum` goes through the value steps of input repair (punctuation, case, separator, and the `x-aliases` domain dictionary) before the file is refused, and a repaired file is written back at the next save.
 Conventions: a schema describes the whole file with `schema` and `kind` as required constants; `$ref: "closed-lists#/<list>"` stands for an enum of that list.
-Extensions: `x-format` (`instant` or `address`, asserted), `x-id-counter`, and `x-aliases` (names the alias domain of an enum, used by stored-file repair together with `default` for a missing property).
+Extension annotations (resolving the `x-id-counter` mark): every keyword starting `x-` is an annotation and never raises `SchemaError`.
+`validate` asserts only `x-format` (`instant` or `address`) and ignores the rest; the tools read `x-id-counter` (a counter field that never decreases), `x-aliases` (names the alias domain of an enum, used by stored-file repair together with `default` for a missing property), and `x-restart-only` (a setting applied only at start, [Live Configuration](#live-configuration)).
+The model emits each through Pydantic's `json_schema_extra`.
 
 ## Locked Writes
 
@@ -434,7 +431,7 @@ Just before any action would fire, such as each tick's decisions, a wake, or a s
 There is no timer and no quiet period.
 A reload reads and validates the whole new content first and applies it as one generation, so no reader sees a half-applied change.
 A file that fails validation changes nothing: the last good generation keeps running and the error is reported (a `degraded` condition and a log entry naming the file and the cause) until a later valid edit clears it.
-A setting that only takes effect at start (the schema marks it `restart_only`) is not applied; the tool reports it as pending a restart, naming the key, until the restart.
+A setting that only takes effect at start (the schema marks it `x-restart-only`) is not applied; the tool reports it as pending a restart, naming the key, until the restart.
 
 ## State Machines
 
@@ -473,7 +470,7 @@ Mapping, in order:
 8. A `ready` seat whose screen matches the TUI's blocked pattern is `blocked` (`screen_pattern`).
 9. A `ready` watcher seat with an `in_progress` task assigned to it is `blocked` (`idle_with_work`).
 The caller supplies `pane_process`, `screen`, and `in_progress_tasks` in `overrides`; a missing key skips its step (the seat watcher passes no board).
-`interactive_ready` (`true`, `false`, `null`) stays a separate field.
+`interactive_ready` (boolean, absent when unknown) stays a separate field.
 A captain wake is skipped unless the captain is `ready` or `working`; a no-idle check treats `blocked` and `unknown` as hung; backend load counts only `working` seats and counts capacity unknown when any seat is `unknown`; a send is refused to a `blocked` or `unknown` target.
 
 Grants (`grants.GRANT`).

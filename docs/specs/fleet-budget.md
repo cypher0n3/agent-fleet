@@ -250,11 +250,10 @@ Delivery goes through the daemon's sender; the book keys each alert and records 
 A change of outcome logs one `delivery` (`recipient`, `outcome`, and `pool` and `alert` for a budget alert, `topic` for a native channel; `missing` names a recipient herdr no longer knows); `outcome` is one of `delivered`, `blocked`, `missing`, `refused`, `unknown`, or an error code, for budget and native sends alike; the book and markers keep only today and yesterday.
 A budget alert record holds `state` (`pending`, `partly_delivered` once some recipients are reached, `delivered`, or `abandoned` when the alert's age limit, its watch window, passes first; the last two are final), `recipients` (each `recipient`, `outcome`, `exit_code`), and `steps_done` (from `logged` and `inbox`); it is `delivered` only when every recipient is reached and the `logged` and `inbox` steps are done.
 A recipient's `outcome` is made from the send outcome: `sent` gives `delivered`, `queued` gives `queued`, `target_missing` and `target_invalid` give `missing`, a refusal gives `blocked`, and any other outcome gives `error`.
-The first line of every alert names who was prompted and who relays; the `stop` event holds `pool`, `used`, `day_target`, `cap` (null for none), `prompted` (addresses, empty for nobody), `relays` (the quartermaster's address).
+The first line of every alert names who was prompted and who relays; the `stop` event holds `pool`, `used`, `day_target`, `cap` (absent for none), `prompted` (addresses, empty for nobody), `relays` (the quartermaster's address).
 `watch --dry-run` decides everything and sends nothing: it prints `generated_at` and `alerts` (type, pool, values, text, would-be recipients; `already_sent: true` for one sent today), prompts no seat, writes no inbox file, runs no `urgent_push`, logs no alert, keeps `last_sample`, and leaves `budget-watch.yaml` and the record store unchanged.
 It stores the readings and `meter` events a tick stores (a stored reading carries `dry_run: true` and is read like any other, except as a jump baseline, which keeps the sample from before the dry run; with no watch state the baseline is `latest_live`), and takes the same lock and exit codes.
-`watch` and `check-in` need no unit of their own: they are the daemon's `budget_watch` and `budget_check_in` features, and the setup guide says how to switch over from another watcher.
-The setup check reports a policy that declares pools with `budget_watch` off.
+`watch` and `check-in` have no unit of their own: they are the daemon's `budget_watch` and `budget_check_in` features ([Features](fleet-monitor.md#features)).
 The watch state file is defined in [Watch State](#watch-state), and the records file (`agent-fleet-budget-records`) holds `records`; keys are never strings that join several fields.
 
 ## Watch State
@@ -296,7 +295,7 @@ The watch alerts for directed and notional seats; the gate decides only notional
 Rules 1 to 8 are in [Fleet Monitor](fleet-monitor.md#notional-gate).
 Budget changes to them: an active `hold` matching the seat's name, model, and effort denies it before rule 3 (reason names the hold id and expiry or `standing`).
 Grants come from active grant records whose scope matches the pool and seat, oldest first (a grant's model scope replaces `cheap_models` for rule 6), with status and baseline kept in the monitor state `grants` map under the record id (`grant_start` is an audit copy); rule 8 counts a task as running while `in_progress` or `in_review`, not `blocked` (OQ-17g); rules 5 and 7 accept usage above 100.
-Rule 7 uses the gate's window mark and a reset-eve line of `T - reserve_percent`; the rule 4 denial carries `grant_command` (`fleet-budget add grant <pool> <AMOUNT> --until <TIME> --quartermaster-call`); the output adds `cost_hint`, null when no hint exists.
+Rule 7 uses the gate's window mark and a reset-eve line of `T - reserve_percent`; the rule 4 denial carries `grant_command` (`fleet-budget add grant <pool> <AMOUNT> --until <TIME> --quartermaster-call`); the output adds `cost_hint` when a hint exists.
 
 ## Seat Start
 
@@ -341,8 +340,6 @@ A limit or status belongs in its own key, which wins over `notes`.
 The number of configured fleets grants a captain no implicit authority.
 Load and health checks read a host's status or metrics endpoint and never its system journal or service logs, which can hold secrets such as partial API keys.
 Policy keys: `backends.holders` (default the fleet name; the first with a limit wins), `backends.timeout_seconds` (integer at least 1, default 3, bounds each load read).
-The `fleet_monitor_policy.py backends` subcommands are removed with no alias.
-The policy refuses `seats.local`, with no fallback, no conversion from the old backend list, and no `local` subcommand.
 `backend_check.every_seconds` (default 900, at least 60) and `backend_check.limit_seconds` (default 60, at least 1) govern the suspect check below.
 
 ## Agent Classification
@@ -404,8 +401,8 @@ Every `Backends:` section starts with the line `Working agents: N, minimum M whi
 An unreadable registry gives the degraded warning in place of the section.
 `gates.min_other_agents_working` defaults to 1; it is a floor, backend limits come first, and a full fleet below it is not at fault, and the under-dispatch alarm and the captain's own alarm step use the same setting and count no full fleet.
 Wake text, the kickoff seed, and the example captain `AGENTS.md` say "within backend limits"; a captain at its limits with ready work asks the quartermaster or escalates and does not exceed the limit.
-A fleet is full when it has a limit or assigned worker and every backend it has a limit on or a worker names has no spare or a status other than `available`; the daemon then holds `work_pending` (logged `work-pending: fleet full`, consuming no cooldown), but not routine-duty or hang reasons; the hourly wake still goes out and lists an empty board when applicable.
-A held reason fires on the first eligible tick after capacity frees if the captain is idle and the low-work state still holds, and a held backlog review fires once after release when the fleet stays below its minimum with no ready work; a wake delivered for another reason meanwhile does not delay the release.
+A fleet is full when it has a limit or assigned worker and every backend it has a limit on or a worker names has no spare or a status other than `available`; the daemon then holds `work_pending` (logged `work-pending: fleet full`, consuming no cooldown), but not routine-duty or hang reasons; the routine-duties wake still goes out and lists an empty board when applicable.
+A held reason fires on the first eligible tick after capacity frees if the captain is idle and the low-work state still holds; a wake delivered for another reason meanwhile does not delay the release.
 The low-work wake still goes out when fullness cannot be shown (a worker with no `backend`, an available backend with no limit, or an unreadable limit, count, or registry).
 No setting turns this off.
 
@@ -432,7 +429,7 @@ Anyone may run the read commands (`list`, `show`, `validate`, `usage`); the call
 Caller guard (`HERDR_PANE_ID` against live herdr state; unset or empty is the outside operator): outside herdr is the operator and allowed; otherwise the caller's pane must be the host's quartermaster role holder (the admiral, or the configured quartermaster); any other caller is refused `backend registry changes belong to the admiral or configured quartermaster (<name>)`.
 With neither, only the operator may change it, with an `event_not_logged` warning.
 The quartermaster changes `status`, `notes`, and `lane_limits` within `lanes`; `add`, `remove`, and `set lanes` need `--ruling LOG:N` unless the operator calls.
-`usage` is read-only, reads the registry, every fleet's policy and agent entries, every task board, and the live herdr listing, covers every configured fleet unless `--fleet` names one, and prints, per backend, `lanes`, `working`, `spare` (`max(0, lanes - working)`), load, and per fleet `limit` (null or omitted when unset), `allocation`, `live`, `working`, `spare`, `ready_tasks` (actionable unblocked `pending` tasks), plus `unassigned` and `unattributed` summaries.
+`usage` is read-only, reads the registry, every fleet's policy and agent entries, every task board, and the live herdr listing, covers every configured fleet unless `--fleet` names one, and prints, per backend, `lanes`, `working`, `spare` (`max(0, lanes - working)`), load, and per fleet `limit` (omitted when unset), `allocation`, `live`, `working`, `spare`, `ready_tasks` (actionable unblocked `pending` tasks), plus `unassigned` and `unattributed` summaries.
 Unreadable values are `unknown`.
 Resource authority covers one host only; cross-host coordination is the user's channel ([Fleet Roles](fleet-roles.md)).
 The admiral, or a separate quartermaster, holds shared-resource authority (non-money grants, registry changes, reading timed check results); money pools, hard caps, allowances, reserves, and reset-eve windows stay operator-only.

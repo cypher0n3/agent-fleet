@@ -71,7 +71,7 @@ Traces To: R-META-006, R-META-007
 
 `fleet_meta.py pin --unit ID [--child NAME=SHA ...] [--dry-run]`, an ordered decision:
 
-1. Refuse `not_pin_owner` unless the caller is `pin_owner`: `HERDR_PANE_ID` unset is the operator; otherwise the live seat on that pane must be `pin_owner` (`captain` means the entry with `role: captain`, else one named `captain`, else the `role: admiral` entry); the live seat is the one `herdr agent list` reports for that pane; an `<agent>@<fleet>` seat must name this fleet, and a fleet suffix with no fleet name configured is refused.
+1. Refuse `not_pin_owner` unless the caller is `pin_owner`: `HERDR_PANE_ID` unset is the operator; otherwise the live seat on that pane must be `pin_owner` (`captain` means the entry with `role: captain`, else the `role: admiral` entry); the live seat is the one `herdr agent list` reports for that pane; an `<agent>@<fleet>` seat must name this fleet, and a fleet suffix with no fleet name configured is refused.
 2. Read the unit; each `repos` name (skipping the meta repository) must be a child; the SHA is the target tip after a fetch, or the given one.
 3. Each SHA must be reachable from the child's target branch, and the unit must hold gate evidence for exactly that SHA.
 4. The meta checkout must be on `main`, clean, with nothing staged (submodule pointers count even with `ignore = all`).
@@ -157,7 +157,7 @@ After that finding the scan of the other children goes on and the checks on work
 The codes, in the order of the cases, are `worktree_in_child`, `meta_worktree`, `meta_branch`, `worktree_misplaced`, `worktree_missing`, `folder_unlisted`, `stray_worktree_folder`, `worktrees_not_ignored`, and `child_unlistable`.
 Each finding is a record of path, repository, and rule; exit 1 on any finding, with no error record.
 It reads and never removes.
-`repo_hygiene.py` also counts branches and worktrees per child against the caps.
+The monitor's hygiene feature ([Fleet Monitor](fleet-monitor.md)) also counts branches and worktrees per child against the caps.
 
 ## Instruction Files
 
@@ -181,8 +181,8 @@ It has the owner-questions folder (agents leave one file per question and never 
 The `code` is from a closed list: `meta_missing`, `instruction_file_missing`, `owner_questions_unset`, `owner_questions_missing`, `child_uninitialized`, `gitignore_entry`, `recipe_missing`, `inbox_unusable`, `child_unlistable`, and the hygiene codes `meta_worktree`, `meta_branch`, `worktree_in_child`, `worktree_misplaced`, `worktree_missing`, `folder_unlisted`, `stray_worktree_folder`, and `worktrees_not_ignored`.
 It checks: meta checkout missing or not a git repository (`meta_missing`); root `meta.md` and `AGENTS.md` (`instruction_file_missing`, the file as `subject`); `owner_questions_unset` and `owner_questions_missing`; an uninitialized child (`child_uninitialized`); the `.gitignore` entries (`gitignore_entry`); the recipes (`recipe_missing`); every hygiene finding; and a missing `gates` entry (warning).
 A missing `AGENTS.override.md` is a warning.
-It creates only known agents' missing inboxes (`created` or `would_create` notes, and the paths listed in the result under `created` or `would_create`).
-An unusable path is a `wrong` `inbox_unusable` finding with that agent as `subject`.
+It creates only the missing inbox folders of known agents' existing homes, through the shared helper (`created` or `would_create` notes, and the paths listed in the result under `created` or `would_create`).
+An unusable path or a missing home is a `wrong` `inbox_unusable` finding with that agent as `subject`; the check creates no home.
 It never removes or changes an existing inbox.
 The setup check's `meta` area calls this check in process, skipping its inbox step, lists each finding as an item with the same `code` and `subject`, and with no `meta` block but a `.gitmodules` at the work root reports one `meta-block` item that is `missing`.
 A clean check is one `meta-check` item `present`; each warning is an `info` item `warning`.

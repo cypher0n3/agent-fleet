@@ -15,7 +15,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-LIB-002: Each tool SHALL find its sibling skills from its own location and SHALL report a missing sibling skill as `skill_missing` (exit 13).
 - R-LIB-003: Skill names SHALL stay the same, and requirements and specifications SHALL move with the skills.
 - R-LIB-004: The repository SHALL NOT hold private hosts, repositories, agent names, user paths, or secrets, and private patterns SHALL be kept outside it.
-- R-LIB-005: The tools SHALL use only the Python standard library (3.11, Linux and macOS) with no compiled parts, and SHALL run offline.
+- R-LIB-005: The shipped tools SHALL use only the Python standard library (3.11, Linux and macOS) with no compiled parts, and SHALL run offline; tooling that only CI and development run MAY use other packages.
 - R-LIB-006: One gate (`just ci`) SHALL run lint, the private-detail scan, tests with 100 percent coverage, and the traceability check, with no lint suppressions, and every requirement SHALL have a test.
 - R-LIB-010: Every tool-maintained file SHALL name its `schema` and `kind` from a closed list, and its schema SHALL ship with the format.
 - R-LIB-011: Formats SHALL change only as the specifications list, and only the new formats SHALL be read and written; an old format SHALL be refused with a named fix.
@@ -64,7 +64,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-SEND-009: A refused send SHALL be saved and delivered in the background, oldest first.
 - R-SEND-010: A sender SHALL be a name from a closed set of forms, with reserved names (`fleet-monitor`, `operator*`) refused.
 - R-SEND-011: Every message SHALL carry the standard header unless it is one slash command.
-- R-SEND-012: A long message SHALL be delivered in the same call, as a file with a pointer or as ordered parts to the same target.
+- R-SEND-012: A long message SHALL be delivered in the same call, as a file in the inbox of the recipient's verified home (never one derived from the sender's workspace) with a pointer, or as ordered parts to the same target.
 - R-SEND-013: Every send SHALL end in one outcome with one meaning per exit code and a closed set of reasons, and the report SHALL say what to do.
 - R-SEND-014: A dead message SHALL NOT be a target error and SHALL say whether delivery was attempted.
 - R-SEND-015: A saved message SHALL have a life cycle with a stored state.
@@ -77,7 +77,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 ## Decision Log Requirements
 
 - R-DL-001: A decision log SHALL be one file of cards at a fixed default path, with a documented search order.
-- R-DL-002: Each card SHALL be recorded by the agent whose home holds the current directory.
+- R-DL-002: Each card SHALL be recorded by the caller that the shared caller rule resolves, and the tool SHALL NOT take a switch for it.
 - R-DL-003: A card SHALL hold a letter, question, options, recommendation, status, and evidence.
 - R-DL-004: A silent default SHALL NOT be stored, and archive and follow-up SHALL be dated fields.
 - R-DL-006: A card status SHALL be a state machine with interim, deferred, and answered cards distinguished and a check that tells resolutions apart.
@@ -135,9 +135,10 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-FLEET-010: A fleet search SHALL print one YAML document.
 - R-FLEET-011: Kickoff SHALL print its sections in one fixed order.
 - R-MAIL-001: One tool SHALL send, list, read, drain, and delete inbox messages.
-- R-MAIL-002: Agent names SHALL ignore case, only agents SHALL have inboxes, and missing paths SHALL be created.
+- R-MAIL-002: Agent names SHALL ignore case, only agents SHALL have inboxes, and missing inbox paths of an existing agent home SHALL be created.
 - R-MAIL-003: Messages SHALL say who and when, reading SHALL NOT destroy, and there SHALL be one sending path.
 - R-MAIL-004: A reply SHALL carry the id of the message it answers, set with the send switch `--in-reply-to ID`.
+- R-MAIL-005: A mail send SHALL also send the recipient a safe-send notice, skipped for an envoy recipient unless the sender passes `--notify-envoy` (Q-ENVOY-NOTIFY).
 - R-SETUP-001: A read-only setup check SHALL report every area and drive one setup session.
 - R-SETUP-002: The check SHALL cover the listed areas, scope seats to the fleet, and report an error summary.
 - R-SETUP-003: Setup SHALL ask for agent names and roles, one question at a time, record answers in the configuration, and compare policy captain names with the agents map.
@@ -154,7 +155,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-CFG-006: One file SHALL be selected whole by a fixed precedence, with the work root and fleet name discovered by rule.
 - R-CFG-007: Agents SHALL live in their own homes, with lane folders, free names, and an instruction order.
 - R-CFG-008: Peers in a lane SHALL stay distinct, and a lane SHALL match its folder.
-- R-CFG-009: Known agents SHALL get inboxes created by one shared helper.
+- R-CFG-009: Known agents SHALL get inbox folders created in their existing homes by one shared helper.
 - R-CFG-010: The agents map SHALL record intended setup only, with a closed key set.
 - R-CFG-011: Detected agents SHALL be recorded as temporary agents and SHALL NOT be written to the map.
 - R-CFG-012: Launch and relaunch commands SHALL be generated from the entry and kind, never stored.
@@ -169,7 +170,8 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-CFG-021: The agent tool SHALL let an agent relaunch itself, and no other action on itself (Q-RELAUNCH).
 - R-CFG-022: Each TUI definition SHALL record where to read the current model and reasoning level and whether `!` runs a shell command, confirmed by its live check (Q-RELAUNCH, Q-RELAUNCH-bang).
 - R-CFG-023: Converting an agent to a lane SHALL accept `--add N` to add peers, SHALL NOT write the lane's shared `AGENTS.md`, and SHALL change nothing on a repeat.
-- R-CFG-024: A TUI definition SHALL name a `subagents` reader, or its kind SHALL report subagents as `unknown`.
+- R-CFG-024: The tool SHALL read a seat's subagents read-only from the TUI's own records for a TUI with a defined reader, and every other TUI SHALL report subagents as `unknown`.
+- R-CFG-025: Only `entry add`, `entry rename`, `entry lane`, and the setup repair SHALL create an agent home; every other tool SHALL resolve folders from the configuration and refuse retryably when a home is missing (Q-MAIL-FIX-ORDER).
 
 ## Monitor Requirements
 

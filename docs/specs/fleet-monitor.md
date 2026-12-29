@@ -16,18 +16,17 @@ Traces To: R-MON-001, R-MON-002
 The daemon holds `~/.local/state/fleet-monitor/<fleet>/daemon.lock` without waiting, so a second monitor for the same fleet writes nothing and exits `lock_held` 12 with an error saying another monitor already runs for the fleet; `status` takes no lock.
 `fleet_monitor_policy.py` (`fleet-monitor-policy`) is the one validating writer of `policy.yaml`: `show`, `get`, `set`, `unset`, `prompt`, `check`, `watch`, and `notional-gate`; a direct edit never takes effect because start and reload validate.
 
-- `set` takes one or more KEY VALUE pairs, applies them to one copy, validates once, and writes once (an odd count is a usage error); `set KEY --file PATH` (synonym `--from-file` for `--file`) takes one key and multi-line values; keys required together (such as `quartermaster` and `quartermaster_inbox`) are set in one call.
-- `unset` takes dotted keys (a setting, a section, or an indexed list item such as `captains.1`), removes them in the order given from one copy, validates once, and writes once, all or nothing; a key the policy does not hold changes nothing and succeeds; it refuses, writing nothing, a required key, a key under `budget.grants`, an operator-only budget key from inside a herdr pane, and any removal whose result is invalid (one half of a quartermaster pair; name both keys in one call).
+- `set` takes one or more KEY VALUE pairs, applies them to one copy, validates once, and writes once (an odd count is a usage error); `set KEY --file PATH` (synonym `--from-file` for `--file`) takes one key and multi-line values.
+- `unset` takes dotted keys (a setting, a section, or an indexed list item such as `captains.1`), removes them in the order given from one copy, validates once, and writes once, all or nothing; a key the policy does not hold changes nothing and succeeds; it refuses, writing nothing, a required key, a key under `budget.grants`, an operator-only budget key from inside a herdr pane, and any removal whose result is invalid.
 - `prompt [KEY]` is read-only and prints each `prompt.*` key with its `key`, `text` in use, and `source` (`override` when the policy holds non-empty text, else `default`); an unknown key lists the valid ones; a schema key the policy lacks is an `ignored` note.
 - Setting a field at the next free index of a list adds an item (a captain is seeded from its `work_area`, with the first unused name of `captain`, `captain2`, and so on and the first unused `worker_workspace_id` of `w1`, `w2`, and so on; an item of any other list, such as `schedule.duties`, starts empty, so one `set` gives all its required fields).
   Captain names and worker workspace ids are unique; an empty `captains` list uses the admiral as acting captain when its `work_area`, `workspace_id`, and `worker_workspace_id` are set.
 - A removed setting reads as its schema default.
 Both tools derive the fleet from `FLEET_MONITOR_FLEET` and take no fleet switch; everything the daemon owns is instanced by fleet, so several fleets share a host, each watching one herdr server.
 Validation runs at write time, at daemon start (an invalid policy fails fast, visible in systemd), and at hot reload ([Hot Reload](#hot-reload)).
-A reload that changes a captain's `work_area` or `name` resets that captain's state.
 Layout: policy at `~/.config/agent-fleet/fleets/<fleet>/policy.yaml` (with seeded `policy-schema.yaml`); state `state.yaml` and logs in `~/.local/state/fleet-monitor/<fleet>/`; systemd template unit `fleet-monitor@<fleet>.service` (`Type=notify`, `WatchdogSec` from `liveness.watchdog_seconds`, `After=herdr.service`, `Restart=on-failure`, `RestartPreventExitStatus=11 16`) started by hand, never by setup; it is the fleet's only unit (see [Features](#features)).
 The policy keys, their types, and their defaults are in [Policy Format](#policy-format).
-Every captain in the list gets the full wake evaluation against its own board, state, cooldown, and rate limit; its long wakes go to its own `inbox`.
+Every captain in the list gets the full wake evaluation against its own board, state, cooldown, and rate limit; its long wakes go to its own inbox, which the mail tool resolves from its name ([Fleet Configuration](fleet-config.md#inboxes)).
 
 ## Policy Format
 
@@ -36,11 +35,12 @@ Traces To: R-MON-002, R-MON-023, R-MON-027, R-MON-030
 `policy.yaml` has kind `agent-fleet-policy`.
 The format is defined once by its model in `contracts/`, generated to the schema `policy-schema.yaml` that the policy tool seeds beside the policy ([File Envelope](agent-fleet-lib.md#file-envelope)); the lists below state that model in the field-list notation of the same section.
 Every record is closed, so a key not listed here is refused (a removed key is an old format, below), and each default applies only when the key is absent.
-Three forms recur.
+Two forms recur.
 
 - argv: a list of strings, each non-empty, with the executable first; the daemon runs it without a shell and never splits a string.
 - quiet window: the record `start` and `end`, both required `clock` values; the window holds each time from `start` up to but not including `end`, passes midnight when `start` is later than `end`, and holds no time when they are equal.
-- inbox: a `path` of a directory.
+
+A policy names an agent by its name only; every agent inbox is resolved by the tools from the layout.
 
 A fleet policy requires `tick_seconds`, `captains`, `work`, `gates`, `stall`, `prompting`, `evergreen`, `log`, and `hang_watch`; a budget-only policy ([Pools in Policy](fleet-budget.md#pools-in-policy)) takes each of them from its default.
 Every other top-level key is optional.
@@ -51,14 +51,12 @@ Every other top-level key is optional.
 - `captains` (list of captain, may be empty); a captain holds these keys.
   - `name` (name, required).
   - `work_area` (path, required): the captain's project work root.
-  - `inbox` (inbox, optional): where its long wakes go, default the work area's configured `layout.inbox` for the captain.
   - `workspace_id` (string, optional): the herdr workspace of the captain, used only when `workspace_label` is absent.
   - `workspace_label` (string, optional): the herdr workspace label, compared ignoring case and resolved to an id each tick.
   - `worker_workspace_id` (string, optional): the herdr workspace of its workers.
-  - `quartermaster` (name, optional) and `quartermaster_inbox` (inbox, optional): set together or both absent.
-  - `admiral` (name, optional) and `admiral_inbox` (inbox, optional): set together or both absent.
-- `admiral` (record, optional): `name` (name), `inbox` (inbox), and `operator_inbox` (inbox) are required; `urgent_push` (argv, optional; absent or an empty list means no push, and the daemon runs it, for a real emergency, with the alert text as its last argument); `work_area` (path), `workspace_id` (string), `worker_workspace_id` (string), and `workspace_label` (string), all optional, with the first three set together for an acting captain; `hygiene`; `event_log`.
-- `quartermaster` (record, optional): `name` (name), `inbox` (inbox), and `operator_inbox` (inbox) are required; `urgent_push` (argv, optional; as for the admiral); `hygiene`; `event_log`.
+  - `quartermaster` (name, optional) and `admiral` (name, optional).
+- `admiral` (record, optional): `name` (name) and `operator_inbox` (path of a directory, absolute) are required; `urgent_push` (argv, optional; absent or an empty list means no push, and the daemon runs it, for a real emergency, with the alert text as its last argument); `work_area` (path), `workspace_id` (string), `worker_workspace_id` (string), and `workspace_label` (string), all optional, with the first three set together for an acting captain; `hygiene`; `event_log`.
+- `quartermaster` (record, optional): `name` (name) and `operator_inbox` (as for the admiral) are required; `urgent_push` (argv, optional; as for the admiral); `hygiene`; `event_log`.
 - `hygiene` (record, optional, under the admiral or quartermaster): `branch_cap` and `worktree_cap` (integers, at least 1, default 20; a count of branches or of worktrees per repository).
 - `event_log` (record, optional, under the admiral or quartermaster): `max_entries` (integer, at least 100, default 2000).
 - `work` (record): `todos` (string, optional; a path relative to the captain's `work_area`, default the configured todo file), `statuses` (list of string, default `pending` and `in_progress`), `assignee_types` (list of agent type, default `agent`).
@@ -90,13 +88,13 @@ Every other top-level key is optional.
 `work.todos` resolves against the captain's `work_area`.
 `liveness.watchdog_seconds` is restart-only ([Hot Reload](#hot-reload)).
 Operator-only budget keys (refused from inside a pane): `budget.small_adjustment_max_percent` and every `budget.pools[]` entry's whole entry, `name`, `money`, `meter`, `allowance`, and `fleet_override`; `budget.over_pace_percent`, `budget.behind_pace_percent`, and `budget.quiet_hours` are not operator-only.
-Removed keys (`prompting.backlog_review_seconds`, `prompting.review_seconds`, `gates.running_review_max_agents`, `quartermaster_captain`, `seats.local`, `watchdog_startup_grace_seconds`, a `budget` under `admiral` or `quartermaster`) make a policy an old format, and `agent-fleet-migrate` drops them; a policy holding only the first three loads, and `check` and the daemon's log name them as ignored.
+Removed keys (`prompting.backlog_review_seconds`, `prompting.review_seconds`, `gates.running_review_max_agents`, `quartermaster_captain`, `captains[].inbox`, `quartermaster_inbox`, `admiral_inbox`, `admiral.inbox`, `quartermaster.inbox`, `seats.local`, `watchdog_startup_grace_seconds`, a `budget` under `admiral` or `quartermaster`) make a policy an old format, refused with a remedy naming `agent-fleet-migrate`.
 
 ## Hot Reload
 
 Traces To: R-MON-002, R-MON-027
 
-The daemon and `seat-watch` follow [Live Configuration](agent-fleet-lib.md#live-configuration) for `policy.yaml` and the fleet configuration file, and the daemon checks the files before each tick's decisions, before each wake, and before each send, and reads the applied generation.
+The daemon and `seat-watch` follow [Live Configuration](agent-fleet-lib.md#live-configuration) for `policy.yaml` and the fleet configuration file; the daemon checks them before each tick's decisions, wake, and send.
 An invalid edit is rejected, the last good policy keeps running, the `policy_invalid_reload` degraded condition is set and the error goes to `wake_log.yaml`; a later valid edit clears the condition.
 A restart-only key changed in a valid edit stays unapplied and is listed as `pending_restart` (with the key) in `fleet-monitor status` and as a `reload_pending` warning in the next wake.
 A reload that changes a captain's `work_area` or `name` resets that captain's state, and a reload never resets cooldown, rate-limit, or cadence clocks.
@@ -249,7 +247,7 @@ Unknown `flag` values, a non-boolean `over_cap`, and an unreadable result count 
 Check states: `no_check`, `window_open`, `reprompt_owed`, `admiral_notified`, `operator_card_open`, `hung_before_wake`, and `reset` (record removed after mirroring; moving to `reset` on an outcome, a full fleet, or the working minimum closes an open card with closing reason `closed_by_outcome`); the `ack` command writes only `state`, `outcome`, `flagged`, and `reset_outcome`.
 Deferral is never a miss: an input box that is not empty or unverified is a skip logged `input_not_empty` or `input_unverified`, and a draft that stays opens a stuck-input card (herdr exposes `focused` and no input recency, so the daemon defers on the input box check and records `focused`); an approval dialog is `blocked` and skips the wake as `captain_not_wakeable`, and a pane `blocked` or `unknown` for one outcome window is hung.
 Ladder events (history only, written through the event log writer): `review_wake` (`captain`, `reason`, `wake_id`, `agent`) on delivery, `checked` (`captain`, `reason`, `outcome`, `agent`), and `miss` (`count`, `captain`, `reason`, `rung`, `agent`); every rung writes its `miss` before acting, and a rotation carries no entry forward.
-Captain ladder by miss count `n`: 1, attach the firmer no-idle reminder and the missed outcome to the next captain wake of any reason (content, not a reason; the second window starts at that delivery); 2, notify the captain's admiral (needs both `admiral` and `admiral_inbox`, else skip to the operator rung; a failed notification stays pending and is retried); 3 or more, or any miss when the pane is hung or unreadable, alert the operator.
+Captain ladder by miss count `n`: 1, attach the firmer no-idle reminder and the missed outcome to the next captain wake of any reason (content, not a reason; the second window starts at that delivery); 2, notify the captain's admiral (needs `admiral`, else skip to the operator rung; a failed notification stays pending and is retried); 3 or more, or any miss when the pane is hung or unreadable, alert the operator.
 An acting captain who is the admiral skips self-escalation and reaches the operator at miss 2.
 A pane hung or unreadable (herdr `blocked` or `unknown`, or a failed read) for one outcome window, tracked in memory only, with no check open writes a `miss` with `reason: hung_unwoken`, `rung: operator` once per episode, opens the `no-idle:<captain>` card (question: blocked or unknown before any delivered wake) and opens a check (`hung_before_wake`); a failed card add logs an error and retries each tick with no further `miss`, keeping the original question.
 A captain missing for one full outcome window raises one operator card per episode keyed `captain-missing:<captain>` (no admiral step; the daemon caps its retry for a missing captain at the outcome window; re-fire after `missing_captain_refire_hours` with a new card key; the daemon checks once at start whether `herdr agent rename --help` exits 0 and otherwise tells the operator to restart the agent under its configured name); finding the captain closes the card.
@@ -286,8 +284,8 @@ Every tick drops the anchor of a name no seat carries when the instance is curre
 
 Traces To: R-MON-017
 
-A captain's entry may set `quartermaster` and `quartermaster_inbox`, and `admiral` and `admiral_inbox` (each name `[a-z][a-z0-9_-]{0,31}`, each inbox absolute); a name and its inbox are set together or neither (a partial pair is refused naming both keys and the corrected command); an inbox is never inferred.
-The top-level `quartermaster` object identifies the resource agent and the `admiral` object the strategic agent; a policy naming one agent for both is refused (`$.admiral.name: omit quartermaster; ...`).
+A captain's entry may set `quartermaster` and `admiral` (each a name `[a-z][a-z0-9_-]{0,31}`); each agent's inbox is resolved from its name (Q-MAIL-FIX-ORDER).
+The top-level `quartermaster` object identifies the resource agent and the `admiral` object the strategic agent; a policy naming one agent for both is refused .
 Resource authority resolves to `quartermaster.name` when set, then the one quartermaster name shared by the captain entries, else the configured admiral; a lone captain has none; with neither, allocations stay configured and requests go to the operator; no authority is inferred from fleet or seat counts; operator-only actions stay with the operator.
 An admiral holding timed quartermaster duties uses its own identity with separate `quartermaster` duty state; the admiral block also accepts `hygiene` and `event_log` so one agent can be admiral with no quartermaster block.
 With no captain the admiral acts as captain; the policy is valid with no captains only if the admiral has `work_area`, `workspace_id`, and `worker_workspace_id` (all three, none with a `no_captains` note and no agent notes, or some, which is refused naming the missing ones) or it is budget-only.
@@ -340,7 +338,9 @@ Interfaces held by other components: the heavy-run lock (expiring lease, holder 
 
 Traces To: R-MON-021, R-MON-022
 
-`state.yaml` (kind `agent-fleet-monitor-state`, one per fleet) (OQ-17b: keys seats, wakes, grants, backends, and the routine-duties stamp) lists every key in its schema and is checked on load and before every write; each top-level key has one owning module that writes it under the file's lock; a key its owner never reads is removed; there are explicit states and no flag that only makes sense with another.
+`state.yaml` (kind `agent-fleet-monitor-state`, one per fleet) is checked on load and before every write.
+Each top-level key has one owning module, named below, that writes it under the file's lock; the owner is documented here and no test enforces it (OQ-17b).
+A key its owner never reads is not stored, and there is no flag that only makes sense with another.
 
 Every record below is closed.
 A reason reference is the record `code` (string, a reason or alarm code) and optional `subject` (string).
@@ -426,7 +426,7 @@ Degraded conditions are a stored set (entering writes the record once and a `deg
 Every active one is a `degraded` warning in the next wake; an unwritable event log is an `error` wake log entry.
 Board and state writes use the shared `yaml_lite` writer (temporary file, validate, atomic replace, last good copy of each board and state write, the newest known to parse, at `$XDG_STATE_HOME/agent-tool-good/<12-hex path hash>-<name>`, never beside the file, and the daemon falls back to it); the todos tool and fleet code use the same writer.
 A board that fails to parse raises one `board-unparsable:<captain>` card per episode (the question says the daemon keeps checking; options `Inspect it` recommended and `Leave it`), closed when it parses; the daemon uses the last good copy, wakes carry a `degraded: board` warning, and with none the tick is a skip `board-unparsable`.
-Board tags: `tags_of(task)` in the library returns tags and a malformed flag (present and not a list, or any non-string; null means none); malformed tags warn `malformed_tags` (open tasks only), do not count as `pool`, and count a non-local or seatless `in_progress` task as notional on every pool; the tag names `pool` and `notional` are a closed vocabulary, so a misspelled tag is a validation warning.
+Board tags: `tags_of(task)` in the library returns tags and a malformed flag (present and not a list, or any non-string; absent means none); malformed tags warn `malformed_tags` (open tasks only), do not count as `pool`, and count a non-local or seatless `in_progress` task as notional on every pool; the tag names `pool` and `notional` are a closed vocabulary, so a misspelled tag is a validation warning.
 The Event Log (kind `agent-fleet-event-log`, one `events` list) holds entries `at`, `event`, `subject`, `actor`, `data` (typed values), and `detail` (free text, never read); the writer accepts a name only from the `event_names` of `agent-fleet-lib/assets/closed-lists.yaml` (with each event's required and optional `data` keys) and refuses unnamed `data` keys; an agent may add a `note` event (no meaning read).
 The event names are these.
 - budget (`meter`, `carried`, `jump`, `amount`, `amount_warn`, `amount_stop`, `spill`, `stop`, `breach`, `floor`, `early_reset`, `reset_usable`, `reset_expiring`, `window_drift`, `meter_up`, `meter_down`, `budget_add`, `meter_command`, `window_end`, `day_end`, `grant_start`, `notional_start`, `burn`, `budget_end`, `budget_override`).
@@ -532,10 +532,7 @@ The mark is `100 * (now - window_start) / (resets_at - window_start)` limited to
 The allowance policy (`budget.pools[]`): `name`, `money`, `meter` (`command`, `timeout_seconds`, `max_age_seconds`), `allowance`, and `fleet_override` (same keys, each optional, only more restrictive; `set` refuses an override that raises the allowance and an override on a pool with no allowance).
 The `allowance` keys are `reserve_percent` (integer 0 to 100, default 15), `reset_eve_hours` (integer at least 0, default 0 off), `cheap_models` (list of records of `model`, a required string, and `effort`, an optional string; required and non-empty with an allowance), and `burn_check_minutes` (integer at least 1, default 15).
 Only the operator changes allowance keys.
-Grants: a grant is a budget record written by `fleet-budget add grant POOL AMOUNT --until TIME` (refused for an unknown pool, an amount outside 1 to 100 on a percent pool, and an `--until` not in the future); `end ID` revokes it; status is `granted`, `started`, `expired`, or `revoked` in the `grants` map; the policy holds none.
-The grant guard (also for `add` and `end` of budget records) runs in order: a caller with no `HERDR_PANE_ID` is the operator and is allowed (a `money: true` pool skips the next two steps for pane callers).
-Resolve the quartermaster role holder (default the admiral), and match it against live `herdr agent list` names ignoring case (several matches are refused naming the spellings), allowing a caller whose `HERDR_PANE_ID` equals the matched pane exactly (an unreachable herdr or a non-live name refuses).
-Any other caller is refused with exit 1 and `budget decisions belong to the admiral or configured quartermaster (<name>)` (or `the operator`); it protects against mistakes and is not a security boundary.
+Grants: a grant is a budget record, written under the grant guard ([Writing Records](fleet-budget.md#writing-records)); its live status (`granted`, `started`, `expired`, `revoked`) is in the `grants` map and the policy holds none.
 
 ## Setup Guide
 
@@ -546,7 +543,6 @@ The skill's `references/` holds a short fleet-monitor setup guide that no tool p
 - Install the daemon: render `fleet-monitor@<fleet>.service` from `agent-fleet/assets/units/` (the renderer `unit_templates.py` replaces `__FLEET__`, `__HOME__`, `__XDG_STATE_HOME__`, and `__WATCHDOG_SECONDS__` from the policy's `liveness.watchdog_seconds`, validated as at least 60, and refuses an unknown or leftover placeholder), show the operator the result and the `systemctl --user` commands, and enable it only when the operator chooses.
   A changed `watchdog_seconds` is a restart-only setting reported as pending; the guide re-renders the unit, runs `systemctl --user daemon-reload`, and restarts the daemon with the operator's agreement.
 - Install nothing else: the hygiene count, seat watch, budget watch, and check-in are features of that one unit, switched in the policy's `features` block.
-- When a host still runs the old separate units (`fleet-monitor-watchdog@`, `quartermaster-budget-watch@`, `quartermaster-budget-check-in@`, `quartermaster-hygiene@`, `quartermaster-seat-watch@`, or their launchd jobs), show the operator the commands to stop, disable, and remove each, and run them only when the operator agrees.
 - Manual launchd fallback on macOS: one operator-installed user agent for the daemon (`--launchd`, `KeepAlive.SuccessfulExit=false`, `ThrottleInterval=30`, so only errors that normally exit 11 or 16 become exit 0).
   Templates call Python directly through `/usr/bin/env`, declare a `PATH` with both Homebrew locations, send stdout and stderr under the fleet state directory, run the job at load, and put plists in `fleets/<fleet>/launchd/`; the guide covers manual bootstrap, optional login loading, environment matching, status, logs, and stop.
 - The setup check only reports a missing job (it never installs); `setup.fleet_monitor: declined` records a refusal.

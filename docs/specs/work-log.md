@@ -28,8 +28,7 @@ Traces To: R-WL-002, R-WL-003
   A root set by variable or key is a root override.
   A non-empty `WORK_LOG_FLEET` is strict mode: with no work root and no override a command refuses `no_work_root` (exit 1).
 - Day file: kind `agent-fleet-work-log-day`, `meta` (`created`, `updated`, `last_entry`, an id counter from 0) and `entries`, oldest first.
-  The file stores neither its date (its name) nor its zone (its folder suffix, Q-WLTZ); `meta.id` and `meta.timezone` are removed.
-  A valid header that still holds them is a damaged file: `file_invalid`, exit 16.
+  The file stores neither its date (its name) nor its zone (its folder suffix, Q-WLTZ).
   Timestamps carry the root zone's offset at that moment (`2026-12-17T09:30:00-05:00`), never `Z`; a day file created by `add` or `add-history` sets `meta.created` to the current instant in the root zone's offset; `created` and each `at` come from the tool's clock and never decrease.
 - Validation: unique `id`, `last_entry` at least the highest id, a folder suffix that is a code in the zone table, a file name matching its folder's month, and timestamp order.
 
@@ -39,7 +38,7 @@ Traces To: R-WL-004
 
 - The root has one IANA zone, never an offset, in `<root>/work-log.yaml` (kind `agent-fleet-work-log-root`: `meta.created`, `meta.updated`, `timezone`), created with the first log from `TZ` or `/etc/localtime`; with no IANA name found `add` refuses `timezone_unknown`, whose remedy names the `timezone` command, and writes nothing.
   "Today" is the current date in that zone.
-- `timezone` prints the root file path, `timezone` (null before the first entry), and `host_timezone`.
+- `timezone` prints the root file path, `timezone` (absent before the first entry), and `host_timezone`.
   `timezone NAME --force` is the only change to the zone: it checks the name (a root file whose stored zone is not a known IANA name can be set this way), keeps `meta.created`, sets `meta.updated`, and prints `old_timezone` and `timezone`.
   A name matching a table entry ignoring case is read as that entry with a note; the same zone changes nothing and needs no `--force`; with no root file and no day file, `timezone NAME` creates the root without `--force`.
   Without `--force` it refuses `force_required` (exit 17) and names the corrected command.
@@ -61,7 +60,7 @@ Traces To: R-WL-004
 
 Traces To: R-WL-005, R-WL-006
 
-Keys in order: `id` (positive integer, `meta.last_entry + 1`, restarting at 1 each day, cited `<date>:<number>`; a bare number means today), `key`, `type` (`done`, `progress`, `finding`, `handoff`, `note`; never `kind`), `title`, `body` (set once), `agent` (`name@fleet`, inferred from the agent home, else `--agent` or omitted), `task`, `repos`, `refs` (typed references), `created`, `historical`, `recorded_at` (present exactly when `historical` is), `appends`.
+Keys in order: `id` (positive integer, `meta.last_entry + 1`, restarting at 1 each day, cited `<date>:<number>`; a bare number means today), `key`, `type` (`done`, `progress`, `finding`, `handoff`, `note`; never `kind`), `title`, `body` (set once), `agent` (`name@fleet`, the derived caller; omitted when none resolves), `task`, `repos`, `refs` (typed references), `created`, `historical`, `recorded_at` (present exactly when `historical` is), `appends`.
 An append is `{at, by (name@fleet), type? (result, landed, note), text}`.
 Nothing but `append` and a forced `redact` changes an existing entry; there is no edit or tombstone.
 A wrong entry is corrected by an append or a new entry that cites it.
