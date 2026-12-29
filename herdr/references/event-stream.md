@@ -1,7 +1,7 @@
 # Event Stream
 
 `scripts/herdr_lib/events.py` subscribes to herdr's socket API and reads its events, standard library only.
-The agent-fleet seat watcher is its consumer; other tools that need herdr's lifecycle events import it the same way.
+The agent-fleet seat watcher, the fleet-monitor daemon's `seat_watch` feature, is its consumer; other tools that need herdr's lifecycle events import it the same way.
 
 ## Socket
 

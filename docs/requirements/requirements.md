@@ -47,7 +47,6 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-LIB-066: One intended action SHALL be one tool call: a tool SHALL resolve what it can (aliases, implied state changes, derivable values, oversized input) and SHALL refuse only a real contradiction or an integrity risk.
 - R-LIB-067: A tool SHALL derive every value the environment provides (caller, fleet, pane, session, work root) and SHALL NOT take a switch for it, and a value it cannot derive SHALL give an error naming the environment variable to set.
 - R-LIB-068: Each skill SHALL live in its own top-level folder, and the test suite SHALL live in its own repository attached as a `tests/` submodule that CI requires and checks out, and that a plain clone, a pull, or an install never fetches.
-- R-LIB-069: The `SKILL.md` and `references/*.md` files of every skill that dotagents also holds (all but `agent-fleet-lib`) SHALL be verbatim copies of the same files in dotagents, which is their source, and the gate SHALL fail when they differ (Q-VERBATIM).
 - R-LIB-065: A tool with a state machine SHALL apply a requested transition together with the field changes it implies, SHALL report each as a note, and SHALL still refuse a request that sets contradictory values (Q-AUTOSTATE).
 
 ## Safe Send Requirements

@@ -2,7 +2,8 @@
 
 ## Overview
 
-This document gives the steps to install, start, check, read, and stop the fleet-monitor daemon and its watchdog and quartermaster jobs as systemd or launchd user services.
+This document gives the steps to install, start, check, read, and stop the fleet-monitor daemon, the fleet's one service, as a systemd or launchd user service.
+The budget watch, budget check-in, hygiene count, and seat watch run inside it as features the policy turns on and off.
 
 A fleet that runs without the monitor on purpose records `setup.fleet_monitor: declined` in its fleet configuration, and the setup check stops reporting the unit until that setting is removed.
 Rules behind these steps: [Fleet Daemon Rules](fleet-daemon-rules.md) and [Quartermaster Interfaces](quartermaster-interfaces.md).
@@ -17,8 +18,8 @@ The fleet name comes from `--fleet <fleet>` or the `FLEET_MONITOR_FLEET` environ
 
 ## Install
 
-Write the policy first, then copy the jobs for your platform: the systemd user units on Linux, or the [macOS user agents](#macos-user-agents).
-No tool installs, starts, or enables a job.
+Write the policy first, then install the one daemon unit for your platform: the systemd user unit on Linux, or the [macOS user agent](#macos-user-agents).
+No tool installs, starts, or enables the unit.
 
 ### Create the Policy
 
@@ -60,34 +61,45 @@ Validate the policy:
 python3 ~/.agents/skills/agent-fleet/scripts/fleet_monitor_policy.py check
 ```
 
-### Install the Systemd User Units
+### Install the Systemd User Unit
 
-The templates are in `skills/agent-fleet/references/systemd/`, and each instance name is the fleet name.
-Copy them to `$XDG_CONFIG_HOME/systemd/user/` (default `~/.config/systemd/user/`).
-The units must see the same `XDG_STATE_HOME` as your shell; when the shell sets it, run `systemctl --user import-environment XDG_STATE_HOME` or set it in the unit.
-The units must also use the same `XDG_CONFIG_HOME` as the running herdr server; when they differ, set `HERDR_SOCKET_PATH` in the unit to the server's socket.
+The daemon is one unit, `fleet-monitor@<fleet>.service`, and its instance name is the fleet name.
+Install nothing else: the budget watch, budget check-in, hygiene count, and seat watch are features of that unit, switched in the policy's `features` block ([Features](#features)).
+Render the unit from the template in `skills/agent-fleet/assets/units/` with `unit_templates.py`, which fills `__FLEET__`, `__HOME__`, `__XDG_STATE_HOME__`, and `__WATCHDOG_SECONDS__` from the policy and refuses an unknown or leftover placeholder.
+Show the operator the rendered unit and the `systemctl --user` commands, and enable it only when the operator chooses.
+Place it in `$XDG_CONFIG_HOME/systemd/user/` (default `~/.config/systemd/user/`).
+The unit must see the same `XDG_STATE_HOME` as your shell; when the shell sets it, run `systemctl --user import-environment XDG_STATE_HOME` or set it in the unit.
+The unit must also use the same `XDG_CONFIG_HOME` as the running herdr server; when they differ, set `HERDR_SOCKET_PATH` in the unit to the server's socket.
 Never set `HERDR_ENV` in a unit; the daemon sends as an external caller, as [Safe-Send Integration](fleet-rules.md#safe-send-integration) describes.
 
-Copy the daemon and the outside watchdog:
+The unit is `Type=notify`: the daemon reports `READY=1` once its policy and state load, and `WATCHDOG=1` after every tick and every 30 seconds through a planned wait.
+`WatchdogSec` comes from `liveness.watchdog_seconds` (default three ticks, at least 60), and systemd restarts a daemon silent for that long.
+A changed `watchdog_seconds` takes effect only on restart: re-render the unit, run `systemctl --user daemon-reload`, and restart the daemon with the operator's agreement.
+There is no separate watchdog unit or timer.
 
-```bash
-mkdir -p ~/.config/systemd/user
-cp ~/.agents/skills/agent-fleet/references/systemd/fleet-monitor@.service ~/.config/systemd/user/
-cp ~/.agents/skills/agent-fleet/references/systemd/fleet-monitor-watchdog@.service ~/.config/systemd/user/
-cp ~/.agents/skills/agent-fleet/references/systemd/fleet-monitor-watchdog@.timer ~/.config/systemd/user/
-```
-
-For a duty wake instance, a policy with a `schedule` of duties whose `admiral` object carries `hygiene` and `event_log` (the normal setup) or that has the optional `quartermaster` object instead, also copy the hygiene and seat-watch services and timers:
-
-```bash
-cp ~/.agents/skills/agent-fleet/references/systemd/quartermaster-* ~/.config/systemd/user/
-```
-
-Then reload the user manager:
+Reload the user manager after placing the unit:
 
 ```bash
 systemctl --user daemon-reload
 ```
+
+#### Features
+
+The policy's `features` block switches the jobs that run inside the daemon, each with `enabled` and, where it applies, an interval in minutes:
+
+- `budget_watch`: runs `fleet-budget watch` every 5 minutes by default; on by default when the policy declares pools.
+- `budget_check_in`: runs `fleet-budget check-in` every 60 minutes by default; on by default when the policy declares pools.
+- `hygiene`: runs the repository hygiene count every 60 minutes by default.
+- `seat_watch`: runs the seat watcher for the daemon's whole life.
+
+A budget-only policy leaves `hygiene` and `seat_watch` off, and a policy that turns either on is refused at validation.
+The setup check reports a policy that declares pools with `budget_watch` off as `wrong`.
+Change a feature with `fleet_monitor_policy.py set features.<name>.enabled true`; the daemon applies the change at its next tick.
+
+#### Replace Old Separate Units
+
+A host that still runs the old separate units (`fleet-monitor-watchdog@`, `quartermaster-budget-watch@`, `quartermaster-budget-check-in@`, `quartermaster-hygiene@`, `quartermaster-seat-watch@`, or their launchd jobs) shows the operator the commands to stop, disable, and remove each, and runs them only when the operator agrees.
+Stop an old budget watch before the daemon's `budget_watch` runs, so only one watch sends alerts.
 
 #### Boot Order
 
@@ -100,27 +112,20 @@ A tool missing from that root stops the daemon with exit status 78.
 
 ## Start and Enable
 
-Start the daemon by hand, and start the watchdog timer:
+Start the daemon by hand:
 
 ```bash
 systemctl --user start fleet-monitor@<fleet>.service
-systemctl --user enable --now fleet-monitor-watchdog@<fleet>.timer
 ```
 
-For a duty wake instance, start its timers too:
-
-```bash
-systemctl --user start quartermaster-hygiene@<fleet>.timer
-systemctl --user start quartermaster-seat-watch@<fleet>.timer
-```
-
-Starting a job at login is a separate choice, made with `systemctl --user enable` on the service or timer, for example `systemctl --user enable fleet-monitor@<fleet>.service`.
+Starting it at login is a separate choice, made with `systemctl --user enable fleet-monitor@<fleet>.service`.
 
 ## macOS User Agents
 
-The templates in `references/launchd/` cover `fleet-monitor`, `fleet-monitor-watchdog`, `quartermaster-hygiene`, and `quartermaster-seat-watch`, with labels `<job>.<fleet>`.
-[Outside Watchdog](fleet-daemon-rules.md#outside-watchdog) describes what the watchdog checks and raises.
-Interval firings can be missed while the Mac sleeps or the job is already running, so check result freshness after a gap.
+One operator-installed user agent runs the daemon, with label `fleet-monitor.<fleet>`, `KeepAlive.SuccessfulExit=false`, and `ThrottleInterval=30`; the daemon's own stall guard ends the process with exit 1 when one tick's work runs longer than `liveness.watchdog_seconds`, so launchd restarts it.
+[Liveness](fleet-daemon-rules.md#liveness) describes what the daemon reports and raises.
+The agent runs the daemon with `--launchd`, so errors that normally exit 11 or 16 become exit 0.
+The budget watch, check-in, hygiene count, and seat watch are [features](#features) of that one agent.
 
 Render the plists outside `~/Library/LaunchAgents`, for example beside the fleet's policy.
 The loop takes the XDG directories from your shell, so the jobs use the same `XDG_CONFIG_HOME` as a herdr server started from it; when they differ, set `HERDR_SOCKET_PATH` in the job to the server's socket.
@@ -144,7 +149,7 @@ config_value=$(plist_value "$config_home")
 state_value=$(plist_value "$state_home")
 data_value=$(plist_value "$data_home")
 cache_value=$(plist_value "$cache_home")
-for job in fleet-monitor fleet-monitor-watchdog quartermaster-hygiene quartermaster-seat-watch; do
+for job in fleet-monitor; do
   sed -e "s|@HOME@|$home_value|g" -e "s|@FLEET@|$fleet_value|g" \
       -e "s|@CONFIG_HOME@|$config_value|g" -e "s|@STATE_HOME@|$state_value|g" \
       -e "s|@DATA_HOME@|$data_value|g" -e "s|@CACHE_HOME@|$cache_value|g" \
@@ -155,21 +160,17 @@ done
 
 For a checkout outside `~/.agents`, adjust the template script paths before running the loop.
 Never set `HERDR_ENV`; the daemon sends as an external caller.
-Bootstrap only the jobs you want, after every plist passes lint, then check the daemon and read its log:
+Bootstrap the agent after its plist passes lint, then check the daemon and read its log:
 
 ```bash
 launchctl bootstrap "gui/$(id -u)" "$jobs/fleet-monitor.$fleet.plist"
-launchctl bootstrap "gui/$(id -u)" "$jobs/fleet-monitor-watchdog.$fleet.plist"
-# Fleets with an admiral or quartermaster only:
-launchctl bootstrap "gui/$(id -u)" "$jobs/quartermaster-hygiene.$fleet.plist"
-launchctl bootstrap "gui/$(id -u)" "$jobs/quartermaster-seat-watch.$fleet.plist"
 launchctl print "gui/$(id -u)/fleet-monitor.$fleet"
 python3 "$HOME/.agents/skills/agent-fleet/scripts/fleet_monitor.py" status --fleet "$fleet"
 tail -n 100 "$fleet_state/fleet-monitor.stderr.log"
 ```
 
-To start a job at login, keep only the plists you chose in `~/Library/LaunchAgents/<job>.<fleet>.plist`; bootstrap those paths to start now, or leave them for the next login.
-To move a job between locations, boot its label out first, and never load two daemon instances for one fleet.
+To start the agent at login, keep its plist at `~/Library/LaunchAgents/fleet-monitor.<fleet>.plist`; bootstrap that path to start now, or leave it for the next login.
+To move the agent between locations, boot its label out first, and never load two daemon instances for one fleet.
 `launchctl bootout` returns before the job is gone, so wait until `launchctl print` no longer finds it before you bootstrap again.
 This wait uses `/bin/sh` and BSD tools, gives up after 10 tries, and names the label that stayed loaded:
 
@@ -311,38 +312,22 @@ A rename that stops partway prints one command that finishes it and one that und
 
 ## Budget Watch and Check-In
 
-Install one budget watch for the quartermaster's fleet, whose policy declares the shared pools.
-The watch runs every five minutes; the budget check-in runs hourly and replaces the old pace result.
+The budget watch and the budget check-in are the daemon's `budget_watch` and `budget_check_in` [features](#features); they need no unit of their own.
+Run them on the quartermaster's fleet, whose policy declares the shared pools.
+The watch runs every five minutes by default; the check-in runs hourly and replaces the old pace result.
 Both commands return 3 when a pool is stale or unknown, and keep that pool visible in their YAML output.
-The setup check reports declared pools without an active budget watch timer.
-On a host with no fleet, use the quartermaster's name as `<fleet>`; its policy holds only the `quartermaster` section and the budget, as [Budget-Only Policies](../../../docs/specs/fleet-budget.md#budget-only-policies) states.
+The setup check reports declared pools with `budget_watch` off.
+On a host with no fleet, use the quartermaster's name as `<fleet>`; its policy holds only the `quartermaster` section and the budget, as [Budget-Only Policies](../../../docs/specs/fleet-budget.md#budget-only-policies) states, and the same one service runs under it with only the budget features on.
 
-On Linux, copy the budget service and timer templates beside the other user units and enable the timers:
-
-```bash
-cp ~/.agents/skills/agent-fleet/references/systemd/quartermaster-budget-* ~/.config/systemd/user/
-systemctl --user daemon-reload
-systemctl --user enable --now quartermaster-budget-watch@<fleet>.timer
-systemctl --user enable --now quartermaster-budget-check-in@<fleet>.timer
-systemctl --user list-timers 'quartermaster-budget-*@<fleet>.timer'
-```
-
-Use your XDG configuration directory in place of `~/.config` when it differs, and apply the environment and checkout-path adjustments in [Install the Systemd User Units](#install-the-systemd-user-units).
-The templates accept exit 3 as a completed run with findings.
-Inspect a tick with `journalctl --user -u quartermaster-budget-watch@<fleet>.service`.
-
-On macOS, use the [rendering loop](#macos-user-agents) with `quartermaster-budget-watch quartermaster-budget-check-in` as its job list.
-The templates use the same placeholders, environment, and log paths as the other duty jobs.
-After both rendered plists pass lint, load them:
+Turn them on, or change an interval:
 
 ```bash
-launchctl bootstrap "gui/$(id -u)" "$jobs/quartermaster-budget-watch.$fleet.plist"
-launchctl bootstrap "gui/$(id -u)" "$jobs/quartermaster-budget-check-in.$fleet.plist"
-launchctl print "gui/$(id -u)/quartermaster-budget-watch.$fleet"
+python3 ~/.agents/skills/agent-fleet/scripts/fleet_monitor_policy.py set features.budget_watch.enabled true features.budget_check_in.enabled true
+python3 ~/.agents/skills/agent-fleet/scripts/fleet_monitor_policy.py set features.budget_watch.every_minutes 5
 ```
 
-A loaded watch normally waits between ticks; it need not be running when checked.
-Keep the selected plists in `~/Library/LaunchAgents` for login startup, as described above.
+Inspect a run in the daemon's journal, `journalctl --user -u fleet-monitor@<fleet>.service`, where each feature run logs `feature_start` and `feature_end` with the feature name.
+A failed feature run is logged and reported without stopping the daemon or the other features.
 
 ### Switch Over From Another Watcher
 
@@ -358,7 +343,7 @@ An alert already logged by this watch is marked `already_sent: true`.
 Resolve discrepancies before switching.
 
 Stop and disable the old watch and its hourly pace job using their own scheduler names.
-Then activate the budget timers above, run a live tick, and inspect delivery outcomes:
+Then turn on the budget features above, run a live tick by hand, and inspect delivery outcomes:
 
 ```bash
 python3 ~/.agents/skills/agent-fleet/scripts/fleet_budget.py --fleet <fleet> watch
@@ -368,7 +353,7 @@ python3 ~/.agents/skills/agent-fleet/scripts/fleet_budget.py --fleet <fleet> che
 Read `budget-watch.yaml` under `$XDG_STATE_HOME/quartermaster/` (default `~/.local/state/quartermaster/`) for delivery outcomes.
 Blocked prompts and failed urgent pushes are retried on the next tick until settled or the local day ends.
 Configure the role holder's `operator_inbox` before a live run; `urgent_push` is optional and runs without a shell with a 30-second timeout.
-For a rollback, stop and disable the budget timers before restoring the old jobs, so only one watch sends alerts.
+For a rollback, set `features.budget_watch.enabled` and `features.budget_check_in.enabled` to false before restoring the old jobs, so only one watch sends alerts.
 
 ## Check Status
 
@@ -404,7 +389,7 @@ tail -50 "${XDG_STATE_HOME:-$HOME/.local/state}/fleet-monitor/<fleet>/wake_log.y
 ```
 
 The event log, `$XDG_STATE_HOME/fleet-monitor/<fleet>/event_log.yaml`, holds degraded states and notification results; [Quartermaster Interfaces](./quartermaster-interfaces.md#event-log) gives its format.
-Watchdog alerts are files in the policy's `operator_inbox`, else the `operator_inbox` of a configured quartermaster or, by default, of the admiral, else cards in the first captain's decision log, as [Outside Watchdog](fleet-daemon-rules.md#outside-watchdog) describes.
+Daemon alerts (`daemon-restarted:<fleet>`, `herdr-unreachable:<fleet>`) are files in the policy's `operator_inbox`, else the `operator_inbox` of a configured quartermaster or, by default, of the admiral, else cards in the first captain's decision log, as [Liveness](fleet-daemon-rules.md#liveness) describes.
 Read a long wake file named in a wake with `agent_mail.py drain` or `read`, which moves it to the inbox's `read/` directory.
 
 ## Change the Policy
@@ -445,7 +430,7 @@ If the service fails to start:
 5. Exit status 78 is a configuration-fatal stop, such as a missing tool, an invalid policy, or a herdr skill without `--external-caller`, and systemd does not restart it; fix the cause from the journal, then start the service again.
 
 While herdr is down or the captain is missing, the daemon keeps running, skips ticks, and resumes by itself.
-A seat-watch run that finds another watcher still holding the fleet's lock exits 3 and shows as failed for that run, as [Hang Watch and Seat Watch](fleet-daemon-rules.md#hang-watch-and-seat-watch) describes.
+A second seat watcher that finds the fleet's lock held exits 3, as [Hang Watch and Seat Watch](fleet-daemon-rules.md#hang-watch-and-seat-watch) describes.
 
 If wakes are not delivered:
 

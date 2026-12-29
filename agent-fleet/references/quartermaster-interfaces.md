@@ -14,7 +14,7 @@ The holder of these duties keeps these durable files, and reads everything else 
 ### Event Log
 
 The event log is an append-only YAML list, with one quoted line per event carrying a UTC timestamp, the decision, and why.
-Its writers are `python3 ~/.agents/skills/agent-fleet/scripts/event_log.py append [--fleet <fleet>] "text"` and `seat_watch.py`, both under the shared lock.
+Its writers are `python3 ~/.agents/skills/agent-fleet/scripts/event_log.py append [--fleet <fleet>] "text"` and the daemon's `seat_watch` feature, both under the shared lock.
 The file is `$XDG_STATE_HOME/fleet-monitor/<fleet>/event_log.yaml` (default `~/.local/state`), in the quartermaster's own state directory.
 When the log reaches `quartermaster.event_log.max_entries` (default 2000), the writer renames it to `event_log.yaml.bak-<UTC timestamp>-<sequence>-rotate` and starts a new one, and it keeps the last `backups.keep` backups (default 10).
 Follow [Safe-Send Integration](fleet-rules.md#safe-send-integration) for native-message events and documented last-resort exception records.
@@ -34,7 +34,7 @@ The daemon drops a name after `hang_watch.miss_ticks` consecutive misses (defaul
 Its writers are `fleet_monitor_policy.py watch add` and `watch remove` (`watch show` reads).
 Each change takes the shared lock, writes a temporary file, copies the old file to `hang_watch.yaml.bak-<UTC timestamp>-<tag>`, validates the result, renames it into place, and keeps only the last `backups.keep` backups (default 10).
 A watch entry is a seat, not a unit: remove it only when the seat closes, never when its work lands; a reused name stays, and a cwd or worktree change needs no edit.
-`watch remove` of an absent name changes nothing, takes no backup, and exits 0, so a close report that arrives after `seat_watch.py` logged the seat GONE is a logged no-op.
+`watch remove` of an absent name changes nothing, takes no backup, and exits 0, so a close report that arrives after the seat watch logged the seat GONE is a logged no-op.
 
 ```yaml
 captain-a:
@@ -63,26 +63,26 @@ After the change, the quartermaster validates the changed file, by parsing it or
 
 ## Timed Tools and Results
 
-The budget check-in, hygiene count, and seat watch run from systemd user timers, using the templates in `skills/agent-fleet/references/systemd/` that the operator copies to `$XDG_CONFIG_HOME/systemd/user/`; the quartermaster only reads their results.
-Each tool logs its start and finish and writes its result file under `$XDG_STATE_HOME` (for example `fleet-monitor/<fleet>/hygiene.yaml` for the hygiene count).
+The budget watch, budget check-in, hygiene count, and seat watch run inside the one `fleet-monitor@<fleet>` service as features the policy's `features` block turns on and off ([Features](fleet-daemon-rules.md#features)); the quartermaster only reads their results.
+Each feature logs `feature_start` and `feature_end` and writes its result file under `$XDG_STATE_HOME` (for example `fleet-monitor/<fleet>/hygiene.yaml` for the hygiene count).
 A duty wake instance of the fleet-monitor daemon holds the duty schedule in policy (`schedule.duties`, with `every_minutes` or fixed `at` times, a `result_file`, and a `max_age_minutes`), with resource and infrastructure duties for the quartermaster and status-note duties for the admiral, including the three daily status-note times and the overnight `schedule.quiet_hours`.
 The `status-note` duty wakes the admiral; the other duties also wake the admiral, or a configured quartermaster, and their cadence state is stored separately.
 A result older than `max_age_minutes` is a missed run, logged as missed and named in the next wake body.
 
-The hourly budget timer runs `fleet_budget.py check-in --fleet <fleet>` and writes `$XDG_STATE_HOME/quartermaster/pace.yaml` (default `~/.local/state/quartermaster/pace.yaml`).
+The hourly `budget_check_in` feature runs `fleet_budget.py check-in --fleet <fleet>` and writes `$XDG_STATE_HOME/quartermaster/pace.yaml` (default `~/.local/state/quartermaster/pace.yaml`).
 Set that duty's `result_file` to `quartermaster/pace.yaml`; the existing duty-result reader applies `max_age_minutes` and reads the pool flags.
-The [Check-In](../../../docs/specs/fleet-budget.md#check-in) section defines the YAML, and [Early and Free Resets](../../../docs/specs/fleet-budget.md#early-and-free-resets) replaces the daily early-reset duty with the five-minute watch.
+The [Check-In](../../../docs/specs/fleet-budget.md#check-in) section defines the YAML, and [Early and Free Resets](../../../docs/specs/fleet-budget.md#early-and-free-resets) replaces the daily early-reset duty with the five-minute `budget_watch` feature.
 
-## Built Tool Interfaces
+## Tool Interfaces
 
-These tools are built in the agent-fleet skill.
+These tools are in the agent-fleet skill.
 
 ### Seat Watcher
 
-`python3 ~/.agents/skills/agent-fleet/scripts/seat_watch.py --fleet <fleet> [--lease-minutes 30] [--poll-seconds 10] [--reconcile-seconds 60] [--retry-max-seconds 300]` runs for a bounded lease and exits, and a systemd user timer re-arms it.
+`python3 ~/.agents/skills/agent-fleet/scripts/seat_watch.py --fleet <fleet> [--lease-minutes 30] [--poll-seconds 10] [--reconcile-seconds 60] [--retry-max-seconds 300]` is the seat watcher the daemon's `seat_watch` feature runs for the daemon's whole life; run by hand it runs for a bounded lease and exits.
 It adds persistent and running on-call seats in each captain's `worker_workspace_id` to the hang watch and removes closed ones; it never adds ephemeral seats or role-holder names.
 An unnamed seat outside the worker workspace needs `watch add <captain> pane:<id>`.
-It exits 0 after the lease, 3 when another watcher holds the lock, and 1 on a bad policy.
+By hand it exits 0 after the lease, 3 when another watcher holds the lock, and 1 on a bad policy.
 
 ### Repository Hygiene Counter
 
@@ -93,7 +93,7 @@ It exits 0 after the lease, 3 when another watcher holds the lock, and 1 on a ba
 - Output: YAML with a count, a cap, and an over-cap flag per repository; `--result` also writes it to that path, and a relative path is under `$XDG_STATE_HOME`.
 - The captain deletes branches and worktrees; the quartermaster only flags.
 - Caps default to 20 branches and 20 worktrees, `quartermaster.hygiene.branch_cap` and `worktree_cap` in policy override them, and `--branch-cap` and `--worktree-cap` override both.
-- The shipped `quartermaster-hygiene@.service` and `.timer` templates run it hourly and write `fleet-monitor/<fleet>/hygiene.yaml` under `$XDG_STATE_HOME`.
+- The daemon's `hygiene` feature runs it hourly by default and writes `fleet-monitor/<fleet>/hygiene.yaml` under `$XDG_STATE_HOME`.
 
 ```yaml
 repos:

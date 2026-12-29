@@ -15,8 +15,9 @@ Detection is deterministic, and every prompt tells the captain to verify before 
   Each captain gets its own wake evaluation, state, cooldown, and rate limit.
   A reload that changes a captain's `work_area` or `name` resets that captain's state.
 - Files: policy at `~/.config/agent-fleet/fleets/<fleet>/policy.yaml`; `state.yaml` and `wake_log.yaml` under `~/.local/state/fleet-monitor/<fleet>/`.
-  The unit is `fleet-monitor@<fleet>.service`, started by hand and not enabled at login by default.
+  The one service is `fleet-monitor@<fleet>.service`, started by hand and not enabled at login by default.
   Fleet setup never installs or enables it.
+- The budget watch, budget check-in, hygiene count, and seat watch are features of that one service, not separate units; see [Features](#features).
 - State (cooldown and rate-limit clocks, cadence timestamps) survives restarts, so a restart never causes an early repeated wake.
 
 ### Wake Preconditions
@@ -70,7 +71,7 @@ The keys are `time`, `captain`, `decision` (`wake`, `skip`, or `error`), `reason
   The unit sets `RestartPreventExitStatus=78`, so systemd leaves it stopped and the error stays in the journal.
   Other unexpected exits restart under `Restart=on-failure`.
 - A stop signal (SIGTERM or SIGINT) lets the send under way finish, wakes no further captain, logs `stopping: <signal>`, saves state, and exits 0.
-- Degraded states (herdr backoff, no fleet decision log for a captain, seat watcher without a subscription) write `DEGRADED <component>: <what>; <detail>` to the event log when they start and `RECOVERED <component>: <what>` when they end.
+- Degraded states (herdr backoff, no fleet decision log for a captain, seat watch without a subscription) write `DEGRADED <component>: <what>; <detail>` to the event log when they start and `RECOVERED <component>: <what>` when they end.
   Active ones show in the next wake under `Warnings:`.
 
 ### `herdr_send.py` Exit Codes
@@ -92,18 +93,34 @@ A failed delivery never consumes the cooldown; the codes' meanings are in the he
 - 21: config-fatal, since the line is a fixed template and this means a daemon defect or changed herdr skill.
 - Any other code, such as 1 from a crash or a negative signal code: skip, log the code, and retry.
 
+## Features
+
+The policy's `features` block switches the jobs that run inside the daemon, each with `enabled` and, where it applies, `every_minutes`.
+A feature runs the same library code as its hand-run tool, logs `feature_start` and `feature_end` with the feature name, and writes its result file.
+A failed feature is logged and reported without stopping the daemon or the other features.
+
+- `budget_watch`: runs `fleet-budget watch`; on by default when the policy declares pools, every 5 minutes.
+- `budget_check_in`: runs `fleet-budget check-in`; on by default when the policy declares pools, every 60 minutes.
+- `hygiene`: runs `repo_hygiene.py`; on by default, every 60 minutes.
+- `seat_watch`: runs the seat watcher for the daemon's whole life; on by default.
+- A budget-only policy leaves `hygiene` and `seat_watch` off, and turning either on there is refused at validation.
+- An interval is a whole number of minutes, at least 1.
+  A feature that has never run is due at once, and after that it is due that long after its last start (`features.<name>.last_start_at` in `state.yaml`), so a restart keeps the schedule.
+  A feature still running when due is skipped with a `feature_skipped` log line, never run twice at once.
+- A hot reload applies a changed `features` block at the next tick; turning a feature off stops it after its current run, and `seat_watch` closes its event stream within 10 seconds.
+
 ## Hang Watch and Seat Watch
 
 - The hang watch list is `~/.config/agent-fleet/fleets/<fleet>/hang_watch.yaml`, keyed by captain, holding herdr names or `pane:<id>`.
   The daemon automatically watches every live non-captain seat in the captain's `worker_workspace_id`; no hand-kept entry is needed for one.
   Use `fleet_monitor_policy.py watch add <captain> <name>` only for seats outside that workspace, and rename an existing manual entry when relaunching its agent.
   A watcher's designed idleness is not a hang, though a missing pane or stopping mid-task is; watch an on-call agent only while running.
-- `seat_watch.py` subscribes to herdr seat events, reconciles with a full `herdr agent list` diff every 60 seconds, and polls every 10 seconds when the stream drops.
+- The `seat_watch` feature subscribes to herdr seat events, reconciles with a full `herdr agent list` diff every 60 seconds, and polls every 10 seconds when the stream drops.
   It reports a seat gone with its reason (`closed`, `exited`, or `released`), or after `hang_watch.miss_ticks` listings without it.
-  It runs for a lease (default 30 minutes) from a timer, holds `~/.local/state/fleet-monitor/<fleet>/seat-watch.lock`, and maps a new seat to a captain by workspace.
+  It runs for the daemon's whole life, holds `~/.local/state/fleet-monitor/<fleet>/seat-watch.lock`, and maps a new seat to a captain by workspace.
   A second watcher finding the lock held prints an error and exits 3.
-  It exits 0 after a lease and 1 on a bad fleet name or policy.
-- `repo_hygiene.py` counts branches and worktrees per declared repository against a cap (`quartermaster.hygiene`, default 20 each).
+  The standalone `seat_watch.py` exits 0 when stopped and 1 on a bad fleet name or policy.
+- The `hygiene` feature runs `repo_hygiene.py`, which counts branches and worktrees per declared repository against a cap (`quartermaster.hygiene`, default 20 each).
   It is read-only and exits 0, 3 when over cap, or 1 when a count fails.
 
 ## Heartbeat
@@ -114,24 +131,27 @@ A failed delivery never consumes the cooldown; the codes' meanings are in the he
   It exits 0 when fresh, 3 when stale, absent, or unreadable, and 1 on a bad fleet name or policy.
 - A daemon resuming after a silent gap puts `heartbeat-stale: <age_seconds>` under `Warnings:` in its first wake.
 
-## Outside Watchdog
+## Liveness
 
-`fleet_monitor_watchdog.py` runs from the platform scheduler, one job per fleet, and never restarts, stops, or signals the daemon or herdr.
+The daemon reports its own liveness to the service manager, which restarts it; there is no separate watchdog unit, timer, or script.
 
-- Linux runs it every 5 minutes from a systemd user template, `fleet-monitor-watchdog@<fleet>.service` and `.timer`.
-  macOS uses launchd user agents.
-  Windows has no built template, so the watchdog there checks the heartbeat only and says so.
-- A fleet is stale when the heartbeat is older than the threshold, absent, or unreadable, or when the daemon is enabled but not running.
-  Where the platform cannot be queried, the watchdog checks the heartbeat only and notes that the check is skipped.
-- It raises an alert file keyed `daemon-stale:<fleet>`, or `herdr-unreachable:<fleet>` when the daemon runs but herdr stays unreachable for one outcome window, one per episode.
-  The file goes in the policy's `operator_inbox`, else the `operator_inbox` of a configured quartermaster or, by default, of the admiral, else a card in the first captain's decision log.
+- On Linux the unit is `Type=notify`.
+  The daemon sends `READY=1` and a first `WATCHDOG=1` once its policy and state load, then `WATCHDOG=1` after every tick and every 30 seconds through a planned wait (a herdr backoff, a sleep to `next_tick_due`).
+  systemd restarts a daemon silent for `liveness.watchdog_seconds` (default three ticks, at least 60).
+- On macOS the launchd agent sets `KeepAlive.SuccessfulExit=false`, and the daemon's own stall guard ends the process with exit 1 when one tick's work (not a planned wait) runs longer than `liveness.watchdog_seconds`; Linux runs the same guard.
+- Each run writes a `run` record in `state.yaml` at start and marks it clean only on an orderly stop.
+  A start that finds a previous run without a clean stop writes one alert keyed `daemon-restarted:<fleet>` naming the fleet, the previous run's start, and its last heartbeat if any.
+  The first tick that completes afterward closes it.
+- A second alert, `herdr-unreachable:<fleet>`, opens once per episode when herdr stays unreachable for one outcome window.
+  Herdr running outside its unit is a valid setup and raises no alert.
+- Alert files go in the policy's `operator_inbox`, else the `operator_inbox` of a configured quartermaster or, by default, of the admiral, else a card in the first captain's decision log.
   An open alert file is one whose name starts with the key and does not end in `.closed`.
-- On recovery it appends `RECOVERED <stamp>`, renames the file to end in `.closed`, writes `RECOVERED fleet-monitor: heartbeat` to the event log, and sends one notification.
-- It exits 0 when healthy, 3 when any alert is open, and 1 on a bad fleet name or policy.
+- On recovery the daemon appends `RECOVERED <stamp>`, renames the file to end in `.closed`, writes `RECOVERED fleet-monitor: heartbeat` to the event log, and sends one notification.
+- The daemon never restarts, stops, starts, or signals herdr.
 
 ## Desktop Notifications
 
-- The daemon and watchdog send one desktop notification when they raise an operator card or alert, once per episode, and one `recovered` notification when it ends.
+- The daemon sends one desktop notification when they raise an operator card or alert, once per episode, and one `recovered` notification when it ends.
   The card stays the record.
   A notifier failure never blocks the card; the first failure of an episode writes `DEGRADED notifier: ...`, and the end writes `RECOVERED notifier: ...`.
   Each result is an event-log line, `NOTIFY <key> sent`, `NOTIFY <key> failed: <detail>`, or `NOTIFY <key> skipped: <reason>`.

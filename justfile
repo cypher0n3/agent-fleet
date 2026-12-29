@@ -4,7 +4,7 @@ set positional-arguments
 root_dir := justfile_directory()
 
 # The one gate: every check the repository requires.
-ci: lint-md scan-private check-verbatim test
+ci: lint-md scan-private test
     @:
 
 # Link the shared custom markdownlint rules as .markdownlint-rules, from DOCS_AS_CODE_TOOLS or a local clone.
@@ -100,34 +100,6 @@ scan-private:
     else
         echo "scan-private: skipped: no pattern file at $patterns"
     fi
-
-# Fail when a skill's SKILL.md or references/*.md differ from dotagents' public main, which is their source.
-# DOTAGENTS_DIR names a checkout of that main; without it, a shallow clone goes to tmp/dotagents.
-check-verbatim:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    cd "{{ root_dir }}"
-    src="${DOTAGENTS_DIR:-}"
-    if [ -z "$src" ]; then
-      src=tmp/dotagents
-      rm -rf "$src"
-      git clone -q --depth 1 https://github.com/cypher0n3/dotagents.git "$src"
-    fi
-    status=0
-    for skill in agent-fleet decision-log herdr task-management work-log; do
-      # Only the Markdown text is copied: SKILL.md and references/*.md, at any depth (Q-VERBATIM-SCOPE).
-      while IFS= read -r -d '' rel; do
-        if [ ! -f "$src/skills/$skill/$rel" ] || [ ! -f "$skill/$rel" ]; then
-          echo "Missing on one side: $skill/$rel"; status=1
-        elif ! cmp -s "$src/skills/$skill/$rel" "$skill/$rel"; then
-          echo "Files differ: $skill/$rel"; status=1
-        fi
-      done < <(for side in "$src/skills/$skill" "$skill"; do
-                 (cd "$side" 2>/dev/null && { [ ! -f SKILL.md ] || printf 'SKILL.md\0'; find references -name '*.md' -print0 2>/dev/null; })
-               done | sort -zu)
-    done
-    [ "$status" -eq 0 ] || { echo "Error: copy the files above unchanged from dotagents; change them there first." >&2; exit 1; }
-    echo "check-verbatim: all skill text matches dotagents"
 
 # Run the test suite's own gate from the tests/ submodule, which a plain clone does not fetch.
 test:

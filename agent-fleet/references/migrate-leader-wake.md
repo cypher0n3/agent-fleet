@@ -3,8 +3,8 @@
 ## Names and Timing
 
 Use these steps immediately after updating the checkout, because the old units' scripts are gone.
-`leader_wake.py`, `leader_wake_policy.py`, and `leader_wake_watchdog.py` become `fleet_monitor.py`, `fleet_monitor_policy.py`, and `fleet_monitor_watchdog.py`.
-The `leader-wake` config root becomes the fleets folder `agent-fleet/fleets` under `${XDG_CONFIG_HOME:-~/.config}`; the state root and daemon unit prefix become `fleet-monitor`, and the sender name is `fleet-monitor@<fleet>`; the watchdog unit prefix becomes `fleet-monitor-watchdog`, and `LEADER_WAKE_FLEET` becomes `FLEET_MONITOR_FLEET`.
+`leader_wake.py` and `leader_wake_policy.py` become `fleet_monitor.py` and `fleet_monitor_policy.py`; `leader_wake_watchdog.py` has no replacement, because the daemon reports its own liveness.
+The `leader-wake` config root becomes the fleets folder `agent-fleet/fleets` under `${XDG_CONFIG_HOME:-~/.config}`; the state root and daemon unit prefix become `fleet-monitor`, and the sender name is `fleet-monitor@<fleet>`; the old watchdog unit and timer are removed and not replaced, and `LEADER_WAKE_FLEET` becomes `FLEET_MONITOR_FLEET`.
 
 Each captain must set `quartermaster` and `quartermaster_inbox` together in one `set` call, or omit both; existing inbox-only policies now fail validation, so run `fleet_monitor_policy.py set captains.<index>.quartermaster NAME captains.<index>.quartermaster_inbox PATH` before restarting.
 
@@ -51,20 +51,18 @@ python3 "$fleet_skill/scripts/fleet_monitor_policy.py" set '<path-key>' '<new-pa
 python3 "$fleet_skill/scripts/fleet_monitor_policy.py" check
 rm "$fleet_units/leader-wake@.service" "$fleet_units/leader-wake-watchdog@.service" "$fleet_units/leader-wake-watchdog@.timer"
 cp "$fleet_skill/references/systemd/fleet-monitor@.service" "$fleet_units/"
-cp "$fleet_skill/references/systemd/fleet-monitor-watchdog@.service" "$fleet_units/"
-cp "$fleet_skill/references/systemd/fleet-monitor-watchdog@.timer" "$fleet_units/"
 systemctl --user daemon-reload
 systemctl --user start "fleet-monitor@$fleet.service"
-systemctl --user start "fleet-monitor-watchdog@$fleet.timer"
 python3 "$fleet_skill/scripts/fleet_monitor.py" status --fleet "$fleet"
 ```
 
-Require a fresh heartbeat before leaving; enable the new daemon or timer at login only if wanted.
-After the new daemon is healthy, list open decision cards whose key starts with `leader-wake:` and close those that no longer apply; `no-idle:`, `daemon-stale:`, and `herdr-unreachable:` keys are unchanged.
+The one `fleet-monitor@<fleet>` unit also runs the budget, hygiene, and seat-watch jobs as policy features, so no other unit is installed.
+Require a fresh heartbeat before leaving; enable the new daemon at login only if wanted.
+After the new daemon is healthy, list open decision cards whose key starts with `leader-wake:` and close those that no longer apply; `no-idle:` and `herdr-unreachable:` keys are unchanged, and an open `daemon-stale:` card is closed, since the daemon now raises `daemon-restarted:<fleet>` itself.
 
 ## Manual macOS Replacement
 
-Stop any manually run old daemon and other writers first; omit bootout only if the old watchdog is already unloaded.
+Stop any manually run old daemon and other writers first; omit bootout only if the old watchdog job is already unloaded.
 These commands use BSD-compatible moves, refuse existing destinations before moving either folder, and remove the old watchdog's login plist only after the move succeeds:
 
 ```bash
@@ -94,5 +92,5 @@ python3 "$fleet_skill/scripts/fleet_monitor_policy.py" check
 ```
 
 If a move fails, leave new jobs unloaded and inspect both locations; finish the move or restore moved folders to absent old paths before restarting the old setup.
-Then prepare the four [macOS user-agent templates](fleet-monitor-setup.md#macos-user-agents), preserving the shell's XDG overrides and the operator's manual-start or login-start choice; replace any other saved old watchdog plist before reusing it.
+Then prepare the one [macOS user agent](fleet-monitor-setup.md#macos-user-agents) for the daemon, preserving the shell's XDG overrides and the operator's manual-start or login-start choice; replace any other saved old watchdog plist before reusing it.
 Require a fresh new-daemon heartbeat and perform the old-card cleanup above.
