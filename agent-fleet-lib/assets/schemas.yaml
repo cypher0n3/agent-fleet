@@ -34,3 +34,8 @@ schemas:
     model: contracts.decision_log:DecisionLogFile
     path: decision-log/assets/decision-log-schema.yaml
     example: decision-log/assets/decision-log-example.yaml
+  - kind: agent-fleet-work-log-root
+    version: 1
+    model: contracts.work_log_root:WorkLogRootFile
+    path: work-log/assets/work-log-root-schema.yaml
+    example: work-log/assets/work-log-root-example.yaml
