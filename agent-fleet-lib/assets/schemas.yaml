@@ -54,3 +54,8 @@ schemas:
     model: contracts.message:MessageFile
     path: agent-fleet/assets/message-schema.yaml
     example: agent-fleet/assets/message-example.yaml
+  - kind: agent-fleet-budget-records
+    version: 1
+    model: contracts.budget_records:BudgetRecordsFile
+    path: agent-fleet/assets/budget-records-schema.yaml
+    example: agent-fleet/assets/budget-records-example.yaml

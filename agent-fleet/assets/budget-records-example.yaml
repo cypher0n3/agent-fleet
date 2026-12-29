@@ -1,0 +1,29 @@
+schema: 1
+kind: agent-fleet-budget-records
+records:
+  - id: pool-a-target-20261229T090000-0500
+    pool: pool-a
+    type: target
+    value: 80
+    scope:
+      fleet: demo
+    due: start+120h
+    source:
+      text: Keep it near 80 by the reset.
+      date: '2026-12-29'
+    set_by:
+      address: admiral@demo
+      role: admiral
+      pane: p-1
+    set_at: '2026-12-29T09:00:00-05:00'
+  - id: pool-a-hold-20261229T093000-0500
+    pool: pool-a
+    type: hold
+    scope:
+      model:
+        - model-a
+    until: '2026-12-30T09:30:00-05:00'
+    set_by:
+      address: operator@demo
+      role: operator
+    set_at: '2026-12-29T09:30:00-05:00'
