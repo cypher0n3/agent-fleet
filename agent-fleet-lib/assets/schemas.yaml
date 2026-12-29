@@ -39,3 +39,8 @@ schemas:
     model: contracts.work_log_root:WorkLogRootFile
     path: work-log/assets/work-log-root-schema.yaml
     example: work-log/assets/work-log-root-example.yaml
+  - kind: agent-fleet-work-log-day
+    version: 1
+    model: contracts.work_log_day:WorkLogDayFile
+    path: work-log/assets/work-log-day-schema.yaml
+    example: work-log/assets/work-log-day-example.yaml

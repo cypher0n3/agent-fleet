@@ -1,0 +1,149 @@
+# Generated from contracts.work_log_day:WorkLogDayFile by `just gen-schemas`; edit the model, not this file.
+$schema: https://json-schema.org/draft/2020-12/schema
+$defs:
+  Append:
+    additionalProperties: false
+    properties:
+      at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+      by:
+        minLength: 1
+        type: string
+      type:
+        enum:
+        - result
+        - landed
+        - note
+        type: string
+      text:
+        minLength: 1
+        type: string
+    required:
+    - at
+    - by
+    - text
+    title: Append
+    type: object
+  Entry:
+    additionalProperties: false
+    properties:
+      id:
+        minimum: 1
+        type: integer
+      key:
+        minLength: 1
+        type: string
+      type:
+        enum:
+        - done
+        - progress
+        - finding
+        - handoff
+        - note
+        type: string
+      title:
+        minLength: 1
+        type: string
+      body:
+        type: string
+      agent:
+        minLength: 1
+        type: string
+      task:
+        minLength: 1
+        type: string
+      repos:
+        items:
+          minLength: 1
+          type: string
+        type: array
+      refs:
+        items:
+          $ref: '#/$defs/Ref'
+        type: array
+      created:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+      historical:
+        const: true
+        type: boolean
+      recorded_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+      appends:
+        items:
+          $ref: '#/$defs/Append'
+        type: array
+    required:
+    - id
+    - type
+    - title
+    - created
+    title: Entry
+    type: object
+  Meta:
+    additionalProperties: false
+    properties:
+      created:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+      updated:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+      last_entry:
+        minimum: 0
+        type: integer
+    required:
+    - created
+    - updated
+    - last_entry
+    title: Meta
+    type: object
+  Ref:
+    additionalProperties: false
+    properties:
+      type:
+        pattern: ^[a-z][a-z0-9_-]{0,31}$
+        type: string
+      tracker:
+        pattern: ^[a-z][a-z0-9_-]{0,31}$
+        type: string
+      id:
+        minLength: 1
+        type: string
+      url:
+        minLength: 1
+        type: string
+    required:
+    - type
+    - id
+    title: Ref
+    type: object
+additionalProperties: false
+description: The whole file.
+properties:
+  schema:
+    const: 1
+    type: integer
+  kind:
+    const: agent-fleet-work-log-day
+    type: string
+  meta:
+    $ref: '#/$defs/Meta'
+  entries:
+    items:
+      $ref: '#/$defs/Entry'
+    type: array
+required:
+- schema
+- kind
+- meta
+- entries
+title: WorkLogDayFile
+type: object
