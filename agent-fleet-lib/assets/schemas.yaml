@@ -94,3 +94,8 @@ schemas:
     model: contracts.deliverer_log:DelivererLogFile
     path: herdr/assets/deliverer-log-schema.yaml
     example: herdr/assets/deliverer-log-example.yaml
+  - kind: agent-fleet-saved-message
+    version: 1
+    model: contracts.saved_message:SavedMessage
+    path: herdr/assets/saved-message-schema.yaml
+    example: herdr/assets/saved-message-example.yaml

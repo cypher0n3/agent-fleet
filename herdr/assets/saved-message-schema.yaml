@@ -1,0 +1,133 @@
+# Generated from contracts.saved_message:SavedMessage by `just gen-schemas`; edit the model, not this file.
+$schema: https://json-schema.org/draft/2020-12/schema
+$defs:
+  Refusal:
+    additionalProperties: false
+    properties:
+      at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+      status:
+        minLength: 1
+        type: string
+      reason:
+        minLength: 1
+        type: string
+      detail:
+        type: string
+    required:
+    - at
+    - status
+    - reason
+    - detail
+    title: Refusal
+    type: object
+additionalProperties: false
+description: One record.
+properties:
+  schema:
+    const: 1
+    type: integer
+  kind:
+    const: agent-fleet-saved-message
+    type: string
+  id:
+    minLength: 1
+    type: string
+  state:
+    enum:
+    - waiting
+    - claimed
+    - sent
+    - dead_unsent
+    - dead_possibly_delivered
+    - dropped
+    type: string
+  target:
+    minLength: 1
+    type: string
+  pane:
+    minLength: 1
+    type: string
+  from:
+    minLength: 1
+    type: string
+  from_pane:
+    minLength: 1
+    type: string
+  text:
+    minLength: 1
+    type: string
+  digest:
+    minLength: 1
+    type: string
+  created_at:
+    description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+    pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+    type: string
+  expires_at:
+    description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+    pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+    type: string
+  claimed_at:
+    description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+    pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+    type: string
+  sent_at:
+    description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+    pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+    type: string
+  attempts:
+    minimum: 0
+    type: integer
+  last_refusal:
+    $ref: '#/$defs/Refusal'
+  dead_reason:
+    enum:
+    - expired
+    - target_gone
+    - failed
+    - sender_name_cutover
+    - interrupted_during_send
+    - send_failed
+    type: string
+  refusal_reason:
+    minLength: 1
+    type: string
+  reported_at:
+    description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+    pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+    type: string
+  tier:
+    minimum: 1
+    type: integer
+  tui:
+    minLength: 1
+    type: string
+  disable_working:
+    type: boolean
+  raw_fallback:
+    type: boolean
+  ended_at:
+    description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+    pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+    type: string
+required:
+- schema
+- kind
+- id
+- state
+- target
+- pane
+- from
+- text
+- digest
+- created_at
+- expires_at
+- attempts
+- tier
+- disable_working
+- raw_fallback
+title: SavedMessage
+type: object
