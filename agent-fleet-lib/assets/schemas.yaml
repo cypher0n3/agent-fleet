@@ -104,3 +104,8 @@ schemas:
     model: contracts.hygiene:HygieneFile
     path: agent-fleet/assets/hygiene-schema.yaml
     example: agent-fleet/assets/hygiene-example.yaml
+  - kind: agent-fleet-hang-watch
+    version: 1
+    model: contracts.hang_watch:HangWatchFile
+    path: agent-fleet/assets/hang-watch-schema.yaml
+    example: agent-fleet/assets/hang-watch-example.yaml

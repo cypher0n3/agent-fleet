@@ -1,0 +1,49 @@
+# Generated from contracts.hang_watch:HangWatchFile by `just gen-schemas`; edit the model, not this file.
+$schema: https://json-schema.org/draft/2020-12/schema
+$defs:
+  NamedSeat:
+    additionalProperties: false
+    description: A seat by its lowercase herdr name.
+    properties:
+      name:
+        pattern: ^[a-z][a-z0-9_-]{0,31}$
+        type: string
+    required:
+    - name
+    title: NamedSeat
+    type: object
+  PaneSeat:
+    additionalProperties: false
+    description: A seat herdr cannot name, by pane id.
+    properties:
+      pane:
+        description: A herdr pane id, such as w1:p6.
+        pattern: ^[A-Za-z0-9_-]+(:[A-Za-z0-9_-]+)*$
+        type: string
+    required:
+    - pane
+    title: PaneSeat
+    type: object
+additionalProperties: false
+description: The whole file.
+properties:
+  schema:
+    const: 1
+    type: integer
+  kind:
+    const: agent-fleet-hang-watch
+    type: string
+  captains:
+    additionalProperties:
+      items:
+        oneOf:
+        - $ref: '#/$defs/NamedSeat'
+        - $ref: '#/$defs/PaneSeat'
+      type: array
+    type: object
+required:
+- schema
+- kind
+- captains
+title: HangWatchFile
+type: object
