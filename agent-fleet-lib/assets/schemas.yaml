@@ -49,3 +49,8 @@ schemas:
     model: contracts.todo_settings:TodoSettingsFile
     path: task-management/assets/todos-settings-schema.yaml
     example: task-management/assets/todos-settings-example.yaml
+  - kind: agent-fleet-message
+    version: 1
+    model: contracts.message:MessageFile
+    path: agent-fleet/assets/message-schema.yaml
+    example: agent-fleet/assets/message-example.yaml

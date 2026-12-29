@@ -1,0 +1,74 @@
+# Generated from contracts.message:MessageFile by `just gen-schemas`; edit the model, not this file.
+$schema: https://json-schema.org/draft/2020-12/schema
+additionalProperties: false
+description: The front matter.
+properties:
+  schema:
+    const: 1
+    type: integer
+  kind:
+    const: agent-fleet-message
+    type: string
+  message_kind:
+    enum:
+    - message
+    - wake
+    - alert
+    type: string
+  id:
+    minLength: 1
+    type: string
+  from:
+    minLength: 1
+    type: string
+  to:
+    minLength: 1
+    type: string
+  sent:
+    description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+    pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+    type: string
+  subject:
+    minLength: 1
+    type: string
+  in_reply_to:
+    minLength: 1
+    type: string
+  pane:
+    minLength: 1
+    type: string
+  expires:
+    description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+    pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+    type: string
+  reasons:
+    items:
+      minLength: 1
+      type: string
+    type: array
+  class:
+    minLength: 1
+    type: string
+  key:
+    minLength: 1
+    type: string
+  state:
+    enum:
+    - open
+    - closed
+    - damaged
+    type: string
+  closed_at:
+    description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+    pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+    type: string
+required:
+- schema
+- kind
+- message_kind
+- id
+- from
+- to
+- sent
+title: MessageFile
+type: object

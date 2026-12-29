@@ -1,0 +1,9 @@
+schema: 1
+kind: agent-fleet-message
+message_kind: message
+id: 20261229T090000-0500-captain-review-the-plan
+from: captain@demo
+to: builder1@demo
+sent: '2026-12-29T09:00:00-05:00'
+subject: Review the plan
+pane: p-1
