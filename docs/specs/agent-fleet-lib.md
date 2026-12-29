@@ -16,7 +16,7 @@ Traces To: R-LIB-001, R-LIB-002, R-LIB-003, R-LIB-004, R-LIB-068, R-LIB-069
 - `tests/` is a git submodule holding the whole test suite in its own repository: `just ci` requires it and refuses to run without it, CI checks it out, and a plain clone, a pull, or the host skills collection's install neither fetches nor installs it.
   Skill, script, command, and switch names are fixed, because instructions and service units call them.
   There is no compiled part and no build step.
-- The `SKILL.md` and `references/` files of `agent-fleet`, `decision-log`, `herdr`, `task-management`, and `work-log` are verbatim copies of the same files on dotagents' main branch (Q-VERBATIM).
+- The `SKILL.md` and `references/*.md` files of `agent-fleet`, `decision-log`, `herdr`, `task-management`, and `work-log` are verbatim copies of the same files on dotagents' main branch (Q-VERBATIM, Q-VERBATIM-SCOPE); unit templates, schemas, and examples are not copied, and come from these specifications.
   A text change lands in dotagents first and is then copied here unchanged, including when the rebuilt tools need different text.
   `just check-verbatim`, part of `just ci`, compares them with a dotagents checkout named by `DOTAGENTS_DIR`, or with a fresh shallow clone, and fails on any difference.
   `agent-fleet-lib` has no dotagents copy, so its text lives here.

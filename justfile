@@ -101,7 +101,7 @@ scan-private:
         echo "scan-private: skipped: no pattern file at $patterns"
     fi
 
-# Fail when a skill's SKILL.md or references/ differ from dotagents' public main, which is their source.
+# Fail when a skill's SKILL.md or references/*.md differ from dotagents' public main, which is their source.
 # DOTAGENTS_DIR names a checkout of that main; without it, a shallow clone goes to tmp/dotagents.
 check-verbatim:
     #!/usr/bin/env bash
@@ -115,11 +115,16 @@ check-verbatim:
     fi
     status=0
     for skill in agent-fleet decision-log herdr task-management work-log; do
-      for item in SKILL.md references; do
-        if [ -e "$src/skills/$skill/$item" ] || [ -e "$skill/$item" ]; then
-          diff -rq "$src/skills/$skill/$item" "$skill/$item" || status=1
+      # Only the Markdown text is copied: SKILL.md and references/*.md, at any depth (Q-VERBATIM-SCOPE).
+      while IFS= read -r -d '' rel; do
+        if [ ! -f "$src/skills/$skill/$rel" ] || [ ! -f "$skill/$rel" ]; then
+          echo "Missing on one side: $skill/$rel"; status=1
+        elif ! cmp -s "$src/skills/$skill/$rel" "$skill/$rel"; then
+          echo "Files differ: $skill/$rel"; status=1
         fi
-      done
+      done < <(for side in "$src/skills/$skill" "$skill"; do
+                 (cd "$side" 2>/dev/null && { [ ! -f SKILL.md ] || printf 'SKILL.md\0'; find references -name '*.md' -print0 2>/dev/null; })
+               done | sort -zu)
     done
     [ "$status" -eq 0 ] || { echo "Error: copy the files above unchanged from dotagents; change them there first." >&2; exit 1; }
     echo "check-verbatim: all skill text matches dotagents"
