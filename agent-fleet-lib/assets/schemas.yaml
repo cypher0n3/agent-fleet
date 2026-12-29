@@ -44,3 +44,8 @@ schemas:
     model: contracts.work_log_day:WorkLogDayFile
     path: work-log/assets/work-log-day-schema.yaml
     example: work-log/assets/work-log-day-example.yaml
+  - kind: agent-fleet-todo-settings
+    version: 1
+    model: contracts.todo_settings:TodoSettingsFile
+    path: task-management/assets/todos-settings-schema.yaml
+    example: task-management/assets/todos-settings-example.yaml

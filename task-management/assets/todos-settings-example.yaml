@@ -1,0 +1,8 @@
+schema: 1
+kind: agent-fleet-todo-settings
+ref_types:
+  - incident
+trackers:
+  tracker-a:
+    type: github
+    url: https://github.com/example/project
