@@ -1,0 +1,5 @@
+schema: 1
+kind: agent-fleet-fleet-rename
+old: demo
+new: demo2
+started_at: '2026-12-29T09:00:00-05:00'

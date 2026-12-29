@@ -74,3 +74,8 @@ schemas:
     model: contracts.temp_agents:TempAgentsFile
     path: agent-fleet/assets/temp-agents-schema.yaml
     example: agent-fleet/assets/temp-agents-example.yaml
+  - kind: agent-fleet-fleet-rename
+    version: 1
+    model: contracts.fleet_rename:FleetRenameFile
+    path: agent-fleet/assets/fleet-rename-schema.yaml
+    example: agent-fleet/assets/fleet-rename-example.yaml
