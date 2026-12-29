@@ -109,3 +109,8 @@ schemas:
     model: contracts.hang_watch:HangWatchFile
     path: agent-fleet/assets/hang-watch-schema.yaml
     example: agent-fleet/assets/hang-watch-example.yaml
+  - kind: agent-fleet-budget-watch
+    version: 1
+    model: contracts.budget_watch:BudgetWatchFile
+    path: agent-fleet/assets/budget-watch-schema.yaml
+    example: agent-fleet/assets/budget-watch-example.yaml
