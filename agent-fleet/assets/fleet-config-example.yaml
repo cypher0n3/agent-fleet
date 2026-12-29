@@ -1,0 +1,71 @@
+schema: 1
+kind: agent-fleet-config
+fleet: demo
+root: agents
+layout:
+  agents_file: '{root}/{name}/AGENTS.md'
+  inbox: '{root}/{name}/_inbox/'
+tuis:
+  claude:
+    command: claude
+    launch:
+      command: [claude, --name, '{name}']
+      env:
+        TERM: xterm-256color
+    session_args: [--resume]
+    setting_args:
+      model: [--model]
+      effort: [--effort]
+    ready: '^>'
+    quit_line:
+      session: 'claude --resume (?P<id>\S+)'
+      herdr: true
+    blocked_pattern: 'Do you want to proceed\?'
+    current:
+      screen: '(?P<model>\S+) \((?P<effort>\w+)\)'
+    trust:
+      step: prompt_per_folder
+      record: ~/.claude.json
+      form: claude_json
+    verified: true
+    stall_ignore: ['\d+s']
+    session_scope: start_folder
+    session_files:
+      transcripts: ~/.claude/projects
+      running: ~/.claude/sessions
+    meter_timeout_seconds: 15
+agents:
+  alpha:
+    purpose: Captain of the demo fleet.
+    tui: claude
+    role: captain
+    lifetime: persistent
+    specializations: [planning, review]
+    backend: [cloud, local]
+    args: [--verbose]
+  worker:
+    purpose: Builds one unit at a time.
+    tui: claude
+    captain: alpha
+    lane: build
+roles:
+  reviewer:
+    purpose: Reviews a change without editing it.
+    subagent: reviewer
+    dispatched: true
+    read_only: true
+relays: [bond@desktop]
+routine_work: [status-report, read-only-check]
+meta:
+  path: meta
+  worktree_layout: siblings
+  pin_owner: captain
+  owner_questions: docs/owner/open_questions
+  gates:
+    app: just ci
+setup:
+  envoy: declined
+mail:
+  drain_limit: 10
+work_log:
+  root: ~/worklog

@@ -1,0 +1,406 @@
+# Generated from contracts.fleet_config:FleetConfigFile by `just gen-schemas`; edit the model, not this file.
+$schema: https://json-schema.org/draft/2020-12/schema
+$defs:
+  Agent:
+    additionalProperties: false
+    properties:
+      purpose:
+        maxLength: 300
+        minLength: 1
+        type: string
+      tui:
+        minLength: 1
+        type: string
+      role:
+        minLength: 1
+        type: string
+      lifetime:
+        enum:
+        - persistent
+        - on-call
+        type: string
+      captain:
+        pattern: ^[A-Za-z][A-Za-z0-9_-]{0,31}$
+        type: string
+      lane:
+        pattern: ^[A-Za-z][A-Za-z0-9_-]{0,31}$
+        type: string
+      specializations:
+        oneOf:
+        - minLength: 1
+          type: string
+        - items:
+            minLength: 1
+            type: string
+          type: array
+      seat_dir:
+        minLength: 1
+        type: string
+      model:
+        minLength: 1
+        type: string
+      effort:
+        minLength: 1
+        type: string
+      backend:
+        oneOf:
+        - minLength: 1
+          type: string
+        - items:
+            minLength: 1
+            type: string
+          type: array
+          uniqueItems: true
+      args:
+        items:
+          minLength: 1
+          type: string
+        type: array
+    required:
+    - purpose
+    - tui
+    title: Agent
+    type: object
+  CurrentFile:
+    additionalProperties: false
+    properties:
+      file:
+        minLength: 1
+        type: string
+      model:
+        minLength: 1
+        type: string
+      effort:
+        minLength: 1
+        type: string
+    required:
+    - file
+    - model
+    - effort
+    title: CurrentFile
+    type: object
+  CurrentScreen:
+    additionalProperties: false
+    properties:
+      screen:
+        minLength: 1
+        type: string
+    required:
+    - screen
+    title: CurrentScreen
+    type: object
+  Launch:
+    additionalProperties: false
+    properties:
+      command:
+        items:
+          minLength: 1
+          type: string
+        type: array
+      env:
+        additionalProperties:
+          minLength: 1
+          type: string
+        type: object
+      final_args:
+        items:
+          minLength: 1
+          type: string
+        type: array
+    required:
+    - command
+    title: Launch
+    type: object
+  Layout:
+    additionalProperties: false
+    properties:
+      agents_file:
+        minLength: 1
+        type: string
+      inbox:
+        minLength: 1
+        type: string
+    title: Layout
+    type: object
+  Mail:
+    additionalProperties: false
+    properties:
+      drain_limit:
+        minimum: 1
+        type: integer
+    title: Mail
+    type: object
+  Meta:
+    additionalProperties: false
+    properties:
+      path:
+        minLength: 1
+        type: string
+      worktree_layout:
+        enum:
+        - child-worktrees-in-meta
+        - siblings
+        type: string
+      pin_owner:
+        minLength: 1
+        type: string
+      owner_questions:
+        minLength: 1
+        type: string
+      gates:
+        additionalProperties:
+          minLength: 1
+          type: string
+        type: object
+    required:
+    - path
+    title: Meta
+    type: object
+  QuitLine:
+    additionalProperties: false
+    properties:
+      session:
+        minLength: 1
+        type: string
+      herdr:
+        type: boolean
+    required:
+    - session
+    title: QuitLine
+    type: object
+  Role:
+    additionalProperties: false
+    properties:
+      purpose:
+        minLength: 1
+        type: string
+      subagent:
+        minLength: 1
+        type: string
+      dispatched:
+        type: boolean
+      read_only:
+        type: boolean
+    required:
+    - purpose
+    - dispatched
+    title: Role
+    type: object
+  SessionFiles:
+    additionalProperties: false
+    properties:
+      transcripts:
+        minLength: 1
+        type: string
+      running:
+        minLength: 1
+        type: string
+      memory:
+        minLength: 1
+        type: string
+    required:
+    - transcripts
+    - running
+    title: SessionFiles
+    type: object
+  SettingArgs:
+    additionalProperties: false
+    properties:
+      model:
+        items:
+          minLength: 1
+          type: string
+        type: array
+      effort:
+        items:
+          minLength: 1
+          type: string
+        type: array
+      backend:
+        items:
+          minLength: 1
+          type: string
+        type: array
+    title: SettingArgs
+    type: object
+  Setup:
+    additionalProperties: false
+    properties:
+      envoy:
+        const: declined
+        type: string
+      fleet_monitor:
+        const: declined
+        type: string
+      agent_relaunch:
+        const: declined
+        type: string
+    title: Setup
+    type: object
+  Trust:
+    additionalProperties: false
+    properties:
+      step:
+        enum:
+        - none
+        - prompt_per_folder
+        - trusted_workspaces
+        type: string
+      record:
+        minLength: 1
+        type: string
+      form:
+        enum:
+        - claude_json
+        - codex_toml
+        - grok_toml
+        - cursor_marker
+        - trusted_list
+        type: string
+    required:
+    - step
+    title: Trust
+    type: object
+  Tui:
+    additionalProperties: false
+    properties:
+      command:
+        minLength: 1
+        type: string
+      launch:
+        $ref: '#/$defs/Launch'
+      start_args:
+        items:
+          minLength: 1
+          type: string
+        type: array
+      session_args:
+        items:
+          minLength: 1
+          type: string
+        type: array
+      setting_args:
+        $ref: '#/$defs/SettingArgs'
+      ready:
+        minLength: 1
+        type: string
+      title:
+        minLength: 1
+        type: string
+      naming:
+        minLength: 1
+        type: string
+      quit:
+        minLength: 1
+        type: string
+      quit_line:
+        $ref: '#/$defs/QuitLine'
+      exit_prompt:
+        minLength: 1
+        type: string
+      blocked_pattern:
+        minLength: 1
+        type: string
+      current:
+        oneOf:
+        - $ref: '#/$defs/CurrentFile'
+        - $ref: '#/$defs/CurrentScreen'
+      bang:
+        type: boolean
+      trust:
+        $ref: '#/$defs/Trust'
+      verified:
+        type: boolean
+      goal_loop:
+        type: boolean
+      worker_only:
+        type: boolean
+      stall_ignore:
+        items:
+          minLength: 1
+          type: string
+        type: array
+      stall_ignore_reason:
+        minLength: 1
+        type: string
+      compacting:
+        minLength: 1
+        type: string
+      session_scope:
+        enum:
+        - start_folder
+        - global
+        type: string
+      session_files:
+        $ref: '#/$defs/SessionFiles'
+      meter_timeout_seconds:
+        minimum: 1
+        type: integer
+    title: Tui
+    type: object
+  WorkLog:
+    additionalProperties: false
+    properties:
+      root:
+        minLength: 1
+        type: string
+    title: WorkLog
+    type: object
+additionalProperties: false
+description: The whole file.
+properties:
+  schema:
+    const: 1
+    type: integer
+  kind:
+    const: agent-fleet-config
+    type: string
+  fleet:
+    minLength: 1
+    type: string
+  root:
+    minLength: 1
+    type: string
+  layout:
+    $ref: '#/$defs/Layout'
+  tuis:
+    additionalProperties:
+      $ref: '#/$defs/Tui'
+    type: object
+  agents:
+    additionalProperties:
+      $ref: '#/$defs/Agent'
+    type: object
+  roles:
+    additionalProperties:
+      $ref: '#/$defs/Role'
+    type: object
+  relays:
+    items:
+      pattern: ^[A-Za-z][A-Za-z0-9_-]{0,31}@[A-Za-z][A-Za-z0-9_-]{0,31}$
+      type: string
+    type: array
+    uniqueItems: true
+  routine_work:
+    items:
+      enum:
+      - status-report
+      - read-only-check
+      - written-plan
+      - skills-sync
+      type: string
+    type: array
+    uniqueItems: true
+  meta:
+    $ref: '#/$defs/Meta'
+  setup:
+    $ref: '#/$defs/Setup'
+  mail:
+    $ref: '#/$defs/Mail'
+  work_log:
+    $ref: '#/$defs/WorkLog'
+required:
+- schema
+- kind
+title: FleetConfigFile
+type: object

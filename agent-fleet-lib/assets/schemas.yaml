@@ -24,6 +24,11 @@ kinds:
   - agent-fleet-saved-message
   - agent-fleet-deliverer-log
 schemas:
+  - kind: agent-fleet-config
+    version: 1
+    model: contracts.fleet_config:FleetConfigFile
+    path: agent-fleet/assets/fleet-config-schema.yaml
+    example: agent-fleet/assets/fleet-config-example.yaml
   - kind: agent-fleet-todo
     version: 1
     model: contracts.todo:TodoFile
