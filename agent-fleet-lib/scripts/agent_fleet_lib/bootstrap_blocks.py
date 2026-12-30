@@ -122,8 +122,9 @@ def render_report(report: Report) -> str:
 def main(argv: list[str], stdout: TextIO | None = None, default_root: Path | None = None) -> int:
     """Run the command line `[--check] [SKILLS_ROOT]`.
 
-    Exit 0 when every block is current; 1 when a tool has no block, or has a stale one under --check;
-    2 with a YAML error record for any other switch or more than one folder.
+    Exit 0 when every block is current; 1 when a tool has no block (with or without --check), or has a stale
+    one under --check; 2 with a YAML error record for any other switch, more than one folder, or a folder that
+    does not exist or is not a directory.
 
     pre: argv is a list of strings
     post: __return__ in (0, 1, EXIT_USAGE)
@@ -131,11 +132,11 @@ def main(argv: list[str], stdout: TextIO | None = None, default_root: Path | Non
     stdout = stdout or sys.stdout
     flags = [arg for arg in argv if arg.startswith("-")]
     positional = [arg for arg in argv if not arg.startswith("-")]
-    if flags not in ([], ["--check"]) or len(positional) > 1:
-        stdout.write("error:\n  code: usage_error\n  message: unknown switch or more than one folder\n"
+    root = Path(positional[0]) if positional else default_root or Path(__file__).resolve().parents[3]
+    if flags not in ([], ["--check"]) or len(positional) > 1 or not root.is_dir():
+        stdout.write("error:\n  code: usage_error\n  message: unknown switch, more than one folder, or no such folder\n"
                      f"  usage: {json.dumps(USAGE)}\n  retryable: false\n")
         return EXIT_USAGE
-    root = Path(positional[0]) if positional else default_root or Path(__file__).resolve().parents[3]
     report = run_sync(root, bool(flags))
     stdout.write(render_report(report))
     return 1 if report.missing_block or (flags and report.stale) else 0
