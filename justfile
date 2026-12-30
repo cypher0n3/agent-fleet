@@ -149,3 +149,10 @@ test-one +PATHS:
     cd "{{ root_dir }}"
     [ -f tests/justfile ] || { echo "Error: tests/ is missing; run: git submodule update --init tests" >&2; exit 1; }
     just --justfile tests/justfile --working-directory tests run "$@"
+
+# Check that each requirement id is traced by a specification section, a feature scenario, and a test; options: --ids IDS, --prefix P, --features, --strict.
+check-traceability *ARGS:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{ root_dir }}"
+    python3 scripts/check_traceability.py "$@"
