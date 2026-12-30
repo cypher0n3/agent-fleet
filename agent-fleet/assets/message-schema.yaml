@@ -1,0 +1,32 @@
+# Generated from contracts.message:MessageFile by `just gen-schemas`; edit the model, not this file.
+$schema: https://json-schema.org/draft/2020-12/schema
+additionalProperties: false
+description: The front matter.
+properties:
+  schema:
+    const: 1
+    type: integer
+  kind:
+    const: agent-fleet-message
+    type: string
+  from:
+    minLength: 1
+    type: string
+  sent:
+    description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+    pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+    type: string
+    x-format: instant
+  subject:
+    minLength: 1
+    type: string
+  in_reply_to:
+    minLength: 1
+    type: string
+required:
+- schema
+- kind
+- from
+- sent
+title: MessageFile
+type: object

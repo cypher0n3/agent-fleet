@@ -1,0 +1,42 @@
+# Generated from contracts.work_log_root:WorkLogRootFile by `just gen-schemas`; edit the model, not this file.
+$schema: https://json-schema.org/draft/2020-12/schema
+$defs:
+  Meta:
+    additionalProperties: false
+    properties:
+      created:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      updated:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+    required:
+    - created
+    - updated
+    title: Meta
+    type: object
+additionalProperties: false
+description: The whole file.
+properties:
+  schema:
+    const: 1
+    type: integer
+  kind:
+    const: agent-fleet-work-log-root
+    type: string
+  meta:
+    $ref: '#/$defs/Meta'
+  timezone:
+    minLength: 1
+    type: string
+required:
+- schema
+- kind
+- meta
+- timezone
+title: WorkLogRootFile
+type: object

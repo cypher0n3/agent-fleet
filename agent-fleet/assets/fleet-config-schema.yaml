@@ -1,0 +1,161 @@
+# Generated from contracts.fleet_config:FleetConfigFile by `just gen-schemas`; edit the model, not this file.
+$schema: https://json-schema.org/draft/2020-12/schema
+$defs:
+  Agent:
+    additionalProperties: false
+    properties:
+      purpose:
+        maxLength: 300
+        minLength: 1
+        type: string
+      harness:
+        minLength: 1
+        type: string
+      role:
+        minLength: 1
+        type: string
+      lifetime:
+        enum:
+        - persistent
+        - on-call
+        type: string
+      captain:
+        pattern: ^[A-Za-z][A-Za-z0-9_-]{0,31}$
+        type: string
+      lane:
+        pattern: ^[A-Za-z][A-Za-z0-9_-]{0,31}$
+        type: string
+      model:
+        minLength: 1
+        type: string
+      effort:
+        minLength: 1
+        type: string
+      backend:
+        oneOf:
+        - minLength: 1
+          type: string
+        - items:
+            minLength: 1
+            type: string
+          type: array
+          uniqueItems: true
+    required:
+    - purpose
+    - harness
+    title: Agent
+    type: object
+  HostLoad:
+    additionalProperties: false
+    description: The host's load limits for this fleet (docs/specs/fleet-config.md, File Format).
+    properties:
+      work_hours_max_working:
+        minimum: 1
+        type: integer
+      heavy_run_lock:
+        type: boolean
+      min_free_gb:
+        minimum: 0
+        type: number
+    title: HostLoad
+    type: object
+  Meta:
+    additionalProperties: false
+    properties:
+      path:
+        minLength: 1
+        type: string
+      worktree_layout:
+        enum:
+        - child-worktrees-in-meta
+        - siblings
+        type: string
+      gates:
+        additionalProperties:
+          minLength: 1
+          type: string
+        type: object
+    required:
+    - path
+    title: Meta
+    type: object
+  Paths:
+    additionalProperties: false
+    description: 'Repoints a standard path; a value is absolute, starts `~/`, or is relative to the work root, and `inboxes`
+      is a
+
+      template relative to the work root with the placeholders `{Name}`, `{name}`, and `{root}`. `agents` is the
+
+      fleet''s agents folder, default `agents`, relative to the work root and never absolute or escaping it; the
+
+      placeholder `{root}` stands for it.'
+    properties:
+      agents:
+        minLength: 1
+        type: string
+      todos:
+        minLength: 1
+        type: string
+      inboxes:
+        minLength: 1
+        type: string
+      work_log:
+        minLength: 1
+        type: string
+      decision_log:
+        minLength: 1
+        type: string
+      backend_registry:
+        minLength: 1
+        type: string
+    title: Paths
+    type: object
+  Setup:
+    additionalProperties: false
+    properties:
+      envoy:
+        const: declined
+        type: string
+      fleet_monitor:
+        const: declined
+        type: string
+      agent_relaunch:
+        const: declined
+        type: string
+    title: Setup
+    type: object
+additionalProperties: false
+description: The whole file.
+properties:
+  schema:
+    const: 1
+    type: integer
+  kind:
+    const: agent-fleet-config
+    type: string
+  fleet:
+    minLength: 1
+    type: string
+  paths:
+    $ref: '#/$defs/Paths'
+  agents:
+    additionalProperties:
+      $ref: '#/$defs/Agent'
+    type: object
+  relays:
+    additionalProperties:
+      minLength: 1
+      type: string
+    description: Map of `agent@fleet` to the scope it may relay.
+    type: object
+  meta:
+    $ref: '#/$defs/Meta'
+  setup:
+    $ref: '#/$defs/Setup'
+  host_load:
+    $ref: '#/$defs/HostLoad'
+required:
+- schema
+- kind
+title: FleetConfigFile
+type: object

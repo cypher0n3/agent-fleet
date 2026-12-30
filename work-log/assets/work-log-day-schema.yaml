@@ -1,0 +1,158 @@
+# Generated from contracts.work_log_day:WorkLogDayFile by `just gen-schemas`; edit the model, not this file.
+$schema: https://json-schema.org/draft/2020-12/schema
+$defs:
+  Append:
+    additionalProperties: false
+    properties:
+      at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      by:
+        minLength: 1
+        type: string
+      type:
+        enum:
+        - result
+        - landed
+        - note
+        type: string
+      text:
+        minLength: 1
+        type: string
+    required:
+    - at
+    - by
+    - text
+    title: Append
+    type: object
+  Entry:
+    additionalProperties: false
+    properties:
+      id:
+        description: 'A work-log entry id, restarting each day: `W-` and a lowercase hex counter in digit pairs, from 01,
+          widening a pair at a time (ff, then 0100).'
+        pattern: ^W-([0-9a-f]{2})+$
+        type: string
+      key:
+        minLength: 1
+        type: string
+      type:
+        enum:
+        - done
+        - progress
+        - finding
+        - handoff
+        - note
+        type: string
+      title:
+        minLength: 1
+        type: string
+      body:
+        type: string
+      agent:
+        minLength: 1
+        type: string
+      task:
+        minLength: 1
+        type: string
+      repos:
+        items:
+          minLength: 1
+          type: string
+        type: array
+      refs:
+        items:
+          $ref: '#/$defs/Ref'
+        type: array
+      created:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      historical:
+        const: true
+        type: boolean
+      recorded_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      appends:
+        items:
+          $ref: '#/$defs/Append'
+        type: array
+    required:
+    - id
+    - type
+    - title
+    - created
+    title: Entry
+    type: object
+  Meta:
+    additionalProperties: false
+    properties:
+      created:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      updated:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      last_entry:
+        description: The highest entry counter assigned in this day file; 00 before any.
+        pattern: ^([0-9a-f]{2})+$
+        type: string
+        x-id-counter: true
+    required:
+    - created
+    - updated
+    - last_entry
+    title: Meta
+    type: object
+  Ref:
+    additionalProperties: false
+    properties:
+      type:
+        pattern: ^[a-z][a-z0-9_-]{0,31}$
+        type: string
+      tracker:
+        pattern: ^[a-z][a-z0-9_-]{0,31}$
+        type: string
+      id:
+        minLength: 1
+        type: string
+      url:
+        minLength: 1
+        type: string
+    required:
+    - type
+    - id
+    title: Ref
+    type: object
+additionalProperties: false
+description: The whole file.
+properties:
+  schema:
+    const: 1
+    type: integer
+  kind:
+    const: agent-fleet-work-log-day
+    type: string
+  meta:
+    $ref: '#/$defs/Meta'
+  entries:
+    items:
+      $ref: '#/$defs/Entry'
+    type: array
+required:
+- schema
+- kind
+- meta
+- entries
+title: WorkLogDayFile
+type: object

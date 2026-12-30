@@ -1,0 +1,44 @@
+# Generated from contracts.todo_settings:TodoSettingsFile by `just gen-schemas`; edit the model, not this file.
+$schema: https://json-schema.org/draft/2020-12/schema
+$defs:
+  Tracker:
+    additionalProperties: false
+    properties:
+      type:
+        enum:
+        - github
+        - gitlab
+        - jira
+        - other
+        type: string
+      url:
+        minLength: 1
+        type: string
+    required:
+    - type
+    title: Tracker
+    type: object
+additionalProperties: false
+description: The whole file.
+properties:
+  schema:
+    const: 1
+    type: integer
+  kind:
+    const: agent-fleet-todo-settings
+    type: string
+  ref_types:
+    items:
+      pattern: ^[a-z][a-z0-9_-]{0,31}$
+      type: string
+    type: array
+    uniqueItems: true
+  trackers:
+    additionalProperties:
+      $ref: '#/$defs/Tracker'
+    type: object
+required:
+- schema
+- kind
+title: TodoSettingsFile
+type: object

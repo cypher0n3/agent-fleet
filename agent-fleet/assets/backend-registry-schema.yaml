@@ -1,0 +1,104 @@
+# Generated from contracts.backend_registry:BackendRegistryFile by `just gen-schemas`; edit the model, not this file.
+$schema: https://json-schema.org/draft/2020-12/schema
+$defs:
+  Backend:
+    additionalProperties: false
+    properties:
+      name:
+        pattern: ^[a-z][a-z0-9_-]{0,31}$
+        type: string
+      type:
+        enum:
+        - local
+        - cloud
+        type: string
+      lanes:
+        minimum: 1
+        type: integer
+      endpoint:
+        minLength: 1
+        type: string
+      models:
+        items:
+          minLength: 1
+          type: string
+        type: array
+      load:
+        $ref: '#/$defs/Load'
+      harnesses:
+        items:
+          minLength: 1
+          type: string
+        type: array
+      notes:
+        maxLength: 500
+        type: string
+      lane_limits:
+        items:
+          $ref: '#/$defs/LaneLimit'
+        type: array
+    required:
+    - name
+    - type
+    - lanes
+    title: Backend
+    type: object
+  LaneLimit:
+    additionalProperties: false
+    properties:
+      holder:
+        minLength: 1
+        type: string
+      lanes:
+        minimum: 0
+        type: integer
+      agents:
+        minimum: 0
+        type: integer
+      ruling:
+        description: '`<log-id>:U-<hex>`.'
+        pattern: ^[a-z0-9][a-z0-9._-]*:U-([0-9a-f]{2})+$
+        type: string
+    required:
+    - holder
+    - lanes
+    title: LaneLimit
+    type: object
+  Load:
+    additionalProperties: false
+    properties:
+      type:
+        enum:
+        - prometheus
+        - ollama_ps
+        type: string
+      path:
+        minLength: 1
+        type: string
+      metric:
+        minLength: 1
+        type: string
+    required:
+    - type
+    - path
+    title: Load
+    type: object
+additionalProperties: false
+description: The whole file.
+properties:
+  schema:
+    const: 1
+    type: integer
+  kind:
+    const: agent-fleet-backend-registry
+    type: string
+  backends:
+    items:
+      $ref: '#/$defs/Backend'
+    type: array
+required:
+- schema
+- kind
+- backends
+title: BackendRegistryFile
+type: object

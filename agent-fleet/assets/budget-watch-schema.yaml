@@ -1,0 +1,174 @@
+# Generated from contracts.budget_watch:BudgetWatchFile by `just gen-schemas`; edit the model, not this file.
+$schema: https://json-schema.org/draft/2020-12/schema
+$defs:
+  LastWindow:
+    additionalProperties: false
+    properties:
+      at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      used:
+        minimum: 0
+        type: number
+      target:
+        minimum: 0
+        type: number
+      short:
+        minimum: 0
+        type: number
+    required:
+    - at
+    - used
+    - target
+    - short
+    title: LastWindow
+    type: object
+  Marker:
+    additionalProperties: false
+    properties:
+      type:
+        enum:
+        - stop
+        - breach
+        - floor
+        - amount
+        - amount_warn
+        - amount_stop
+        - spill
+        - early_reset
+        - near_full
+        - full
+        - reset_available
+        - reset_overdue
+        - reset_expiring
+        - meter_stale
+        - meter_unknown
+        - meter_recovered
+        - reset_used
+        type: string
+      day:
+        pattern: ^\d{4}-\d{2}-\d{2}$
+        type: string
+      window:
+        $ref: '#/$defs/Window'
+      line:
+        type: number
+      at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+    required:
+    - type
+    - day
+    title: Marker
+    type: object
+  PoolState:
+    additionalProperties: false
+    properties:
+      last_sample:
+        $ref: '#/$defs/Sample'
+      last_window:
+        $ref: '#/$defs/LastWindow'
+      down:
+        const: true
+        type: boolean
+      failures:
+        minimum: 0
+        type: integer
+      markers:
+        items:
+          $ref: '#/$defs/Marker'
+        type: array
+    title: PoolState
+    type: object
+  Sample:
+    additionalProperties: false
+    properties:
+      used:
+        minimum: 0
+        type: number
+      read_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      window:
+        $ref: '#/$defs/SampleWindow'
+      target:
+        type: number
+      day_target:
+        type: number
+      carried:
+        minimum: 0
+        type: number
+    required:
+    - used
+    - read_at
+    - window
+    title: Sample
+    type: object
+  SampleWindow:
+    additionalProperties: false
+    properties:
+      start:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      resets_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      state:
+        enum:
+        - pending-start
+        - started
+        type: string
+    required:
+    - start
+    - resets_at
+    - state
+    title: SampleWindow
+    type: object
+  Window:
+    additionalProperties: false
+    description: The window in force.
+    properties:
+      start:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      resets_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+    required:
+    - start
+    - resets_at
+    title: Window
+    type: object
+additionalProperties: false
+description: The whole file.
+properties:
+  schema:
+    const: 1
+    type: integer
+  kind:
+    const: agent-fleet-budget-watch
+    type: string
+  pools:
+    additionalProperties:
+      $ref: '#/$defs/PoolState'
+    type: object
+required:
+- schema
+- kind
+- pools
+title: BudgetWatchFile
+type: object

@@ -1,0 +1,137 @@
+# Generated from contracts.budget_records:BudgetRecordsFile by `just gen-schemas`; edit the model, not this file.
+$schema: https://json-schema.org/draft/2020-12/schema
+$defs:
+  BudgetRecord:
+    additionalProperties: false
+    properties:
+      id:
+        minLength: 1
+        type: string
+      pool:
+        minLength: 1
+        type: string
+      type:
+        enum:
+        - target
+        - ceiling
+        - day_target
+        - cap
+        - grant
+        - hold
+        - cost_hint
+        - warn
+        - reset_plan
+        type: string
+      value:
+        type: number
+      scope:
+        $ref: '#/$defs/Scope'
+      until:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      due:
+        description: A local-offset instant or `start+<hours>h`.
+        pattern: ^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}|start\+\d+h)$
+        type: string
+      day:
+        pattern: ^\d{4}-\d{2}-\d{2}$
+        type: string
+      reset_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      source:
+        $ref: '#/$defs/Source'
+      set_by:
+        $ref: '#/$defs/SetBy'
+      set_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      supersedes:
+        minLength: 1
+        type: string
+      stop_scope:
+        const: all
+        type: string
+    required:
+    - id
+    - pool
+    - type
+    - set_by
+    - set_at
+    title: BudgetRecord
+    type: object
+  Scope:
+    additionalProperties: false
+    properties:
+      agent:
+        minLength: 1
+        type: string
+      model:
+        items:
+          minLength: 1
+          type: string
+        type: array
+      effort:
+        minLength: 1
+        type: string
+      fleet:
+        minLength: 1
+        type: string
+    title: Scope
+    type: object
+  SetBy:
+    additionalProperties: false
+    properties:
+      address:
+        minLength: 1
+        type: string
+      role:
+        enum:
+        - quartermaster
+        - admiral
+        - operator
+        type: string
+      pane:
+        minLength: 1
+        type: string
+    required:
+    - address
+    - role
+    title: SetBy
+    type: object
+  Source:
+    additionalProperties: false
+    properties:
+      text:
+        minLength: 1
+        type: string
+      date:
+        pattern: ^\d{4}-\d{2}-\d{2}$
+        type: string
+    title: Source
+    type: object
+additionalProperties: false
+description: The whole file.
+properties:
+  schema:
+    const: 1
+    type: integer
+  kind:
+    const: agent-fleet-budget-records
+    type: string
+  records:
+    items:
+      $ref: '#/$defs/BudgetRecord'
+    type: array
+required:
+- schema
+- kind
+- records
+title: BudgetRecordsFile
+type: object
