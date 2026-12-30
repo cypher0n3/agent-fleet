@@ -1,0 +1,56 @@
+# The one exit-code table of the suite, coded by reason and not by tool, and published in
+# docs/specs/agent-fleet-lib.md (Exit Codes). The published-table test compares the two.
+# Read by agent_fleet_lib.exit_codes. Finer detail stays in the error record's code.
+codes:
+  - code: 0
+    name: success
+    meaning: 'Done, or nothing to do'
+    remedy: None needed
+  - code: 1
+    name: general_error
+    meaning: 'An error with no row of its own, including tool_failed, and a check whose findings need attention'
+    remedy: Read the error record's code and message, or the findings in the document
+  - code: 2
+    name: usage_error
+    meaning: 'The command line is wrong, including identity_invalid; the error shows a corrected example'
+    remedy: Fix the arguments as the corrected example shows
+  - code: 10
+    name: refused_retryable
+    meaning: 'A corrected or later call can clear the refusal, such as a busy input box, field_conflict, or template_unconfirmed'
+    remedy: Read the error record's remedies and candidates, correct the input, and run the command again
+  - code: 11
+    name: old_format
+    meaning: 'A file is in an old format'
+    remedy: Convert the file with the agent-fleet-migrate skill
+  - code: 12
+    name: lock_held
+    meaning: 'Another process holds the lock (lock_held, or lock_timeout after the wait), or a second single-instance tool was refused'
+    remedy: Wait, and run the command again
+  - code: 13
+    name: missing_skill
+    meaning: 'A required sibling skill is absent'
+    remedy: Install the whole suite through the host skills collection
+  - code: 14
+    name: target_not_ready
+    meaning: 'A blocked or trust dialog, no room, or a pane that cannot move into its home'
+    remedy: Wait until the target is ready, or read its pane, and try again
+  - code: 15
+    name: budget_refused
+    meaning: 'The budget gate refused the start'
+    remedy: Wait for the budget window, or ask for a grant
+  - code: 16
+    name: integrity_failure
+    meaning: 'A file, state, or policy only the operator can clear; a service manager must not restart it'
+    remedy: Do not retry; an operator must inspect the file the error record names
+  - code: 17
+    name: approval_required
+    meaning: 'The change needs the explicit approval of the user'
+    remedy: Get the approval of the user, then rerun with --force
+  - code: 130
+    name: interrupted
+    meaning: 'The caller interrupted the command'
+    remedy: Run the command again
+  - code: 143
+    name: terminated
+    meaning: 'The command was terminated'
+    remedy: Run the command again once the cause is cleared
