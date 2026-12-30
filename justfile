@@ -123,7 +123,7 @@ test:
     fi
 
 # Run the given test files or folders (paths as in the checkout, such as tests/scripts/test_x.py) without the coverage floor.
-test-one PATH:
+test-one +PATHS:
     #!/usr/bin/env bash
     set -euo pipefail
     cd "{{ root_dir }}"
