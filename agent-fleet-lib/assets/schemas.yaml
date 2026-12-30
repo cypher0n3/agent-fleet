@@ -1,0 +1,112 @@
+# The file-kind index (docs/specs/agent-fleet-lib.md, File Envelope).
+# kinds is the closed list of file kinds; schemas lists each kind's model, version, generated schema path, and example.
+kinds:
+  - agent-fleet-config
+  - agent-fleet-policy
+  - agent-fleet-monitor-state
+  - agent-fleet-message
+  - agent-fleet-backend-registry
+  - agent-fleet-budget-watch
+  - agent-fleet-budget-records
+  - agent-fleet-seats
+  - agent-fleet-pace
+  - agent-fleet-fleets
+  - agent-fleet-harnesses
+  - agent-fleet-fleet-rename
+  - agent-fleet-todo
+  - agent-fleet-todo-settings
+  - agent-fleet-decision-log
+  - agent-fleet-work-log-root
+  - agent-fleet-work-log-day
+  - agent-fleet-saved-message
+schemas:
+  - kind: agent-fleet-config
+    version: 1
+    model: contracts.fleet_config:FleetConfigFile
+    path: agent-fleet/assets/fleet-config-schema.yaml
+    example: agent-fleet/assets/fleet-config-example.yaml
+  - kind: agent-fleet-todo
+    version: 1
+    model: contracts.todo:TodoFile
+    path: task-management/assets/todos-schema.yaml
+    example: task-management/assets/todos-example.yaml
+  - kind: agent-fleet-decision-log
+    version: 1
+    model: contracts.decision_log:DecisionLogFile
+    path: decision-log/assets/decision-log-schema.yaml
+    example: decision-log/assets/decision-log-example.yaml
+  - kind: agent-fleet-work-log-root
+    version: 1
+    model: contracts.work_log_root:WorkLogRootFile
+    path: work-log/assets/work-log-root-schema.yaml
+    example: work-log/assets/work-log-root-example.yaml
+  - kind: agent-fleet-work-log-day
+    version: 1
+    model: contracts.work_log_day:WorkLogDayFile
+    path: work-log/assets/work-log-day-schema.yaml
+    example: work-log/assets/work-log-day-example.yaml
+  - kind: agent-fleet-todo-settings
+    version: 1
+    model: contracts.todo_settings:TodoSettingsFile
+    path: task-management/assets/todos-settings-schema.yaml
+    example: task-management/assets/todos-settings-example.yaml
+  - kind: agent-fleet-message
+    version: 1
+    model: contracts.message:MessageFile
+    path: agent-fleet/assets/message-schema.yaml
+    example: agent-fleet/assets/message-example.yaml
+  - kind: agent-fleet-budget-records
+    version: 1
+    model: contracts.budget_records:BudgetRecordsFile
+    path: agent-fleet/assets/budget-records-schema.yaml
+    example: agent-fleet/assets/budget-records-example.yaml
+  - kind: agent-fleet-backend-registry
+    version: 1
+    model: contracts.backend_registry:BackendRegistryFile
+    path: agent-fleet/assets/backend-registry-schema.yaml
+    example: agent-fleet/assets/backend-registry-example.yaml
+  - kind: agent-fleet-fleet-rename
+    version: 1
+    model: contracts.fleet_rename:FleetRenameFile
+    path: agent-fleet/assets/fleet-rename-schema.yaml
+    example: agent-fleet/assets/fleet-rename-example.yaml
+  - kind: agent-fleet-saved-message
+    version: 1
+    model: contracts.saved_message:SavedMessage
+    path: herdr/assets/saved-message-schema.yaml
+    example: herdr/assets/saved-message-example.yaml
+  - kind: agent-fleet-budget-watch
+    version: 1
+    model: contracts.budget_watch:BudgetWatchFile
+    path: agent-fleet/assets/budget-watch-schema.yaml
+    example: agent-fleet/assets/budget-watch-example.yaml
+  - kind: agent-fleet-pace
+    version: 1
+    model: contracts.pace:PaceFile
+    path: agent-fleet/assets/pace-schema.yaml
+    example: agent-fleet/assets/pace-example.yaml
+  - kind: agent-fleet-monitor-state
+    version: 1
+    model: contracts.monitor_state:MonitorStateFile
+    path: agent-fleet/assets/monitor-state-schema.yaml
+    example: agent-fleet/assets/monitor-state-example.yaml
+  - kind: agent-fleet-policy
+    version: 1
+    model: contracts.policy:PolicyFile
+    path: agent-fleet/assets/policy-schema.yaml
+    example: agent-fleet/assets/policy-example.yaml
+  - kind: agent-fleet-seats
+    version: 1
+    model: contracts.seats:SeatsFile
+    path: agent-fleet/assets/seats-schema.yaml
+    example: agent-fleet/assets/seats-example.yaml
+  - kind: agent-fleet-fleets
+    version: 1
+    model: contracts.fleet_config:FleetsFile
+    path: agent-fleet/assets/fleets-schema.yaml
+    example: agent-fleet/assets/fleets-example.yaml
+  - kind: agent-fleet-harnesses
+    version: 1
+    model: contracts.agent_harnesses:HarnessesFile
+    path: agent-fleet/assets/agent-harnesses-schema.yaml
+    example: agent-fleet/assets/agent-harnesses-example.yaml

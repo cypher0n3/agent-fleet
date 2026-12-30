@@ -1,0 +1,32 @@
+schema: 1
+kind: agent-fleet-work-log-day
+meta:
+  created: '2026-12-29T09:00:00-05:00'
+  updated: '2026-12-29T11:00:00-05:00'
+  last_entry: '02'
+entries:
+  - id: W-01
+    type: done
+    title: Landed the parser
+    body: The parser passes its tests.
+    agent: builder1@demo
+    task: build-parser
+    repos:
+      - project
+    refs:
+      - type: issue
+        tracker: tracker-a
+        id: example/project#12
+    created: '2026-12-29T09:00:00-05:00'
+    appends:
+      - at: '2026-12-29T10:00:00-05:00'
+        by: captain@demo
+        type: landed
+        text: Merged to main.
+  - id: W-02
+    key: backfill-1
+    type: note
+    title: Earlier work recorded late
+    created: '2026-12-28T16:00:00-05:00'
+    historical: true
+    recorded_at: '2026-12-29T11:00:00-05:00'

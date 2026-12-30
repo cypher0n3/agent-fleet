@@ -1,0 +1,89 @@
+schema: 1
+kind: agent-fleet-todo
+meta:
+  title: Example board
+  created: '2026-12-29T09:00:00-05:00'
+  updated: '2026-12-29T10:30:00-05:00'
+  last_id: '03'
+config:
+  ref_types:
+    - incident
+  trackers:
+    tracker-a:
+      type: github
+      url: https://github.com/example/project
+todos:
+  - id: T-01
+    title: Build the parser
+    priority: 2
+    status: in_progress
+    status_history:
+      - status: pending
+        at: '2026-12-29T09:00:00-05:00'
+        actor:
+          name: captain
+          fleet: demo
+          type: captain
+      - status: in_progress
+        at: '2026-12-29T09:15:00-05:00'
+        actor:
+          name: builder1
+          fleet: demo
+          type: coder
+          harness: codex
+    assignee:
+      name: builders
+      fleet: demo
+      type: lane
+    directed_by:
+      text: Build the parser first.
+      where:
+        type: pane
+        ref: p-1
+      when: '2026-12-29T08:55:00-05:00'
+    repos:
+      - parser
+    refs:
+      - type: issue
+        tracker: tracker-a
+        id: example/project#12
+    subtasks:
+      - id: T-02
+        title: Write the failing tests
+        status: done
+        status_history:
+          - status: pending
+            at: '2026-12-29T09:00:00-05:00'
+            actor:
+              name: captain
+              fleet: demo
+              type: captain
+          - status: done
+            at: '2026-12-29T10:30:00-05:00'
+            actor:
+              name: builder1
+              fleet: demo
+              type: coder
+        gate_evidence:
+          - child: parser
+            commit: 0a1b2c3
+            command: just ci
+            exit_status: 0
+            at: '2026-12-29T10:29:00-05:00'
+  - id: T-03
+    title: An idea that was dropped
+    status: cancelled
+    reason: Replaced by the parser work
+    status_history:
+      - status: pending
+        at: '2026-12-28T15:00:00-05:00'
+        actor:
+          name: captain
+          fleet: demo
+          type: captain
+      - status: cancelled
+        at: '2026-12-29T09:00:00-05:00'
+        actor:
+          name: captain
+          fleet: demo
+          type: captain

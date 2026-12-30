@@ -1,0 +1,23 @@
+schema: 1
+kind: agent-fleet-backend-registry
+backends:
+  - name: local-a
+    type: local
+    lanes: 4
+    endpoint: http://localhost:11434
+    models:
+      - model-a
+    load:
+      type: ollama_ps
+      path: /api/ps
+    lane_limits:
+      - holder: demo
+        lanes: 2
+        agents: 2
+        ruling: demo:U-03
+  - name: cloud-a
+    type: cloud
+    lanes: 8
+    harnesses:
+      - claude
+    notes: Shared plan; one key per entry.
