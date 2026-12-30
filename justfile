@@ -4,7 +4,7 @@ set positional-arguments
 root_dir := justfile_directory()
 
 # The one gate: every check the repository requires.
-ci: lint-md scan-private
+ci: lint-md scan-private check-contracts test
     @:
 
 # Link the shared custom markdownlint rules as .markdownlint-rules, from DOCS_AS_CODE_TOOLS or a local clone.
@@ -54,7 +54,15 @@ scan-private:
     #!/usr/bin/env bash
     set -euo pipefail
     cd "{{ root_dir }}"
-    mapfile -d '' files < <(git ls-files -z -co --exclude-standard)
+    # Submodules run their own scan, so their entries (folders, not files) are left out.
+    mapfile -d '' all < <(git ls-files -z -co --exclude-standard)
+    mapfile -t subs < <(git config -f .gitmodules --get-regexp '\.path$' 2>/dev/null | awk '{print $2}')
+    files=()
+    for f in "${all[@]}"; do
+      skip=0
+      for sub in "${subs[@]}"; do [ "$f" = "$sub" ] && skip=1; done
+      [ "$skip" -eq 1 ] || files+=("$f")
+    done
     # grep exits 1 for no match; anything higher is a read or pattern error and fails the scan.
     list() {
         local status=0 out
@@ -91,4 +99,25 @@ scan-private:
         exit 1
     else
         echo "scan-private: skipped: no pattern file at $patterns"
+    fi
+
+# Check each file-format schema: valid JSON Schema, inside the schema_lite subset, indexed, and accepting its example.
+check-contracts:
+    uv run --no-project --with pyyaml --with jsonschema --with pydantic python3 scripts/check_contracts.py
+
+# Write each file kind's JSON Schema from its Pydantic model in contracts/.
+gen-schemas:
+    uv run --no-project --with pyyaml --with pydantic python3 scripts/gen_schemas.py
+
+# Run the test suite's own gate from the tests/ submodule, which a plain clone does not fetch.
+test:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{ root_dir }}"
+    [ -f tests/justfile ] || { echo "Error: tests/ is missing; run: git submodule update --init tests" >&2; exit 1; }
+    if find tests -name 'test_*.py' -not -path '*/.git/*' | grep -q .; then
+      just --justfile tests/justfile --working-directory tests ci
+    else
+      just --justfile tests/justfile --working-directory tests scan-private
+      echo "test: tests/ holds no test files yet"
     fi

@@ -39,7 +39,12 @@ ascii-only:
   anyUnicodePathPatterns:
     - "README.md"
   unicodeAllowlistPathPatterns:
-    - "skills/**"
+    - "agent-fleet/**"
+    - "agent-fleet-lib/**"
+    - "decision-log/**"
+    - "herdr/**"
+    - "task-management/**"
+    - "work-log/**"
     - "docs/dev_docs/**"
   unicodeAllowlist:
     - "OK"
@@ -72,8 +77,12 @@ heading-title-case:
 # A SKILL.md body legitimately starts right under its H1.
 no-h1-content:
   excludePathPatterns:
-    - "skills/**"
-    - "private-skills/**"
+    - "agent-fleet/**"
+    - "agent-fleet-lib/**"
+    - "decision-log/**"
+    - "herdr/**"
+    - "task-management/**"
+    - "work-log/**"
 
 # -----------------------------------------------------------------------------
 # no-empty-heading (custom)
@@ -82,8 +91,12 @@ no-h1-content:
 # exempt; repository documentation must put content under every heading.
 no-empty-heading:
   excludePathPatterns:
-    - "skills/**"
-    - "private-skills/**"
+    - "agent-fleet/**"
+    - "agent-fleet-lib/**"
+    - "decision-log/**"
+    - "herdr/**"
+    - "task-management/**"
+    - "work-log/**"
 
 # -----------------------------------------------------------------------------
 # no-heading-like-lines (custom)
@@ -93,8 +106,12 @@ no-empty-heading:
 no-heading-like-lines:
   convertToHeading: true
   excludePathPatterns:
-    - "skills/**"
-    - "private-skills/**"
+    - "agent-fleet/**"
+    - "agent-fleet-lib/**"
+    - "decision-log/**"
+    - "herdr/**"
+    - "task-management/**"
+    - "work-log/**"
 
 # -----------------------------------------------------------------------------
 # no-tables (custom)
