@@ -657,6 +657,9 @@ $defs:
           (ff, then 0100).'
         pattern: ^M-([0-9a-f]{2})+$
         type: string
+      unconfirmed:
+        const: true
+        type: boolean
     required:
     - target
     - queued_at
@@ -937,6 +940,9 @@ $defs:
         - superseded
         - abandoned
         type: string
+      unconfirmed:
+        const: true
+        type: boolean
       outcome:
         minLength: 1
         type: string

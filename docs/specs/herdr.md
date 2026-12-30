@@ -50,6 +50,21 @@ A report's `tier` says which passed, and `raw_fallback_reason` names the refusal
 
 A send that failed after typing may have begun is never resent by the tool.
 
+## Post-Send Check
+
+Traces To: R-SEND-023
+
+Every tier sends the text and Enter in one step (`herdr pane run` or `herdr agent prompt`); the tool never splits them (Q-SAFE-SEND).
+Once, right after the send and before any steering key, the tool re-reads the agent state; when the pane is now `blocked`, it reads the visible screen for the report (Q-POST-SEND-CHECK).
+A blocked pane means a prompt opened after the last check, so the message may not have arrived.
+The outcome is then `unconfirmed`, not `sent`; the tool resends nothing, answers no prompt, and sends no further key, the steering Enter included.
+herdr's state does not say which kind of prompt is open, so every `unconfirmed` report says the text may have been entered in it, which matters for a password or key prompt or a form.
+The report carries `may_have_been_entered: true`, the visible screen, and a remedy: read the pane, answer the prompt only with the user's approval, and resend only if the message is still needed.
+Nothing else goes to a pane after an unconfirmed send, from the caller or the background deliverer: every message still waiting for that pane, from any sender and the caller's own included, moves to `dead/` as `not_sent_earlier_unconfirmed`.
+When the unconfirmed message is an older saved one, the report is `unconfirmed` for it (`unconfirmed_message_id`) with `sent: false`, so the caller can resend after reading the pane.
+The `prompt` report gives `not_sent_count`, and the deliverer logs how many.
+A failed re-read cannot show a prompt, so the outcome stays `sent` and the report notes the failed read.
+
 ## Steering
 
 Traces To: R-SEND-006, R-SEND-007
@@ -117,9 +132,11 @@ A refusal from bad input is `retryable: true` with a remedy even when `stop` is 
 
 - `attempt`: the checks are about to run.
 - `sent`, `queued`: final successes (`queued` means the wait ran out and the deliverer has it).
-- `refused_retryable`, `refused_permanent`, `target_missing`, `target_invalid`, `message_dead`, `usage_error`, `not_in_herdr`, `herdr_error`, `invalid_input`, `uncertain`: final.
+- `refused_retryable`, `refused_permanent`, `target_missing`, `target_invalid`, `message_dead`, `usage_error`, `not_in_herdr`, `herdr_error`, `invalid_input`, `uncertain`, `unconfirmed`: final.
+  `unconfirmed` means a prompt was open when the post-send check ran ([Post-Send Check](#post-send-check)); a consumer never resends it, never marks a wake or task delivered, and treats it separately from `uncertain` (a retry of `uncertain` may be safe; this one never is).
+  `stop` is true for that message.
   `uncertain` means the send may have been typed and delivery cannot be known (a timeout record or any result not classifiable as delivered or not delivered); the monitor stores the wake as `ambiguous` and a retry reuses the wake id.
-- `attempt` goes to each of these on its own event (`claim_send_mark_sent`, `wait_ran_out_with_handoff`, `check_refused_retryable`, `check_refused_permanent`, `no_agent_found`, `target_cannot_be_used`, `saved_message_died`, `bad_usage`, `not_in_herdr`, `herdr_command_failed`, `bad_input`, `send_failed_after_typing_began`).
+- `attempt` goes to each of these on its own event (`claim_send_mark_sent`, `wait_ran_out_with_handoff`, `check_refused_retryable`, `check_refused_permanent`, `no_agent_found`, `target_cannot_be_used`, `saved_message_died`, `bad_usage`, `not_in_herdr`, `herdr_command_failed`, `bad_input`, `send_failed_after_typing_began`, `prompt_open_after_send`).
   `refused_retryable` is the result under `--no-handoff` or `--wait 0`.
 
 Refusal reasons, outcome, and stop:
@@ -130,11 +147,12 @@ Refusal reasons, outcome, and stop:
 - `target_missing`: `target_missing`, `no_agents_found` (retry later).
 - `target_invalid`, stop: `target_error` (no retry can succeed), `own_pane`, `wrong_kind` (the target runs another kind than `--expect-kind`), `ambiguous_target`, `agent_owned_run_target`.
 - `uncertain`: `send_failed_after_typing` (a retry may duplicate the message).
+- `unconfirmed`: `unconfirmed_blocked` (a prompt opened after the send; the text may have been entered there).
 - `not_in_herdr`, stop; `herdr_error`, retry can succeed; `invalid_input`, stop: `invalid_input`, `missing_header_part`, `unreadable_file`.
 - `usage_error`, stop: `reserved_sender`, `no_header_not_slash_command`, and `header_lookalike` (retryable).
 
 Other commands report a `result` from `ready`, `dry_run`, `listed`, `dropped`, `done`.
-Exit by reason of the shared table: a retryable refusal is 10; `blocked`, not ready, and an unknown agent status are 14; a wrong command line is 2; a caller outside herdr, a missing target, an invalid typed line, a failed herdr command, and an uncertain delivery are 1; a missing sibling skill is 13; a held lock on the same message is 12; `queued` is 0.
+Exit by reason of the shared table: a retryable refusal is 10; `blocked`, not ready, and an unknown agent status are 14; a wrong command line is 2; a caller outside herdr, a missing target, an invalid typed line, a failed herdr command, and an uncertain delivery are 1; `unconfirmed` is 14, as `blocked`; a missing sibling skill is 13; a held lock on the same message is 12; `queued` is 0.
 
 ## Saved Message
 
@@ -145,11 +163,11 @@ Machine: `pending.SAVED_MESSAGE`; states: `waiting` (waits for the deliverer or 
 - `absent` to `waiting` on `save`.
 - `waiting` to `claimed` on `claim`: record `claimed_at`.
 - `claimed` to `sent` on `send_ok`.
-- `claimed` to `dead_possibly_delivered` on `send_error` or `stale_claim`.
-- `waiting` to `dead_unsent` on `expired`, `target_gone`, `failed_hard`, or `sender_name_cutover`.
+- `claimed` to `dead_possibly_delivered` on `send_error`, `stale_claim`, or `prompt_after_send`.
+- `waiting` to `dead_unsent` on `expired`, `target_gone`, `failed_hard`, `sender_name_cutover`, or `earlier_unconfirmed`.
 - `waiting` to `dropped` on `drop`.
 
-Dead reasons: for `dead_unsent`: `expired`, `target_gone`, `failed` (its reason is `last_refusal.reason`), `sender_name_cutover`; for `dead_possibly_delivered`: `interrupted_during_send`, `send_failed`.
+Dead reasons: for `dead_unsent`: `expired`, `target_gone`, `failed` (its reason is `last_refusal.reason`), `sender_name_cutover`, `not_sent_earlier_unconfirmed`; for `dead_possibly_delivered`: `interrupted_during_send`, `send_failed`, `unconfirmed_blocked`.
 The tool refuses a reason that does not belong to its state, and state and reason are written together.
 A `sent` or `dropped` record is deleted after 3600 seconds, a dead one after 7 days, by a sweep on every `pending list` and deliverer pass (one atomic rewrite).
 A line failing its schema is reported with its line number, never silently dropped.
