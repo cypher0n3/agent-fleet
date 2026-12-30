@@ -9,19 +9,7 @@ properties:
   kind:
     const: agent-fleet-message
     type: string
-  message_kind:
-    enum:
-    - message
-    - wake
-    - alert
-    type: string
-  id:
-    minLength: 1
-    type: string
   from:
-    minLength: 1
-    type: string
-  to:
     minLength: 1
     type: string
   sent:
@@ -35,43 +23,10 @@ properties:
   in_reply_to:
     minLength: 1
     type: string
-  pane:
-    minLength: 1
-    type: string
-  expires:
-    description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
-    pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
-    type: string
-    x-format: instant
-  reasons:
-    items:
-      minLength: 1
-      type: string
-    type: array
-  class:
-    minLength: 1
-    type: string
-  key:
-    minLength: 1
-    type: string
-  state:
-    enum:
-    - open
-    - closed
-    - damaged
-    type: string
-  closed_at:
-    description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
-    pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
-    type: string
-    x-format: instant
 required:
 - schema
 - kind
-- message_kind
-- id
 - from
-- to
 - sent
 title: MessageFile
 type: object

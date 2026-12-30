@@ -5,21 +5,19 @@ meta:
   title: Example log
   created: '2026-12-29T09:00:00-05:00'
   updated: '2026-12-29T10:30:00-05:00'
-  last_ruling: 1
+  last_card: '02'
+  last_ruling: '01'
 cards:
-  - letter: A
+  - id: '01'
     type: decision
     question: Which parser should the project use?
     owner: operator
     options:
-      - id: A
-        text: Hand-written
-      - id: B
-        text: Generated
+      A: Hand-written
+      B: Generated
     recommendation:
       option: B
       reason: Less code to keep.
-    blocking: true
     status: answered
     history:
       - status: open
@@ -38,13 +36,12 @@ cards:
     requester: captain@demo
     blocks:
       - type: task
-        id: build-parser
-    created: '2026-12-29T09:00:00-05:00'
-    ruling: 1
+        id: '01'
+    ruling: '01'
     answer:
       option: B
       by: operator@demo
-      ruling: 1
+      ruling: '01'
       evidence:
         quote: Use the generated one.
         where:
@@ -52,15 +49,14 @@ cards:
           ref: p-1
         when: '2026-12-29T09:59:00-05:00'
       recorded_by:
-        pane: p-1
         agent: captain@demo
       at: '2026-12-29T10:00:00-05:00'
-  - letter: B
-    type: note
-    question: Build finished
-    note:
-      level: fyi
-      captain: captain
+  - id: '02'
+    type: question
+    question: Which fleet owns the release?
+    context: Two fleets can ship it.
+    owner: operator
+    follows: '01'
     status: open
     history:
       - status: open
@@ -69,4 +65,7 @@ cards:
           name: builder1
           fleet: demo
           type: lane
-    created: '2026-12-29T10:20:00-05:00'
+    requester: builder1@demo
+    blocks:
+      - type: fleet
+        id: demo

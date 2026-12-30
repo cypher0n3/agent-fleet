@@ -1,6 +1,0 @@
-schema: 1
-kind: agent-fleet-hang-watch
-captains:
-  alpha:
-    - name: worker-one
-    - pane: w1:p6

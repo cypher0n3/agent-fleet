@@ -9,10 +9,14 @@ not here:
   `id`, `pending` with a `since`, or `unknown` (Seat Session, fleet-config.md).
 - A captain's `stuck.draft_hash` and `ticks` are absent in `clear`, and `card_key` is only in `card_open`.
 - A degraded record's `component` and `condition` pair is `<component>.<condition>[.<subject>]` as its map key;
-  `send` holds `profile_drift` only.
-- A check holds `card` for a captain check or `alert` for a duty check, with `alert_key` set with the alert;
-  `digest` is absent for a duty check.
+  `send` holds `profile_drift` only; `end_condition` is only on `hung_pane`, `missing_captain`, and
+  `board_unparsable`, whose `subject` is the captain name.
+- A check's `notified_at` is set when the operator rung has sent its urgent notification; `digest` is absent for a
+  duty check.
+- `pressure.calm_since` is only on a Linux hold and `calm_samples` only on a macOS hold.
 - A wake's `file` is only for form `file`.
+- A queue item's key is its task id; `message_id` is only on a `sending` item, and `target` is a seat name or a
+  lane written `+<lane>`.
 - An `ok` reading holds `type`, `used`, `start`, `resets`, `drift`, and `early_reset`, and `used` is a percent of
   the window (0 to 1000) for `used_percent`, else an amount; an `unreadable` reading holds `error`.
 Map keys (`name@fleet`, `<scope>:<subject>`, pool names, ids) cannot be pattern-checked in the schema subset.
@@ -26,8 +30,8 @@ from pydantic import Field
 
 from .common import AbsolutePath, Instant, Record, Text
 
-Level = Literal["urgent", "fyi"]
-CheckState = Literal["no_check", "window_open", "reprompt_owed", "admiral_notified", "operator_card_open",
+Level = Literal["emergency", "urgent", "fyi"]
+CheckState = Literal["no_check", "window_open", "reprompt_owed", "admiral_notified", "operator_notified",
                      "hung_before_wake", "reset"]
 
 
@@ -71,7 +75,6 @@ class Session(Record):
 
 
 class SeatWatch(Record):
-    state: Literal["watched", "missing", "dropped", "released", "forgotten"]
     misses: int = Field(ge=0)
 
 
@@ -110,7 +113,6 @@ class CaptainBackoff(Record):
 
 class Pacing(Record):
     last_wake_at: Instant
-    wakes: list[Instant]
 
 
 class Hold(Record):
@@ -125,10 +127,6 @@ class Dispatch(Record):
 class RoutineDuties(Record):
     first_seen_at: Instant
     last_wake_at: Instant | None = None
-
-
-class Cadence(Record):
-    hang_at: Instant
 
 
 class DutyWake(Record):
@@ -149,33 +147,21 @@ class Captain(Record):
     hold: Hold | None = None
     dispatch: Dispatch | None = None
     routine_duties: RoutineDuties | None = None
-    cadence: Cadence | None = None
     duty_wakes: dict[str, DutyWake] | None = None
     stuck: Stuck | None = None
-
-
-class Episode(Record):
-    state: Literal["missing", "found_closing", "closed"]
-    since: Instant
-    last_card_at: Instant | None = None
-    cards: list[Text]
-    end_condition: Literal["lookup", "delivery"]
-
-
-class Episodes(Record):
-    hung_pane: dict[str, Episode] | None = None
-    missing_captain: dict[str, Episode] | None = None
-    board_unparsable: dict[str, Episode] | None = None
 
 
 class Degraded(Record):
     component: Literal["fleet-monitor", "seat-watch", "notifier", "send"]
     condition: Literal["herdr_unreachable", "old_format_file", "policy_invalid_reload", "heartbeat_stale",
                        "seat_watch_stream_dropped", "state_file_unwritable", "profile_drift", "notifier_missing",
-                       "notifier_failing", "notifier_session_unreachable"]
+                       "notifier_failing", "notifier_session_unreachable",
+                       "hung_pane", "missing_captain",
+                       "board_unparsable"]
     since: Instant
     subject: Text | None = None
     detail: Text | None = None
+    end_condition: Literal["lookup", "delivery"] | None = None
 
 
 class Check(Record):
@@ -193,9 +179,7 @@ class Check(Record):
                            "duty_acted", "duty_escalated", "duty_none_needed"] | None = None
     miss_count: int = Field(ge=0)
     rung: Literal["none", "reprompt", "admiral", "operator"]
-    card: Literal["none", "pending", "open"] | None = None
-    alert: Literal["none", "pending", "open"] | None = None
-    alert_key: Text | None = None
+    notified_at: Instant | None = None
 
 
 class ReasonRef(Record):
@@ -214,17 +198,15 @@ class Wake(Record):
     outcome: Text | None = None
 
 
-class Notification(Record):
-    state: Literal["sent", "failed", "held_quiet_hours", "held_rate_limit", "dropped"]
-    at: Instant
-    detail: Text | None = None
-
-
 class HeldNote(Record):
     key: Text
     at: Instant
-    cause: Literal["quiet_hours", "rate_limit"]
+    cause: Literal["window", "rate_limit"]
     level: Level
+    sender: Text
+    title: Text
+    body: Text
+    link: Text | None = None
 
 
 class RecentNote(Record):
@@ -248,7 +230,7 @@ class OkReading(Record):
     used: float = Field(ge=0)
     start: Instant
     resets: Instant
-    drift: Literal["mismatch", "moved", "none"]
+    drift: Literal["moved", "none"]
     early_reset: bool
     free_resets: int | None = Field(None, ge=0)
     applicable: bool | None = None
@@ -301,17 +283,24 @@ class PoolNotional(Record):
     burn: list[Burn]
 
 
-class SendFinal(Record):
-    result: Text
-    at: Instant
+class QueueItem(Record):
+    """One queued dispatch (docs/specs/fleet-monitor.md, Dispatch and Queue); the task's priority is read from the
+    board at each drain, never stored here."""
 
-
-class SendException(Record):
     target: Text
-    wrapper_error: Text
-    result: Literal["delivered", "not_delivered", "unknown"]
-    at: Instant
-    final: SendFinal | None = None
+    heavy: Literal[True] | None = None
+    queued_at: Instant
+    state: Literal["queued", "sending"]
+    message_id: Text | None = None
+
+
+class Pressure(Record):
+    hold: Literal["none", "dispatch", "heavy"]
+    since: Instant
+    calm_since: Instant | None = None
+    calm_samples: int | None = Field(None, ge=1)
+    reported_at: Instant | None = None
+    no_signal_warned: Literal[True] | None = None
 
 
 class Grant(Record):
@@ -333,13 +322,12 @@ class MonitorStateFile(Record):
     seats: dict[str, Seat] | None = None
     seat_anchor: dict[str, SeatAnchor] | None = None
     captains: dict[str, Captain] | None = None
-    episodes: Episodes | None = None
     degraded: dict[str, Degraded] | None = None
+    pressure: Pressure | None = None
+    queue: dict[str, QueueItem] | None = None
     checks: dict[str, Check] | None = None
     wakes: dict[str, Wake] | None = None
-    notifications: dict[str, Notification] | None = None
     notes: Notes | None = None
     readings: dict[str, PoolReadings] | None = None
     notional: dict[str, PoolNotional] | None = None
-    send_exceptions: dict[str, SendException] | None = None
     grants: dict[str, Grant] | None = None

@@ -27,7 +27,6 @@ seats:
       state: known
       id: abc-123
     watch:
-      state: watched
       misses: 0
 seat_anchor:
   worker-one:
@@ -45,7 +44,6 @@ captains:
         until: '2026-12-29T09:05:00-05:00'
     pacing:
       last_wake_at: '2026-12-29T08:50:00-05:00'
-      wakes: ['2026-12-29T08:50:00-05:00']
     hold:
       reasons: [work_pending]
     dispatch:
@@ -53,8 +51,6 @@ captains:
       running_at_last_work_pending: 2
     routine_duties:
       first_seen_at: '2026-12-29T08:00:00-05:00'
-    cadence:
-      hang_at: '2026-12-29T08:40:00-05:00'
     duty_wakes:
       backup:
         last_wake_at: '2026-12-29T08:45:00-05:00'
@@ -62,19 +58,33 @@ captains:
       state: counting
       draft_hash: deadbeef
       ticks: 2
-episodes:
-  hung_pane:
-    alpha:
-      state: missing
-      since: '2026-12-29T08:30:00-05:00'
-      cards: ['no-idle:alpha']
-      end_condition: lookup
 degraded:
-  notifier.notifier_missing:
+  notifier.notifier_failing:
     component: notifier
-    condition: notifier_missing
+    condition: notifier_failing
     since: '2026-12-29T08:00:00-05:00'
-    detail: notify-send not found
+    detail: notify-send exited 1
+  fleet-monitor.hung_pane.alpha:
+    component: fleet-monitor
+    condition: hung_pane
+    since: '2026-12-29T08:30:00-05:00'
+    subject: alpha
+    end_condition: lookup
+pressure:
+  hold: dispatch
+  since: '2026-12-29T08:40:00-05:00'
+  calm_since: '2026-12-29T08:55:00-05:00'
+queue:
+  parser-docs:
+    target: +builders
+    heavy: true
+    queued_at: '2026-12-29T08:45:00-05:00'
+    state: queued
+  parser-lint:
+    target: worker-one
+    queued_at: '2026-12-29T08:46:00-05:00'
+    state: sending
+    message_id: '20261229T084700'
 checks:
   captain:alpha:
     scope: captain
@@ -88,7 +98,6 @@ checks:
     flagged: false
     miss_count: 0
     rung: none
-    card: none
 wakes:
   '20261229T085000':
     actor: alpha@demo
@@ -101,22 +110,20 @@ wakes:
     file: /work/demo/wake.md
     first_attempt_at: '2026-12-29T08:50:00-05:00'
     state: ambiguous
-notifications:
-  'no-idle:alpha':
-    state: sent
-    at: '2026-12-29T08:31:00-05:00'
-    detail: shown
 notes:
   last_shown: '2026-12-29T08:31:00-05:00'
   held:
     - key: 'note:demo:alpha:1'
       at: '2026-12-29T08:32:00-05:00'
-      cause: quiet_hours
+      cause: window
       level: fyi
+      sender: alpha
+      title: Landed
+      body: Unit one landed.
   recent:
     - key: 'note:demo:alpha:0'
       at: '2026-12-29T08:31:00-05:00'
-      level: urgent
+      level: emergency
       sender: alpha
 readings:
   claude:
@@ -158,15 +165,6 @@ notional:
     burn:
       - model: sonnet
         points_per_hour: [0.5, 0.7]
-send_exceptions:
-  abc:
-    target: worker-one
-    wrapper_error: send timed out
-    result: unknown
-    at: '2026-12-29T08:20:00-05:00'
-    final:
-      result: delivered
-      at: '2026-12-29T08:21:00-05:00'
 grants:
   claude-grant-20261229T070000:
     status: started

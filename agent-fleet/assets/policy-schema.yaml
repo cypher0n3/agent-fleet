@@ -7,35 +7,13 @@ $defs:
       name:
         pattern: ^[a-z][a-z0-9_-]{0,31}$
         type: string
-      operator_inbox:
-        description: An absolute path.
-        pattern: ^/
-        type: string
       urgent_push:
         items:
           minLength: 1
           type: string
         type: array
-      work_area:
-        description: An absolute path.
-        pattern: ^/
-        type: string
-      workspace_id:
-        minLength: 1
-        type: string
-      worker_workspace_id:
-        minLength: 1
-        type: string
-      workspace_label:
-        minLength: 1
-        type: string
-      hygiene:
-        $ref: '#/$defs/Hygiene'
-      event_log:
-        $ref: '#/$defs/EventLog'
     required:
     - name
-    - operator_inbox
     title: Admiral
     type: object
   Allowance:
@@ -45,16 +23,17 @@ $defs:
         maximum: 100
         minimum: 0
         type: integer
-      reset_eve_hours:
+      reserve_release_hours:
         minimum: 0
         type: integer
       cheap_models:
         items:
           $ref: '#/$defs/CheapModel'
         type: array
-      burn_check_minutes:
-        minimum: 1
-        type: integer
+      allowed_models:
+        items:
+          $ref: '#/$defs/AllowedModel'
+        type: array
     title: Allowance
     type: object
   AllowedModel:
@@ -83,22 +62,6 @@ $defs:
         type: integer
     title: BackendCheck
     type: object
-  Backends:
-    additionalProperties: false
-    properties:
-      registry:
-        minLength: 1
-        type: string
-      holders:
-        items:
-          minLength: 1
-          type: string
-        type: array
-      timeout_seconds:
-        minimum: 1
-        type: integer
-    title: Backends
-    type: object
   Backups:
     additionalProperties: false
     properties:
@@ -110,24 +73,15 @@ $defs:
   Budget:
     additionalProperties: false
     properties:
-      breach_margin_points:
-        minimum: 0
-        type: number
+      watch_minutes:
+        minimum: 1
+        type: integer
+      check_in_minutes:
+        minimum: 1
+        type: integer
       jump_points:
         minimum: 0
         type: number
-      restop_points:
-        minimum: 0
-        type: number
-      reset_near_points:
-        minimum: 0
-        type: number
-      reset_expiry_days:
-        minimum: 0
-        type: number
-      meter_down_reads:
-        minimum: 1
-        type: integer
       amount_alert_percents:
         items:
           type: number
@@ -138,16 +92,6 @@ $defs:
       behind_pace_percent:
         minimum: 0
         type: integer
-      small_adjustment_max_percent:
-        minimum: 0
-        type: integer
-      quiet_hours:
-        $ref: '#/$defs/QuietWindow'
-      quiet_days:
-        items:
-          pattern: ^\d{4}-\d{2}-\d{2}$
-          type: string
-        type: array
       pools:
         items:
           $ref: '#/$defs/Pool'
@@ -173,8 +117,8 @@ $defs:
       worker_workspace_id:
         minLength: 1
         type: string
-      quartermaster:
-        pattern: ^[a-z][a-z0-9_-]{0,31}$
+      worker_workspace_label:
+        minLength: 1
         type: string
       admiral:
         pattern: ^[a-z][a-z0-9_-]{0,31}$
@@ -203,34 +147,24 @@ $defs:
       name:
         pattern: ^[a-z][a-z0-9_-]{0,31}$
         type: string
-      result_file:
-        minLength: 1
-        type: string
-      max_age_minutes:
-        minimum: 1
-        type: integer
-      every_minutes:
-        minimum: 1
-        type: integer
       at:
         items:
           description: A local 24-hour HH:MM.
           pattern: ^([01]\d|2[0-3]):[0-5]\d$
           type: string
         type: array
+      result_file:
+        minLength: 1
+        type: string
+      max_age_minutes:
+        minimum: 1
+        type: integer
     required:
     - name
+    - at
     - result_file
     - max_age_minutes
     title: Duty
-    type: object
-  EventLog:
-    additionalProperties: false
-    properties:
-      max_entries:
-        minimum: 100
-        type: integer
-    title: EventLog
     type: object
   Evergreen:
     additionalProperties: false
@@ -240,42 +174,41 @@ $defs:
         type: integer
     title: Evergreen
     type: object
-  Feature:
+  Fire:
     additionalProperties: false
+    description: 'The channels allowed in each window for urgent and FYI alerts only; a channel left out of a window''s list
+      is
+
+      blocked in it. The default for `quiet_hours` lists none, so urgent and FYI notes are held there.'
     properties:
-      enabled:
-        type: boolean
-      every_minutes:
-        minimum: 1
-        type: integer
-    title: Feature
-    type: object
-  Features:
-    additionalProperties: false
-    properties:
-      budget_watch:
-        $ref: '#/$defs/Feature'
-      budget_check_in:
-        $ref: '#/$defs/Feature'
-      hygiene:
-        $ref: '#/$defs/Feature'
-      seat_watch:
-        $ref: '#/$defs/SeatWatchFeature'
-    title: Features
-    type: object
-  FyiNotes:
-    additionalProperties: false
-    properties:
-      per_fleet_seconds:
-        minimum: 0
-        type: integer
+      work_hours:
+        items:
+          enum:
+          - urgent_notes
+          - fyi_notes
+          - monitor_desktop
+          - push
+          type: string
+        type: array
+      other:
+        items:
+          enum:
+          - urgent_notes
+          - fyi_notes
+          - monitor_desktop
+          - push
+          type: string
+        type: array
       quiet_hours:
-        enum:
-        - hold
-        - send
-        - drop
-        type: string
-    title: FyiNotes
+        items:
+          enum:
+          - urgent_notes
+          - fyi_notes
+          - monitor_desktop
+          - push
+          type: string
+        type: array
+    title: Fire
     type: object
   Gates:
     additionalProperties: false
@@ -288,44 +221,10 @@ $defs:
   HangWatch:
     additionalProperties: false
     properties:
-      file:
-        minLength: 1
-        type: string
-      min_minutes_between_wakes:
-        minimum: 1
-        type: integer
       miss_ticks:
         minimum: 1
         type: integer
     title: HangWatch
-    type: object
-  Hygiene:
-    additionalProperties: false
-    properties:
-      branch_cap:
-        minimum: 1
-        type: integer
-      worktree_cap:
-        minimum: 1
-        type: integer
-    title: Hygiene
-    type: object
-  Liveness:
-    additionalProperties: false
-    properties:
-      watchdog_seconds:
-        minimum: 60
-        type: integer
-        x-restart-only: true
-    title: Liveness
-    type: object
-  Log:
-    additionalProperties: false
-    properties:
-      max_entries:
-        minimum: 100
-        type: integer
-    title: Log
     type: object
   Member:
     additionalProperties: false
@@ -346,15 +245,6 @@ $defs:
           minLength: 1
           type: string
         type: array
-      step:
-        minimum: 0
-        type: number
-      timeout_seconds:
-        minimum: 1
-        type: integer
-      max_age_seconds:
-        minimum: 1
-        type: integer
     required:
     - command
     title: Meter
@@ -365,49 +255,24 @@ $defs:
       outcome_window_minutes:
         minimum: 1
         type: integer
-      missing_captain_refire_hours:
-        minimum: 1
-        type: integer
     title: NoIdle
-    type: object
-  Notes:
-    additionalProperties: false
-    properties:
-      title_max:
-        maximum: 200
-        minimum: 1
-        type: integer
-      body_max:
-        maximum: 400
-        minimum: 1
-        type: integer
-      urgent:
-        $ref: '#/$defs/UrgentNotes'
-      fyi:
-        $ref: '#/$defs/FyiNotes'
-    title: Notes
     type: object
   Notify:
     additionalProperties: false
+    description: '`fire` governs urgent and FYI alerts. `emergency` lists the channels an emergency fires on in every window,
+
+      bypassing `fire`; absent means both, and an empty list turns emergency notifications off.'
     properties:
-      desktop:
-        enum:
-        - auto
-        - 'on'
-        - 'off'
-        type: string
-      urgency:
-        enum:
-        - low
-        - normal
-        - critical
-        type: string
-      hung_excerpt:
-        type: boolean
-      quiet_hours:
-        $ref: '#/$defs/QuietWindow'
-      notes:
-        $ref: '#/$defs/Notes'
+      fire:
+        $ref: '#/$defs/Fire'
+      emergency:
+        items:
+          enum:
+          - monitor_desktop
+          - push
+          type: string
+        type: array
+        uniqueItems: true
     title: Notify
     type: object
   Pool:
@@ -423,22 +288,12 @@ $defs:
         type: string
       money:
         type: boolean
-      window_hours:
-        minimum: 1
-        type: number
       meter:
         $ref: '#/$defs/Meter'
       members:
         items:
           $ref: '#/$defs/Member'
         type: array
-      coordinators:
-        items:
-          minLength: 1
-          type: string
-        type: array
-      coordination_only:
-        type: boolean
       shared:
         type: boolean
       spills_to:
@@ -449,52 +304,42 @@ $defs:
           minLength: 1
           type: string
         type: array
-      allowed_models:
-        items:
-          $ref: '#/$defs/AllowedModel'
-        type: array
       stop_scope:
         enum:
         - workers
         - all
         type: string
-      stop_mode:
-        enum:
-        - finish
-        - hard
-        type: string
-      amount_alert_percents:
-        items:
-          type: number
-        type: array
       allowance:
-        $ref: '#/$defs/Allowance'
-      fleet_override:
         $ref: '#/$defs/Allowance'
     required:
     - name
     title: Pool
     type: object
   Prompt:
-    additionalProperties:
-      type: string
-    description: Text overrides; an absent or empty value means the built-in text.
+    additionalProperties: false
+    description: The global pair wraps every wake; each recipient pair sits next to the wake body.
     properties:
-      header:
+      prepend:
         type: string
-      verify_pointer:
+      append:
         type: string
-      evidence_pointer:
-        type: string
-      backend_pointer:
-        type: string
-      review_pointer:
-        type: string
-      duties_pointer:
-        type: string
-      no_idle_violation:
-        type: string
+      captain:
+        $ref: '#/$defs/PromptText'
+      quartermaster:
+        $ref: '#/$defs/PromptText'
+      admiral:
+        $ref: '#/$defs/PromptText'
     title: Prompt
+    type: object
+  PromptText:
+    additionalProperties: false
+    description: Text added before and after a wake body; an absent or empty value adds nothing.
+    properties:
+      prepend:
+        type: string
+      append:
+        type: string
+    title: PromptText
     type: object
   Prompting:
     additionalProperties: false
@@ -502,22 +347,7 @@ $defs:
       cooldown_seconds:
         minimum: 0
         type: integer
-      max_prompts_per_hour:
-        minimum: 1
-        type: integer
-      duty_seconds:
-        minimum: 60
-        type: integer
-      check_in_delay_bound_seconds:
-        minimum: 60
-        type: integer
       stuck_input_ticks:
-        minimum: 1
-        type: integer
-      wake_file_ttl_seconds:
-        minimum: 1
-        type: integer
-      wake_file_retention_days:
         minimum: 1
         type: integer
     title: Prompting
@@ -525,43 +355,12 @@ $defs:
   Quartermaster:
     additionalProperties: false
     properties:
-      name:
-        pattern: ^[a-z][a-z0-9_-]{0,31}$
-        type: string
-      operator_inbox:
-        description: An absolute path.
-        pattern: ^/
-        type: string
       urgent_push:
         items:
           minLength: 1
           type: string
         type: array
-      hygiene:
-        $ref: '#/$defs/Hygiene'
-      event_log:
-        $ref: '#/$defs/EventLog'
-    required:
-    - name
-    - operator_inbox
     title: Quartermaster
-    type: object
-  QuietWindow:
-    additionalProperties: false
-    description: From `start` up to but not including `end`; passes midnight when `start` is later than `end`.
-    properties:
-      start:
-        description: A local 24-hour HH:MM.
-        pattern: ^([01]\d|2[0-3]):[0-5]\d$
-        type: string
-      end:
-        description: A local 24-hour HH:MM.
-        pattern: ^([01]\d|2[0-3]):[0-5]\d$
-        type: string
-    required:
-    - start
-    - end
-    title: QuietWindow
     type: object
   Schedule:
     additionalProperties: false
@@ -570,16 +369,7 @@ $defs:
         items:
           $ref: '#/$defs/Duty'
         type: array
-      quiet_hours:
-        $ref: '#/$defs/QuietWindow'
     title: Schedule
-    type: object
-  SeatWatchFeature:
-    additionalProperties: false
-    properties:
-      enabled:
-        type: boolean
-    title: SeatWatchFeature
     type: object
   Send:
     additionalProperties: false
@@ -611,36 +401,22 @@ $defs:
         type: integer
     title: Subagents
     type: object
-  UrgentNotes:
+  Window:
     additionalProperties: false
+    description: From `start` up to but not including `end`; passes midnight when `start` is later than `end`.
     properties:
-      per_sender_seconds:
-        minimum: 0
-        type: integer
-      quiet_hours:
-        enum:
-        - send
-        - hold
+      start:
+        description: A local 24-hour HH:MM.
+        pattern: ^([01]\d|2[0-3]):[0-5]\d$
         type: string
-    title: UrgentNotes
-    type: object
-  Work:
-    additionalProperties: false
-    properties:
-      todos:
-        minLength: 1
+      end:
+        description: A local 24-hour HH:MM.
+        pattern: ^([01]\d|2[0-3]):[0-5]\d$
         type: string
-      statuses:
-        items:
-          minLength: 1
-          type: string
-        type: array
-      assignee_types:
-        items:
-          minLength: 1
-          type: string
-        type: array
-    title: Work
+    required:
+    - start
+    - end
+    title: Window
     type: object
 additionalProperties: false
 description: The whole file.
@@ -651,9 +427,26 @@ properties:
   kind:
     const: agent-fleet-policy
     type: string
-  tick_seconds:
-    minimum: 10
+  wake_delay_minutes:
+    minimum: 1
     type: integer
+  regular_duties_minutes:
+    minimum: 1
+    type: integer
+  quiet_hours:
+    $ref: '#/$defs/Window'
+  work_hours:
+    $ref: '#/$defs/Window'
+  quiet_days:
+    items:
+      pattern: ^\d{4}-\d{2}-\d{2}$
+      type: string
+    type: array
+  urgent_push:
+    items:
+      minLength: 1
+      type: string
+    type: array
   send:
     $ref: '#/$defs/Send'
   subagents:
@@ -666,8 +459,11 @@ properties:
     $ref: '#/$defs/Admiral'
   quartermaster:
     $ref: '#/$defs/Quartermaster'
-  work:
-    $ref: '#/$defs/Work'
+  quartermasters:
+    items:
+      pattern: ^[a-z][a-z0-9_-]{0,31}$
+      type: string
+    type: array
   gates:
     $ref: '#/$defs/Gates'
   stall:
@@ -684,18 +480,13 @@ properties:
     $ref: '#/$defs/Schedule'
   backups:
     $ref: '#/$defs/Backups'
-  log:
-    $ref: '#/$defs/Log'
-  backends:
-    $ref: '#/$defs/Backends'
+  hygiene_cap:
+    minimum: 1
+    type: integer
   backend_check:
     $ref: '#/$defs/BackendCheck'
   budget:
     $ref: '#/$defs/Budget'
-  features:
-    $ref: '#/$defs/Features'
-  liveness:
-    $ref: '#/$defs/Liveness'
   notify:
     $ref: '#/$defs/Notify'
   prompt:

@@ -1,6 +1,7 @@
 """The work log root, kind agent-fleet-work-log-root (docs/specs/work-log.md, Time Zone).
 
-`timezone` is one IANA zone name, never an offset; the tool checks it against its zone table.
+`timezone` is one IANA zone name, never an offset; the tool checks it against its zone table. It is the user's home
+zone: it never follows the host the tool runs on, so days keep the home zone when the user travels.
 """
 
 from __future__ import annotations

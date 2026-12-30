@@ -4,6 +4,7 @@ meta:
   title: Example board
   created: '2026-12-29T09:00:00-05:00'
   updated: '2026-12-29T10:30:00-05:00'
+  last_id: '03'
 config:
   ref_types:
     - incident
@@ -12,9 +13,9 @@ config:
       type: github
       url: https://github.com/example/project
 todos:
-  - id: build-parser
+  - id: '01'
     title: Build the parser
-    priority: high
+    priority: 2
     status: in_progress
     status_history:
       - status: pending
@@ -34,22 +35,20 @@ todos:
       name: builders
       fleet: demo
       type: lane
-    claim:
-      by:
-        name: builder1
-        fleet: demo
-        type: coder
-        harness: codex
-      at: '2026-12-29T09:15:00-05:00'
+    directed_by:
+      text: Build the parser first.
+      where:
+        type: pane
+        ref: p-1
+      when: '2026-12-29T08:55:00-05:00'
     repos:
       - parser
     refs:
       - type: issue
         tracker: tracker-a
         id: example/project#12
-    created: '2026-12-29T09:00:00-05:00'
     subtasks:
-      - id: parser-tests
+      - id: '02'
         title: Write the failing tests
         status: done
         status_history:
@@ -71,7 +70,7 @@ todos:
             command: just ci
             exit_status: 0
             at: '2026-12-29T10:29:00-05:00'
-  - id: old-idea
+  - id: '03'
     title: An idea that was dropped
     status: cancelled
     reason: Replaced by the parser work

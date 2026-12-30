@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -12,6 +12,8 @@ Instant = Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-
 Date = Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}$")]
 Text = Annotated[str, Field(min_length=1)]
 RefName = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,31}$")]
+HexId = Annotated[str, Field(pattern=r"^([0-9a-f]{2})+$",
+                             description="Lowercase hex in digit pairs, from 01, widening a pair at a time (ff, then 0100).")]
 Clock = Annotated[str, Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$", description="A local 24-hour HH:MM.")]
 AbsolutePath = Annotated[str, Field(pattern=r"^/", description="An absolute path.")]
 
@@ -23,7 +25,7 @@ class Record(BaseModel):
 
 
 class Identity(Record):
-    """Who is assigned or acting."""
+    """Who is assigned or acting; `harness` names the coding-agent program (a name herdr accepts for `--kind`)."""
 
     name: Text
     fleet: Text
@@ -31,3 +33,10 @@ class Identity(Record):
     harness: Text | None = None
 
 Scalar = str | float | bool
+
+
+class EvidenceWhere(Record):
+    """Where a quote of the user's words was said."""
+
+    type: Literal["session", "pane", "channel", "file", "url"]
+    ref: Text

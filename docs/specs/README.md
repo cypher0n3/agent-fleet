@@ -14,7 +14,7 @@ Skill migration belongs to `agent-fleet-migrate`, and skills sync belongs to dot
 - [Decision Log](decision-log.md), [Work Log](work-log.md), and [Task Management](task-management.md): the three tools that keep shared records.
 - [Agent Fleet](agent-fleet.md): layout, content placement, kickoff, mail, search, fleet rename, and the setup check.
 - [Fleet Configuration](fleet-config.md): configuration, the agents map, harness definitions, and the agent tool.
-- [Fleet Monitor](fleet-monitor.md): the one daemon service with its features and built-in liveness, wakes, the no-idle ladder, the quartermaster, notifications, and the monitor files.
+- [Fleet Monitor](fleet-monitor.md): the one daemon service with its features and built-in liveness, wakes, dispatch and its queue, the no-idle ladder, the quartermaster, notifications, and the monitor files.
 - [Fleet Budget and Backends](fleet-budget.md): pools, records, the watch, backends, and seat allocation.
 - [Fleet Roles](fleet-roles.md): roles, lifetimes, identities, the armada, channels, and the envoy.
 - [Meta Repositories](meta-repos.md): the meta repository pattern, the pin, worktrees, and checks.

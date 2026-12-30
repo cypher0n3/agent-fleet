@@ -1,11 +1,10 @@
 """The budget watch state, kind agent-fleet-budget-watch (docs/specs/fleet-budget.md, Watch State).
 
-Rules that tie fields together are checked by the tool, not here: `book` and `markers` hold only today and
-yesterday; a marker's `kind` is one of the alert kinds that fire once (`stop`, `breach`, `floor`, `amount`,
-`amount_warn`, `amount_stop`, `spill`, `early_reset`, `reset_usable`, `reset_expiring`, `meter_stale`,
-`meter_unknown`, `meter_recovered`); `window` on a marker is absent for a once-per-day kind; `used` is the amount
-spent for an amount pool; an absent `down` reads as not down and an absent `failures` as 0. A map key cannot be
-pattern-checked in the schema subset.
+The file holds no alert text and no delivery record. Rules that tie fields together are checked by the tool, not
+here: `markers` hold only today and yesterday; `window` on a marker is absent for a once-per-day kind; `at` is set
+on a `reset_used` marker only; `used` is the amount spent for an amount pool; `carried` is kept only while the
+effective target is above 100; an absent `down` reads as not down and an absent `failures` as 0. A map key cannot
+be pattern-checked in the schema subset.
 """
 
 from __future__ import annotations
@@ -14,13 +13,11 @@ from typing import Literal
 
 from pydantic import Field
 
-from .common import Date, Instant, Record, Text
+from .common import Date, Instant, Record
 
-AlertKind = Literal["stop", "breach", "floor", "jump", "amount", "amount_warn", "amount_stop", "spill",
-                    "early_reset", "window_drift", "meter_down", "meter_up", "meter_stale", "meter_unknown",
-                    "meter_recovered", "reset_usable", "reset_expiring"]
-AlertState = Literal["pending", "partly_delivered", "delivered", "abandoned"]
-SendOutcome = Literal["delivered", "queued", "blocked", "missing", "error"]
+MarkerKind = Literal["stop", "breach", "floor", "amount", "amount_warn", "amount_stop", "spill", "early_reset",
+                     "near_full", "full", "reset_available", "reset_overdue", "reset_expiring", "meter_stale",
+                     "meter_unknown", "meter_recovered", "reset_used"]
 
 
 class Window(Record):
@@ -40,6 +37,7 @@ class Sample(Record):
     window: SampleWindow
     target: float | None = None
     day_target: float | None = None
+    carried: float | None = Field(None, ge=0)
 
 
 class LastWindow(Record):
@@ -49,33 +47,12 @@ class LastWindow(Record):
     short: float = Field(ge=0)
 
 
-class Recipient(Record):
-    recipient: Text
-    role: Literal["worker", "lead"]
-    outcome: SendOutcome
-    exit_code: int | None = None
-
-
-class Alert(Record):
-    kind: AlertKind
-    day: Date
-    created_at: Instant
-    window: Window
-    scope: Text | None = None
-    line: float | None = None
-    values: dict[str, float | str]
-    text: str
-    worker_text: str | None = None
-    recipients: list[Recipient]
-    steps_done: list[Literal["logged", "inbox"]]
-    state: AlertState
-
-
 class Marker(Record):
-    kind: AlertKind
+    kind: MarkerKind
     day: Date
     window: Window | None = None
     line: float | None = None
+    at: Instant | None = None
 
 
 class PoolState(Record):
@@ -83,7 +60,6 @@ class PoolState(Record):
     last_window: LastWindow | None = None
     down: Literal[True] | None = None
     failures: int | None = Field(None, ge=0)
-    book: list[Alert] | None = None
     markers: list[Marker] | None = None
 
 

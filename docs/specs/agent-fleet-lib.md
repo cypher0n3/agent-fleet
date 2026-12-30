@@ -72,8 +72,8 @@ Each format is defined once, as a Pydantic model in `contracts/` used only at de
 The shipped tools and `agent-fleet-migrate` read the generated schemas with the standard library, and `file_kinds.schema_file(kind)` returns a path.
 Each load and each write is checked against the schema; a failing write changes nothing and returns `validation_failed` with the schema path.
 
-The file kinds, all prefixed `agent-fleet-`: `config`, `policy`, `monitor-state`, `wake-log`, `event-log`, `message` (every inbox file), `backend-registry`, `budget-watch`, `budget-records`, `backend-seats`, `pace`, `hygiene`, `temp-agents`, `hang-watch`, `fleet-rename`, `todo`, `todo-settings`, `decision-log`, `work-log-root`, `work-log-day`, `saved-message`, `deliverer-log`.
-An inbox file has `message_kind` from `message`, `wake`, `alert` (OQ-11).
+The file kinds, all prefixed `agent-fleet-`: `config`, `policy`, `monitor-state`, `message` (every inbox file), `backend-registry`, `budget-watch`, `budget-records`, `seats`, `pace`, `fleets`, `harnesses`, `fleet-rename`, `todo`, `todo-settings`, `decision-log`, `work-log-root`, `work-log-day`, `saved-message`.
+An inbox file is a wake when its `from` is `fleet-monitor@<fleet>`; every other inbox file is a plain message (OQ-11).
 
 Closed lists live in `assets/closed-lists.yaml`, one key per list, or in the owning machine's module.
 A value is lowercase snake_case; a tool refuses a value outside its list and never extends a list at run time.
@@ -90,8 +90,8 @@ A task `due` is a date.
 
 Addresses and identities.
 `name@fleet` is plain attribution (who sent or wrote); an identity record `{name, fleet, type, harness?}` is assignment or acting (OQ-12).
-Strings: message `from` and `to`, event `actor`, a card's `requester`, `owner`, `answer.by`, and `recorded_by`, a work log `agent` and `by`, a saved message `from`, a budget alert `recipient`.
-Records: a task `assignee`, `claim.by`, and each `status_history.actor`, each card `history.actor`, and `interim.applied_by`.
+Strings: message `from`, event `actor`, a card's `requester`, `owner`, `answer.by`, and `recorded_by.agent`, a work log `agent` and `by`, a saved message `from`, a budget alert `recipient`.
+Records: a task `assignee` and each `status_history.actor` (the last entry's actor is the claim), each card `history.actor`, and `interim.applied_by`.
 The operator is `operator@<fleet>`, the monitor `fleet-monitor@<fleet>`, a lane `<lane>@<fleet>`; a pane is never part of an address and has its own `pane` field.
 `identity.resolve()` resolves a bare name to `name@fleet`, and an unresolvable fleet is a usage error.
 Reserved sender names (`operator*`, `fleet-monitor`) are a closed list, matched ignoring case; input is case-insensitive and stored addresses are lowercase.
@@ -107,7 +107,8 @@ A field that holds no value is absent from the file and is never stored as `null
 A record is closed, so a key its list does not name is refused, and `schema` and `kind` come first in every file.
 
 Counters.
-An id counter field holds the highest id assigned and is never reduced: `meta.last_ruling` (decision log) and `meta.last_entry` (work log day); the model marks it, and the schema carries the mark as the annotation `x-id-counter` ([Schema subset](#yaml-lite-and-schema-lite)).
+Task ids, decision-log card ids, and ruling numbers are lowercase hex counters in digit pairs, starting at `01` and widening a pair at a time (after `ff` comes `0100`), stored quoted, each counter's values never reused; a hex counter field holds `00` before its first id.
+An id counter field holds the highest id assigned and is never reduced: `meta.last_id` (task board), `meta.last_card` and `meta.last_ruling` (decision log), and `meta.last_entry` (work log day); the model marks it, and the schema carries the mark as the annotation `x-id-counter` ([Schema subset](#yaml-lite-and-schema-lite)).
 A field derivable from others is not stored; `meta.updated` is rewritten on each write.
 
 Agent-only short records are NDJSON (the saved message only); a file a person may read is YAML or Markdown with YAML front matter.
@@ -142,7 +143,8 @@ When standard error is a terminal, a failed command also prints `Error: <message
 A tool writes no banner, colour, or progress.
 
 Notes record every value the tool defaulted, normalized, folded, repaired, or created: `code`, `switch` or `file`, `from`, `to`, and for repairs `step`.
-Note codes: `defaulted`, `normalized`, `folded_breaks`, `repaired`, `would_repair`, `saved_original`, `created`, `would_create`, `dropped`, `ignored`, `skipped_locked`, `no_captains`, `claim_skipped_no_fleet`, `split_message`, `clean_fallback`, `unknown_key_stripped`, `source_ignored` (an invalid setting fell back to its default), `output_not_saved` (long output could not be saved and was printed whole), `field_conflict`, `returned_existing`.
+Note codes: `defaulted`, `normalized`, `folded_breaks`, `repaired`, `would_repair`, `saved_original`, `created`, `would_create`, `dropped`, `ignored`, `skipped_locked`, `no_captains`, `claim_skipped_no_fleet`, `split_message`, `clean_fallback`, `unknown_key_stripped`, `source_ignored` (an invalid setting fell back to its default), `output_not_saved` (long output could not be saved and was printed whole), `field_conflict`, `returned_existing`, `zone_differs`.
+`zone_differs` marks a write from a host whose time zone differs from the work log's.
 Notes ride in the document; nothing goes to standard error.
 
 Service logs: each line is one YAML flow mapping on one line with `component`, `event` (closed list of the tool), named fields, and optional `message`.
@@ -157,11 +159,10 @@ The adopting commands are these.
 - kickoff (caps todo `items` and inbox `unread` with their paths as pointers).
 - setup check (`missing` and `wrong` are problems; `fine` counts follow `items`).
 - `agent check` (`unlisted`, `wrong_kind`, and `wrong_home` are problems; `fine` counts follow `differences`).
-- every `list` (task listing caps whole task blocks with the board path as pointer; decision listing caps cards with the log path as pointer, sub-questions staying inside their parent; work-log listing caps after `--limit` with no pointer; agent-mail listing wraps capped entries in `items` with the inbox path, and `--all` includes `read/`; budget listing wraps them in `records` with the records file, and `--all` includes ended, expired, and superseded records).
+- every `list` (task listing caps whole task blocks with the board path as pointer; decision listing caps cards with the log path as pointer; work-log listing caps after `--limit` with no pointer; agent-mail listing wraps capped entries in `items` with the inbox path, and `--all` includes `read/`; budget listing wraps them in `records` with the records file, and `--all` includes ended, expired, and superseded records).
 - `refs`.
 - fleet search.
 - `pending list` (caps each pane's `waiting`, `dead`, and `sent` lists separately, summarizing counts first).
-`event_log.py` prints exactly one line per call.
 A cleanup of saved output deletes only matching regular files by modification time, and a listing or deletion failure gives a note without failing the command or losing the output.
 
 ## Exit Codes
@@ -217,7 +218,7 @@ Each value comes from the first source below that has it, and a fallback is a `d
 - Work root: `AGENT_WORK_ROOT`, else found by walking up from the working directory.
 - Configuration file: `AGENT_FLEET_CONFIG`, else the discovered file (the `--config` switch stays, since it names a file and not the caller).
 - Caller session: the session id herdr reports for the caller's pane.
-- Work log root: `WORK_LOG_ROOT`, else `work_log.root` in the configuration, else the default under the work root.
+- Work log root: `WORK_LOG_ROOT`, else `paths.work_log` in the configuration, else the default under the work root.
 A unit sets `FLEET_MONITOR_FLEET` and `AGENT_FLEET_AGENT` in its environment; a systemd template unit uses its instance name for the fleet.
 When no source gives a value, the tool exits 2 with an error whose `subject` names the environment variable to set.
 A switch stays only where it names a different target the environment cannot know, such as the agent being launched, another agent's inbox, or a filter on other senders.
@@ -246,7 +247,7 @@ A switch declared at more than one level, taking a variable number of values, or
 Every changed token gets its own `normalized` note, and a relocated switch's note names its new position.
 Scanning for the command path stops at a bare `--` and at the first non-command positional; `-` is a positional, and a negative number is never taken as a switch value during rewriting.
 A prefix of a switch is never expanded.
-Choice values and card letters fold ignoring case (`fold_choice`, `fold_letter`: a value of only ASCII letters, or the letters after the last colon of `<prefix>:<letters>`, is upper-cased and every other value is unchanged, so `alpha:c` becomes `alpha:C` and `alpha:12` stays); two choices equal ignoring case are an error naming every candidate.
+Choice values and option letters fold ignoring case (`fold_choice`, `fold_letter`: a value of only ASCII letters is upper-cased and every other value is unchanged, so `b` becomes `B`); hex ids fold to lowercase (`0F` becomes `0f`; in `<log-id>:<card id>` and `<log-id>:r<number>` only the part after the last colon); two choices equal ignoring case are an error naming every candidate.
 `correct_choice` resolves an open-ended value by exact, case, separator, alias, then `close_match`; two choices from one step raise a `ValueError` `ambiguous <what>` naming them.
 
 Switch aliases (Q-ALIAS).
@@ -280,12 +281,12 @@ Text that must stay on one line (event `detail`, raw-path `--text`) folds each r
 `parse_timestamp` strips surrounding whitespace and accepts `YYYY-MM-DD` then `T`, `t`, or a space, `HH:MM[:SS[.fraction]]` (one to nine fraction digits, dropped; a missing second is `00`), and an optional zone (`Z` or `z`, `+HH:MM`, `-HH:MM`, `+HHMM`, `+HH`), anything `datetime.fromisoformat` accepts with a time part, and reads a missing zone as UTC.
 A value whose UTC conversion falls outside years 1 through 9999 is a usage error; a date alone or an impossible value is a usage error naming the accepted form.
 It returns the host's local offset, written to the second; a non-canonical input gives a `defaulted` note.
-`--at` (backdating; metavar `TIMESTAMP`; on decision-log `add` and task `add`, `update`, `done`, and `start`) takes a timestamp or a date (start of the UTC day) and must not be in the future; a backdated value gets no clock-skew allowance.
+`--at` (backdating; metavar `TIMESTAMP`; on task `add`, `update`, `done`, and `start`) takes a timestamp or a date (start of the UTC day) and must not be in the future; a backdated value gets no clock-skew allowance.
 A derivable switch is declared not required and filled from the source its tool names, with a `defaulted` note, and never replaces a value the caller gave; with no source, the usage error follows.
 
 Retried commands.
 A repeat that is exactly the first command changes nothing and reports a `dropped` note naming the item, decided under the lock after option cleaning, only when the caller gave no id or key:
-decision-log `add` with the same open card (type, question, options in order) returns `created: false`, the existing letter, and exit 0, and with `--at` matches only a historical card with the same `created`; task `add` with the same parent (the root when none) and trimmed title and a status that is not `done` or `cancelled` returns the existing `id` with `created: false`, and with `--at` matches only a historical task with the same `created`.
+decision-log `add` with the same open card (type, question, options in order) returns `created: false`, the existing card id, and exit 0; task `add` with the same parent (the root when none) and trimmed title and a status that is not `done` or `cancelled` returns the existing `id` with `created: false`, and with `--at` matches only a task whose first history entry has that time.
 Herdr `prompt` (not from `fleet-monitor`) with the same `from_name` and `text` waiting or delivered in the last 60 seconds and at least 20 characters after the header (`--again` skips the match) reports the existing `message_id`, waits for that message's delivery when it is waiting, and sends nothing, reports `sent`, and exits 0 when it was delivered (the delivered record stays until the one-hour delivered-record sweep).
 
 ## Command Input
@@ -327,8 +328,8 @@ Traces To: R-LIB-035
 Traces To: R-LIB-040, R-LIB-041
 
 A tool that is the only writer of a YAML file repairs hand edits through `file_repair.load_repaired(path, kind, tool, stream, dry_run)`, `load_held`, `editing`, and `save_copy`.
-Files in scope: the decision log, the task file, the policy, the hang watch list ([Hang Watch](fleet-monitor.md#hang-watch)), and the event log.
-Each in-scope file names the commands whose run repairs it: the mutating commands of the decision log and `todos.py` except `init`, policy `set`, hang watch `watch add` and `watch remove`, and event log `append`, `exception`, and `ack`.
+Files in scope: the decision log, the task file, and the policy.
+Each in-scope file names the commands whose run repairs it: the mutating commands of the decision log and `todos.py` except `init`, and the policy `set`.
 `editing(path, kind, tool, stream, dry_run)` holds the lock while a command edits the file and yields the repaired data, so a mutating command locks and reads the file once.
 `save_copy(path, tool, original)` makes the repair copy for a tool that repairs a file outside `load_repaired`, such as the work log's root file.
 A kind is data the tool passes to the helper: a schema or validation function, a canonical timestamp form, and the derivable fields.
@@ -346,10 +347,10 @@ The procedure:
 Read commands never write, lock, or copy; they may normalize their view in memory, so an owning reader sees the same original drift on repeated reads until an explicit mutation writes it.
 Repairable drift, only where exactly one meaning is plausible:
 
-- What `yaml_lite` repairs (flow collections, a BOM, CRLF), and an event log `detail` re-quoted double.
-- Key order moved to the schema's order (`step: key_order`, one `repaired` note per file on every load that finds it, including one that writes nothing, `what` `put the keys in the schema order`; a key the schema does not list keeps its relative order after the listed keys; the event log has none; each tool writes a schema'd kind's keys in the schema's order, so a file the current tools wrote is never drift), enum case, and `close_match` of an enum (never for ids and names).
-- A timestamp moved to the stored form (a `normalized` note), duplicate keys with equal values, and a duplicated hang-watch entry.
-- Derivable fields (`step: derived`): the decision log `meta.last_ruling` below the highest ruling, and a saved message `sent` with no `ended_at` taking its `sent_at`.
+- What `yaml_lite` repairs (flow collections, a BOM, CRLF).
+- Key order moved to the schema's order (`step: key_order`, one `repaired` note per file on every load that finds it, including one that writes nothing, `what` `put the keys in the schema order`; a key the schema does not list keeps its relative order after the listed keys; each tool writes a schema'd kind's keys in the schema's order, so a file the current tools wrote is never drift), enum case, and `close_match` of an enum (never for ids and names).
+- A timestamp moved to the stored form (a `normalized` note), and duplicate keys with equal values.
+- Derivable fields (`step: derived`): the decision log `meta.last_card` below the highest card id and `meta.last_ruling` below the highest ruling number, and the task board `meta.last_id` below the highest hex task id; each is raised to that value.
 
 Ambiguity never guesses and never drops content: it fails with exit 1 and an error whose `subject` is the file and line and whose remedy names the one edit that fixes it.
 Ambiguous: differing duplicate values, an unknown key, a reference to a missing item (a task dependency on a missing task is dropped by the task tool), a parse or schema failure, a string equal to two enum values ignoring case, and a timestamp outside the accepted forms.
@@ -357,7 +358,7 @@ The error's line is the offending key's line from `yaml_lite`, else the line the
 The one exception is a task whose `status_history` does not end on its `status`: the file is not failed; a `field_conflict` note names the task, changes to that task are refused retryable, and every other task stays editable; the remedy is to hand-edit `status` back to the last history status or add the missing entry.
 
 The repair copy is the original bytes at `${TMPDIR:-/tmp}/agent-tool-repair/<tool>/<compact local time>-<file name>` (`<tool>` is the script name without `.py`, `<compact local time>` is `YYYYMMDDTHHMMSS` with the offset, and a clash adds `-1`, `-2`), private to the user, written before any change, and announced by a `saved_original` note whose remedy says to move it somewhere permanent.
-No copy, backup, or other file is ever written beside a maintained file; the `.bak` copies of the hang watch list and the event log's rotation files are unchanged, as the history of a deliberate command.
+No copy, backup, lock, or other file is ever written beside a maintained file.
 
 Old-format refusal.
 `file_check.read_header(path, expected_kind)` is the only code that decides a file is old.
@@ -414,11 +415,13 @@ The model emits each through Pydantic's `json_schema_extra`.
 
 Traces To: R-LIB-053
 
-`locked_file.locked(path)` holds an exclusive lock on the sidecar `<path>.lock` (resolved path) from before the read until after the write.
+`locked_file.locked(path)` holds an exclusive lock on the lock file `$XDG_STATE_HOME/agent-tool-locks/<12 hex of the SHA-256 of the resolved path>-<file name>.lock` (an unset or empty `XDG_STATE_HOME` takes the usual state-home fallback) from before the read until after the write.
+A lock file is state: it is created with its folder when needed and is never beside the target, so no tracked folder holds one.
 POSIX `flock` is used where available, and the kernel drops it when the holder dies.
-Without `flock` the sidecar is created exclusively with a writer token, stale after 60 seconds, removed only by its own writer or by a waiter holding an exclusively created `.lock.break` file after re-checking staleness (a `.lock.break` file older than 60 seconds is removed as left by a dead waiter); the holder must finish within the stale limit.
+Without `flock` the sidecar is created exclusively with a writer token, stale after 60 seconds, removed only by its own writer or by a waiter holding an exclusively created `.lock.break` file (beside the lock file) after re-checking staleness (a `.lock.break` file older than 60 seconds is removed as left by a dead waiter); the holder must finish within the stale limit.
 A waiter fails with `lock_timeout` (30 seconds by default), changing nothing; once held, a dead writer's temporary files beside the target are removed.
 `write_text_atomic(path, text, mode=None)` writes a temporary file beside the target (with `mode`, else the target's permissions), syncs it, renames it over the target, then syncs the directory.
+`yaml_lite.dump_checked` also keeps the last good copy of each file it writes (the newest known to parse) at `$XDG_STATE_HOME/agent-tool-good/<12 hex of the SHA-256 of the resolved path>-<file name>`, never beside the file.
 Readers take no lock.
 Lock states: `free`, `held`, `stale` (sidecar mode only), `breaking`; transitions `acquire`, `release`, `age_exceeds_limit`, `waiter_claims_breaker`, `sidecar_removed`, `breaker_acquires`.
 
@@ -451,7 +454,7 @@ Everything else the machine needs (counts, times, hashes) sits beside the field 
 Each machine is published in its spec as `Machine: <module>.<TABLE>`, states as `` - `state`: meaning. `` (a final one ends `Final.`), transitions as `` - `a` to `b` on `event`: effect. `` (`or` joins states, `*` is every state), and waiting states end `Waits:` limit.
 The gate parses these items and compares them with the code.
 
-The state is stored by its owner; no tool computes it by reading a log, and the event log is an audit copy written after the state is stored.
+The state is stored by its owner; no tool computes it by reading a log.
 A requested state outside the allowed set fails `transition_refused` (`subject`, `current`, `requested`, `allowed` sorted), exit 10 when a later call can clear it and otherwise 1, writing nothing.
 A stored value outside `states` fails `state_unknown_value` (`subject`, `value`, `allowed`) and the file is unchanged, after the repair steps (case, alias, near-miss; OQ-05); herdr's own status string is the one outside value read as `unknown`.
 

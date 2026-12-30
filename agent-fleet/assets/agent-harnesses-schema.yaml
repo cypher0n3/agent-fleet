@@ -1,0 +1,202 @@
+# Generated from contracts.agent_harnesses:HarnessesFile by `just gen-schemas`; edit the model, not this file.
+$schema: https://json-schema.org/draft/2020-12/schema
+$defs:
+  CurrentFile:
+    additionalProperties: false
+    properties:
+      file:
+        minLength: 1
+        type: string
+      model:
+        minLength: 1
+        type: string
+      effort:
+        minLength: 1
+        type: string
+    required:
+    - file
+    - model
+    - effort
+    title: CurrentFile
+    type: object
+  CurrentScreen:
+    additionalProperties: false
+    properties:
+      screen:
+        minLength: 1
+        type: string
+    required:
+    - screen
+    title: CurrentScreen
+    type: object
+  Harness:
+    additionalProperties: false
+    description: One harness definition. `current.effort` carries the one thinking or effort level.
+    properties:
+      command:
+        minLength: 1
+        type: string
+      launch:
+        $ref: '#/$defs/Launch'
+      start_args:
+        items:
+          minLength: 1
+          type: string
+        type: array
+      session_args:
+        items:
+          minLength: 1
+          type: string
+        type: array
+      setting_args:
+        $ref: '#/$defs/SettingArgs'
+      ready:
+        minLength: 1
+        type: string
+      title:
+        minLength: 1
+        type: string
+      naming:
+        minLength: 1
+        type: string
+      quit:
+        minLength: 1
+        type: string
+      quit_line:
+        description: A regex over the exit output with the group `id`.
+        minLength: 1
+        type: string
+      herdr_session_ids:
+        description: False distrusts herdr's session ids; absent trusts them.
+        type: boolean
+      exit_prompt:
+        minLength: 1
+        type: string
+      blocked_pattern:
+        minLength: 1
+        type: string
+      current:
+        oneOf:
+        - $ref: '#/$defs/CurrentFile'
+        - $ref: '#/$defs/CurrentScreen'
+      trust:
+        $ref: '#/$defs/Trust'
+      stall_ignore:
+        items:
+          minLength: 1
+          type: string
+        type: array
+      compacting:
+        minLength: 1
+        type: string
+      session_scope:
+        enum:
+        - start_folder
+        - global
+        type: string
+      session_files:
+        $ref: '#/$defs/SessionFiles'
+    title: Harness
+    type: object
+  Launch:
+    additionalProperties: false
+    properties:
+      command:
+        items:
+          minLength: 1
+          type: string
+        type: array
+      env:
+        additionalProperties:
+          minLength: 1
+          type: string
+        type: object
+      final_args:
+        items:
+          minLength: 1
+          type: string
+        type: array
+    required:
+    - command
+    title: Launch
+    type: object
+  SessionFiles:
+    additionalProperties: false
+    properties:
+      transcripts:
+        minLength: 1
+        type: string
+      running:
+        minLength: 1
+        type: string
+      memory:
+        minLength: 1
+        type: string
+    required:
+    - transcripts
+    - running
+    title: SessionFiles
+    type: object
+  SettingArgs:
+    additionalProperties: false
+    properties:
+      model:
+        items:
+          minLength: 1
+          type: string
+        type: array
+      effort:
+        items:
+          minLength: 1
+          type: string
+        type: array
+      backend:
+        items:
+          minLength: 1
+          type: string
+        type: array
+    title: SettingArgs
+    type: object
+  Trust:
+    additionalProperties: false
+    properties:
+      step:
+        enum:
+        - none
+        - prompt_per_folder
+        - trusted_workspaces
+        type: string
+      record:
+        minLength: 1
+        type: string
+      form:
+        enum:
+        - claude_json
+        - codex_toml
+        - grok_toml
+        - cursor_marker
+        - trusted_list
+        type: string
+    required:
+    - step
+    title: Trust
+    type: object
+additionalProperties: false
+description: The whole file.
+properties:
+  schema:
+    const: 1
+    type: integer
+  kind:
+    const: agent-fleet-harnesses
+    type: string
+  harnesses:
+    additionalProperties:
+      $ref: '#/$defs/Harness'
+    type: object
+required:
+- schema
+- kind
+- harnesses
+title: HarnessesFile
+type: object

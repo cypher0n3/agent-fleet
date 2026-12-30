@@ -17,28 +17,6 @@ pools:
       target: 90
       short: 2
     failures: 0
-    book:
-      - kind: stop
-        day: '2026-12-29'
-        created_at: '2026-12-29T08:55:00-05:00'
-        window:
-          start: '2026-12-27T00:00:00-05:00'
-          resets_at: '2027-01-03T00:00:00-05:00'
-        scope: demo
-        line: 45
-        values:
-          used: 46.2
-          day_target: 45
-          pool: claude
-        text: Pool claude passed its day target.
-        worker_text: Stop and finish your task.
-        recipients:
-          - recipient: lead@demo
-            role: lead
-            outcome: delivered
-            exit_code: 0
-        steps_done: [logged, inbox]
-        state: delivered
     markers:
       - kind: stop
         day: '2026-12-29'
@@ -46,3 +24,9 @@ pools:
           start: '2026-12-27T00:00:00-05:00'
           resets_at: '2027-01-03T00:00:00-05:00'
         line: 45
+      - kind: reset_used
+        day: '2026-12-29'
+        window:
+          start: '2026-12-27T00:00:00-05:00'
+          resets_at: '2027-01-03T00:00:00-05:00'
+        at: '2026-12-29T07:00:00-05:00'

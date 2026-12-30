@@ -54,9 +54,6 @@ properties:
   from:
     minLength: 1
     type: string
-  from_pane:
-    minLength: 1
-    type: string
   text:
     minLength: 1
     type: string
@@ -78,11 +75,6 @@ properties:
     pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
     type: string
     x-format: instant
-  sent_at:
-    description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
-    pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
-    type: string
-    x-format: instant
   attempts:
     minimum: 0
     type: integer
@@ -97,20 +89,11 @@ properties:
     - interrupted_during_send
     - send_failed
     type: string
-  refusal_reason:
-    minLength: 1
-    type: string
   reported_at:
     description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
     pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
     type: string
     x-format: instant
-  tier:
-    minimum: 1
-    type: integer
-  harness:
-    minLength: 1
-    type: string
   disable_working:
     type: boolean
   raw_fallback:
@@ -133,7 +116,6 @@ required:
 - created_at
 - expires_at
 - attempts
-- tier
 - disable_working
 - raw_fallback
 title: SavedMessage

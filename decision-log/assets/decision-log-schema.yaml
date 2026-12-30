@@ -14,8 +14,9 @@ $defs:
         minLength: 1
         type: string
       ruling:
-        minimum: 1
-        type: integer
+        description: Lowercase hex in digit pairs, from 01, widening a pair at a time (ff, then 0100).
+        pattern: ^([0-9a-f]{2})+$
+        type: string
       record:
         minLength: 1
         type: string
@@ -41,15 +42,23 @@ $defs:
     type: object
   BlockRef:
     additionalProperties: false
-    description: A typed reference whose type is from `card_ref_types`.
+    description: 'A typed reference whose type is from `card_ref_types`.
+
+
+      `task`, `card`, `issue`, and `pull_request` name an item. `fleet` (id: the fleet name) blocks all of that fleet''s
+
+      work; `system` (id: the component, such as `budget:<pool>`, `monitor`, `herdr`, or `send:<captain>`) blocks that
+
+      component of the system.'
     properties:
       type:
         enum:
+        - task
         - card
         - issue
         - pull_request
-        - task
-        - url
+        - fleet
+        - system
         type: string
       id:
         minLength: 1
@@ -68,30 +77,22 @@ $defs:
   Card:
     additionalProperties: false
     properties:
-      letter:
-        pattern: ^[A-Z]+$
+      id:
+        description: Lowercase hex in digit pairs, from 01, widening a pair at a time (ff, then 0100).
+        pattern: ^([0-9a-f]{2})+$
         type: string
       type:
         enum:
         - decision
         - question
-        - note
         - ruling
         type: string
       key:
         minLength: 1
         type: string
-      session:
-        minLength: 1
-        type: string
-      ask:
-        pattern: ^Q[0-9]+[a-z]?$
-        type: string
-      parent:
-        pattern: ^[A-Z]+$
-        type: string
       follows:
-        pattern: ^[A-Z]+$
+        description: Lowercase hex in digit pairs, from 01, widening a pair at a time (ff, then 0100).
+        pattern: ^([0-9a-f]{2})+$
         type: string
       question:
         minLength: 1
@@ -110,8 +111,9 @@ $defs:
           type: string
         type: array
       ruling:
-        minimum: 1
-        type: integer
+        description: Lowercase hex in digit pairs, from 01, widening a pair at a time (ff, then 0100).
+        pattern: ^([0-9a-f]{2})+$
+        type: string
       context:
         minLength: 1
         type: string
@@ -119,19 +121,13 @@ $defs:
         minLength: 1
         type: string
       options:
-        items:
-          $ref: '#/$defs/Option'
-        type: array
-      option_history:
-        items:
-          $ref: '#/$defs/OptionChange'
-        type: array
+        additionalProperties:
+          minLength: 1
+          type: string
+        description: Option letter (one uppercase letter) to option text.
+        type: object
       recommendation:
         $ref: '#/$defs/Recommendation'
-      blocking:
-        type: boolean
-      note:
-        $ref: '#/$defs/NoteInfo'
       status:
         enum:
         - open
@@ -158,14 +154,10 @@ $defs:
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
         x-format: instant
-      followed_up_at:
-        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
-        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
-        type: string
-        x-format: instant
       supersedes:
         items:
-          pattern: ^[A-Z]+$
+          description: Lowercase hex in digit pairs, from 01, widening a pair at a time (ff, then 0100).
+          pattern: ^([0-9a-f]{2})+$
           type: string
         type: array
       requester:
@@ -175,29 +167,15 @@ $defs:
         items:
           $ref: '#/$defs/BlockRef'
         type: array
-      created:
-        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
-        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
-        type: string
-        x-format: instant
-      historical:
-        const: true
-        type: boolean
-      recorded_at:
-        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
-        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
-        type: string
-        x-format: instant
       answer:
         $ref: '#/$defs/Answer'
       closed:
         $ref: '#/$defs/Closed'
     required:
-    - letter
+    - id
     - type
     - status
     - history
-    - created
     title: Card
     type: object
   Closed:
@@ -206,11 +184,9 @@ $defs:
       note:
         minLength: 1
         type: string
-      superseded_by:
-        pattern: ^[A-Z]+$
-        type: string
-      duplicate_of:
-        pattern: ^[A-Z]+$
+      replaced_by:
+        description: Lowercase hex in digit pairs, from 01, widening a pair at a time (ff, then 0100).
+        pattern: ^([0-9a-f]{2})+$
         type: string
       at:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
@@ -242,6 +218,7 @@ $defs:
     type: object
   EvidenceWhere:
     additionalProperties: false
+    description: Where a quote of the user's words was said.
     properties:
       type:
         enum:
@@ -290,7 +267,7 @@ $defs:
     type: object
   Identity:
     additionalProperties: false
-    description: Who is assigned or acting.
+    description: Who is assigned or acting; `harness` names the coding-agent program (a name herdr accepts for `--kind`).
     properties:
       name:
         minLength: 1
@@ -352,69 +329,23 @@ $defs:
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
         x-format: instant
+      last_card:
+        description: The highest card id assigned; 00 before any.
+        pattern: ^([0-9a-f]{2})+$
+        type: string
+        x-id-counter: true
       last_ruling:
-        minimum: 0
-        type: integer
+        description: The highest ruling number assigned; 00 before any.
+        pattern: ^([0-9a-f]{2})+$
+        type: string
         x-id-counter: true
     required:
     - id
     - created
     - updated
+    - last_card
     - last_ruling
     title: Meta
-    type: object
-  NoteInfo:
-    additionalProperties: false
-    description: The record of a `note` card.
-    properties:
-      level:
-        enum:
-        - urgent
-        - fyi
-        type: string
-      link:
-        minLength: 1
-        type: string
-      captain:
-        minLength: 1
-        type: string
-    title: NoteInfo
-    type: object
-  Option:
-    additionalProperties: false
-    properties:
-      id:
-        pattern: ^[A-Z]$
-        type: string
-      text:
-        minLength: 1
-        type: string
-    required:
-    - id
-    - text
-    title: Option
-    type: object
-  OptionChange:
-    additionalProperties: false
-    description: The option list from before a change, with the exact text given for the new option.
-    properties:
-      at:
-        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
-        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
-        type: string
-        x-format: instant
-      options:
-        items:
-          $ref: '#/$defs/Option'
-        type: array
-      given:
-        minLength: 1
-        type: string
-    required:
-    - at
-    - options
-    - given
-    title: OptionChange
     type: object
   Recommendation:
     additionalProperties: false
@@ -433,9 +364,6 @@ $defs:
   RecordedBy:
     additionalProperties: false
     properties:
-      pane:
-        minLength: 1
-        type: string
       agent:
         minLength: 1
         type: string

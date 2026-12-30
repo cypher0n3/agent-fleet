@@ -24,8 +24,9 @@ Traces To: R-WL-002, R-WL-003
 - One YAML file per day, `<root>/YYYY-MM-<code>/YYYY-MM-DD.yaml`, dated in the root's time zone, with `<code>` the lowercase zone code.
   The tool creates folders and files, picks today's file, and never takes a file name; only `add-history` names a date.
 - The tool keeps no cache: every command reads its files fresh and prints the resolved file or files it used.
-- The root is `WORK_LOG_ROOT`, else `work_log.root` in the fleet configuration (absolute or starting `~/`, else `invalid_work_root`, exit 1, naming the key and the configuration file), else `{root}/_data/worklog/` inside a fleet work root, else `work-log/` under `$XDG_DATA_HOME` (`~/.local/share` when unset).
+- The root is `WORK_LOG_ROOT`, else `paths.work_log` in the fleet configuration (absolute or starting `~/`, else `invalid_work_root`, exit 1, naming the key and the configuration file), else `{root}/_data/worklog/` inside a fleet work root, else `work-log/` under `$XDG_DATA_HOME` (`~/.local/share` when unset).
   A root set by variable or key is a root override.
+  The tool's lock files live in the state folder ([Locked Writes](agent-fleet-lib.md#locked-writes)), never in the log.
   A non-empty `WORK_LOG_FLEET` is strict mode: with no work root and no override a command refuses `no_work_root` (exit 1).
 - Day file: kind `agent-fleet-work-log-day`, `meta` (`created`, `updated`, `last_entry`, an id counter from 0) and `entries`, oldest first.
   The file stores neither its date (its name) nor its zone (its folder suffix, Q-WLTZ).
@@ -34,10 +35,11 @@ Traces To: R-WL-002, R-WL-003
 
 ## Time Zone
 
-Traces To: R-WL-004
+Traces To: R-WL-004, R-WL-011
 
 - The root has one IANA zone, never an offset, in `<root>/work-log.yaml` (kind `agent-fleet-work-log-root`: `meta.created`, `meta.updated`, `timezone`), created with the first log from `TZ` or `/etc/localtime`; with no IANA name found `add` refuses `timezone_unknown`, whose remedy names the `timezone` command, and writes nothing.
   "Today" is the current date in that zone.
+  The zone is the user's home zone: it never follows the host, so a user who travels keeps home-zone days.
 - `timezone` prints the root file path, `timezone` (absent before the first entry), and `host_timezone`.
   `timezone NAME --force` is the only change to the zone: it checks the name (a root file whose stored zone is not a known IANA name can be set this way), keeps `meta.created`, sets `meta.updated`, and prints `old_timezone` and `timezone`.
   A name matching a table entry ignoring case is read as that entry with a note; the same zone changes nothing and needs no `--force`; with no root file and no day file, `timezone NAME` creates the root without `--force`.
@@ -68,7 +70,7 @@ Any agent may append, with `by` recording who.
 
 ## Commands
 
-Traces To: R-WL-007, R-WL-008, R-WL-010
+Traces To: R-WL-007, R-WL-008, R-WL-010, R-WL-011
 
 All commands take `--config`; there is no `init`.
 
@@ -83,7 +85,7 @@ All commands take `--config`; there is no `init`.
   Each summary holds the citation, `type`, `title`, `agent`, `task`, `created`, `changed_at` (the last append's `at`, else `created`), appends as a count, `timezone`, and `historical` and `recorded_at` when historical.
   Filters `--agent`, `--task`, `--repo`, `--type`, `--append-type`, `--search` (the shared matcher), `--limit N` (newest).
 - `show ID [--date]` prints the whole entry with its appends (`--date` places a bare number), and `export [--format markdown] [--date | --from --to] [filters]` (Markdown lists, one heading per entry, each sentence on its own line, a `Historical: recorded <recorded_at>` line when historical).
-- `delete ID [ID ...] --force` removes entries; `delete --log [--date] --force` removes one day's file (today's, under its lock, without `--date`) but keeps its lock file and month folder; it leaves `last_entry` unchanged; an unknown ID is an error and deletes nothing.
+- `delete ID [ID ...] --force` removes entries; `delete --log [--date] --force` removes one day's file (today's, under its lock, without `--date`) but keeps its month folder; it leaves `last_entry` unchanged; an unknown ID is an error and deletes nothing.
 - `redact --match PATTERN [--force]` (Q-REDACT) finds the entries, appends included, whose text matches the shared matcher's PATTERN.
   Without `--force` it is a dry run: it writes nothing, lists what would change, says it is a dry run, and advises using `--force` only with the operator's explicit direction.
   With `--force` each matching text becomes `[redacted]`; the entry, its citation, and its times stay, and this is the one in-place edit the append-only log allows.
@@ -92,6 +94,10 @@ All commands take `--config`; there is no `init`.
   Free-text switches: the title, `--body`, `--text`.
   `--to` defaults to today in the root zone when `--from` is given; `agent` and `by` are the derived caller.
 - Output is one YAML document: one day prints `file` and `log` (the date), several days print `files`; `export` prints Markdown.
+- Every `list`, `show`, and `export` result states the log zone: the document holds `log_timezone` (the root's IANA zone) and `host_timezone` (the reader's), and an export opens with a line naming the log zone.
+  Each time in a `list` or `show` result is the stored time; when the host zone's offset at that instant differs from the stored time's offset, the result also holds the time converted to the host zone beside it, as `<field>_host` (for example `created_host`).
+  When the offsets are equal no converted time is printed.
+- A write (`add`, `add-history`, `append`) from a host whose zone differs from the log zone adds a `zone_differs` note saying that days follow the log zone and naming both zones.
 
 ## Skill Instructions
 

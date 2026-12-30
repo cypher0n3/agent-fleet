@@ -2,52 +2,46 @@
 docs/specs/fleet-budget.md, Pools in Policy).
 
 Rules that tie fields together are checked by the tool, not here:
-- A fleet policy requires `tick_seconds`, `captains`, `work`, `gates`, `stall`, `prompting`, `evergreen`, `log`,
-  and `hang_watch`; a budget-only policy (a `quartermaster` section, no `captains`, no `admiral`) takes each from
-  its default, so the schema leaves them optional. A default applies only when the key is absent.
-- argv is a list of non-empty strings with the executable first; `operator_inbox` is the absolute path of a
-  directory. A policy names an agent by its name only; the tools resolve every agent inbox from the layout.
-- `workspace_id` is used only when `workspace_label` is absent.
-- On the admiral, `work_area`, `workspace_id`, and `worker_workspace_id` are set together for an acting captain.
-- A duty holds exactly one of `every_minutes` or `at` (a non-empty list); duty names are unique.
-- `prompt` holds the fixed keys below and the dynamic keys `duty:<name>`, with `<name>` a configured
-  `schedule.duties[].name`; the schema subset has no pattern-keyed maps, so `prompt` accepts any extra string
-  key and the tool refuses a `duty:` key for an unconfigured duty and any other unknown key.
+- A fleet policy requires `wake_delay_minutes`, `captains`, `gates`, `stall`, `prompting`, `evergreen`, and
+  `hang_watch`; a budget-only policy (a non-empty `quartermasters` list, no `captains`, no `admiral`) takes each from its
+  default, so the schema leaves them optional. A default applies only when the key is absent.
+- argv is a list of non-empty strings with the executable first. A policy names an agent by its name only; the
+  tools resolve every agent inbox from the layout.
+- A workspace is matched by its id or its label; when both are set and name different workspaces the tool warns
+  each tick naming both (Captain Lookup and Seat Names, fleet-monitor.md).
+- An acting admiral is listed in `captains` like any captain; the `admiral` record holds only `name` and
+  `urgent_push`. `urgent_push` on a role wins over the top-level `urgent_push`.
+- A duty holds `name`, `at` (a non-empty list), `result_file`, and `max_age_minutes`; duty names are unique.
+- `quartermasters` is an ordered list of agent names that may include a captain's own name; an empty list means
+  the admiral, and an empty list with no admiral means the captain. The `quartermaster` record holds only the
+  role's own `urgent_push`.
 - `spills_to` goes with a non-empty `models`, and `models` is refused without it; `members` entries each hold at
-  least one key; pool names are unique; `fleet_override` may only lower the allowance and is refused on a pool
-  with no allowance; `allowance` requires a non-empty `cheap_models`.
-- `budget.grants` is refused; features `budget_watch`, `budget_check_in` default on only when the policy
-  declares pools, and a budget-only policy that turns on `hygiene` or `seat_watch` is refused.
-- Operator-only budget keys are refused from inside a herdr pane; `liveness.watchdog_seconds` is marked
-  `x-restart-only`.
-- `title_max` and `body_max` are characters; `meter.timeout_seconds` defaults per the members' harness definitions, else 10.
+  least one key; pool names are unique; `allowance` requires a non-empty `cheap_models`, and `cheap_models` is a
+  subset of `allowed_models` when both are set.
+- `budget.grants` is refused. Budget watching and the pace check-in run when the policy declares pools; hygiene
+  and seat watch always run in a fleet policy; a budget-only policy runs no hygiene and no seat watch.
+- Operator-only budget keys are refused from inside a herdr pane.
+- `prepend` and `append` wrap the wake body: the global text is outermost and the recipient text sits next to the
+  body.
 """
 
 from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import ConfigDict, Field
+from pydantic import Field
 
 from .common import AbsolutePath, Clock, Date, Record, RefName, Text
 
 Argv = list[Text]
+Channel = Literal["urgent_notes", "fyi_notes", "monitor_desktop", "push"]
 
 
-class QuietWindow(Record):
+class Window(Record):
     """From `start` up to but not including `end`; passes midnight when `start` is later than `end`."""
 
     start: Clock
     end: Clock
-
-
-class Hygiene(Record):
-    branch_cap: int | None = Field(None, ge=1)
-    worktree_cap: int | None = Field(None, ge=1)
-
-
-class EventLog(Record):
-    max_entries: int | None = Field(None, ge=100)
 
 
 class Captain(Record):
@@ -56,28 +50,17 @@ class Captain(Record):
     workspace_id: Text | None = None
     workspace_label: Text | None = None
     worker_workspace_id: Text | None = None
-    quartermaster: RefName | None = None
+    worker_workspace_label: Text | None = None
     admiral: RefName | None = None
 
 
 class Admiral(Record):
     name: RefName
-    operator_inbox: AbsolutePath
     urgent_push: Argv | None = None
-    work_area: AbsolutePath | None = None
-    workspace_id: Text | None = None
-    worker_workspace_id: Text | None = None
-    workspace_label: Text | None = None
-    hygiene: Hygiene | None = None
-    event_log: EventLog | None = None
 
 
 class Quartermaster(Record):
-    name: RefName
-    operator_inbox: AbsolutePath
     urgent_push: Argv | None = None
-    hygiene: Hygiene | None = None
-    event_log: EventLog | None = None
 
 
 class Send(Record):
@@ -86,12 +69,6 @@ class Send(Record):
 
 class Subagents(Record):
     waiting_seconds: int | None = Field(None, ge=0)
-
-
-class Work(Record):
-    todos: Text | None = None
-    statuses: list[Text] | None = None
-    assignee_types: list[Text] | None = None
 
 
 class Gates(Record):
@@ -105,24 +82,16 @@ class Stall(Record):
 
 
 class HangWatch(Record):
-    file: Text | None = None
-    min_minutes_between_wakes: int | None = Field(None, ge=1)
     miss_ticks: int | None = Field(None, ge=1)
 
 
 class Prompting(Record):
     cooldown_seconds: int | None = Field(None, ge=0)
-    max_prompts_per_hour: int | None = Field(None, ge=1)
-    duty_seconds: int | None = Field(None, ge=60)
-    check_in_delay_bound_seconds: int | None = Field(None, ge=60)
     stuck_input_ticks: int | None = Field(None, ge=1)
-    wake_file_ttl_seconds: int | None = Field(None, ge=1)
-    wake_file_retention_days: int | None = Field(None, ge=1)
 
 
 class NoIdle(Record):
     outcome_window_minutes: int | None = Field(None, ge=1)
-    missing_captain_refire_hours: int | None = Field(None, ge=1)
 
 
 class Evergreen(Record):
@@ -131,29 +100,17 @@ class Evergreen(Record):
 
 class Duty(Record):
     name: RefName
+    at: list[Clock]
     result_file: Text
     max_age_minutes: int = Field(ge=1)
-    every_minutes: int | None = Field(None, ge=1)
-    at: list[Clock] | None = None
 
 
 class Schedule(Record):
     duties: list[Duty] | None = None
-    quiet_hours: QuietWindow | None = None
 
 
 class Backups(Record):
     keep: int | None = Field(None, ge=1)
-
-
-class Log(Record):
-    max_entries: int | None = Field(None, ge=100)
-
-
-class Backends(Record):
-    registry: Text | None = None
-    holders: list[Text] | None = None
-    timeout_seconds: int | None = Field(None, ge=1)
 
 
 class BackendCheck(Record):
@@ -163,9 +120,6 @@ class BackendCheck(Record):
 
 class Meter(Record):
     command: Argv
-    step: float | None = Field(None, ge=0)
-    timeout_seconds: int | None = Field(None, ge=1)
-    max_age_seconds: int | None = Field(None, ge=1)
 
 
 class Member(Record):
@@ -185,105 +139,64 @@ class CheapModel(Record):
 
 class Allowance(Record):
     reserve_percent: int | None = Field(None, ge=0, le=100)
-    reset_eve_hours: int | None = Field(None, ge=0)
+    reserve_release_hours: int | None = Field(None, ge=0)
     cheap_models: list[CheapModel] | None = None
-    burn_check_minutes: int | None = Field(None, ge=1)
+    allowed_models: list[AllowedModel] | None = None
 
 
 class Pool(Record):
     name: RefName
     unit: Literal["percent", "amount"] | None = None
     money: bool | None = None
-    window_hours: float | None = Field(None, ge=1)
     meter: Meter | None = None
     members: list[Member] | None = None
-    coordinators: list[Text] | None = None
-    coordination_only: bool | None = None
     shared: bool | None = None
     spills_to: Text | None = None
     models: list[Text] | None = None
-    allowed_models: list[AllowedModel] | None = None
     stop_scope: Literal["workers", "all"] | None = None
-    stop_mode: Literal["finish", "hard"] | None = None
-    amount_alert_percents: list[float] | None = None
     allowance: Allowance | None = None
-    fleet_override: Allowance | None = None
 
 
 class Budget(Record):
-    breach_margin_points: float | None = Field(None, ge=0)
+    watch_minutes: int | None = Field(None, ge=1)
+    check_in_minutes: int | None = Field(None, ge=1)
     jump_points: float | None = Field(None, ge=0)
-    restop_points: float | None = Field(None, ge=0)
-    reset_near_points: float | None = Field(None, ge=0)
-    reset_expiry_days: float | None = Field(None, ge=0)
-    meter_down_reads: int | None = Field(None, ge=1)
     amount_alert_percents: list[float] | None = None
     over_pace_percent: int | None = Field(None, ge=0)
     behind_pace_percent: int | None = Field(None, ge=0)
-    small_adjustment_max_percent: int | None = Field(None, ge=0)
-    quiet_hours: QuietWindow | None = None
-    quiet_days: list[Date] | None = None
     pools: list[Pool] | None = None
 
 
-class Feature(Record):
-    enabled: bool | None = None
-    every_minutes: int | None = Field(None, ge=1)
+class Fire(Record):
+    """The channels allowed in each window for urgent and FYI alerts only; a channel left out of a window's list is
+    blocked in it. The default for `quiet_hours` lists none, so urgent and FYI notes are held there."""
 
-
-class SeatWatchFeature(Record):
-    enabled: bool | None = None
-
-
-class Features(Record):
-    budget_watch: Feature | None = None
-    budget_check_in: Feature | None = None
-    hygiene: Feature | None = None
-    seat_watch: SeatWatchFeature | None = None
-
-
-class Liveness(Record):
-    watchdog_seconds: int | None = Field(None, ge=60, json_schema_extra={"x-restart-only": True})
-
-
-class UrgentNotes(Record):
-    per_sender_seconds: int | None = Field(None, ge=0)
-    quiet_hours: Literal["send", "hold"] | None = None
-
-
-class FyiNotes(Record):
-    per_fleet_seconds: int | None = Field(None, ge=0)
-    quiet_hours: Literal["hold", "send", "drop"] | None = None
-
-
-class Notes(Record):
-    title_max: int | None = Field(None, ge=1, le=200)
-    body_max: int | None = Field(None, ge=1, le=400)
-    urgent: UrgentNotes | None = None
-    fyi: FyiNotes | None = None
+    work_hours: list[Channel] | None = None
+    other: list[Channel] | None = None
+    quiet_hours: list[Channel] | None = None
 
 
 class Notify(Record):
-    desktop: Literal["auto", "on", "off"] | None = None
-    urgency: Literal["low", "normal", "critical"] | None = None
-    hung_excerpt: bool | None = None
-    quiet_hours: QuietWindow | None = None
-    notes: Notes | None = None
+    """`fire` governs urgent and FYI alerts. `emergency` lists the channels an emergency fires on in every window,
+    bypassing `fire`; absent means both, and an empty list turns emergency notifications off."""
+
+    fire: Fire | None = None
+    emergency: list[Literal["monitor_desktop", "push"]] | None = Field(None, json_schema_extra={"uniqueItems": True})
 
 
-class Prompt(Record):
-    """Text overrides; an absent or empty value means the built-in text."""
+class PromptText(Record):
+    """Text added before and after a wake body; an absent or empty value adds nothing."""
 
-    model_config = ConfigDict(extra="allow")
-    __pydantic_extra__: dict[str, str]
+    prepend: str | None = None
+    append: str | None = None
 
-    header: str | None = None
-    verify_pointer: str | None = None
-    evidence_pointer: str | None = None
-    backend_pointer: str | None = None
-    review_pointer: str | None = None
-    duties_pointer: str | None = None
-    no_idle_violation: str | None = None
+
+class Prompt(PromptText):
+    """The global pair wraps every wake; each recipient pair sits next to the wake body."""
+
+    captain: PromptText | None = None
+    quartermaster: PromptText | None = None
+    admiral: PromptText | None = None
 
 
 class PolicyFile(Record):
@@ -291,13 +204,18 @@ class PolicyFile(Record):
 
     schema_: Literal[1] = Field(alias="schema")
     kind: Literal["agent-fleet-policy"]
-    tick_seconds: int | None = Field(None, ge=10)
+    wake_delay_minutes: int | None = Field(None, ge=1)
+    regular_duties_minutes: int | None = Field(None, ge=1)
+    quiet_hours: Window | None = None
+    work_hours: Window | None = None
+    quiet_days: list[Date] | None = None
+    urgent_push: Argv | None = None
     send: Send | None = None
     subagents: Subagents | None = None
     captains: list[Captain] | None = None
     admiral: Admiral | None = None
     quartermaster: Quartermaster | None = None
-    work: Work | None = None
+    quartermasters: list[RefName] | None = None
     gates: Gates | None = None
     stall: Stall | None = None
     hang_watch: HangWatch | None = None
@@ -306,11 +224,8 @@ class PolicyFile(Record):
     evergreen: Evergreen | None = None
     schedule: Schedule | None = None
     backups: Backups | None = None
-    log: Log | None = None
-    backends: Backends | None = None
+    hygiene_cap: int | None = Field(None, ge=1)
     backend_check: BackendCheck | None = None
     budget: Budget | None = None
-    features: Features | None = None
-    liveness: Liveness | None = None
     notify: Notify | None = None
     prompt: Prompt | None = None

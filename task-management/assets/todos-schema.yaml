@@ -3,7 +3,9 @@ $schema: https://json-schema.org/draft/2020-12/schema
 $defs:
   Assignee:
     additionalProperties: false
-    description: An identity record; `requires_human_review` is valid for an agent assignee only (checked by the tool).
+    description: 'An identity record. A task goes to a human, an agent, or a lane (`type` `lane`, `name` the lane, no `harness`).
+
+      `requires_human_review` is valid for an agent assignee only (checked by the tool).'
     properties:
       name:
         minLength: 1
@@ -41,20 +43,45 @@ $defs:
         type: object
     title: BoardConfig
     type: object
-  Claim:
+  DirectedBy:
     additionalProperties: false
+    description: The source of the user's words that directed the task; an agent sets it only when it can quote the user.
     properties:
-      by:
-        $ref: '#/$defs/Identity'
-      at:
+      text:
+        minLength: 1
+        type: string
+      where:
+        $ref: '#/$defs/EvidenceWhere'
+      when:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
         x-format: instant
     required:
-    - by
-    - at
-    title: Claim
+    - text
+    - where
+    - when
+    title: DirectedBy
+    type: object
+  EvidenceWhere:
+    additionalProperties: false
+    description: Where a quote of the user's words was said.
+    properties:
+      type:
+        enum:
+        - session
+        - pane
+        - channel
+        - file
+        - url
+        type: string
+      ref:
+        minLength: 1
+        type: string
+    required:
+    - type
+    - ref
+    title: EvidenceWhere
     type: object
   GateRequest:
     additionalProperties: false
@@ -134,14 +161,6 @@ $defs:
       reopen:
         const: true
         type: boolean
-      historical:
-        const: true
-        type: boolean
-      recorded_at:
-        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
-        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
-        type: string
-        x-format: instant
     required:
     - status
     - at
@@ -150,7 +169,7 @@ $defs:
     type: object
   Identity:
     additionalProperties: false
-    description: Who is assigned or acting.
+    description: Who is assigned or acting; `harness` names the coding-agent program (a name herdr accepts for `--kind`).
     properties:
       name:
         minLength: 1
@@ -186,9 +205,15 @@ $defs:
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
         x-format: instant
+      last_id:
+        description: The highest task id assigned, subtasks included; 00 before any.
+        pattern: ^([0-9a-f]{2})+$
+        type: string
+        x-id-counter: true
     required:
     - created
     - updated
+    - last_id
     title: Meta
     type: object
   Ref:
@@ -223,18 +248,10 @@ $defs:
       description:
         type: string
       priority:
-        enum:
-        - low
-        - medium
-        - high
-        - critical
-        type: string
+        maximum: 9
+        minimum: 0
+        type: integer
       depends_on:
-        items:
-          minLength: 1
-          type: string
-        type: array
-      files:
         items:
           minLength: 1
           type: string
@@ -265,19 +282,6 @@ $defs:
       due:
         pattern: ^\d{4}-\d{2}-\d{2}$
         type: string
-      created:
-        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
-        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
-        type: string
-        x-format: instant
-      historical:
-        const: true
-        type: boolean
-      recorded_at:
-        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
-        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
-        type: string
-        x-format: instant
       subtasks:
         items:
           $ref: '#/$defs/Task'
@@ -309,16 +313,13 @@ $defs:
       reason:
         minLength: 1
         type: string
-      superseded_by:
+      replaced_by:
         minLength: 1
         type: string
-      duplicate_of:
-        minLength: 1
-        type: string
-      claim:
-        $ref: '#/$defs/Claim'
       assignee:
         $ref: '#/$defs/Assignee'
+      directed_by:
+        $ref: '#/$defs/DirectedBy'
     required:
     - title
     - status

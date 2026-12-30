@@ -1,0 +1,33 @@
+# Generated from contracts.fleet_config:FleetsFile by `just gen-schemas`; edit the model, not this file.
+$schema: https://json-schema.org/draft/2020-12/schema
+$defs:
+  FleetEntry:
+    additionalProperties: false
+    description: Where one fleet's folder is.
+    properties:
+      folder:
+        minLength: 1
+        type: string
+    required:
+    - folder
+    title: FleetEntry
+    type: object
+additionalProperties: false
+description: 'The whole `fleets.yaml`: the one stable place every fleet''s files are found from.'
+properties:
+  schema:
+    const: 1
+    type: integer
+  kind:
+    const: agent-fleet-fleets
+    type: string
+  fleets:
+    additionalProperties:
+      $ref: '#/$defs/FleetEntry'
+    type: object
+required:
+- schema
+- kind
+- fleets
+title: FleetsFile
+type: object

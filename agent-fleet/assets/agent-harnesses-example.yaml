@@ -1,0 +1,28 @@
+schema: 1
+kind: agent-fleet-harnesses
+harnesses:
+  claude:
+    command: claude
+    launch:
+      command: [claude, --name, '{name}']
+      env:
+        TERM: xterm-256color
+    session_args: [--resume]
+    setting_args:
+      model: [--model]
+      effort: [--effort]
+    ready: '^>'
+    quit_line: 'claude --resume (?P<id>\S+)'
+    herdr_session_ids: true
+    blocked_pattern: 'Do you want to proceed\?'
+    current:
+      screen: '(?P<model>\S+) \((?P<effort>\w+)\)'
+    trust:
+      step: prompt_per_folder
+      record: ~/.claude.json
+      form: claude_json
+    stall_ignore: ['\d+s']
+    session_scope: start_folder
+    session_files:
+      transcripts: ~/.claude/projects
+      running: ~/.claude/sessions

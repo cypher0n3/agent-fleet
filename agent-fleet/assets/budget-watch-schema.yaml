@@ -1,84 +1,6 @@
 # Generated from contracts.budget_watch:BudgetWatchFile by `just gen-schemas`; edit the model, not this file.
 $schema: https://json-schema.org/draft/2020-12/schema
 $defs:
-  Alert:
-    additionalProperties: false
-    properties:
-      kind:
-        enum:
-        - stop
-        - breach
-        - floor
-        - jump
-        - amount
-        - amount_warn
-        - amount_stop
-        - spill
-        - early_reset
-        - window_drift
-        - meter_down
-        - meter_up
-        - meter_stale
-        - meter_unknown
-        - meter_recovered
-        - reset_usable
-        - reset_expiring
-        type: string
-      day:
-        pattern: ^\d{4}-\d{2}-\d{2}$
-        type: string
-      created_at:
-        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
-        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
-        type: string
-        x-format: instant
-      window:
-        $ref: '#/$defs/Window'
-      scope:
-        minLength: 1
-        type: string
-      line:
-        type: number
-      values:
-        additionalProperties:
-          oneOf:
-          - type: number
-          - type: string
-        type: object
-      text:
-        type: string
-      worker_text:
-        type: string
-      recipients:
-        items:
-          $ref: '#/$defs/Recipient'
-        type: array
-      steps_done:
-        items:
-          enum:
-          - logged
-          - inbox
-          type: string
-        type: array
-      state:
-        enum:
-        - pending
-        - partly_delivered
-        - delivered
-        - abandoned
-        type: string
-    required:
-    - kind
-    - day
-    - created_at
-    - window
-    - values
-    - text
-    - recipients
-    - steps_done
-    - state
-    title: Alert
-    type: object
   LastWindow:
     additionalProperties: false
     properties:
@@ -111,20 +33,20 @@ $defs:
         - stop
         - breach
         - floor
-        - jump
         - amount
         - amount_warn
         - amount_stop
         - spill
         - early_reset
-        - window_drift
-        - meter_down
-        - meter_up
+        - near_full
+        - full
+        - reset_available
+        - reset_overdue
+        - reset_expiring
         - meter_stale
         - meter_unknown
         - meter_recovered
-        - reset_usable
-        - reset_expiring
+        - reset_used
         type: string
       day:
         pattern: ^\d{4}-\d{2}-\d{2}$
@@ -133,6 +55,11 @@ $defs:
         $ref: '#/$defs/Window'
       line:
         type: number
+      at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
     required:
     - kind
     - day
@@ -151,42 +78,11 @@ $defs:
       failures:
         minimum: 0
         type: integer
-      book:
-        items:
-          $ref: '#/$defs/Alert'
-        type: array
       markers:
         items:
           $ref: '#/$defs/Marker'
         type: array
     title: PoolState
-    type: object
-  Recipient:
-    additionalProperties: false
-    properties:
-      recipient:
-        minLength: 1
-        type: string
-      role:
-        enum:
-        - worker
-        - lead
-        type: string
-      outcome:
-        enum:
-        - delivered
-        - queued
-        - blocked
-        - missing
-        - error
-        type: string
-      exit_code:
-        type: integer
-    required:
-    - recipient
-    - role
-    - outcome
-    title: Recipient
     type: object
   Sample:
     additionalProperties: false
@@ -204,6 +100,9 @@ $defs:
       target:
         type: number
       day_target:
+        type: number
+      carried:
+        minimum: 0
         type: number
     required:
     - used

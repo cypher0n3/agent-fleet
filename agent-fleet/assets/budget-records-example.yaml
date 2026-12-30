@@ -27,3 +27,15 @@ records:
       address: operator@demo
       role: operator
     set_at: '2026-12-29T09:30:00-05:00'
+  - id: pool-a-reset_plan-20261229T100000-0500
+    pool: pool-a
+    type: reset_plan
+    reset_at: '2027-01-01T12:00:00-05:00'
+    source:
+      text: Use the free reset at noon on New Year's Day.
+      date: '2026-12-29'
+    set_by:
+      address: admiral@demo
+      role: admiral
+      pane: p-1
+    set_at: '2026-12-29T10:00:00-05:00'

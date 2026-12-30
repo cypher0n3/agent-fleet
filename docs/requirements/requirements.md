@@ -78,26 +78,28 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 
 - R-DL-001: A decision log SHALL be one file of cards at a fixed default path, with a documented search order.
 - R-DL-002: Each card SHALL be recorded by the caller that the shared caller rule resolves, and the tool SHALL NOT take a switch for it.
-- R-DL-003: A card SHALL hold a letter, question, options, recommendation, status, and evidence.
-- R-DL-004: A silent default SHALL NOT be stored, and archive and follow-up SHALL be dated fields.
+- R-DL-003: A card SHALL hold an id (a lowercase hex counter in digit pairs, never reused, Q-HEX-FORM), question, options, recommendation, status, and evidence.
+- R-DL-004: A silent default SHALL NOT be stored, and archive SHALL be a dated field.
 - R-DL-006: A card status SHALL be a state machine with interim, deferred, and answered cards distinguished and a check that tells resolutions apart.
 - R-DL-007: A check SHALL flag overdue cards, and backdated cards SHALL be refused except as documented.
 - R-DL-008: The decision log SHALL provide commands to add, answer, check, list, close, and defer cards.
-- R-DL-010: The decision log SHALL record a standing operator ruling directly as a `ruling` card with its statement, optional scope, verbatim operator quote, and optional tags, numbered from the same ruling counter and changed only by supersession, and SHALL show answered-card rulings and direct rulings together.
+- R-DL-010: The decision log SHALL record a standing operator ruling directly as a `ruling` card with its statement, optional scope, verbatim operator quote, and optional tags, numbered from the same ruling counter (a lowercase hex counter in digit pairs, cited `<log-id>:r<number>`, Q-HEX-FORM) and changed only by supersession, and SHALL show answered-card rulings and direct rulings together.
 - R-DL-009: The decision log SHALL be the sole record of operator provenance, and no work product SHALL cite it.
+- R-DL-011: A card MAY name the card it came out of (`follows`), and a card with a non-empty `blocks` list of typed item or scope references SHALL be blocking.
 
 ## Work Log Requirements
 
 - R-WL-001: The work log SHALL record what agents did, append-only, readable by people and agents.
 - R-WL-002: The work log SHALL be one file per day under one root and SHALL be safe for shared use.
 - R-WL-003: Entries SHALL have stable identifiers, and forced deletes SHALL be refused unless forced.
-- R-WL-004: A root SHALL have one IANA time zone, stored in its root file, with historical backfill marked.
+- R-WL-004: A root SHALL have one IANA time zone, the user's home zone, stored in its root file and never following the host, with historical backfill marked.
 - R-WL-005: An entry SHALL hold a title, body, and appends, with fields not repeated in day files.
 - R-WL-006: An entry SHALL be addressable as `YYYY-MM-DD@CODE:N`.
 - R-WL-007: The work log SHALL provide commands to add, append, list, show, export, and set the time zone.
 - R-WL-008: Search SHALL use the shared matcher.
 - R-WL-009: The skill SHALL instruct agents on what to log and how to add history (Q-WL-3).
 - R-WL-010: A redact command SHALL be a dry run unless forced, and a forced redaction SHALL replace only the matching text and keep the entry and its time.
+- R-WL-011: Every work-log list, show, and export result SHALL state the log zone, a write from a host in another zone SHALL say that days follow the log zone, and a time SHALL be shown converted to the reader's zone only when that zone differs from the stored time's.
 
 ## Task Management Requirements
 
@@ -105,14 +107,14 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-TASK-002: Writers SHALL take turns with a lock timeout, readers SHALL NOT wait, and every change SHALL be confirmed.
 - R-TASK-003: `init` SHALL create an empty file and SHALL NOT overwrite one, and a missing file SHALL be named, and SHALL accept an optional `--title` for the file title.
 - R-TASK-004: A malformed structure SHALL be refused on load, the schema and dependencies SHALL be checked on load, every write SHALL be validated first, and comments and layout SHALL be kept.
-- R-TASK-005: Task ids SHALL be generated or custom, unique, and renamable to a free id with references updated.
+- R-TASK-005: Task ids SHALL be generated, or imported with `--id` from an existing id, unique, and renamable to a free id with references updated.
 - R-TASK-006: Subtasks SHALL have an existing parent, a move SHALL never create a loop, removal SHALL need recursion for subtasks and drop dependencies, and clean SHALL remove done tasks and report each.
 - R-TASK-007: Assignee, priority, due date, and text fields SHALL be edited, cleared, and matched to their kind by rule.
-- R-TASK-008: List fields (tags, repos, files) SHALL be edited without duplicates or empty lists, and no-change SHALL be reported.
+- R-TASK-008: List fields (tags, repos) SHALL be edited without duplicates or empty lists, and no-change SHALL be reported.
 - R-TASK-009: Status SHALL be a state machine with completion stamp rules and shortcuts.
 - R-TASK-010: A blocked reason SHALL set blocked and SHALL be removed on unblock.
 - R-TASK-011: Backdated tasks and status changes SHALL be accepted only as documented.
-- R-TASK-012: A task SHALL be claimed under lock, a claim SHALL exist only while the task is in progress, only the claimant or its captain SHALL release it (a claimant with no captain releases its own), and a captain SHALL release a dead peer's claim.
+- R-TASK-012: A task SHALL be claimed under lock, a claim SHALL be derived from the status history and SHALL exist only while the task is in progress, only the claimant or its captain SHALL release it (a claimant with no captain releases its own), and a captain SHALL release a dead peer's claim.
 - R-TASK-013: A task SHALL hold typed refs from a closed type list, repaired by rule, and ref input forms SHALL be accepted.
 - R-TASK-014: Trackers, board settings, user settings, and a config command SHALL be provided, with ref inheritance.
 - R-TASK-015: Listing SHALL show open tasks by default, with filters, order, ready filter, search, and refs rollup.
@@ -120,13 +122,17 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-TASK-017: `todos update` SHALL append or prepend text to a description with a blank line between the old and new text, SHALL set the description when none exists, and SHALL refuse the combination with `--description` (Q-DESC, Q-DESC-2).
 - R-TASK-018: `todos.py update` SHALL accept `--reason TEXT`, which sets `blocked_reason` when the target status is `blocked` and `reason` when it is `cancelled`, so a task is blocked or cancelled in one call, and SHALL refuse `--reason` for any other target status.
 - R-TASK-019: `todos.py list` SHALL accept `unassigned` as an assignee kind and list the tasks with no assignee.
+- R-TASK-020: A task's priority SHALL be an integer from 0 to 9, lower is higher, and 0 SHALL mean do this now (Q-DISPATCH-TOOL).
+- R-TASK-021: A task SHALL be assignable to a lane as well as to an agent, and any peer of the lane SHALL be able to claim it (Q-DISPATCH-STOPGAP).
+- R-TASK-022: Task ids SHALL be generated as lowercase hex counters in digit pairs, starting at `01`, widening a pair at a time, never reused, and drawn for tasks and subtasks from one counter per file; subtask ids SHALL be flat and stable, and `list` and `show` SHALL print each task's computed path (Q-HEX-FORM, Q-SUBTASK-IDS).
+- R-TASK-023: An agent SHALL set a task's `directed_by` (the source of the user's words: verbatim text, where, when) only when it can quote the user (Q-OWNER-DIRECTED).
 
 ## Agent Fleet Requirements
 
 - R-FLEET-001: The fleet SHALL coordinate through files and herdr read live, with no status mirror, one source of truth per concern, and per-agent homes.
 - R-FLEET-002: The skill SHALL cover the complete fleet lifecycle with the quality standards of the suite.
 - R-FLEET-003: Fleet messages SHALL follow one content-placement rule, inline when short and an inbox file with a pointer when long, and SHALL NOT truncate content.
-- R-FLEET-004: Work dispatch SHALL use goal-loop commands, command first, with `TASK:` for kinds without one, and every brief SHALL require report-back.
+- R-FLEET-004: Work dispatch SHALL send the task as a plain `TASK:` prompt, and every brief SHALL require report-back.
 - R-FLEET-005: A kickoff script SHALL be run at the start of every task and after compaction.
 - R-FLEET-006: A multi-repo fleet SHALL declare its checkouts, name repositories on every task, and land lands-together tasks under their gates.
 - R-FLEET-007: A fleet search SHALL cover decision logs, work logs, boards, and inboxes with ranked hits.
@@ -139,6 +145,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-MAIL-003: Messages SHALL say who and when, reading SHALL NOT destroy, and there SHALL be one sending path.
 - R-MAIL-004: A reply SHALL carry the id of the message it answers, set with the send switch `--in-reply-to ID`.
 - R-MAIL-005: A mail send SHALL also send the recipient a safe-send notice, skipped for an envoy recipient unless the sender passes `--notify-envoy` (Q-ENVOY-NOTIFY).
+- R-MAIL-006: No tool or daemon SHALL move, remove, or tidy an inbox file; only agents SHALL move items from an inbox to `read/`, by read, drain, or delete.
 - R-SETUP-001: A read-only setup check SHALL report every area and drive one setup session.
 - R-SETUP-002: The check SHALL cover the listed areas, scope seats to the fleet, and report an error summary.
 - R-SETUP-003: Setup SHALL ask for agent names and roles, one question at a time, record answers in the configuration, and compare policy captain names with the agents map.
@@ -147,9 +154,9 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 
 ## Configuration Requirements
 
-- R-CFG-001: Configuration SHALL live under one XDG folder with one file per area and one folder per fleet.
+- R-CFG-001: Configuration SHALL live under one XDG folder with one file per area, and each fleet SHALL have its own folder.
 - R-CFG-002: The configuration file SHALL have a schema that every tool validates first, with unknown keys refused.
-- R-CFG-003: Agent files and inboxes SHALL be laid out by templates with closed placeholders.
+- R-CFG-003: Agent homes SHALL be laid out at fixed paths and inboxes by a template with closed placeholders.
 - R-CFG-004: Names SHALL match case-insensitively, and case collisions SHALL be refused.
 - R-CFG-005: Agent identity SHALL follow the working directory and layout, with discovery by layout and no inference from names; a folder whose name starts with an underscore is never an agent folder, and such a name is never recorded as the agent in a decision-log answer.
 - R-CFG-006: One file SHALL be selected whole by a fixed precedence, with the work root and fleet name discovered by rule.
@@ -159,7 +166,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-CFG-010: The agents map SHALL record intended setup only, with a closed key set.
 - R-CFG-011: Detected agents SHALL be recorded as temporary agents and SHALL NOT be written to the map.
 - R-CFG-012: Launch and relaunch commands SHALL be generated from the entry and kind, never stored.
-- R-CFG-013: Each harness SHALL be defined as data, and an unverified harness SHALL refuse to start.
+- R-CFG-013: Each harness SHALL be defined as data only in the shipped harness definitions, a definition SHALL ship only once its live check passes, and a harness with no definition SHALL NOT start.
 - R-CFG-014: The agent tool SHALL provide launch, relaunch, stop, temp, check, and entry commands, run only by permitted callers.
 - R-CFG-015: Relaunch SHALL continue the session by default, with a clean relaunch starting a fresh session and a quit line read behind a shell prompt prefix.
 - R-CFG-016: The agent check SHALL compare the map with live agents and SHALL report unmapped folders.
@@ -168,20 +175,25 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-CFG-019: An agent SHALL be renamed by one command that plans and checks everything first.
 - R-CFG-020: A user SHALL be able to type `! agent-relaunch`, with no arguments or prompts, in any named herdr agent pane, in a fleet or not, and get the same agent back with a clean context, its model and reasoning level kept, started detached, with one line printed before the quit and, on failure, a shell prompt and the reason (Q-RELAUNCH, Q-RELAUNCH-intent).
 - R-CFG-021: The agent tool SHALL let an agent relaunch itself, and no other action on itself (Q-RELAUNCH).
-- R-CFG-022: Each harness definition SHALL record where to read the current model and reasoning level and whether `!` runs a shell command, confirmed by its live check (Q-RELAUNCH, Q-RELAUNCH-bang).
+- R-CFG-022: Each harness definition SHALL record where to read the current model and the one reasoning level, confirmed by its live check, and every supported harness SHALL run `! cmd` (Q-RELAUNCH, Q-RELAUNCH-bang).
 - R-CFG-023: Converting an agent to a lane SHALL accept `--add N` to add peers, SHALL NOT write the lane's shared `AGENTS.md`, and SHALL change nothing on a repeat.
 - R-CFG-024: The tool SHALL read a seat's subagents read-only from the harness's own records for a harness with a defined reader, and every other harness SHALL report subagents as `unknown`.
 - R-CFG-025: Only `entry add`, `entry rename`, `entry lane`, and the setup repair SHALL create an agent home; every other tool SHALL resolve folders from the configuration and refuse retryably when a home is missing (Q-MAIL-FIX-ORDER).
+- R-CFG-026: One `fleets.yaml` at a stable XDG-backed location SHALL point to the folder of each fleet and SHALL hold nothing else, so every fleet's files are discovered from it.
+- R-CFG-027: A fleet's folder SHALL hold its authored, reviewed files (configuration, policy, and the board, decision log, and work log), SHALL be tracked in a meta repository unless the user opts out, and SHALL hold no run-time state; machine state, lock files, and backup files SHALL live under the XDG state folder, never in a tracked location.
+- R-CFG-028: One `paths` block of the fleet configuration SHALL repoint any standard path, and no other file SHALL hold a path setting for them.
+- R-CFG-029: The fleet configuration SHALL hold one `host_load` block with `work_hours_max_working` (unset means no limit), `heavy_run_lock`, and `min_free_gb` (unset means no floor) (Q-HOST-LOAD-NAMES).
+- R-CFG-030: The agents folder SHALL be set by `paths.agents`, and the configuration SHALL hold no top-level `root` key (Q-MONITOR-MISC).
 
 ## Monitor Requirements
 
 - R-MON-001: One daemon and one policy tool SHALL run the fleet monitor, instanced by fleet.
 - R-MON-002: The policy tool SHALL be the one validating writer, validated at write, start, and reload, and removed keys SHALL make a policy an old format.
   Removing a policy key the policy does not hold SHALL change nothing and succeed.
-- R-MON-003: The hang watch SHALL track agents by name with a pane-id fallback and SHALL hold only name-to-captain mappings.
-- R-MON-004: Seats SHALL be watched by the daemon's seat-watch feature and counted by its hygiene feature.
+- R-MON-003: The hang watch SHALL track agents by name with a pane-id fallback and SHALL take its seats from fleet membership (every non-fleet-role seat with an agent entry, and every seat holding an in-progress claim), with no watch list.
+- R-MON-004: Seats SHALL be watched by the daemon's seat-watch feature, and the stale branches and worktrees of each repository SHALL be listed by its hygiene feature.
 - R-MON-005: A captain wake SHALL pass fixed preconditions in a fixed order.
-- R-MON-006: The wake reasons SHALL be work pending, routine duties, stall, and blocked, with routine duties delayed and never skipped.
+- R-MON-006: The wake reasons SHALL be work pending, routine duties, stall, and blocked, with routine duties sent at once even to a busy captain and never skipped.
 - R-MON-007: A stuck draft SHALL open an operator card and SHALL NOT be a wake reason.
 - R-MON-008: Every wake SHALL have a unique id and a rendered body with inert evidence.
 - R-MON-009: A wake SHALL be delivered inline or as a file, and every send outcome SHALL be handled by its report fields.
@@ -189,32 +201,57 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-MON-011: A wake SHALL end "no action" only after the wake procedure, and the evergreen pool SHALL be kept.
 - R-MON-012: Captains and the quartermaster SHALL never end a wake idle, and the rule SHALL have one home.
 - R-MON-013: The daemon SHALL check each delivered wake's outcome by evidence and escalate misses by a ladder.
-- R-MON-014: A missing or hung captain SHALL raise one operator card per episode.
+- R-MON-014: A missing or hung captain SHALL set one degraded condition per episode, log it, and send one urgent notification.
 - R-MON-015: A captain SHALL be found by a fixed lookup order with a fallback.
 - R-MON-016: Seat names SHALL be restored when a seat loses its name.
-- R-MON-017: The hierarchy and role resolution SHALL be explicit and optional.
+- R-MON-017: The hierarchy and role resolution SHALL be explicit and optional, and the quartermaster SHALL be the first live agent of the policy's ordered `quartermasters` list, else the admiral, else the captain.
 - R-MON-018: The quartermaster duties SHALL run as daemon features whose results the quartermaster only reads.
 - R-MON-019: Peer messages SHALL NOT be approval, and operator-only actions SHALL NOT be taken by an agent.
 - R-MON-020: Quartermaster tools and state SHALL be single-writer and durable.
 - R-MON-021: The monitor state file SHALL have a schema with one owner per key and explicit states.
 - R-MON-022: Degraded states, logs, and board writes SHALL be recorded and reported.
-- R-MON-023: The daemon SHALL report its liveness to the service manager, which restarts a hung or crashed daemon, and SHALL alert the operator on such a restart and on an unreachable herdr.
-- R-MON-024: Operator cards, alerts, and agent notes SHALL send desktop notifications with real detail.
+- R-MON-023: The daemon SHALL report its liveness to the service manager, which restarts a hung or crashed daemon, SHALL log such a restart to the system log, and SHALL alert the operator on an unreachable herdr.
+- R-MON-024: Urgent problems and agent notes SHALL send desktop notifications with real detail where a desktop is detected.
 - R-MON-025: The notional gate SHALL be the only authority that opens a notional cloud seat.
 - R-MON-026: A setup guide SHALL install the one daemon unit by manual steps.
 - R-MON-027: The daemon SHALL apply policy and configuration changes at the next tick without a restart, SHALL keep the last good policy and report the error on an invalid edit, and SHALL report restart-only settings as pending.
 - R-MON-028: The working-agent count SHALL include each seat's running and waiting subagents, read read-only from the harness's own records, and SHALL be `unknown`, never 0, when they cannot be read; running subagents SHALL count for the gate, alarm, outcome check, lane use, and refusing a seat start at the lane limit, and waiting ones only for the gate, alarm, and outcome check until `subagents.waiting_seconds` (default 7200) passes.
-- R-MON-030: All background work of a fleet SHALL run in one service, each feature switched on or off and timed by the policy.
+- R-MON-030: All background work of a fleet SHALL run in one service as features with no switches: budget features SHALL run when the policy declares pools, hygiene and seat watch SHALL always run in a fleet policy, and budget watching and the pace check-in SHALL each have their own timer.
 - R-MON-029: A captain wake SHALL list a seat that ends or idles past the stall limit (`stall.seconds`) while it holds an `in_progress` claim, with the task id.
+- R-MON-031: The daemon SHALL run every check on one wake timer (`wake_delay_minutes`) and send a wake only when a check finds something the captain, quartermaster, or admiral must be woken for, SHALL limit how often a captain is woken by `prompting.cooldown_seconds` alone, and SHALL add a routine-duties wake every `regular_duties_minutes`.
+- R-MON-032: Urgent and FYI notifications SHALL fire by channel (`urgent_notes`, `fyi_notes`, `monitor_desktop`, `push`) according to the fleet-wide `quiet_hours` and `work_hours` windows and the `notify.fire` map, holding a blocked note until a window allows it and dropping a blocked desktop notification or push, and `notify.fire` SHALL list no channel for `quiet_hours` by default, so urgent and FYI notes are held there (Q-FIRE-DEFAULTS, Q-FYI-NOTES).
+- R-MON-033: The daemon SHALL hold new dispatch, and heavy runs where specified, while the host is under memory pressure, SHALL never stop running work, and SHALL report the hold to the captain after it lasts 30 minutes.
+- R-MON-034: During the policy's `work_hours` a fleet SHALL be treated as full at `host_load.work_hours_max_working` working agents, and the limit SHALL lift outside `work_hours`.
+- R-MON-035: During `work_hours` at most one heavy test run SHALL run at a time on a host whose fleet configuration sets `host_load.heavy_run_lock`.
+- R-MON-036: Anything that needs a user response SHALL go to the decision log as a question; every other alert SHALL go to the system log, with an urgent notification, a captain wake, or neither as specified, and the daemon SHALL write its history only to the system log.
+- R-MON-037: A policy SHALL accept `prepend` and `append` wake text, global and per recipient (captain, quartermaster, admiral), with the global text outermost.
+- R-MON-038: Every alert SHALL have one level, emergency, urgent, or FYI, and an emergency SHALL fire on the channels of `notify.emergency` (`monitor_desktop` and `push`, both by default, none turning emergency notifications off) in every window, bypassing `notify.fire` (Q-EMERGENCY-LIST, Q-EMERGENCY-MAP).
+- R-MON-039: A budget breach, the monitor daemon down, herdr unreachable for one outcome window, and each detectable crash or system error that the specification lists as an emergency SHALL be emergencies (Q-EMERGENCY-LIST).
+- R-MON-040: The detectable system errors SHALL have the emergency, urgent, or FYI level that the specification gives each (Q-SYSTEM-ERRORS).
+- R-MON-041: The quartermaster SHALL receive every emergency and every urgent host-health alert (Q-SYSTEM-ERRORS).
+- R-MON-042: The `notifier_missing` condition SHALL be raised at daemon start when the notification command is not found, and `notifier_failing` after two failed sends in a row (Q-LAST-UNRULED).
+- R-MON-043: The service manager SHALL report a crashed monitor daemon as an emergency: on Linux when systemd gives up restarting it, and on macOS when a separate heartbeat check finds its heartbeat stale by more than two tick intervals (Q-DAEMON-DOWN).
+- R-MON-044: Emergencies SHALL have no rate limit, and each emergency episode SHALL fire once when it starts and once when it clears (Q-EMERGENCY-RATE).
+
+## Dispatch Requirements
+
+- R-DISP-001: One dispatch command taking a task and a target, a seat or a lane written `+<lane>`, SHALL be the only way a captain hands out work (Q-DISPATCH-TOOL).
+- R-DISP-002: Dispatch SHALL check together that the task is pending with its dependencies met, that the target is a live worker seat or a lane with peers in the fleet, the working count against `host_load.work_hours_max_working` during work hours, the memory-pressure hold, the heavy-run lock for a heavy run, the backend lanes, and the budget gate of the seat's pool.
+- R-DISP-003: When every check passes and the target is idle, dispatch SHALL start the task for the target and send it through safe send in one step.
+- R-DISP-004: Dispatch SHALL queue the task and SHALL NOT refuse it when a limit holds, and SHALL refuse a usage error.
+- R-DISP-005: The queue SHALL be a state machine kept in state and not in a tracked file, and each queued item SHALL name its target when queued (Q-QUEUE-MATCH).
+- R-DISP-006: When a target is idle and every limit allows, the daemon SHALL send that target's queued item with the lowest priority number, oldest first within a priority, and a lane item SHALL go to an idle peer of the lane (Q-QUEUE-MATCH).
+- R-DISP-007: Owner-directed work, a task that holds `directed_by`, SHALL bypass the memory-pressure hold and the budget gate and no other dispatch check, and priority 0 work SHALL be sent first (Q-OWNER-DIRECTED, Q-DISPATCH-BYPASS).
+- R-DISP-008: A work-pending wake SHALL report `fleet full: N queued` in place of prompting more dispatch, and work running on a seat with no dispatched task SHALL be flagged `undispatched_work` in the captain's wake.
 
 ## Budget Requirements
 
 - R-BUD-001: One tool SHALL record, read, pace, and enforce the budget of each usage pool.
 - R-BUD-002: Pools SHALL be declared once in the quartermaster's policy, with a budget-only policy for a host with no fleet.
-- R-BUD-003: A pool SHALL record its coordinators, members, models, and flags.
-- R-BUD-004: Budget rules SHALL live in one append-only record store with expiry shown and targets above 100 supported.
+- R-BUD-003: A pool SHALL record its members, models, and flags, and whether it is coordination only SHALL be derived from its members.
+- R-BUD-004: Budget rules SHALL live in one append-only record store with expiry shown and targets above 100 supported only with the user's words.
 - R-BUD-005: A record SHALL carry the operator's words as its source.
-- R-BUD-006: Only the quartermaster role holder (the admiral when no quartermaster is configured) or the operator SHALL record, with money pools the operator's.
+- R-BUD-006: Only an agent of the policy's `quartermasters` list (else the admiral, else the captain) or the operator SHALL record, with money pools the operator's.
 - R-BUD-007: Writing records SHALL follow the grant guard and the tolerant-input rules.
 - R-BUD-008: A pool's window SHALL carry the vendor's reset, with drift and early reset detected.
 - R-BUD-009: A stale or unknown meter SHALL be loud, never zero.
@@ -223,14 +260,18 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-BUD-011: Day lines SHALL rebase at midnight and follow waking hours, and a target MAY be due before the reset.
 - R-BUD-012: Projections SHALL respect the meter's step.
 - R-BUD-013: A check-in SHALL report every pool and every active record.
-- R-BUD-014: A watch SHALL alert once per day, record delivery, and be comparable by dry run.
-- R-BUD-015: A stop SHALL reach every coordinator, and a stopped worker SHALL finish its unit.
+- R-BUD-014: A watch SHALL alert once per window or day through the one note sender, keep no delivery book, and be comparable by dry run.
+- R-BUD-015: A stop SHALL reach the captain of every working member seat and the quartermaster, and a stopped worker SHALL finish its unit.
 - R-BUD-016: Jumps, floors, spills, resets, and unused shares SHALL be alerted or recorded as specified.
 - R-BUD-017: A failed tick SHALL keep an outage open, and a pool without a running watch SHALL be reported.
 - R-BUD-018: The gate SHALL honor holds, grants, and allowed models.
 - R-BUD-019: Burn tracking SHALL pause while a task is blocked (OQ-17g).
 - R-BUD-020: A seat start SHALL honor holds and allowed models.
 - R-BUD-021: Cost hints SHALL be shown when a seat is offered.
+- R-BUD-022: A free reset SHALL be planned by the user: the quartermaster SHALL get an early notice with a proposed plan, a `reset_plan` record SHALL hold the plan, pace SHALL follow it until a reading shows the reset used, and the window the meter then reports SHALL be the window in force.
+- R-BUD-023: A percent pool SHALL warn the quartermaster with an urgent note once per window when it reaches 99 percent or its high projection reaches 100 before the reset, and again at 100 percent, and nothing SHALL stop work automatically.
+- R-BUD-024: Budget alerts SHALL have these levels: `breach` an emergency; `near_full`, `full`, and `reset_overdue` urgent; every other alert, `reset_available` included, FYI; `reset_used` SHALL be an internal marker plus a system-log line (Q-BUDGET-KINDS).
+- R-BUD-025: A budget breach SHALL be usage past the allowed budget for the window, past 100 percent of a percent pool's window beyond authorized overage or past an amount pool's cap, and SHALL NOT be usage past the pace line (Q-FIRE-DEFAULTS).
 - R-BND-001: One host-wide registry SHALL list local and cloud backends with notes.
 - R-BND-002: Lane limits SHALL carry a ruling, and an agent allocation SHALL be enforced at seat start.
 - R-BND-003: The backend of an agent SHALL come from its entry, and local versus cloud SHALL be decided in one function.
@@ -240,20 +281,21 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-BND-007: Readings SHALL be honest, with unknown values never shown as zero.
 - R-BND-008: Dispatch wakes SHALL carry a backend section, with limits first and full fleets holding low-work wakes.
 - R-BND-009: One tool SHALL manage the registry and show a cross-fleet capacity view.
-- R-BND-010: Only the admiral, a configured quartermaster, or the operator SHALL change the registry, and resource authority SHALL stay on one host.
+- R-BND-010: Only an agent of the policy's `quartermasters` list (else the admiral, else the captain) or the operator SHALL change the registry, and resource authority SHALL stay on one host.
 - R-BND-011: A suspect backend SHALL be rechecked without disturbing a working seat.
 - R-BND-012: Load and health checks SHALL read a host's status or metrics endpoint and SHALL NOT read its journal or service logs.
+- R-BND-013: Backend status SHALL be state kept in the host-wide seats file, never in the registry configuration.
 
 ## Role Requirements
 
 - R-ROLE-001: The suite SHALL define captain, quartermaster, admiral, grand admiral, armada, fleet, and task force, and SHALL keep one role per agent.
-- R-ROLE-002: A shipped role list SHALL exist as data.
-- R-ROLE-003: Project roles SHALL merge over the shipped list.
+- R-ROLE-002: The fleet roles SHALL be a closed list (captain, envoy, quartermaster, admiral, watcher), and every other role SHALL be a work role.
+- R-ROLE-003: Per-role `AGENTS.md` templates SHALL seed a new agent at setup only, with no roles file and no runtime role mapping.
 - R-ROLE-004: Name and role SHALL be kept apart.
 - R-ROLE-005: Peers SHALL share a role, and a role SHALL seed the seat.
 - R-ROLE-006: Lifetime SHALL be persistent, on-call, or ephemeral, and ephemeral agents SHALL never be written to the agents map; a detected one gets a temporary-agent row that lives as long as its seat (Q-REG-2).
 - R-ROLE-007: A standalone captain SHALL run with zero seats, and a task force SHALL deploy for one piece of work.
-- R-ROLE-008: Relays and routine work SHALL be configured lists, and an architect interim ruling SHALL be an `interim` decision-log card, not a silent default.
+- R-ROLE-008: Relays SHALL be a configured map of `agent@fleet` to the scope that agent may relay, and an architect interim ruling SHALL be an `interim` decision-log card, not a silent default.
 - R-ROLE-009: A fleet SHALL have a name, and an agent identity SHALL include the fleet.
 - R-ROLE-010: Senders SHALL be names with fleets, reserved names SHALL be refused, and the cutover SHALL be one release.
 - R-ROLE-011: Channel choice SHALL have one home: native first, then the wrapper, then audited direct herdr.

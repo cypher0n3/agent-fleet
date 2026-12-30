@@ -20,6 +20,7 @@ $defs:
         - hold
         - cost_hint
         - warn
+        - reset_plan
         type: string
       value:
         type: number
@@ -37,6 +38,11 @@ $defs:
       day:
         pattern: ^\d{4}-\d{2}-\d{2}$
         type: string
+      reset_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
       source:
         $ref: '#/$defs/Source'
       set_by:

@@ -1,6 +1,6 @@
-"""A fleet rename in progress, kind agent-fleet-fleet-rename (docs/specs/fleet-config.md, Configuration Folder).
+"""A fleet rename in progress, kind agent-fleet-fleet-rename (docs/specs/agent-fleet.md, Fleet Rename).
 
-The record is `fleets/.fleet-rename.yaml`.
+The record is `.fleet-rename.yaml` in the configuration folder, beside `fleets.yaml`.
 """
 
 from __future__ import annotations

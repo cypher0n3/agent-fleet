@@ -50,18 +50,6 @@ $defs:
     - used
     title: BurnCheck
     type: object
-  Cadence:
-    additionalProperties: false
-    properties:
-      hang_at:
-        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
-        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
-        type: string
-        x-format: instant
-    required:
-    - hang_at
-    title: Cadence
-    type: object
   Captain:
     additionalProperties: false
     properties:
@@ -80,8 +68,6 @@ $defs:
         $ref: '#/$defs/Dispatch'
       routine_duties:
         $ref: '#/$defs/RoutineDuties'
-      cadence:
-        $ref: '#/$defs/Cadence'
       duty_wakes:
         additionalProperties:
           $ref: '#/$defs/DutyWake'
@@ -119,7 +105,7 @@ $defs:
         - window_open
         - reprompt_owed
         - admiral_notified
-        - operator_card_open
+        - operator_notified
         - hung_before_wake
         - reset
         type: string
@@ -171,21 +157,11 @@ $defs:
         - admiral
         - operator
         type: string
-      card:
-        enum:
-        - none
-        - pending
-        - open
+      notified_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
-      alert:
-        enum:
-        - none
-        - pending
-        - open
-        type: string
-      alert_key:
-        minLength: 1
-        type: string
+        x-format: instant
     required:
     - scope
     - subject
@@ -244,6 +220,9 @@ $defs:
         - notifier_missing
         - notifier_failing
         - notifier_session_unreachable
+        - hung_pane
+        - missing_captain
+        - board_unparsable
         type: string
       since:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
@@ -255,6 +234,11 @@ $defs:
         type: string
       detail:
         minLength: 1
+        type: string
+      end_condition:
+        enum:
+        - lookup
+        - delivery
         type: string
     required:
     - component
@@ -289,59 +273,6 @@ $defs:
     required:
     - last_wake_at
     title: DutyWake
-    type: object
-  Episode:
-    additionalProperties: false
-    properties:
-      state:
-        enum:
-        - missing
-        - found_closing
-        - closed
-        type: string
-      since:
-        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
-        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
-        type: string
-        x-format: instant
-      last_card_at:
-        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
-        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
-        type: string
-        x-format: instant
-      cards:
-        items:
-          minLength: 1
-          type: string
-        type: array
-      end_condition:
-        enum:
-        - lookup
-        - delivery
-        type: string
-    required:
-    - state
-    - since
-    - cards
-    - end_condition
-    title: Episode
-    type: object
-  Episodes:
-    additionalProperties: false
-    properties:
-      hung_pane:
-        additionalProperties:
-          $ref: '#/$defs/Episode'
-        type: object
-      missing_captain:
-        additionalProperties:
-          $ref: '#/$defs/Episode'
-        type: object
-      board_unparsable:
-        additionalProperties:
-          $ref: '#/$defs/Episode'
-        type: object
-    title: Episodes
     type: object
   FeatureStart:
     additionalProperties: false
@@ -420,19 +351,35 @@ $defs:
         x-format: instant
       cause:
         enum:
-        - quiet_hours
+        - window
         - rate_limit
         type: string
       level:
         enum:
+        - emergency
         - urgent
         - fyi
+        type: string
+      sender:
+        minLength: 1
+        type: string
+      title:
+        minLength: 1
+        type: string
+      body:
+        minLength: 1
+        type: string
+      link:
+        minLength: 1
         type: string
     required:
     - key
     - at
     - cause
     - level
+    - sender
+    - title
+    - body
     title: HeldNote
     type: object
   Hold:
@@ -485,30 +432,6 @@ $defs:
     - held
     - recent
     title: Notes
-    type: object
-  Notification:
-    additionalProperties: false
-    properties:
-      state:
-        enum:
-        - sent
-        - failed
-        - held_quiet_hours
-        - held_rate_limit
-        - dropped
-        type: string
-      at:
-        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
-        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
-        type: string
-        x-format: instant
-      detail:
-        minLength: 1
-        type: string
-    required:
-    - state
-    - at
-    title: Notification
     type: object
   NotionalSeat:
     additionalProperties: false
@@ -575,7 +498,6 @@ $defs:
         x-format: instant
       drift:
         enum:
-        - mismatch
         - moved
         - none
         type: string
@@ -610,16 +532,8 @@ $defs:
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
         x-format: instant
-      wakes:
-        items:
-          description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
-          pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
-          type: string
-          x-format: instant
-        type: array
     required:
     - last_wake_at
-    - wakes
     title: Pacing
     type: object
   PoolNotional:
@@ -677,6 +591,73 @@ $defs:
     - recent
     title: PoolReadings
     type: object
+  Pressure:
+    additionalProperties: false
+    properties:
+      hold:
+        enum:
+        - none
+        - dispatch
+        - heavy
+        type: string
+      since:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      calm_since:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      calm_samples:
+        minimum: 1
+        type: integer
+      reported_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      no_signal_warned:
+        const: true
+        type: boolean
+    required:
+    - hold
+    - since
+    title: Pressure
+    type: object
+  QueueItem:
+    additionalProperties: false
+    description: 'One queued dispatch (docs/specs/fleet-monitor.md, Dispatch and Queue); the task''s priority is read from
+      the
+
+      board at each drain, never stored here.'
+    properties:
+      target:
+        minLength: 1
+        type: string
+      heavy:
+        const: true
+        type: boolean
+      queued_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      state:
+        enum:
+        - queued
+        - sending
+        type: string
+      message_id:
+        minLength: 1
+        type: string
+    required:
+    - target
+    - queued_at
+    - state
+    title: QueueItem
+    type: object
   ReasonRef:
     additionalProperties: false
     properties:
@@ -703,6 +684,7 @@ $defs:
         x-format: instant
       level:
         enum:
+        - emergency
         - urgent
         - fyi
         type: string
@@ -837,66 +819,12 @@ $defs:
   SeatWatch:
     additionalProperties: false
     properties:
-      state:
-        enum:
-        - watched
-        - missing
-        - dropped
-        - released
-        - forgotten
-        type: string
       misses:
         minimum: 0
         type: integer
     required:
-    - state
     - misses
     title: SeatWatch
-    type: object
-  SendException:
-    additionalProperties: false
-    properties:
-      target:
-        minLength: 1
-        type: string
-      wrapper_error:
-        minLength: 1
-        type: string
-      result:
-        enum:
-        - delivered
-        - not_delivered
-        - unknown
-        type: string
-      at:
-        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
-        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
-        type: string
-        x-format: instant
-      final:
-        $ref: '#/$defs/SendFinal'
-    required:
-    - target
-    - wrapper_error
-    - result
-    - at
-    title: SendException
-    type: object
-  SendFinal:
-    additionalProperties: false
-    properties:
-      result:
-        minLength: 1
-        type: string
-      at:
-        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
-        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
-        type: string
-        x-format: instant
-    required:
-    - result
-    - at
-    title: SendFinal
     type: object
   Session:
     additionalProperties: false
@@ -1047,11 +975,15 @@ properties:
     additionalProperties:
       $ref: '#/$defs/Captain'
     type: object
-  episodes:
-    $ref: '#/$defs/Episodes'
   degraded:
     additionalProperties:
       $ref: '#/$defs/Degraded'
+    type: object
+  pressure:
+    $ref: '#/$defs/Pressure'
+  queue:
+    additionalProperties:
+      $ref: '#/$defs/QueueItem'
     type: object
   checks:
     additionalProperties:
@@ -1060,10 +992,6 @@ properties:
   wakes:
     additionalProperties:
       $ref: '#/$defs/Wake'
-    type: object
-  notifications:
-    additionalProperties:
-      $ref: '#/$defs/Notification'
     type: object
   notes:
     $ref: '#/$defs/Notes'
@@ -1074,10 +1002,6 @@ properties:
   notional:
     additionalProperties:
       $ref: '#/$defs/PoolNotional'
-    type: object
-  send_exceptions:
-    additionalProperties:
-      $ref: '#/$defs/SendException'
     type: object
   grants:
     additionalProperties:

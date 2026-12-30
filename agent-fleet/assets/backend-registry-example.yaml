@@ -4,7 +4,6 @@ backends:
   - name: local-a
     type: local
     lanes: 4
-    status: available
     endpoint: http://localhost:11434
     models:
       - model-a
@@ -15,14 +14,10 @@ backends:
       - holder: demo
         lanes: 2
         agents: 2
-        ruling: demo:3
+        ruling: demo:r03
   - name: cloud-a
     type: cloud
     lanes: 8
-    status: away
-    away_until: '2026-12-30T00:00:00-05:00'
-    set_by: admiral@demo
-    set_at: '2026-12-29T09:00:00-05:00'
     harnesses:
       - claude
-    notes: Plan limit reached; returns at midnight.
+    notes: Shared plan; one key per entry.

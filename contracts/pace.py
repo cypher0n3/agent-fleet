@@ -2,8 +2,7 @@
 
 Written whole by `fleet-budget check-in`. Rules that tie fields together are checked by the tool, not here:
 `flag` is the first of `flags` and present exactly when `flags` is not empty; `used` is absent when the pool has
-never had a readable reading and is never taken as 0; `window` is absent with no readable reading and
-`expected_hours` when the pool has no `window_hours`; `target`, `due`, `day_target`, `mark`, and `pace` are absent
+never had a readable reading and is never taken as 0; `window` is absent with no readable reading; `target`, `due`, `day_target`, `mark`, and `pace` are absent
 when the pool has no line, and an amount pool with no active `target` or `cap` has no day line, mark, pace,
 `behind_pace` or `over_pace` flags, or projections; `late_start` is present when S came from a `day_start`
 reading over 15 minutes after B; `rate_per_hour` and `projected` are absent without a projection, and
@@ -11,7 +10,10 @@ reading over 15 minutes after B; `rate_per_hour` and `projected` are absent with
 projection reaches 100 before `resets_at`; `baseline_hours` is present when the baseline is under three hours;
 `shared` and `note` are present together on a shared pool; `budget` and `thresholds` are on an amount pool,
 `thresholds` empty when there is no budget; `stop_pending` marks a pool at or past D whose `stop` marker is unset;
-an alert's `at` is the book alert's `created_at`.
+`near_full` marks a percent pool at or past 99 or whose high projection reaches 100 before `resets_at`, while no
+reading of the window has shown a free reset used; `reset_unplanned` marks a pool with `resets_available` above 0
+and no active `reset_plan`; `reset_plan` is present with an active `reset_plan` record; `carried` is present only
+when above 0; `planned` is true when a `reset_plan` is active.
 """
 
 from __future__ import annotations
@@ -20,11 +22,10 @@ from typing import Literal
 
 from pydantic import Field
 
-from .budget_records import BudgetRecord
-from .budget_watch import AlertKind, AlertState, SendOutcome
-from .common import Instant, Record, RefName, Text
+from .budget_records import BudgetRecord, Source
+from .common import Instant, Record, RefName
 
-Flag = Literal["over_pace", "behind_pace", "reset_mismatch", "stale", "unknown", "early_reset", "stop_pending"]
+Flag = Literal["over_pace", "behind_pace", "reset_mismatch", "stale", "unknown", "early_reset", "stop_pending", "near_full", "reset_unplanned"]
 Verdict = Literal["projected_over", "projected_miss", "on_track"]
 Reason = Literal["stale", "no_reading", "command_failed", "command_timeout", "invalid_output"]
 
@@ -35,8 +36,7 @@ class Window(Record):
     resets_at: Instant
     read_at: Instant
     length_hours: float
-    expected_hours: float | None = None
-    drift: Literal["mismatch", "moved", "none"]
+    drift: Literal["moved", "none"]
     early_reset: bool
 
 
@@ -67,6 +67,13 @@ class FreeResets(Record):
     available: int | None = Field(None, ge=0)
     applicable: bool | None = None
     expires_at: Instant | None = None
+    planned: bool | None = None
+
+
+class ResetPlan(Record):
+    reset_at: Instant
+    source: Source
+    overdue: bool
 
 
 class Threshold(Record):
@@ -97,24 +104,12 @@ class PoolEntry(Record):
     projection: Literal["unknown"] | None = None
     last_window: LastWindow | None = None
     free_resets: FreeResets | None = None
+    reset_plan: ResetPlan | None = None
+    carried: float | None = Field(None, ge=0)
     shared: Literal[True] | None = None
     note: Literal["usage includes use outside the fleet"] | None = None
     budget: float | None = None
     thresholds: list[Threshold] | None = None
-
-
-class TodayRecipient(Record):
-    recipient: Text
-    outcome: SendOutcome
-
-
-class TodayAlert(Record):
-    at: Instant
-    kind: AlertKind
-    pool: Text
-    text: str
-    state: AlertState
-    recipients: list[TodayRecipient]
 
 
 class PaceFile(Record):
@@ -125,4 +120,3 @@ class PaceFile(Record):
     generated_at: Instant
     records: list[BudgetRecord]
     pools: list[PoolEntry]
-    alerts_today: list[TodayAlert]

@@ -4,17 +4,14 @@ kinds:
   - agent-fleet-config
   - agent-fleet-policy
   - agent-fleet-monitor-state
-  - agent-fleet-wake-log
-  - agent-fleet-event-log
   - agent-fleet-message
   - agent-fleet-backend-registry
   - agent-fleet-budget-watch
   - agent-fleet-budget-records
-  - agent-fleet-backend-seats
+  - agent-fleet-seats
   - agent-fleet-pace
-  - agent-fleet-hygiene
-  - agent-fleet-temp-agents
-  - agent-fleet-hang-watch
+  - agent-fleet-fleets
+  - agent-fleet-harnesses
   - agent-fleet-fleet-rename
   - agent-fleet-todo
   - agent-fleet-todo-settings
@@ -22,7 +19,6 @@ kinds:
   - agent-fleet-work-log-root
   - agent-fleet-work-log-day
   - agent-fleet-saved-message
-  - agent-fleet-deliverer-log
 schemas:
   - kind: agent-fleet-config
     version: 1
@@ -69,51 +65,16 @@ schemas:
     model: contracts.backend_registry:BackendRegistryFile
     path: agent-fleet/assets/backend-registry-schema.yaml
     example: agent-fleet/assets/backend-registry-example.yaml
-  - kind: agent-fleet-backend-seats
-    version: 1
-    model: contracts.backend_seats:BackendSeatsFile
-    path: agent-fleet/assets/backend-seats-schema.yaml
-    example: agent-fleet/assets/backend-seats-example.yaml
-  - kind: agent-fleet-temp-agents
-    version: 1
-    model: contracts.temp_agents:TempAgentsFile
-    path: agent-fleet/assets/temp-agents-schema.yaml
-    example: agent-fleet/assets/temp-agents-example.yaml
   - kind: agent-fleet-fleet-rename
     version: 1
     model: contracts.fleet_rename:FleetRenameFile
     path: agent-fleet/assets/fleet-rename-schema.yaml
     example: agent-fleet/assets/fleet-rename-example.yaml
-  - kind: agent-fleet-wake-log
-    version: 1
-    model: contracts.wake_log:WakeLogFile
-    path: agent-fleet/assets/wake-log-schema.yaml
-    example: agent-fleet/assets/wake-log-example.yaml
-  - kind: agent-fleet-event-log
-    version: 1
-    model: contracts.event_log:EventLogFile
-    path: agent-fleet/assets/event-log-schema.yaml
-    example: agent-fleet/assets/event-log-example.yaml
-  - kind: agent-fleet-deliverer-log
-    version: 1
-    model: contracts.deliverer_log:DelivererLogFile
-    path: herdr/assets/deliverer-log-schema.yaml
-    example: herdr/assets/deliverer-log-example.yaml
   - kind: agent-fleet-saved-message
     version: 1
     model: contracts.saved_message:SavedMessage
     path: herdr/assets/saved-message-schema.yaml
     example: herdr/assets/saved-message-example.yaml
-  - kind: agent-fleet-hygiene
-    version: 1
-    model: contracts.hygiene:HygieneFile
-    path: agent-fleet/assets/hygiene-schema.yaml
-    example: agent-fleet/assets/hygiene-example.yaml
-  - kind: agent-fleet-hang-watch
-    version: 1
-    model: contracts.hang_watch:HangWatchFile
-    path: agent-fleet/assets/hang-watch-schema.yaml
-    example: agent-fleet/assets/hang-watch-example.yaml
   - kind: agent-fleet-budget-watch
     version: 1
     model: contracts.budget_watch:BudgetWatchFile
@@ -134,3 +95,18 @@ schemas:
     model: contracts.policy:PolicyFile
     path: agent-fleet/assets/policy-schema.yaml
     example: agent-fleet/assets/policy-example.yaml
+  - kind: agent-fleet-seats
+    version: 1
+    model: contracts.seats:SeatsFile
+    path: agent-fleet/assets/seats-schema.yaml
+    example: agent-fleet/assets/seats-example.yaml
+  - kind: agent-fleet-fleets
+    version: 1
+    model: contracts.fleet_config:FleetsFile
+    path: agent-fleet/assets/fleets-schema.yaml
+    example: agent-fleet/assets/fleets-example.yaml
+  - kind: agent-fleet-harnesses
+    version: 1
+    model: contracts.agent_harnesses:HarnessesFile
+    path: agent-fleet/assets/agent-harnesses-schema.yaml
+    example: agent-fleet/assets/agent-harnesses-example.yaml

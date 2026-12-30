@@ -1,8 +1,12 @@
 """The budget record store, kind agent-fleet-budget-records (docs/specs/fleet-budget.md, Budget Records).
 
-Rules that tie fields together are checked by the tool, not here: `value` is required for every type but `hold`;
-`day` only on a `day_target`; `until` on a `grant`; `stop_scope` only on a `cap`; `target`, `day_target`, `cap`,
-`ceiling`, and `warn` take only the `fleet` scope key. An id is `<pool>-<type>-<compact local time of
+State, written only by `add` and `end`, under `$XDG_STATE_HOME` with the quartermaster's state.
+Rules that tie fields together are checked by the tool, not here: `value` is required for every type but `hold` and
+`reset_plan`; `day` only on a `day_target`; `until` on a `grant`; `reset_at` (in the future when set) and
+`source.text` on a `reset_plan`, a percent pool only; `stop_scope` only on a `cap`; `target`, `day_target`, `cap`,
+`ceiling`, `warn`, and `reset_plan` take only the `fleet` scope key; a `target` or `ceiling` above 100 is refused
+on an amount pool and a `money` pool and never set by a quartermaster call; a `reset_plan` is also closed once a
+reading shows the reset used after its `set_at`. An id is `<pool>-<type>-<compact local time of
 set_at>`, with `-2`, `-3` for a clash.
 """
 
@@ -39,12 +43,13 @@ class SetBy(Record):
 class BudgetRecord(Record):
     id: Text
     pool: Text
-    type: Literal["target", "ceiling", "day_target", "cap", "grant", "hold", "cost_hint", "warn"]
+    type: Literal["target", "ceiling", "day_target", "cap", "grant", "hold", "cost_hint", "warn", "reset_plan"]
     value: float | None = None
     scope: Scope | None = None
     until: Instant | None = None
     due: Due | None = None
     day: Date | None = None
+    reset_at: Instant | None = None
     source: Source | None = None
     set_by: SetBy
     set_at: Instant

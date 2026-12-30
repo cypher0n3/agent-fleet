@@ -20,6 +20,7 @@ $defs:
         - hold
         - cost_hint
         - warn
+        - reset_plan
         type: string
       value:
         type: number
@@ -37,6 +38,11 @@ $defs:
       day:
         pattern: ^\d{4}-\d{2}-\d{2}$
         type: string
+      reset_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
       source:
         $ref: '#/$defs/Source'
       set_by:
@@ -73,6 +79,8 @@ $defs:
         pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
         type: string
         x-format: instant
+      planned:
+        type: boolean
     title: FreeResets
     type: object
   LastWindow:
@@ -126,6 +134,8 @@ $defs:
           - unknown
           - early_reset
           - stop_pending
+          - near_full
+          - reset_unplanned
           type: string
         type: array
       flag:
@@ -137,6 +147,8 @@ $defs:
         - unknown
         - early_reset
         - stop_pending
+        - near_full
+        - reset_unplanned
         type: string
       used:
         minimum: 0
@@ -192,6 +204,11 @@ $defs:
         $ref: '#/$defs/LastWindow'
       free_resets:
         $ref: '#/$defs/FreeResets'
+      reset_plan:
+        $ref: '#/$defs/ResetPlan'
+      carried:
+        minimum: 0
+        type: number
       shared:
         const: true
         type: boolean
@@ -256,6 +273,24 @@ $defs:
     - high
     title: Rate
     type: object
+  ResetPlan:
+    additionalProperties: false
+    properties:
+      reset_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      source:
+        $ref: '#/$defs/Source'
+      overdue:
+        type: boolean
+    required:
+    - reset_at
+    - source
+    - overdue
+    title: ResetPlan
+    type: object
   Scope:
     additionalProperties: false
     properties:
@@ -318,78 +353,6 @@ $defs:
     - amount
     title: Threshold
     type: object
-  TodayAlert:
-    additionalProperties: false
-    properties:
-      at:
-        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
-        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
-        type: string
-        x-format: instant
-      kind:
-        enum:
-        - stop
-        - breach
-        - floor
-        - jump
-        - amount
-        - amount_warn
-        - amount_stop
-        - spill
-        - early_reset
-        - window_drift
-        - meter_down
-        - meter_up
-        - meter_stale
-        - meter_unknown
-        - meter_recovered
-        - reset_usable
-        - reset_expiring
-        type: string
-      pool:
-        minLength: 1
-        type: string
-      text:
-        type: string
-      state:
-        enum:
-        - pending
-        - partly_delivered
-        - delivered
-        - abandoned
-        type: string
-      recipients:
-        items:
-          $ref: '#/$defs/TodayRecipient'
-        type: array
-    required:
-    - at
-    - kind
-    - pool
-    - text
-    - state
-    - recipients
-    title: TodayAlert
-    type: object
-  TodayRecipient:
-    additionalProperties: false
-    properties:
-      recipient:
-        minLength: 1
-        type: string
-      outcome:
-        enum:
-        - delivered
-        - queued
-        - blocked
-        - missing
-        - error
-        type: string
-    required:
-    - recipient
-    - outcome
-    title: TodayRecipient
-    type: object
   Window:
     additionalProperties: false
     properties:
@@ -415,11 +378,8 @@ $defs:
         x-format: instant
       length_hours:
         type: number
-      expected_hours:
-        type: number
       drift:
         enum:
-        - mismatch
         - moved
         - none
         type: string
@@ -457,16 +417,11 @@ properties:
     items:
       $ref: '#/$defs/PoolEntry'
     type: array
-  alerts_today:
-    items:
-      $ref: '#/$defs/TodayAlert'
-    type: array
 required:
 - schema
 - kind
 - generated_at
 - records
 - pools
-- alerts_today
 title: PaceFile
 type: object

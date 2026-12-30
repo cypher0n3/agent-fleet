@@ -6,3 +6,6 @@ trackers:
   tracker-a:
     type: github
     url: https://github.com/example/project
+  tracker-b:
+    type: github
+    url: https://github.example.com/team/project

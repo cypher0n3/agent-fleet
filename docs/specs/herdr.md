@@ -66,21 +66,21 @@ Traces To: R-SEND-008, R-SEND-009, R-SEND-020
   `target_missing`, `not_in_herdr`, `herdr_error`, `invalid_input`, and a missing profile without `--raw-fallback` stop at once and are never queued.
 - `prompt` saves each message before it sends.
   A message still refused when `--wait` ends returns at once with outcome `queued`, `kept: true`, its `message_id`, exit 0; only `sent` means delivered.
-  `--wait N` waits for confirmation; `--no-handoff` returns the refusal without starting a deliverer (the monitor uses it before dropping a stale wake).
+  `--wait N` waits for confirmation; `--no-handoff` returns the refusal without starting a deliverer.
   A message that timed out is handed to the background deliverer, and the next `prompt` to that target delivers it first.
   A caller that a check refuses for an idle agent reports it and never bypasses the gate.
 - An identical `prompt` within 60 seconds returns the existing `message_id`; `--again` sends a new copy.
 - When the same `no_input_frame` or `unrecognized_chrome` refusal repeats for a pane herdr reports idle for `send.profile_drift_seconds` (default 300), the deliverer records a `profile_drift` condition once for the pane, naming the harness and the refusal, as [Monitor State](fleet-monitor.md#monitor-state) states; the key is in the fleet's `policy.yaml`.
   Saved messages change only through `herdr_send.py`.
 - `pending list` shows saved and dead messages (summary text `W waiting, D dead, S sent`, the counts before the cap) and sweeps old ones; `pending drop ID` and `pending drop --target T --all` cancel them (a bulk drop skips a message another caller is sending); `--from NAME` filters both to one sender, which is a different party from the caller (a bare name matches in the target's fleet).
-- Saved messages keep the options a later attempt needs (`harness`, `disable_working`, `raw_fallback`).
+- Saved messages keep the sender's per-send choices a later attempt needs (`disable_working`, `raw_fallback`); the deliverer reads the target's harness and tier from its agent entry and harness profile at each attempt.
 
 The deliverer sends a pane's saved messages oldest first with every check and the steer method on every attempt, and keeps no queue of its own.
 The attempt count, the last refusal's time and status, and the claim time stay on the saved record after a claim.
 A message still refused at expiry dies `expired`; a pane herdr no longer lists kills its messages `target_gone`; a herdr failure is retried; any other hard refusal kills it `failed`; a dropped message is never sent.
 It sweeps before each attempt (a claim older than 60 seconds is retired `interrupted_during_send`) and exits when nothing waits.
 If it cannot start, the report carries `handoff_error` and the message stays saved.
-A dead message is reported once, to the next prompt for that target, with the sender's pane.
+A dead message is reported once, to the next prompt for that target.
 The pending commands never require the caller to be inside herdr; the caller check prevents mistakes and is not a security boundary (R-SEND-010).
 
 ## Sender and Header
@@ -113,7 +113,7 @@ A refusal from bad input is `retryable: true` with a remedy even when `stop` is 
 - `attempt`: the checks are about to run.
 - `sent`, `queued`: final successes (`queued` means the wait ran out and the deliverer has it).
 - `refused_retryable`, `refused_permanent`, `target_missing`, `target_invalid`, `message_dead`, `usage_error`, `not_in_herdr`, `herdr_error`, `invalid_input`, `uncertain`: final.
-  `uncertain` means the send may have been typed and delivery cannot be known (the daemon's class `ambiguous` maps to it); the monitor keeps the wake `ambiguous` and a retry reuses the wake id.
+  `uncertain` means the send may have been typed and delivery cannot be known (a timeout record or any result not classifiable as delivered or not delivered); the monitor stores the wake as `ambiguous` and a retry reuses the wake id.
 - `attempt` goes to each of these on its own event (`claim_send_mark_sent`, `wait_ran_out_with_handoff`, `check_refused_retryable`, `check_refused_permanent`, `no_agent_found`, `target_cannot_be_used`, `saved_message_died`, `bad_usage`, `not_in_herdr`, `herdr_command_failed`, `bad_input`, `send_failed_after_typing_began`).
   `refused_retryable` is the result under `--no-handoff` or `--wait 0`.
 
@@ -144,20 +144,19 @@ Machine: `pending.SAVED_MESSAGE`; states: `waiting` (waits for the deliverer or 
 - `waiting` to `dead_unsent` on `expired`, `target_gone`, `failed_hard`, or `sender_name_cutover`.
 - `waiting` to `dropped` on `drop`.
 
-Dead reasons: for `dead_unsent`: `expired`, `target_gone`, `failed` (with `refusal_reason`), `sender_name_cutover`; for `dead_possibly_delivered`: `interrupted_during_send`, `send_failed`.
+Dead reasons: for `dead_unsent`: `expired`, `target_gone`, `failed` (its reason is `last_refusal.reason`), `sender_name_cutover`; for `dead_possibly_delivered`: `interrupted_during_send`, `send_failed`.
 The tool refuses a reason that does not belong to its state, and state and reason are written together.
 A `sent` or `dropped` record is deleted after 3600 seconds, a dead one after 7 days, by a sweep on every `pending list` and deliverer pass (one atomic rewrite).
 A line failing its schema is reported with its line number, never silently dropped.
 
 Store (OQ-17d): one NDJSON file `saved-messages.ndjson` in `$HERDR_SEND_STATE_DIR`, else `$XDG_STATE_HOME/herdr-send` (an unset or empty `XDG_STATE_HOME` takes the usual state-home fallback), a file ending in a newline with one JSON object per line (a line that is not exactly one object is refused with its line number), each with a `pane`.
 There are no folders and no rename-claims; a new record is appended under the file lock, and a state change rewrites the file atomically under the same lock; the claim is a state check under the lock.
-Fields: `schema`, `kind` (`agent-fleet-saved-message`), `id` (compact local time, `-<n>` on a clash), `state`, `target` (`name@fleet`), `pane`, `from`, `from_pane` (present only when the sender's pane is known), `text`, `digest`, `created_at`, `expires_at` (one field), `claimed_at` (the time of the latest claim; absent before the first), `sent_at` (absent until sent), `attempts`, `last_refusal` (`at`, `status`, `reason`, `detail`; absent before a refusal).
-The dead-message fields are `dead_reason` (present exactly when `state` is `dead_unsent` or `dead_possibly_delivered`), `refusal_reason` (only when `dead_reason` is `failed`), `reported_at` (absent until the dead message is reported).
-The remaining fields are `tier`, `harness` (the `--harness` profile name; absent without it), `disable_working` (boolean, true when the send ignored a working status), `raw_fallback` (boolean, true when the caller allowed the raw send for a target with no profile), and `ended_at` (the time it reached `sent`, `dropped`, or a dead state; absent before; equal to `sent_at` when sent).
+Fields: `schema`, `kind` (`agent-fleet-saved-message`), `id` (compact local time, `-<n>` on a clash), `state`, `target` (`name@fleet`), `pane`, `from`, `text`, `digest`, `created_at`, `expires_at` (one field), `claimed_at` (the time of the latest claim; absent before the first), `attempts`, `last_refusal` (`at`, `status`, `reason`, `detail`; absent before a refusal).
+The dead-message fields are `dead_reason` (present exactly when `state` is `dead_unsent` or `dead_possibly_delivered`; for `failed` the reason is `last_refusal.reason`), `reported_at` (absent until the dead message is reported).
+The remaining fields are `disable_working` (boolean, true when the send ignored a working status), `raw_fallback` (boolean, true when the caller allowed the raw send for a target with no profile), and `ended_at` (the time it reached `sent`, `dropped`, or a dead state; absent before).
 
 Deliverer (`handoff.DELIVERER`): one per pane, its only state an exclusive lock on `deliverer-<pane>.lock` in the send state folder; states `idle` and `running` (waits: no message is waiting), transitions `handoff_started` and `nothing_waiting`.
 A prompt reports the deliverer `running` (it found the lock held), `started` (it launched one and saw it hold the lock within its start wait), or `start_failed` (with `handoff_error`) (OQ-17d).
-The log `deliverer.yaml` in the send state folder (kind `agent-fleet-deliverer-log`, one file for every pane, append-only `records` of `at`, `pane`, `event`, `detail`, a mapping of typed values such as `message_id` and `reason`) is read by people only; events: `started`, `claimed`, `sent`, `retried`, `skipped_other_sender`, `expired`, `killed`, `target_gone`, `error`.
 
 ## Tolerant Input
 

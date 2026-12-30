@@ -1,7 +1,14 @@
 """The task board, kind agent-fleet-todo (docs/specs/task-management.md, File and Validation).
 
-Rules that tie fields together (a reason exactly when cancelled, a claim only while in_progress, a status equal to
-the last history entry) are checked by models.check_task, not here.
+`priority` is an integer from 0 to 9, lower is higher, and 0 means do this now; an absent priority reads as 5.
+Rules that tie fields together (a reason exactly when cancelled, `replaced_by` exactly when superseded or duplicate,
+a status equal to the last history entry) are checked by models.check_task, not here. A task has no `created`, no
+claim, and no backdating marks: its creation time is its first history entry, and its claim is the last history
+entry while the task is `in_progress`. A subtask has exactly a task's shape, nested at any depth.
+Ids are lowercase hex in digit pairs (`01`, ..., `ff`, `0100`), written quoted, drawn from one file-wide counter,
+`meta.last_id` (never reduced, subtasks included); an id imported with `--id` may be any non-empty text, and the tool
+checks that ids are unique and that an id in hex form is none above the counter. A task's path (`0f/14`) is computed
+for display and never stored. `directed_by` marks owner-directed work: the source of the user's words.
 """
 
 from __future__ import annotations
@@ -10,7 +17,7 @@ from typing import Literal
 
 from pydantic import Field
 
-from .common import Date, Identity, Instant, Record, RefName, Text
+from .common import Date, EvidenceWhere, HexId, Identity, Instant, Record, RefName, Text
 
 Status = Literal["pending", "in_progress", "blocked", "in_review", "done", "cancelled", "superseded", "duplicate"]
 
@@ -31,6 +38,16 @@ class Meta(Record):
     title: Text | None = None
     created: Instant
     updated: Instant
+    last_id: HexId = Field(json_schema_extra={"x-id-counter": True},
+                           description="The highest task id assigned, subtasks included; 00 before any.")
+
+
+class DirectedBy(Record):
+    """The source of the user's words that directed the task; an agent sets it only when it can quote the user."""
+
+    text: Text
+    where: EvidenceWhere
+    when: Instant
 
 
 class Ref(Record):
@@ -45,12 +62,11 @@ class HistoryEntry(Record):
     at: Instant
     actor: Identity
     reopen: Literal[True] | None = None
-    historical: Literal[True] | None = None
-    recorded_at: Instant | None = None
 
 
 class Assignee(Identity):
-    """An identity record; `requires_human_review` is valid for an agent assignee only (checked by the tool)."""
+    """An identity record. A task goes to a human, an agent, or a lane (`type` `lane`, `name` the lane, no `harness`).
+    `requires_human_review` is valid for an agent assignee only (checked by the tool)."""
 
     requires_human_review: bool | None = None
 
@@ -71,37 +87,27 @@ class GateRequest(Record):
     at: Instant
 
 
-class Claim(Record):
-    by: Identity
-    at: Instant
-
-
 class Task(Record):
     id: Text | None = None
     title: Text
     description: str | None = None
-    priority: Literal["low", "medium", "high", "critical"] | None = None
+    priority: int | None = Field(None, ge=0, le=9)
     depends_on: list[Text] | None = None
-    files: list[Text] | None = None
     acceptance_criteria: list[Text] | None = None
     tags: list[Text] | None = None
     repos: list[Text] | None = Field(None, json_schema_extra={"uniqueItems": True})
     lands_together: Literal[True] | None = None
     refs: list[Ref] | None = None
     due: Date | None = None
-    created: Instant | None = None
-    historical: Literal[True] | None = None
-    recorded_at: Instant | None = None
     subtasks: list[Task] | None = None
     gate_evidence: list[GateRun | GateRequest] | None = None
     status: Status
     status_history: list[HistoryEntry]
     blocked_reason: Text | None = None
     reason: Text | None = None
-    superseded_by: Text | None = None
-    duplicate_of: Text | None = None
-    claim: Claim | None = None
+    replaced_by: Text | None = None
     assignee: Assignee | None = None
+    directed_by: DirectedBy | None = None
 
 
 class TodoFile(Record):

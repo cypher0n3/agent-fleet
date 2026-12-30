@@ -1,15 +1,17 @@
 """The decision log, kind agent-fleet-decision-log (docs/specs/decision-log.md, Storage, Card, and Card Status).
 
-Rules that tie fields together are checked by the tool, not here: unique letters; `historical` and `recorded_at`
-together or neither; unique ruling numbers none above `meta.last_ruling` (an id counter, never reduced); at most
-one unresolved card per key; `answer` only when answered (or answered then superseded); `closed` only when
-withdrawn, superseded, or duplicate; a decision holds 2 to 26 options, a recommendation, and a ruling on every
-answer; a question holds an owner and context; a `ruling` card holds a `statement`, an `evidence` with a non-empty
-quote, a ruling number, and status `answered` or `superseded`, and no `question`, `options`, `recommendation`, or
-`answer`; `status` equals the last `history` status; `supersedes` and `closed.superseded_by` name each other; an
-`ask` label exactly when in a session; `parent` names a top-level card of the same session; `revisit_at` exactly
-while `deferred`; `archived_at` only on a resolved card; the recommendation and each answer name existing option
-ids; each `option_history` options list is a prefix of the current one.
+Card ids and ruling numbers are lowercase hex in digit pairs (`01`, ..., `ff`, `0100`), written quoted. Rules that tie
+fields together are checked by the tool, not here: unique card ids none above `meta.last_card` and unique ruling
+numbers none above `meta.last_ruling` (id counters, never reduced); at most one unresolved card per key; `answer` only
+when answered (or answered then superseded); `closed` only when withdrawn, superseded, or duplicate; a decision holds 2 to 26
+options, a recommendation, and a ruling on every answer; a question holds an owner and context; a `ruling` card
+holds a `statement`, an `evidence` with a non-empty quote, a ruling number, and status `answered` or `superseded`,
+and no `question`, `options`, `recommendation`, or `answer`; `status` equals the last `history` status (the first
+entry is the card's creation); `supersedes` and `closed.replaced_by` name each other for a superseded card;
+`follows` names an existing card; `blocks`, when present, is non-empty (a card is blocking exactly when it holds
+one), and its `task` and `card` refs name existing items when the card is added; `revisit_at` exactly while
+`deferred`; `archived_at` only on a resolved card; the keys of `options` are single uppercase letters, and the
+recommendation and each answer name existing option letters.
 """
 
 from __future__ import annotations
@@ -18,26 +20,11 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
-from .common import Identity, Instant, Record, Text
+from .common import EvidenceWhere, HexId, Identity, Instant, Record, Text
 
-Letter = Annotated[str, Field(pattern=r"^[A-Z]+$")]
 OptionId = Annotated[str, Field(pattern=r"^[A-Z]$")]
 LogId = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9._-]*$")]
-AskLabel = Annotated[str, Field(pattern=r"^Q[0-9]+[a-z]?$")]
 Status = Literal["open", "interim", "deferred", "answered", "withdrawn", "superseded", "duplicate"]
-
-
-class Option(Record):
-    id: OptionId
-    text: Text
-
-
-class OptionChange(Record):
-    """The option list from before a change, with the exact text given for the new option."""
-
-    at: Instant
-    options: list[Option]
-    given: Text
 
 
 class Recommendation(Record):
@@ -60,25 +47,17 @@ class Interim(Record):
 
 
 class BlockRef(Record):
-    """A typed reference whose type is from `card_ref_types`."""
+    """A typed reference whose type is from `card_ref_types`.
 
-    type: Literal["card", "issue", "pull_request", "task", "url"]
+    `task`, `card`, `issue`, and `pull_request` name an item. `fleet` (id: the fleet name) blocks all of that fleet's
+    work; `system` (id: the component, such as `budget:<pool>`, `monitor`, `herdr`, or `send:<captain>`) blocks that
+    component of the system.
+    """
+
+    type: Literal["task", "card", "issue", "pull_request", "fleet", "system"]
     id: Text
     tracker: Text | None = None
     url: Text | None = None
-
-
-class NoteInfo(Record):
-    """The record of a `note` card."""
-
-    level: Literal["urgent", "fyi"] | None = None
-    link: Text | None = None
-    captain: Text | None = None
-
-
-class EvidenceWhere(Record):
-    type: Literal["session", "pane", "channel", "file", "url"]
-    ref: Text
 
 
 class Evidence(Record):
@@ -88,7 +67,6 @@ class Evidence(Record):
 
 
 class RecordedBy(Record):
-    pane: Text | None = None
     agent: Text | None = None
 
 
@@ -96,7 +74,7 @@ class Answer(Record):
     option: OptionId | None = None
     note: Text | None = None
     by: Text | None = None
-    ruling: int | None = Field(None, ge=1)
+    ruling: HexId | None = None
     record: Text | None = None
     evidence: Evidence
     recorded_by: RecordedBy
@@ -106,44 +84,33 @@ class Answer(Record):
 
 class Closed(Record):
     note: Text | None = None
-    superseded_by: Letter | None = None
-    duplicate_of: Letter | None = None
+    replaced_by: HexId | None = None
     at: Instant
 
 
 class Card(Record):
-    letter: Letter
-    type: Literal["decision", "question", "note", "ruling"]
+    id: HexId
+    type: Literal["decision", "question", "ruling"]
     key: Text | None = None
-    session: Text | None = None
-    ask: AskLabel | None = None
-    parent: Letter | None = None
-    follows: Letter | None = None
+    follows: HexId | None = None
     question: Text | None = None
     statement: Text | None = None
     evidence: Evidence | None = None
     scope: Text | None = None
     tags: list[Text] | None = None
-    ruling: int | None = Field(None, ge=1)
+    ruling: HexId | None = None
     context: Text | None = None
     owner: Text | None = None
-    options: list[Option] | None = None
-    option_history: list[OptionChange] | None = None
+    options: dict[str, Text] | None = Field(None, description="Option letter (one uppercase letter) to option text.")
     recommendation: Recommendation | None = None
-    blocking: bool | None = None
-    note: NoteInfo | None = None
     status: Status
     history: list[HistoryEntry]
     interim: Interim | None = None
     revisit_at: Instant | None = None
     archived_at: Instant | None = None
-    followed_up_at: Instant | None = None
-    supersedes: list[Letter] | None = None
+    supersedes: list[HexId] | None = None
     requester: Text | None = None
     blocks: list[BlockRef] | None = None
-    created: Instant
-    historical: Literal[True] | None = None
-    recorded_at: Instant | None = None
     answer: Answer | None = None
     closed: Closed | None = None
 
@@ -153,7 +120,10 @@ class Meta(Record):
     title: Text | None = None
     created: Instant
     updated: Instant
-    last_ruling: int = Field(ge=0, json_schema_extra={"x-id-counter": True})
+    last_card: HexId = Field(json_schema_extra={"x-id-counter": True},
+                             description="The highest card id assigned; 00 before any.")
+    last_ruling: HexId = Field(json_schema_extra={"x-id-counter": True},
+                               description="The highest ruling number assigned; 00 before any.")
 
 
 class DecisionLogFile(Record):

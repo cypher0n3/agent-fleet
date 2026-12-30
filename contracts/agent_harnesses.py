@@ -1,0 +1,83 @@
+"""The harness definitions, kind agent-fleet-harnesses (docs/specs/fleet-config.md, Harness Definitions).
+
+A harness is the coding-agent program an agent runs in. The one file is shipped as `agent-harnesses.yaml`; a fleet
+configuration never holds a definition, and an agent entry only names its harness. A definition ships only once its
+live check passes, proven by a test fixture or CI. Map keys (harness names) cannot be pattern-checked in the schema
+subset.
+"""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import Field
+
+from .common import Record, Text
+
+Strings = list[Text]
+
+
+class Launch(Record):
+    command: Strings
+    env: dict[str, Text] | None = None
+    final_args: Strings | None = None
+
+
+class SettingArgs(Record):
+    model: Strings | None = None
+    effort: Strings | None = None
+    backend: Strings | None = None
+
+
+class CurrentFile(Record):
+    file: Text
+    model: Text
+    effort: Text
+
+
+class CurrentScreen(Record):
+    screen: Text
+
+
+class Trust(Record):
+    step: Literal["none", "prompt_per_folder", "trusted_workspaces"]
+    record: Text | None = None
+    form: Literal["claude_json", "codex_toml", "grok_toml", "cursor_marker", "trusted_list"] | None = None
+
+
+class SessionFiles(Record):
+    transcripts: Text
+    running: Text
+    memory: Text | None = None
+
+
+class Harness(Record):
+    """One harness definition. `current.effort` carries the one thinking or effort level."""
+
+    command: Text | None = None
+    launch: Launch | None = None
+    start_args: Strings | None = None
+    session_args: Strings | None = None
+    setting_args: SettingArgs | None = None
+    ready: Text | None = None
+    title: Text | None = None
+    naming: Text | None = None
+    quit: Text | None = None
+    quit_line: Text | None = Field(None, description="A regex over the exit output with the group `id`.")
+    herdr_session_ids: bool | None = Field(None, description="False distrusts herdr's session ids; absent trusts them.")
+    exit_prompt: Text | None = None
+    blocked_pattern: Text | None = None
+    current: CurrentFile | CurrentScreen | None = None
+    trust: Trust | None = None
+    stall_ignore: Strings | None = None
+    compacting: Text | None = None
+    session_scope: Literal["start_folder", "global"] | None = None
+    session_files: SessionFiles | None = None
+
+
+class HarnessesFile(Record):
+    """The whole file."""
+
+    schema_: Literal[1] = Field(alias="schema")
+    kind: Literal["agent-fleet-harnesses"]
+    harnesses: dict[str, Harness]
