@@ -8,7 +8,8 @@ entry while the task is `in_progress`. A subtask has exactly a task's shape, nes
 Generated ids are `T-` and a lowercase hex counter in digit pairs (`T-01`, ..., `T-ff`, `T-0100`), drawn from one
 file-wide counter, `meta.last_id` (the bare hex counter, written quoted, never reduced, subtasks included); an id
 imported with `--id` may be any non-empty text, and the tool checks that ids are unique and that an id in `T-` form is
-none above the counter. A task's path (`T-0f/T-14`) is computed for display and never stored. `directed_by` marks owner-directed work: the source of the user's words.
+none above the counter. A task's path (`T-0f/T-14`) is computed for display and never stored. `directed_by` marks \
+owner-directed work: the source of the user's words.
 """
 
 from __future__ import annotations

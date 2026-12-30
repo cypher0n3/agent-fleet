@@ -2,7 +2,8 @@
 
 Written whole by `fleet-budget check-in`. Rules that tie fields together are checked by the tool, not here:
 `flag` is the first of `flags` and present exactly when `flags` is not empty; `used` is absent when the pool has
-never had a readable reading and is never taken as 0; `window` is absent with no readable reading; `target`, `due`, `day_target`, `mark`, and `pace` are absent
+never had a readable reading and is never taken as 0; `window` is absent with no readable reading; `target`, `due`, \
+`day_target`, `mark`, and `pace` are absent
 when the pool has no line, and an amount pool with no active `target` or `cap` has no day line, mark, pace,
 `behind_pace` or `over_pace` flags, or projections; `late_start` is present when S came from a `day_start`
 reading over 15 minutes after B; `rate_per_hour` and `projected` are absent without a projection, and
@@ -25,7 +26,10 @@ from pydantic import Field
 from .budget_records import BudgetRecord, Source
 from .common import Instant, Record, RefName
 
-Flag = Literal["over_pace", "behind_pace", "reset_mismatch", "stale", "unknown", "early_reset", "stop_pending", "near_full", "reset_unplanned"]
+Flag = Literal[
+    "over_pace", "behind_pace", "reset_mismatch", "stale", "unknown", "early_reset", "stop_pending", "near_full",
+    "reset_unplanned",
+]
 Verdict = Literal["projected_over", "projected_miss", "on_track"]
 Reason = Literal["stale", "no_reading", "command_failed", "command_timeout", "invalid_output"]
 

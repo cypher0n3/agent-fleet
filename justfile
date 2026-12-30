@@ -108,6 +108,11 @@ lint-python *PATHS:
     cd "{{ root_dir }}"
     if [ "$#" -eq 0 ]; then
         mapfile -d '' paths < <(git ls-files -z -co --exclude-standard -- '*.py')
+        # The tests/ submodule holds its own files, which this repository's listing does not show.
+        if [ -e tests/.git ]; then
+            mapfile -d '' inner < <(git -C tests ls-files -z -co --exclude-standard -- '*.py')
+            for f in "${inner[@]}"; do paths+=("tests/$f"); done
+        fi
     else
         paths=("$@")
     fi

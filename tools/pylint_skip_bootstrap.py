@@ -5,7 +5,8 @@ inline disable and no repository-wide raise of `min-similarity-lines`).
 
 The lines from the BEGIN marker to the END marker are blanked before pylint's similarity checker compares
 files, so a duplicate anywhere else is still reported. The markers are the ones that `scripts/sync_bootstrap.py`
-writes around the block generated from `agent-fleet-lib/assets/entry_bootstrap.py`.
+writes around the block generated from `agent-fleet-lib/assets/entry_bootstrap.py`. They must match the
+markers of the bootstrap generator (unit G04); change both together.
 """
 
 from pylint.checkers import symilar

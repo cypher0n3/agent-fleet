@@ -3,7 +3,8 @@ docs/specs/fleet-budget.md, Pools in Policy).
 
 Rules that tie fields together are checked by the tool, not here:
 - A fleet policy requires `wake_delay_minutes`, `captains`, `gates`, `stall`, `prompting`, `evergreen`, and
-  `hang_watch`; a budget-only policy (a non-empty `quartermasters` list, no `captains`, no `admiral`) takes each from its
+  `hang_watch`; a budget-only policy (a non-empty `quartermasters` list, no `captains`, no `admiral`) takes each from \
+its
   default, so the schema leaves them optional. A default applies only when the key is absent.
 - argv is a list of non-empty strings with the executable first. A policy names an agent by its name only; the
   tools resolve every agent inbox from the layout.

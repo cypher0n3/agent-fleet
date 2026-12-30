@@ -30,6 +30,7 @@ def load(path: Path) -> object:
     """Load one YAML file the way yaml_lite reads it."""
     return yaml.load(path.read_text(encoding="utf-8"), Loader=CoreLoader)
 
+
 # docs/specs/agent-fleet-lib.md, YAML Lite and Schema Lite: the keywords schema_lite supports.
 SUBSET = {
     "$schema", "$id", "$comment", "title", "description", "default", "examples", "format", "$defs", "$ref",

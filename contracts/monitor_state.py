@@ -15,7 +15,8 @@ not here:
   duty check.
 - `pressure.calm_since` is only on a Linux hold and `calm_samples` only on a macOS hold.
 - A wake's `file` is only for form `file`, and its `unconfirmed` only for state `ambiguous`.
-- A queue item's key is its task id; `message_id` and `unconfirmed` are only on a `sending` item, and `target` is a seat name or a
+- A queue item's key is its task id; `message_id` and `unconfirmed` are only on a `sending` item, and `target` is a \
+seat name or a
   lane written `+<lane>`.
 - An `ok` reading holds `type`, `used`, `start`, `resets`, `drift`, and `early_reset`, and `used` is a percent of
   the window (0 to 1000) for `used_percent`, else an amount; an `unreadable` reading holds `error`.

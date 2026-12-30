@@ -14,7 +14,9 @@ import sys
 import tokenize
 from pathlib import Path
 
-SUPPRESSION = re.compile(r"#\s*(noqa|pylint:|type:\s*ignore|pragma)")
+SUPPRESSION = re.compile(
+    r"#\s*(noqa|pylint:|type:\s*ignore|pragma|nosec|pyright:\s*ignore|mypy:|fmt:\s*(off|skip))", re.IGNORECASE
+)
 
 
 def find_suppressions(source: str) -> list[tuple[int, str]]:

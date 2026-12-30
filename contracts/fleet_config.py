@@ -3,7 +3,8 @@ pointer file `fleets.yaml`, kind agent-fleet-fleets.
 
 Rules that need another file or a key comparison are checked by the tool, not here: a name is unique ignoring
 case; `harness`, `captain`, and `backend` name existing entries; `paths.agents` and `meta.path` are relative and
-never escape the work root; `paths.inboxes` placeholders; `fleet` holds no `@` and equals the `fleets.yaml` key; `relays`
+never escape the work root; `paths.inboxes` placeholders; `fleet` holds no `@` and equals the `fleets.yaml` key; \
+`relays`
 keys are `name@fleet` addresses unique ignoring case. A role is any name; the closed fleet-role list is code.
 Map keys (agent names, relay addresses, fleet names, `meta.gates`) cannot be pattern-checked in the schema subset.
 """
@@ -18,7 +19,7 @@ from .common import Record, Text
 
 Name = Annotated[str, Field(pattern=r"^[A-Za-z][A-Za-z0-9_-]{0,31}$")]
 Strings = list[Text]
-Unique = {"uniqueItems": True}
+UNIQUE = {"uniqueItems": True}
 
 
 class Paths(Record):
@@ -44,7 +45,7 @@ class Agent(Record):
     lane: Name | None = None
     model: Text | None = None
     effort: Text | None = None
-    backend: Text | Annotated[Strings, Field(json_schema_extra=Unique)] | None = None
+    backend: Text | Annotated[Strings, Field(json_schema_extra=UNIQUE)] | None = None
 
 
 class Meta(Record):

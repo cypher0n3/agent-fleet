@@ -4,7 +4,8 @@ Card ids are `D-` and ruling ids `U-` followed by a lowercase hex counter in dig
 `D-0100`); `meta.last_card` and `meta.last_ruling` hold the bare hex counter, written quoted. Rules that tie
 fields together are checked by the tool, not here: unique card ids none above `meta.last_card` and unique ruling
 ids none above `meta.last_ruling` (id counters, never reduced); at most one unresolved card per key; `answer` only
-when answered (or answered then superseded); `closed` only when withdrawn, superseded, or duplicate; a decision holds 2 to 26
+when answered (or answered then superseded); `closed` only when withdrawn, superseded, or duplicate; a decision holds \
+2 to 26
 options, a recommendation, and a ruling on every answer; a question holds an owner and context; a `ruling` card
 holds a `statement`, an `evidence` with a non-empty quote, a ruling id, and status `answered` or `superseded`,
 and no `question`, `options`, `recommendation`, or `answer`; `status` equals the last `history` status (the first
