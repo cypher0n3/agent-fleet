@@ -8,7 +8,7 @@ codes:
     remedy: None needed
   - code: 1
     name: general_error
-    meaning: 'An error with no row of its own, including tool_failed, and a check whose findings need attention'
+    meaning: 'An error with no row of its own, including tool_failed (an operating-system write failure or a failed delegated tool; not retryable by itself), and a check whose findings need attention'
     remedy: Read the error record's code and message, or the findings in the document
   - code: 2
     name: usage_error
@@ -28,8 +28,8 @@ codes:
     remedy: Wait, and run the command again
   - code: 13
     name: missing_skill
-    meaning: 'A required sibling skill is absent'
-    remedy: Install the whole suite through the host skills collection
+    meaning: 'A required skill is absent: lib_missing for the shared library, found by the bootstrap, or skill_missing for a sibling skill, found by the loader'
+    remedy: Install the whole suite
   - code: 14
     name: target_not_ready
     meaning: 'A blocked or trust dialog, no room, or a pane that cannot move into its home'
@@ -40,11 +40,11 @@ codes:
     remedy: Wait for the budget window, or ask for a grant
   - code: 16
     name: integrity_failure
-    meaning: 'A file, state, or policy only the operator can clear; a service manager must not restart it'
+    meaning: 'A file, state, or policy only the operator can clear (file_invalid, registry_unreadable, config_fatal); a service manager must not restart it'
     remedy: Do not retry; an operator must inspect the file the error record names
   - code: 17
     name: approval_required
-    meaning: 'The change needs the explicit approval of the user'
+    meaning: 'The change needs the explicit approval of the user; the error code is force_required'
     remedy: Get the approval of the user, then rerun with --force
   - code: 130
     name: interrupted

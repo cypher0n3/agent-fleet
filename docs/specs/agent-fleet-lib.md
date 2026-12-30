@@ -29,7 +29,7 @@ It does these steps in order.
 1. Derive the skills root from the tool's own path without resolving symbolic links, and look for `agent-fleet-lib/SKILL.md` there.
 2. If absent, derive the skills root from the path with links resolved and look again.
 3. If found, put `agent-fleet-lib/scripts` first on the module path.
-4. If still absent, print a YAML error the bootstrap writes itself and exit 13: `code: skill_missing`, a `message` that names `agent-fleet-lib` and says to install the agent-fleet skills with dotagents, `subject`, `retryable: false`; the record has no terminal `Error:` line.
+4. If still absent, print a YAML error the bootstrap writes itself and exit 13: `code: lib_missing`, a `message` that names `agent-fleet-lib` and says to install the agent-fleet skills with dotagents, `subject`, `retryable: false`; the record has no terminal `Error:` line.
 
 `skill_loader.require_skill(name)` applies the same two-root lookup to a sibling skill, puts its `scripts` on the module path, and returns it.
 The loader reports a missing sibling as the error `skill_missing` with exit 13, `subject` the skill, `remedy` to install the whole suite from the repository's git address, and `candidates` the roots searched.
@@ -183,7 +183,7 @@ Finer detail stays in the error record's `code`.
 - 10 `refused_retryable`: a corrected or later call can clear it (a busy input box, `field_conflict`, `template_unconfirmed`).
 - 11 `old_format` (OQ-06, Q-EXIT: one small table coded by reason, shared by all tools): the remedy names `agent-fleet-migrate`.
 - 12 `lock_held` or `lock_timeout`: another process holds the lock (refused at once, or still held after the wait), or a second single-instance tool was refused (Q-LOCK-TIMEOUT).
-- 13 `missing_skill`.
+- 13 `missing_skill`: a required skill is absent; the error code is `lib_missing` for the shared library, found by the bootstrap, and `skill_missing` for a sibling skill, found by the loader (Q-EXIT13-NAME).
 - 14 `target_not_ready`: a blocked or trust dialog, no room, a pane that cannot move into its home.
 - 15 `budget_refused`.
 - 16 `integrity_failure`: a file, state, or policy only the operator can clear (`file_invalid`, `registry_unreadable`, `config_fatal`); a service manager must not restart it.

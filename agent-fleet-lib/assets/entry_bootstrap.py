@@ -9,7 +9,7 @@ from pathlib import Path
 
 _MISSING_RECORD = (
     "error:\n"
-    "  code: skill_missing\n"
+    "  code: lib_missing\n"
     "  message: agent-fleet-lib is not installed; install the agent-fleet skills with dotagents\n"
     "  subject: agent-fleet-lib\n"
     "  retryable: false\n"
