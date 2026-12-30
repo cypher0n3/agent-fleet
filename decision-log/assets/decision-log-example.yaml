@@ -1,0 +1,71 @@
+schema: 1
+kind: agent-fleet-decision-log
+meta:
+  id: demo
+  title: Example log
+  created: '2026-12-29T09:00:00-05:00'
+  updated: '2026-12-29T10:30:00-05:00'
+  last_card: '02'
+  last_ruling: '01'
+cards:
+  - id: D-01
+    type: decision
+    question: Which parser should the project use?
+    owner: operator
+    options:
+      A: Hand-written
+      B: Generated
+    recommendation:
+      option: B
+      reason: Less code to keep.
+    status: answered
+    history:
+      - status: open
+        at: '2026-12-29T09:00:00-05:00'
+        actor:
+          name: captain
+          fleet: demo
+          type: captain
+      - status: answered
+        at: '2026-12-29T10:00:00-05:00'
+        actor:
+          name: captain
+          fleet: demo
+          type: captain
+    archived_at: '2026-12-29T10:30:00-05:00'
+    requester: captain@demo
+    blocks:
+      - type: task
+        id: T-01
+    ruling: U-01
+    answer:
+      option: B
+      by: operator@demo
+      ruling: U-01
+      evidence:
+        quote: Use the generated one.
+        where:
+          type: pane
+          ref: p-1
+        when: '2026-12-29T09:59:00-05:00'
+      recorded_by:
+        agent: captain@demo
+      at: '2026-12-29T10:00:00-05:00'
+  - id: D-02
+    type: question
+    question: Which fleet owns the release?
+    context: Two fleets can ship it.
+    owner: operator
+    follows: D-01
+    status: open
+    history:
+      - status: open
+        at: '2026-12-29T10:20:00-05:00'
+        actor:
+          name: builder1
+          fleet: demo
+          type: lane
+    requester: builder1@demo
+    blocks:
+      - type: fleet
+        id: demo

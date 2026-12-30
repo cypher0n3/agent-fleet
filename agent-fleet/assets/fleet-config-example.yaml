@@ -1,0 +1,33 @@
+schema: 1
+kind: agent-fleet-config
+fleet: demo
+paths:
+  agents: agents
+  todos: _data/todos.yaml
+  inboxes: '{root}/{name}/_inbox/'
+  work_log: ~/worklog
+agents:
+  alpha:
+    purpose: Captain of the demo fleet.
+    harness: claude
+    role: captain
+    lifetime: persistent
+    backend: [cloud, local]
+  worker:
+    purpose: Builds one unit at a time.
+    harness: claude
+    captain: alpha
+    lane: build
+relays:
+  envoy@other-fleet: Skills sync and status reports only.
+meta:
+  path: meta
+  worktree_layout: siblings
+  gates:
+    app: just ci
+setup:
+  envoy: declined
+host_load:
+  work_hours_max_working: 4
+  heavy_run_lock: true
+  min_free_gb: 2.5

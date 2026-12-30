@@ -1,0 +1,172 @@
+schema: 1
+kind: agent-fleet-monitor-state
+meta:
+  created: '2026-12-29T08:00:00-05:00'
+  updated: '2026-12-29T09:00:00-05:00'
+heartbeat:
+  at: '2026-12-29T09:00:00-05:00'
+  next_tick_due: '2026-12-29T09:10:00-05:00'
+daemon:
+  state: running
+  since: '2026-12-29T08:00:00-05:00'
+run:
+  id: '20261229T080000'
+  started_at: '2026-12-29T08:00:00-05:00'
+features:
+  budget_watch:
+    last_start_at: '2026-12-29T08:55:00-05:00'
+seats:
+  worker-one@demo:
+    state: blocked
+    blocked_cause: dialog
+    output_hash: 0123abcd
+    since: '2026-12-29T08:30:00-05:00'
+    pane: w1:p6
+    harness: claude
+    session:
+      state: known
+      id: abc-123
+    watch:
+      misses: 0
+seat_anchor:
+  worker-one:
+    server_instance: '4242:1766999999'
+    pane_id: w1:p6
+    terminal_id: t1
+    harness: claude
+    cwd: /work/demo
+captains:
+  alpha:
+    state: found
+    backoff:
+      send:
+        delay_seconds: 60
+        until: '2026-12-29T09:05:00-05:00'
+    pacing:
+      last_wake_at: '2026-12-29T08:50:00-05:00'
+    hold:
+      reasons: [work_pending]
+    dispatch:
+      last_work_pending_at: '2026-12-29T08:50:00-05:00'
+      running_at_last_work_pending: 2
+    routine_duties:
+      first_seen_at: '2026-12-29T08:00:00-05:00'
+    duty_wakes:
+      backup:
+        last_wake_at: '2026-12-29T08:45:00-05:00'
+    stuck:
+      state: counting
+      draft_hash: deadbeef
+      ticks: 2
+degraded:
+  notifier.notifier_failing:
+    component: notifier
+    condition: notifier_failing
+    since: '2026-12-29T08:00:00-05:00'
+    detail: notify-send exited 1
+  fleet-monitor.hung_pane.alpha:
+    component: fleet-monitor
+    condition: hung_pane
+    since: '2026-12-29T08:30:00-05:00'
+    subject: alpha
+    end_condition: lookup
+pressure:
+  hold: dispatch
+  since: '2026-12-29T08:40:00-05:00'
+  calm_since: '2026-12-29T08:55:00-05:00'
+queue:
+  parser-docs:
+    target: +builders
+    heavy: true
+    queued_at: '2026-12-29T08:45:00-05:00'
+    state: queued
+  parser-lint:
+    target: worker-one
+    queued_at: '2026-12-29T08:46:00-05:00'
+    state: sending
+    message_id: M-01
+checks:
+  captain:alpha:
+    scope: captain
+    subject: alpha
+    state: window_open
+    trigger_reason: work_pending
+    wake_ids: ['20261229T085000']
+    wake_at: '2026-12-29T08:50:00-05:00'
+    due_at: '2026-12-29T09:00:00-05:00'
+    digest: cafe01
+    flagged: false
+    miss_count: 0
+    rung: none
+wakes:
+  '20261229T085000':
+    actor: alpha@demo
+    role: captain
+    reasons:
+      - code: work_pending
+      - code: stall_likely
+        subject: worker-one
+    form: file
+    file: /work/demo/wake.md
+    first_attempt_at: '2026-12-29T08:50:00-05:00'
+    state: ambiguous
+notes:
+  last_shown: '2026-12-29T08:31:00-05:00'
+  held:
+    - key: 'note:demo:alpha:1'
+      at: '2026-12-29T08:32:00-05:00'
+      cause: window
+      level: fyi
+      sender: alpha
+      title: Landed
+      body: Unit one landed.
+  recent:
+    - key: 'note:demo:alpha:0'
+      at: '2026-12-29T08:31:00-05:00'
+      level: emergency
+      sender: alpha
+readings:
+  claude:
+    latest:
+      read_at: '2026-12-29T08:58:00-05:00'
+      result: ok
+      type: used_percent
+      used: 46.2
+      start: '2026-12-27T00:00:00-05:00'
+      resets: '2027-01-03T00:00:00-05:00'
+      drift: none
+      early_reset: false
+      free_resets: 1
+    latest_ok:
+      read_at: '2026-12-29T08:58:00-05:00'
+      result: ok
+      type: used_percent
+      used: 46.2
+      start: '2026-12-27T00:00:00-05:00'
+      resets: '2027-01-03T00:00:00-05:00'
+      drift: none
+      early_reset: false
+    recent:
+      - read_at: '2026-12-29T08:50:00-05:00'
+        result: unreadable
+        error: command_timeout
+notional:
+  claude:
+    seats:
+      worker-one:
+        harness: claude
+        model: sonnet
+        effort: high
+        started_at: '2026-12-29T08:30:00-05:00'
+        used: 44
+    burn_check:
+      started_at: '2026-12-29T08:30:00-05:00'
+      used: 44
+    burn:
+      - model: sonnet
+        points_per_hour: [0.5, 0.7]
+grants:
+  claude-grant-20261229T070000:
+    status: started
+    started_at: '2026-12-29T07:05:00-05:00'
+    baseline: 40

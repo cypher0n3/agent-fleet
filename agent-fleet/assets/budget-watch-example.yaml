@@ -1,0 +1,32 @@
+schema: 1
+kind: agent-fleet-budget-watch
+pools:
+  claude:
+    last_sample:
+      used: 42.5
+      read_at: '2026-12-29T09:00:00-05:00'
+      window:
+        state: started
+        start: '2026-12-27T00:00:00-05:00'
+        resets_at: '2027-01-03T00:00:00-05:00'
+      target: 40
+      day_target: 45
+    last_window:
+      at: '2026-12-27T00:00:00-05:00'
+      used: 88
+      target: 90
+      short: 2
+    failures: 0
+    markers:
+      - type: stop
+        day: '2026-12-29'
+        window:
+          start: '2026-12-27T00:00:00-05:00'
+          resets_at: '2027-01-03T00:00:00-05:00'
+        line: 45
+      - type: reset_used
+        day: '2026-12-29'
+        window:
+          start: '2026-12-27T00:00:00-05:00'
+          resets_at: '2027-01-03T00:00:00-05:00'
+        at: '2026-12-29T07:00:00-05:00'
