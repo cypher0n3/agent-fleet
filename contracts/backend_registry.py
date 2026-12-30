@@ -19,12 +19,16 @@ Ruling = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9._-]*:U-([0-9a-f]{2})+$"
 
 
 class Load(Record):
+    """How a backend's load is read: a type, a path, and a metric."""
+
     type: Literal["prometheus", "ollama_ps"]
     path: Text
     metric: Text | None = None
 
 
 class LaneLimit(Record):
+    """A limit on how many agents may use the lanes of a backend at once."""
+
     holder: Text
     lanes: int = Field(ge=0)
     agents: int | None = Field(None, ge=0)
@@ -32,6 +36,8 @@ class LaneLimit(Record):
 
 
 class Backend(Record):
+    """One backend entry: its name, type, lanes, endpoint, models, and load."""
+
     name: BackendName
     type: Literal["local", "cloud"]
     lanes: int = Field(ge=1)

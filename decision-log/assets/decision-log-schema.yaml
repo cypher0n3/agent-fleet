@@ -3,6 +3,7 @@ $schema: https://json-schema.org/draft/2020-12/schema
 $defs:
   Answer:
     additionalProperties: false
+    description: 'The owner''s answer to a card: the option chosen, who gave it, and its evidence.'
     properties:
       option:
         pattern: ^[A-Z]$
@@ -77,6 +78,7 @@ $defs:
     type: object
   Card:
     additionalProperties: false
+    description: One decision, question, or ruling card of a decision log.
     properties:
       id:
         description: 'A decision-log card id: `D-` and a lowercase hex counter in digit pairs, from 01, widening a pair at
@@ -189,6 +191,7 @@ $defs:
     type: object
   Closed:
     additionalProperties: false
+    description: Why and when a card was closed, and the card that replaced it.
     properties:
       note:
         minLength: 1
@@ -209,6 +212,7 @@ $defs:
     type: object
   Evidence:
     additionalProperties: false
+    description: The owner's quoted words that back a ruling, with where and when they were said.
     properties:
       quote:
         minLength: 1
@@ -248,6 +252,7 @@ $defs:
     type: object
   HistoryEntry:
     additionalProperties: false
+    description: One status change of a card, with its time, actor, and note.
     properties:
       status:
         enum:
@@ -299,6 +304,7 @@ $defs:
     type: object
   Interim:
     additionalProperties: false
+    description: An interim ruling applied before the owner answers.
     properties:
       option:
         pattern: ^[A-Z]$
@@ -322,6 +328,7 @@ $defs:
     type: object
   Meta:
     additionalProperties: false
+    description: The decision log's identity, dates, and last card and ruling counters.
     properties:
       id:
         pattern: ^[a-z0-9][a-z0-9._-]*$
@@ -359,6 +366,7 @@ $defs:
     type: object
   Recommendation:
     additionalProperties: false
+    description: The option the agent recommends and why.
     properties:
       option:
         pattern: ^[A-Z]$
@@ -373,6 +381,7 @@ $defs:
     type: object
   RecordedBy:
     additionalProperties: false
+    description: The agent that recorded a ruling.
     properties:
       agent:
         minLength: 1

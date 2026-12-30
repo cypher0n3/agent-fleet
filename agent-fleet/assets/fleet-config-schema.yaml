@@ -3,6 +3,7 @@ $schema: https://json-schema.org/draft/2020-12/schema
 $defs:
   Agent:
     additionalProperties: false
+    description: 'One agent of the fleet: its purpose, harness, role, lifetime, captain, and lane.'
     properties:
       purpose:
         maxLength: 300
@@ -61,6 +62,7 @@ $defs:
     type: object
   Meta:
     additionalProperties: false
+    description: 'The meta repository settings: its path, worktree layout, and gates.'
     properties:
       path:
         minLength: 1
@@ -112,6 +114,7 @@ $defs:
     type: object
   Setup:
     additionalProperties: false
+    description: The setup choices for the envoy, the fleet monitor, and agent relaunch.
     properties:
       envoy:
         const: declined

@@ -3,6 +3,7 @@ $schema: https://json-schema.org/draft/2020-12/schema
 $defs:
   Append:
     additionalProperties: false
+    description: 'A later addition to an entry: its time, author, type, and text.'
     properties:
       at:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
@@ -29,6 +30,7 @@ $defs:
     type: object
   Entry:
     additionalProperties: false
+    description: 'One work log entry: its id, key, type, title, body, and agent.'
     properties:
       id:
         description: 'A work-log entry id, restarting each day: `W-` and a lowercase hex counter in digit pairs, from 01,
@@ -92,6 +94,7 @@ $defs:
     type: object
   Meta:
     additionalProperties: false
+    description: The day file's creation and update times and last entry counter.
     properties:
       created:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
@@ -116,6 +119,7 @@ $defs:
     type: object
   Ref:
     additionalProperties: false
+    description: A reference to an item in a tracker.
     properties:
       type:
         pattern: ^[a-z][a-z0-9_-]{0,31}$

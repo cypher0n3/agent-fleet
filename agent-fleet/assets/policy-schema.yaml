@@ -3,6 +3,7 @@ $schema: https://json-schema.org/draft/2020-12/schema
 $defs:
   Admiral:
     additionalProperties: false
+    description: The admiral's name and urgent push setting.
     properties:
       name:
         pattern: ^[a-z][a-z0-9_-]{0,31}$
@@ -18,6 +19,7 @@ $defs:
     type: object
   Allowance:
     additionalProperties: false
+    description: The reserve and the cheap and allowed models of a pool.
     properties:
       reserve_percent:
         maximum: 100
@@ -38,6 +40,7 @@ $defs:
     type: object
   AllowedModel:
     additionalProperties: false
+    description: A model and the efforts it may run at.
     properties:
       model:
         minLength: 1
@@ -53,6 +56,7 @@ $defs:
     type: object
   BackendCheck:
     additionalProperties: false
+    description: How often a backend is checked and the limit on each check.
     properties:
       every_seconds:
         minimum: 60
@@ -64,6 +68,7 @@ $defs:
     type: object
   Backups:
     additionalProperties: false
+    description: How many backups to keep.
     properties:
       keep:
         minimum: 1
@@ -72,6 +77,7 @@ $defs:
     type: object
   Budget:
     additionalProperties: false
+    description: 'The budget settings: check intervals, jump points, and alert and pace percents.'
     properties:
       watch_minutes:
         minimum: 1
@@ -100,6 +106,7 @@ $defs:
     type: object
   Captain:
     additionalProperties: false
+    description: One captain's name, work area, and workspaces.
     properties:
       name:
         pattern: ^[a-z][a-z0-9_-]{0,31}$
@@ -130,6 +137,7 @@ $defs:
     type: object
   CheapModel:
     additionalProperties: false
+    description: A model and effort counted as cheap.
     properties:
       model:
         minLength: 1
@@ -143,6 +151,7 @@ $defs:
     type: object
   Duty:
     additionalProperties: false
+    description: 'One scheduled duty: its name, time, result file, and maximum age.'
     properties:
       name:
         pattern: ^[a-z][a-z0-9_-]{0,31}$
@@ -168,6 +177,7 @@ $defs:
     type: object
   Evergreen:
     additionalProperties: false
+    description: The least number of units that must be queued.
     properties:
       min_units:
         minimum: 0
@@ -212,6 +222,7 @@ $defs:
     type: object
   Gates:
     additionalProperties: false
+    description: The gate that holds a wake until enough other agents are working.
     properties:
       min_other_agents_working:
         minimum: 0
@@ -220,6 +231,7 @@ $defs:
     type: object
   HangWatch:
     additionalProperties: false
+    description: How many missed ticks make a seat count as hung.
     properties:
       miss_ticks:
         minimum: 1
@@ -228,6 +240,7 @@ $defs:
     type: object
   Member:
     additionalProperties: false
+    description: 'A pool member: a name pattern and a harness.'
     properties:
       name_pattern:
         minLength: 1
@@ -239,6 +252,7 @@ $defs:
     type: object
   Meter:
     additionalProperties: false
+    description: The command that reads a pool's meter.
     properties:
       command:
         items:
@@ -251,6 +265,7 @@ $defs:
     type: object
   NoIdle:
     additionalProperties: false
+    description: The window in which an outcome must follow to avoid an idle report.
     properties:
       outcome_window_minutes:
         minimum: 1
@@ -277,6 +292,7 @@ $defs:
     type: object
   Pool:
     additionalProperties: false
+    description: 'One budget pool: its name, unit, meter, members, and sharing.'
     properties:
       name:
         pattern: ^[a-z][a-z0-9_-]{0,31}$
@@ -343,6 +359,7 @@ $defs:
     type: object
   Prompting:
     additionalProperties: false
+    description: 'The settings for prompting a seat: its cooldown and stuck-input ticks.'
     properties:
       cooldown_seconds:
         minimum: 0
@@ -354,6 +371,7 @@ $defs:
     type: object
   Quartermaster:
     additionalProperties: false
+    description: A quartermaster's urgent push setting.
     properties:
       urgent_push:
         items:
@@ -364,6 +382,7 @@ $defs:
     type: object
   Schedule:
     additionalProperties: false
+    description: The scheduled duties.
     properties:
       duties:
         items:
@@ -373,6 +392,7 @@ $defs:
     type: object
   Send:
     additionalProperties: false
+    description: The settings for sending to a seat.
     properties:
       profile_drift_seconds:
         minimum: 1
@@ -381,6 +401,7 @@ $defs:
     type: object
   Stall:
     additionalProperties: false
+    description: 'When a seat counts as stalled: its seconds, hash lines, and evidence lines.'
     properties:
       seconds:
         minimum: 60
@@ -395,6 +416,7 @@ $defs:
     type: object
   Subagents:
     additionalProperties: false
+    description: The settings for subagents that wait.
     properties:
       waiting_seconds:
         minimum: 0

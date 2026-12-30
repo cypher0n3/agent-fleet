@@ -24,6 +24,8 @@ Status = Literal["pending", "in_progress", "blocked", "in_review", "done", "canc
 
 
 class Tracker(Record):
+    """An issue tracker: its type and address."""
+
     type: Literal["github", "gitlab", "jira", "other"]
     url: Text | None = None
 
@@ -36,6 +38,8 @@ class BoardConfig(Record):
 
 
 class Meta(Record):
+    """The todo file's title, dates, and last id counter."""
+
     title: Text | None = None
     created: Instant
     updated: Instant
@@ -52,6 +56,8 @@ class DirectedBy(Record):
 
 
 class Ref(Record):
+    """A reference to an item in a tracker."""
+
     type: RefName
     tracker: RefName | None = None
     id: Text
@@ -59,6 +65,8 @@ class Ref(Record):
 
 
 class HistoryEntry(Record):
+    """One status change of a task, with its time and actor."""
+
     status: Status
     at: Instant
     actor: Identity
@@ -73,6 +81,8 @@ class Assignee(Identity):
 
 
 class GateRun(Record):
+    """One gate run of a child: its commit, command, exit status, and time."""
+
     child: Text
     commit: Text
     command: Text
@@ -81,6 +91,8 @@ class GateRun(Record):
 
 
 class GateRequest(Record):
+    """One request to run a child's gate, and whether it passed."""
+
     child: Text
     commit: Text
     request: Text
@@ -89,6 +101,8 @@ class GateRequest(Record):
 
 
 class Task(Record):
+    """One task: its id, title, description, priority, dependencies, and acceptance criteria."""
+
     id: Text | None = None
     title: Text
     description: str | None = None

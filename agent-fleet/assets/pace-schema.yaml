@@ -3,6 +3,7 @@ $schema: https://json-schema.org/draft/2020-12/schema
 $defs:
   BudgetRecord:
     additionalProperties: false
+    description: 'One budget record: a value of a type for a pool, with its scope, source, and end date.'
     properties:
       id:
         minLength: 1
@@ -68,6 +69,7 @@ $defs:
     type: object
   FreeResets:
     additionalProperties: false
+    description: 'The free resets of a pool: how many are available, when one expires, and whether one is planned.'
     properties:
       available:
         minimum: 0
@@ -85,6 +87,7 @@ $defs:
     type: object
   LastWindow:
     additionalProperties: false
+    description: 'The result of the last closed window: its use, its target, and how far it fell short.'
     properties:
       at:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
@@ -109,6 +112,7 @@ $defs:
     type: object
   PoolEntry:
     additionalProperties: false
+    description: 'The pace of one pool: its status, unit, flags, and use.'
     properties:
       pool:
         pattern: ^[a-z][a-z0-9_-]{0,31}$
@@ -230,6 +234,7 @@ $defs:
     type: object
   Projected:
     additionalProperties: false
+    description: The projections for the day and for the window.
     properties:
       day:
         $ref: '#/$defs/Projection'
@@ -242,6 +247,7 @@ $defs:
     type: object
   Projection:
     additionalProperties: false
+    description: A low and a high projection of use with its verdict.
     properties:
       low:
         type: number
@@ -261,6 +267,7 @@ $defs:
     type: object
   Rate:
     additionalProperties: false
+    description: A low and a high rate of use.
     properties:
       low:
         minimum: 0
@@ -275,6 +282,7 @@ $defs:
     type: object
   ResetPlan:
     additionalProperties: false
+    description: 'A planned reset: when, from what source, and whether it is overdue.'
     properties:
       reset_at:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
@@ -293,6 +301,7 @@ $defs:
     type: object
   Scope:
     additionalProperties: false
+    description: 'What a budget record applies to: an agent, a model, an effort, or a fleet.'
     properties:
       agent:
         minLength: 1
@@ -312,6 +321,7 @@ $defs:
     type: object
   SetBy:
     additionalProperties: false
+    description: 'Who set a budget record: an address, a role, and a pane.'
     properties:
       address:
         minLength: 1
@@ -332,6 +342,7 @@ $defs:
     type: object
   Source:
     additionalProperties: false
+    description: The words and date that a budget record came from.
     properties:
       text:
         minLength: 1
@@ -343,6 +354,7 @@ $defs:
     type: object
   Threshold:
     additionalProperties: false
+    description: An alert threshold as a percent and an amount.
     properties:
       percent:
         type: number
@@ -355,6 +367,7 @@ $defs:
     type: object
   Window:
     additionalProperties: false
+    description: 'The window of a pool: its state, start, reset time, length, and drift.'
     properties:
       state:
         enum:

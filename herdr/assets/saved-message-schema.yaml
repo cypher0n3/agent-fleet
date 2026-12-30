@@ -3,6 +3,7 @@ $schema: https://json-schema.org/draft/2020-12/schema
 $defs:
   Refusal:
     additionalProperties: false
+    description: A refusal of a saved message, with its time, status, reason, and detail.
     properties:
       at:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.

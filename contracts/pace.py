@@ -24,7 +24,7 @@ from typing import Literal
 from pydantic import Field
 
 from .budget_records import BudgetRecord, Source
-from .common import Instant, Record, RefName
+from .common import Instant, LastWindow, Record, RefName
 
 Flag = Literal[
     "over_pace", "behind_pace", "reset_mismatch", "stale", "unknown", "early_reset", "stop_pending", "near_full",
@@ -35,6 +35,8 @@ Reason = Literal["stale", "no_reading", "command_failed", "command_timeout", "in
 
 
 class Window(Record):
+    """The window of a pool: its state, start, reset time, length, and drift."""
+
     state: Literal["pending-start", "started"]
     start: Instant
     resets_at: Instant
@@ -45,29 +47,30 @@ class Window(Record):
 
 
 class Rate(Record):
+    """A low and a high rate of use."""
+
     low: float = Field(ge=0)
     high: float = Field(ge=0)
 
 
 class Projection(Record):
+    """A low and a high projection of use with its verdict."""
+
     low: float
     high: float
     verdict: Verdict
 
 
 class Projected(Record):
+    """The projections for the day and for the window."""
+
     day: Projection
     window: Projection
 
 
-class LastWindow(Record):
-    at: Instant
-    used: float = Field(ge=0)
-    target: float = Field(ge=0)
-    short: float = Field(ge=0)
-
-
 class FreeResets(Record):
+    """The free resets of a pool: how many are available, when one expires, and whether one is planned."""
+
     available: int | None = Field(None, ge=0)
     applicable: bool | None = None
     expires_at: Instant | None = None
@@ -75,17 +78,23 @@ class FreeResets(Record):
 
 
 class ResetPlan(Record):
+    """A planned reset: when, from what source, and whether it is overdue."""
+
     reset_at: Instant
     source: Source
     overdue: bool
 
 
 class Threshold(Record):
+    """An alert threshold as a percent and an amount."""
+
     percent: float
     amount: float
 
 
 class PoolEntry(Record):
+    """The pace of one pool: its status, unit, flags, and use."""
+
     pool: RefName
     status: Literal["ok", "stale", "unknown"]
     unit: Literal["percent", "amount"]

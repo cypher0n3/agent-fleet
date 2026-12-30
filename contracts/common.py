@@ -55,3 +55,12 @@ class EvidenceWhere(Record):
 
     type: Literal["session", "pane", "channel", "file", "url"]
     ref: Text
+
+
+class LastWindow(Record):
+    """The result of the last closed window: its use, its target, and how far it fell short."""
+
+    at: Instant
+    used: float = Field(ge=0)
+    target: float = Field(ge=0)
+    short: float = Field(ge=0)

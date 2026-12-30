@@ -13,7 +13,7 @@ from typing import Literal
 
 from pydantic import Field
 
-from .common import Date, Instant, Record
+from .common import Date, Instant, LastWindow, Record
 
 MarkerType = Literal["stop", "breach", "floor", "amount", "amount_warn", "amount_stop", "spill", "early_reset",
                      "near_full", "full", "reset_available", "reset_overdue", "reset_expiring", "meter_stale",
@@ -28,10 +28,14 @@ class Window(Record):
 
 
 class SampleWindow(Window):
+    """The window of a sample, with whether it has started."""
+
     state: Literal["pending-start", "started"]
 
 
 class Sample(Record):
+    """The last reading of a pool: the amount used, when it was read, and its window."""
+
     used: float = Field(ge=0)
     read_at: Instant
     window: SampleWindow
@@ -40,14 +44,9 @@ class Sample(Record):
     carried: float | None = Field(None, ge=0)
 
 
-class LastWindow(Record):
-    at: Instant
-    used: float = Field(ge=0)
-    target: float = Field(ge=0)
-    short: float = Field(ge=0)
-
-
 class Marker(Record):
+    """A record that an alert of one type was sent on one day."""
+
     type: MarkerType
     day: Date
     window: Window | None = None
@@ -56,6 +55,8 @@ class Marker(Record):
 
 
 class PoolState(Record):
+    """The watch state of one pool: its last sample, last window, health, and markers."""
+
     last_sample: Sample | None = None
     last_window: LastWindow | None = None
     down: Literal[True] | None = None

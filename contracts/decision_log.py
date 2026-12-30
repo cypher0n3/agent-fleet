@@ -30,11 +30,15 @@ Status = Literal["open", "interim", "deferred", "answered", "withdrawn", "supers
 
 
 class Recommendation(Record):
+    """The option the agent recommends and why."""
+
     option: OptionId
     reason: Text
 
 
 class HistoryEntry(Record):
+    """One status change of a card, with its time, actor, and note."""
+
     status: Status
     at: Instant
     actor: Identity
@@ -42,6 +46,8 @@ class HistoryEntry(Record):
 
 
 class Interim(Record):
+    """An interim ruling applied before the owner answers."""
+
     option: OptionId
     reason: Text
     applied_by: Identity
@@ -63,16 +69,22 @@ class BlockRef(Record):
 
 
 class Evidence(Record):
+    """The owner's quoted words that back a ruling, with where and when they were said."""
+
     quote: Text
     where: EvidenceWhere
     when: Instant
 
 
 class RecordedBy(Record):
+    """The agent that recorded a ruling."""
+
     agent: Text | None = None
 
 
 class Answer(Record):
+    """The owner's answer to a card: the option chosen, who gave it, and its evidence."""
+
     option: OptionId | None = None
     note: Text | None = None
     by: Text | None = None
@@ -92,12 +104,16 @@ class Revision(Record):
 
 
 class Closed(Record):
+    """Why and when a card was closed, and the card that replaced it."""
+
     note: Text | None = None
     replaced_by: CardId | None = None
     at: Instant
 
 
 class Card(Record):
+    """One decision, question, or ruling card of a decision log."""
+
     id: CardId
     type: Literal["decision", "question", "ruling"]
     key: Text | None = None
@@ -126,6 +142,8 @@ class Card(Record):
 
 
 class Meta(Record):
+    """The decision log's identity, dates, and last card and ruling counters."""
+
     id: LogId
     title: Text | None = None
     created: Instant

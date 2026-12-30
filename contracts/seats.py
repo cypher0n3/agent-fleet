@@ -18,6 +18,8 @@ from .common import Instant, Record, Text
 
 
 class Seat(Record):
+    """One seat: its fleet, agent, pane, start time, and backend."""
+
     fleet: Text
     agent: Text
     pane: Text
@@ -27,6 +29,8 @@ class Seat(Record):
 
 
 class BackendState(Record):
+    """The state of one backend: its status, reservation, and check history."""
+
     status: Literal["available", "reserved", "away", "suspect"]
     reserved_for: Text | None = None
     away_until: Instant | None = None

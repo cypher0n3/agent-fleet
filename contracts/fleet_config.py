@@ -37,6 +37,8 @@ class Paths(Record):
 
 
 class Agent(Record):
+    """One agent of the fleet: its purpose, harness, role, lifetime, captain, and lane."""
+
     purpose: str = Field(min_length=1, max_length=300)
     harness: Text
     role: Text | None = None
@@ -49,12 +51,16 @@ class Agent(Record):
 
 
 class Meta(Record):
+    """The meta repository settings: its path, worktree layout, and gates."""
+
     path: Text
     worktree_layout: Literal["child-worktrees-in-meta", "siblings"] | None = None
     gates: dict[str, Text] | None = None
 
 
 class Setup(Record):
+    """The setup choices for the envoy, the fleet monitor, and agent relaunch."""
+
     envoy: Literal["declined"] | None = None
     fleet_monitor: Literal["declined"] | None = None
     agent_relaunch: Literal["declined"] | None = None

@@ -20,6 +20,8 @@ from .common import Instant, MessageId, Record, Text
 
 
 class Refusal(Record):
+    """A refusal of a saved message, with its time, status, reason, and detail."""
+
     at: Instant
     status: Text
     reason: Text

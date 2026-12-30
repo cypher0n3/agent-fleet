@@ -14,6 +14,8 @@ from .common import Instant, Record, Text
 
 
 class Meta(Record):
+    """The work log root's creation and update times."""
+
     created: Instant
     updated: Instant
 
