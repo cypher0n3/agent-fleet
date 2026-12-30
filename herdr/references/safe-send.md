@@ -82,6 +82,20 @@ A bulk drop skips a message another caller is sending at that moment.
 An identical `prompt` within 60 seconds returns the existing `message_id`; `--again` sends a new copy instead.
 Saved messages live under `$HERDR_SEND_STATE_DIR`, else `$XDG_STATE_HOME/herdr-send`, default `~/.local/state/herdr-send`; change them only with `herdr_send.py`, never by editing or deleting the files.
 
+## After the Send
+
+Text and Enter go in one step on every tier; the wrapper never splits them.
+Right after the send it re-reads the agent state once, before any steering key.
+If the pane is now `blocked`, a prompt opened after the last check and the message may not have arrived.
+herdr's state does not say which kind of prompt it is, so the report always allows that the text was entered in it, which matters for a password or key prompt or a form.
+The result is `unconfirmed`, with `may_have_been_entered: true` and the visible screen.
+The message is not `sent`, is never resent, and no key follows it, not even a steering Enter.
+Read the pane; answer the prompt only with the user's approval, and resend only if the message is still needed.
+Nothing else goes to a pane after an unconfirmed send, from the caller or the background deliverer: every message still waiting for that pane, from any sender and the caller's own included, moves to `dead/` as `not_sent_earlier_unconfirmed`.
+When the unconfirmed message is an older saved one, the report is `unconfirmed` for it (`unconfirmed_message_id`) with `sent: false`, so the caller can resend after reading the pane.
+The `prompt` report gives `not_sent_count`, and the deliverer logs how many.
+A failed re-read cannot show a prompt, so the send stays `sent` and the report notes the failed read.
+
 ## Background Delivery
 
 A `prompt` whose message is still refused when `--wait` runs out returns at once with outcome `queued`, `kept: true`, the `message_id`, and exit 0; only `sent` means delivered.

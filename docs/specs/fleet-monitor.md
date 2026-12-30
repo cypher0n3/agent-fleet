@@ -278,6 +278,8 @@ Outcome handling by send report (`outcome`, `reason`, `retryable`, `stop`, `kept
 - `target_missing` and `target_invalid`: a missing captain (no agents found, not found) is a skip with backoff, a `captain_missing` log entry naming cause and remedy (`herdr agent name <name> not found in workspace <id>`), and the sweep stays pending; `message_dead` (another caller dropped or expired it) needs nothing.
 - `herdr_error`: log, do not consume the cooldown, retry (drop only if `kept: true`; a failed send marks the saved message `dead` with reason `send_failed`); a persistent failed fleet read is backoff.
 - `uncertain` (a timeout record or any result not classifiable as delivered or not delivered): the wake record stays `ambiguous`; a retry reuses the wake id (and file name), matches the reason set saved in the `wakes` record, and logs `review_retry` (`captain`, `wake_id`) in place of `review_wake`.
+- `unconfirmed` (a prompt opened after the send; the text may have been entered there): never retried.
+  The wake record stays `ambiguous` with `unconfirmed: true` and no retry, no `review_retry`, and no new wake for that captain, until a person reviews the pane and acknowledges, supersedes, or abandons it; the daemon skips with `send_ambiguous` (`send_outcome: unconfirmed`) and sends an urgent note to the owner naming the pane.
   A clean not-delivered result stays a first delivery that may mint a new id; a pending wake ends when it lands or a different reason set supersedes it, and a captain name or work-area change discards a pending retry; checks and ladder windows count one wake per id.
 - any other exit (a crashed tool, a signal): drop only if `kept`, log the skip with the exit code, do not consume the cooldown, retry.
 Failure classes: skip (log, no cooldown, retry); backoff (herdr unreachable: skip ticks, retry from the wake delay (`wake_delay_minutes`) doubling to 3600 seconds, send and sweep nothing, log each skip; on return reset the backoff, rerun the startup sweep, and re-establish stall baselines; systemd does not restart); config-fatal (log and exit 16, `RestartPreventExitStatus=11 16`; other unexpected exits restart).
@@ -354,7 +356,7 @@ When no check fails and the target is idle, the command does one step under the 
 
 1. Set the task `in_progress` with the history entry's actor the seat (for a lane, the chosen peer) and `assignee` the seat or the lane, as [Claims](task-management.md#claims) states; with `--heavy` and the heavy-run lock in force, take the lock for the task, released when the task leaves `in_progress`.
 2. Send the task through safe send ([Content Placement and Delivery](agent-fleet.md#content-placement-and-delivery)) to the seat, as the goal line under `--goal` and a supporting harness, else as the plain `TASK:` prompt.
-3. Handle the send outcome by its report fields: `sent` ends the command with `outcome: dispatched`; an `uncertain` result leaves the task `in_progress` and stores a `sending` queue item with the saved `message_id`; any other result sets the task back to `pending` (the claim ends) and queues it.
+3. Handle the send outcome by its report fields: `sent` ends the command with `outcome: dispatched`; an `uncertain` result leaves the task `in_progress` and stores a `sending` queue item with the saved `message_id`; an `unconfirmed` result does the same with `unconfirmed: true` and also reports it to the captain and the owner; any other result sets the task back to `pending` (the claim ends) and queues it.
 
 Otherwise the command stores a `queued` item, logs `queue_add` (`task`, `target`, `holds`), and ends with `outcome: queued` and the `holds` list; exit 0.
 A task has one item: a repeated call for a queued task replaces its `target`, `heavy`, and `goal` and keeps its `queued_at`; the drain sends the item the way the call that queued it would have, so a queued `--goal` is sent as a goal.
@@ -368,13 +370,15 @@ Item states and transitions:
 - `sending`: the brief went to safe send and its delivery is not known; the task is `in_progress`.
 - (none) to `queued` on `queue`: the command found a failing check.
 - (none) to `sending` on `uncertain`: the command's send was ambiguous.
+- (none) to `sending` on `unconfirmed`: a prompt opened after the send; the item is stored with `unconfirmed: true` and the drain never retries it, so it stays until a person reviews the pane and the task changes (`task_changed`).
 - `queued` to `queued` on `re_dispatched`: the command named the task again.
 - `queued` to removed on `dispatched`: the command named the task and every check passed.
 - `queued` to `sending` on `send_started`: the drain began the dispatch step above.
-- `sending` to `sending` on `still_unknown`: the saved message is still ambiguous; the drain retries it under [Retries and Saved Messages](herdr.md#retries-and-saved-messages).
+- `sending` to `sending` on `still_unknown`: the saved message is still ambiguous and the item is not `unconfirmed`; the drain retries it under [Retries and Saved Messages](herdr.md#retries-and-saved-messages).
 - `sending` to removed on `delivered`: logs `queue_sent` (`task`, `target`, `agent`).
 - `sending` to `queued` on `not_delivered`: the task goes back to `pending`.
 - `queued` to removed on `task_changed` or `target_removed`: the task is gone or no longer `pending`, or the target left the agents map; logs `queue_drop` (`task`, `target`, `cause`).
+- `sending` to removed on `task_changed` or `target_removed`, for an item with `unconfirmed: true` only: a person has reviewed the pane and the task is gone or no longer `in_progress`, or the target left the agents map; logs `queue_drop` (`task`, `target`, `cause`).
 
 The daemon drains the queue at each tick, after it samples the host and before it evaluates wakes:
 
@@ -561,6 +565,7 @@ A key is absent until its owner first writes it, except `meta`, which is require
   - `reasons` (list of reason reference, required).
   - `form` (`inline` or `file`) and `file` (path, only for `file`).
   - `first_attempt_at` (instant, required).
+  - `unconfirmed` (boolean, only ever `true`, only in `ambiguous`): the send was `unconfirmed`; the wake is never retried.
   - `state` (required): `ambiguous`, `acknowledged`, `superseded`, or `abandoned`.
   - `outcome` (string, optional): the acknowledged outcome.
 - `notes` (record; `fleet_notify.py`): `last_shown` (instant, optional), `held` (list of record `key`, `at`, `cause` of `window` or `rate_limit`, `level`, `sender`, `title`, `body`, and optional `link`; the note waiting for a window or its rate limit to allow it), and `recent` (list of record `key`, `at`, `level`, and `sender`; shown notes of the last 24 hours); `level` is `emergency`, `urgent`, or `fyi`.
@@ -571,6 +576,7 @@ A key is absent until its owner first writes it, except `meta`, which is require
   - `queued_at` (instant, required): when the task was first queued; it orders the drain.
   - `state` (required): `queued` or `sending` ([Dispatch and Queue](#dispatch-and-queue)).
   - `message_id` (string, only in `sending`): the saved message of the brief.
+  - `unconfirmed` (boolean, only ever `true`, only in `sending`): the send was `unconfirmed`; the drain skips the item.
 - `pressure` (record; `fleet_monitor.py`): `hold` (`none`, `dispatch`, or `heavy`; required) and `since` (instant, required; when `hold` last changed), with `calm_since` (instant; the start of the calm run on Linux), `calm_samples` (integer, at least 1; the consecutive calm samples on macOS), `reported_at` (instant; when the 30-minute report was sent), and `no_signal_warned` (boolean, only ever `true`) optional.
 - `readings` (map of pool name to record; `meter_reader.py`): `latest`, `latest_ok`, `latest_live`, `latest_settled`, `last_no_drift`, and `day_start` (each a reading, optional), and `recent` (list of reading, oldest first; every stored reading of the last 24 hours).
   - A reading holds `read_at` (instant) and `result` (`ok` or `unreadable`), required, and `dry_run` (boolean, only ever `true`).
@@ -582,7 +588,7 @@ A key is absent until its owner first writes it, except `meta`, which is require
   - `burn` (list of record): `model` (string), `effort` (string, optional), and `points_per_hour` (list of number, at least 0; the last ten, oldest first).
 - `grants` (map of budget record id to record; `fleet_backends.py`): `status` (`granted`, `started`, `expired`, or `revoked`; required), `started_at` (instant, optional), and `baseline` (number, optional; the usage at first use).
 A reload changing a captain's work area or name removes that captain's record; the old wake file stays in the inbox.
-Uncertain wake states: `ambiguous` (the same id is retried), `acknowledged`, `superseded` (a wake with a different reason set replaced it; a new id is minted), `abandoned` (the actor left the policy); reason sets are compared as sets of `code` and `subject`.
+Uncertain wake states: `ambiguous` (the same id is retried, unless the record is `unconfirmed`), `acknowledged`, `superseded` (a wake with a different reason set replaced it; a new id is minted), `abandoned` (the actor left the policy); reason sets are compared as sets of `code` and `subject`.
 The daemon reads only the stored record, never the system log.
 Daemon health: `starting`, `running`, `backing_off` (doubling to the cap, reset baselines on return), `stopped`.
 Degraded conditions are a stored set (entering writes the record once and a `degraded` line to the system log; leaving removes it and writes `recovered`): `herdr_unreachable`, `old_format_file` (names the file and the migration skill; the monitor keeps running unless the file is its own policy or state), `policy_invalid_reload`, `heartbeat_stale`, `seat_watch_stream_dropped`, `state_file_unwritable`, `profile_drift`, `hung_pane`, `missing_captain`, and `board_unparsable`.

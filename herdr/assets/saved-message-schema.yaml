@@ -90,6 +90,8 @@ properties:
     - sender_name_cutover
     - interrupted_during_send
     - send_failed
+    - unconfirmed_blocked
+    - not_sent_earlier_unconfirmed
     type: string
   reported_at:
     description: ISO 8601, local offset, whole seconds; never Z, never a fraction.

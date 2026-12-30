@@ -77,6 +77,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-SEND-020: A repeated frame or chrome refusal on an idle pane SHALL raise a `profile_drift` warning after `send.profile_drift_seconds`, SHALL notify the captain or operator before the message expires, and SHALL be cleared by a later successful send.
 - R-SEND-021: The `herdr` skill and `herdr_send.py` SHALL name an agent program only by herdr's `kind` (`--kind`), with the `agent-fleet` skill the one place that maps a harness to its kind (Q-HERDR-DRIFT).
 - R-SEND-022: `herdr_send.py` SHALL print one JSON line by default, as herdr does, and YAML when asked with `--yaml` (Q-HERDR-DRIFT).
+- R-SEND-023: A send SHALL put the text and Enter in one step on every tier, SHALL re-read the pane state once after it, and when a prompt is then open SHALL report `unconfirmed` instead of `sent`, SHALL NOT resend, answer the prompt, or send another key, and SHALL say the text may have been entered there (Q-SAFE-SEND, Q-POST-SEND-CHECK).
 
 ## Decision Log Requirements
 
