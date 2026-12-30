@@ -14,12 +14,10 @@ Roles are in [Fleet Roles](fleet-roles.md); shared rules are in [Shared Library]
 Traces To: R-META-001
 
 One meta repository is one fleet in one herdr workspace; its children are the fleet's related projects.
-The optional `meta` key of `fleet-config.yaml` turns this on:
+The optional `meta` key of `fleet-config.yaml` turns this on; its field shapes are in [File Format](fleet-config.md#file-format):
 
 - `path` (required): the meta checkout, relative to the work root; never absolute, never nested in another checkout.
 - `worktree_layout`: `child-worktrees-in-meta` (default) or `siblings`.
-- `pin_owner`: the agent that makes pin commits; `captain` (default) means the fleet's captain; it may name a meta agent whose `AGENTS.md` allows pin commits.
-- `owner_questions` (required setup answer, no default): the folder, relative to the meta checkout, where agents leave one file per owner question; the session that records the owner's decisions drains it.
 - `gates`: map from child name to the landing-gate command run in the child's worktree; default empty.
 
 An unknown key, a layout outside the two values, or an absolute `path` is a configuration error naming the key.
@@ -71,7 +69,7 @@ Traces To: R-META-006, R-META-007
 
 `fleet_meta.py pin --unit ID [--child NAME=SHA ...] [--dry-run]`, an ordered decision:
 
-1. Refuse `not_pin_owner` unless the caller is `pin_owner`: `HERDR_PANE_ID` unset is the operator; otherwise the live seat on that pane must be `pin_owner` (`captain` means the entry with `role: captain`, else one named `captain`, else the `role: admiral` entry); the live seat is the one `herdr agent list` reports for that pane; an `<agent>@<fleet>` seat must name this fleet, and a fleet suffix with no fleet name configured is refused.
+1. Refuse `not_pin_owner` unless the caller is the fleet's captain: `HERDR_PANE_ID` unset is the operator; otherwise the live seat on that pane must be the entry with `role: captain`, else the `role: admiral` entry; the live seat is the one `herdr agent list` reports for that pane; an `<agent>@<fleet>` seat must name this fleet, and a fleet suffix with no fleet name configured is refused.
 2. Read the unit; each `repos` name (skipping the meta repository) must be a child; the SHA is the target tip after a fetch, or the given one.
 3. Each SHA must be reachable from the child's target branch, and the unit must hold gate evidence for exactly that SHA.
 4. The meta checkout must be on `main`, clean, with nothing staged (submodule pointers count even with `ignore = all`).
@@ -92,7 +90,7 @@ Each child commit needs one of two notes recorded on the unit's task, and the pi
 - Gate run: `child`, `commit`, `command` (must equal `meta.gates[child]`), `exit_status` (0), and `at`.
 - Passing request: `child`, `commit`, `request` (the pull or merge request address), `passed: true`, and `at`; the tool does not query the forge, so the captain checks the request before recording it.
 
-`fleet_meta.py evidence --unit ID --child NAME --commit SHA (--gate-command CMD --exit-status N | --request URL)` appends to the task's `gate_evidence` list in the board (the policy's `work.todos`, else `<work root>/<agent root>/_data/todos.yaml`) under the board lock and through the checked writer; the pin reads the latest entry per child.
+`fleet_meta.py evidence --unit ID --child NAME --commit SHA (--gate-command CMD --exit-status N | --request URL)` appends to the task's `gate_evidence` list in the board (`paths.todos` of the fleet configuration, else `{root}/_data/todos.yaml`) under the board lock and through the checked writer; the pin reads the latest entry per child.
 A child with no `gates` entry stops a pin that needs a gate entry (an error naming the child); `check` lists it as a warning otherwise.
 
 ## Checks on Worktrees
@@ -130,7 +128,7 @@ A worker removes only its own worktrees once pushed or merged and clean, and rep
 Traces To: R-META-011, R-META-012
 
 The meta repository has one checkout, `meta.path`, the captain's.
-Every meta change (pin, decision card, task edit, note) commits directly on `main` there, by a captain or a meta agent (the envoy is one by default and gets meta work only if the user adjusts its `AGENTS.md`); code does not enforce this beyond `pin_owner`.
+Every meta change (pin, decision card, task edit, note) commits directly on `main` there, by a captain or a meta agent (the envoy is one by default and gets meta work only if the user adjusts its `AGENTS.md`); code does not enforce this beyond the captain check of the pin.
 Writers push `main` after each commit or batch and never force-push.
 `fleet_meta.py commit MESSAGE` (the `commit` recipe's helper) commits the staged meta changes on `main` under an exclusive lock on `<meta checkout>/.git/fleet-meta.lock` (the shared locked-file library).
 It refuses another branch, an empty index, and an unclean worktree outside the staged paths; waits up to 30 seconds for the lock and then stops naming it; never commits without the lock; uses no trailer.
@@ -157,7 +155,7 @@ After that finding the scan of the other children goes on and the checks on work
 The codes, in the order of the cases, are `worktree_in_child`, `meta_worktree`, `meta_branch`, `worktree_misplaced`, `worktree_missing`, `folder_unlisted`, `stray_worktree_folder`, `worktrees_not_ignored`, and `child_unlistable`.
 Each finding is a record of path, repository, and rule; exit 1 on any finding, with no error record.
 It reads and never removes.
-`repo_hygiene.py` also counts branches and worktrees per child against the caps.
+The monitor's hygiene feature ([Fleet Monitor](fleet-monitor.md)) also counts branches and worktrees per child against the caps.
 
 ## Instruction Files
 
@@ -167,7 +165,7 @@ An agent reads, least specific first, each file that exists: the user-wide `AGEN
 Within a level the order is `meta.md`, `AGENTS.md`, `AGENTS.override.md`, and the override wins; across levels the more specific wins; an unsettled conflict goes to the captain.
 Kickoff lists each file found, in order, under `instructions`, and reads children from the inventory.
 The meta root's files point to a child's files instead of restating them.
-The meta repository's `AGENTS.md` names who may commit to it, and every other agent's home `AGENTS.md` says not to commit; instructions keep the rule and code enforces nothing beyond `pin_owner`.
+The meta repository's `AGENTS.md` names who may commit to it, and every other agent's home `AGENTS.md` says not to commit; instructions keep the rule and code enforces nothing beyond the captain check of the pin.
 Kickoff's document carries its totals as a `summary` mapping and has no separate `Summary` string, because the `Summary:` line belongs to the check report's text view only.
 
 ## Meta Repository Needs
@@ -176,24 +174,25 @@ Traces To: R-META-015, R-META-016
 
 A meta repository set up for a fleet has `.gitignore` entries for each `<child>_worktrees/` (none for `siblings`) and `local/`.
 It has the `justfile` recipes `setup` (sync the submodules, run each child's own setup, create untracked local folders), `sync` (`git submodule sync --recursive`, then `git submodule update --init --recursive`), `status` (each child's recorded commit, checked-out commit, and branch), `wt-add`, `commit`, and `lint` (lint also runs hygiene).
-It has the owner-questions folder (agents leave one file per question and never message the session that drains it); untracked host-specific rules only in `local/`; and the three instruction files at the root (and in each child that uses them).
+It has untracked host-specific rules only in `local/`; and the three instruction files at the root (and in each child that uses them).
 `fleet_meta.py check [--command CMD ...] [--dry-run]` prints `items`, each a finding with `code`, `subject`, `status` (`missing` or `wrong`), `path`, and `detail`, then `checks` and `summary`; exit 1 when any finding exists.
-The `code` is from a closed list: `meta_missing`, `instruction_file_missing`, `owner_questions_unset`, `owner_questions_missing`, `child_uninitialized`, `gitignore_entry`, `recipe_missing`, `inbox_unusable`, `child_unlistable`, and the hygiene codes `meta_worktree`, `meta_branch`, `worktree_in_child`, `worktree_misplaced`, `worktree_missing`, `folder_unlisted`, `stray_worktree_folder`, and `worktrees_not_ignored`.
-It checks: meta checkout missing or not a git repository (`meta_missing`); root `meta.md` and `AGENTS.md` (`instruction_file_missing`, the file as `subject`); `owner_questions_unset` and `owner_questions_missing`; an uninitialized child (`child_uninitialized`); the `.gitignore` entries (`gitignore_entry`); the recipes (`recipe_missing`); every hygiene finding; and a missing `gates` entry (warning).
+The `code` is from a closed list: `meta_missing`, `instruction_file_missing`, `child_uninitialized`, `gitignore_entry`, `recipe_missing`, `inbox_unusable`, `child_unlistable`, and the hygiene codes `meta_worktree`, `meta_branch`, `worktree_in_child`, `worktree_misplaced`, `worktree_missing`, `folder_unlisted`, `stray_worktree_folder`, and `worktrees_not_ignored`.
+It checks: meta checkout missing or not a git repository (`meta_missing`); root `meta.md` and `AGENTS.md` (`instruction_file_missing`, the file as `subject`); an uninitialized child (`child_uninitialized`); the `.gitignore` entries (`gitignore_entry`); the recipes (`recipe_missing`); every hygiene finding; and a missing `gates` entry (warning).
 A missing `AGENTS.override.md` is a warning.
-It creates only known agents' missing inboxes (`created` or `would_create` notes, and the paths listed in the result under `created` or `would_create`).
-An unusable path is a `wrong` `inbox_unusable` finding with that agent as `subject`.
+It creates only the missing inbox folders of known agents' existing homes, through the shared helper (`created` or `would_create` notes, and the paths listed in the result under `created` or `would_create`).
+An unusable path or a missing home is a `wrong` `inbox_unusable` finding with that agent as `subject`; the check creates no home.
 It never removes or changes an existing inbox.
 The setup check's `meta` area calls this check in process, skipping its inbox step, lists each finding as an item with the same `code` and `subject`, and with no `meta` block but a `.gitmodules` at the work root reports one `meta-block` item that is `missing`.
 A clean check is one `meta-check` item `present`; each warning is an `info` item `warning`.
 The skill's `meta-repo-examples/` references (`meta-repo-agents.md`, `meta-repo-meta.md`, `agent-home-agents.md`, `fleet-example.md`) use the placeholder names `example-meta`, `app`, `lib`.
-The meta setup questions are asked by the setup check: confirm children, layout (recommended `child-worktrees-in-meta`), each child's gate, the owner-questions folder, the pin owner (default captain), and which instruction files to extend, never overwriting without showing the change.
+The meta setup questions are asked by the setup check: confirm children, layout (recommended `child-worktrees-in-meta`), each child's gate, and which instruction files to extend, never overwriting without showing the change.
 
-## Tracked Fleet File
+## Tracked Fleet Folder
 
-Traces To: R-META-017
+Traces To: R-META-017, R-CFG-027
 
-A meta repository may track its configuration at `<meta checkout>/agents/fleet-config.yaml`, or for several fleets `agents/fleets.yaml` (a map from fleet name to configuration under `fleets`, preferred only per-user); both in one repository is a configuration error naming both.
-The file is configuration only (no panes, sessions, or status) and uses the per-user schema; it carries a `fleet` key (optional in a map, required alone) and a mismatch or absence is an error naming both and the file.
-When the per-user file for the fleet exists it is read whole and the tracked file is ignored, with one `ignored` note (`from` the tracked path, `to` the per-user path).
-A tool that would create one file does nothing and notes it when the other exists.
+A meta repository tracks the fleet's folder by default, at `<meta checkout>/agents/` (the `{root}` folder): `fleet-config.yaml`, `policy.yaml`, and `_data/` (the board, the decision log, and the work log) with the agent homes and instruction files; not tracking it is the user's opt-out.
+The folder holds authored, reviewed files only: no panes, sessions, status, or run-time state, and no lock or backup file.
+Machine state, locks, and backups stay under `$XDG_STATE_HOME/agent-fleet/<fleet>/`, never tracked.
+The per-user `fleets.yaml` points to the folder ([Fleet Configuration](fleet-config.md#configuration-folder)), so there is one configuration file per fleet and no second copy to prefer.
+`fleet-config.yaml` carries a `fleet` key (optional) that equals the `fleets.yaml` key; a mismatch is an error naming both and the file.
