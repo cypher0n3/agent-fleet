@@ -1,0 +1,30 @@
+# Generated from contracts.fleet_rename:FleetRenameFile by `just gen-schemas`; edit the model, not this file.
+$schema: https://json-schema.org/draft/2020-12/schema
+additionalProperties: false
+description: The whole file.
+properties:
+  schema:
+    const: 1
+    type: integer
+  kind:
+    const: agent-fleet-fleet-rename
+    type: string
+  old:
+    minLength: 1
+    type: string
+  new:
+    minLength: 1
+    type: string
+  started_at:
+    description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+    pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+    type: string
+    x-format: instant
+required:
+- schema
+- kind
+- old
+- new
+- started_at
+title: FleetRenameFile
+type: object

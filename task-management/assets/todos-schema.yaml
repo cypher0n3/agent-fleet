@@ -1,0 +1,369 @@
+# Generated from contracts.todo:TodoFile by `just gen-schemas`; edit the model, not this file.
+$schema: https://json-schema.org/draft/2020-12/schema
+$defs:
+  Assignee:
+    additionalProperties: false
+    description: 'An identity record. A task goes to a human, an agent, or a lane (`type` `lane`, `name` the lane, no `harness`).
+
+      `requires_human_review` is valid for an agent assignee only (checked by the tool).'
+    properties:
+      name:
+        minLength: 1
+        type: string
+      fleet:
+        minLength: 1
+        type: string
+      type:
+        minLength: 1
+        type: string
+      harness:
+        minLength: 1
+        type: string
+      requires_human_review:
+        type: boolean
+    required:
+    - name
+    - fleet
+    - type
+    title: Assignee
+    type: object
+  BoardConfig:
+    additionalProperties: false
+    description: The board's settings; only ref_types and trackers.
+    properties:
+      ref_types:
+        items:
+          pattern: ^[a-z][a-z0-9_-]{0,31}$
+          type: string
+        type: array
+        uniqueItems: true
+      trackers:
+        additionalProperties:
+          $ref: '#/$defs/Tracker'
+        type: object
+    title: BoardConfig
+    type: object
+  DirectedBy:
+    additionalProperties: false
+    description: The source of the user's words that directed the task; an agent sets it only when it can quote the user.
+    properties:
+      text:
+        minLength: 1
+        type: string
+      where:
+        $ref: '#/$defs/EvidenceWhere'
+      when:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+    required:
+    - text
+    - where
+    - when
+    title: DirectedBy
+    type: object
+  EvidenceWhere:
+    additionalProperties: false
+    description: Where a quote of the user's words was said.
+    properties:
+      type:
+        enum:
+        - session
+        - pane
+        - channel
+        - file
+        - url
+        type: string
+      ref:
+        minLength: 1
+        type: string
+    required:
+    - type
+    - ref
+    title: EvidenceWhere
+    type: object
+  GateRequest:
+    additionalProperties: false
+    properties:
+      child:
+        minLength: 1
+        type: string
+      commit:
+        minLength: 1
+        type: string
+      request:
+        minLength: 1
+        type: string
+      passed:
+        type: boolean
+      at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+    required:
+    - child
+    - commit
+    - request
+    - passed
+    - at
+    title: GateRequest
+    type: object
+  GateRun:
+    additionalProperties: false
+    properties:
+      child:
+        minLength: 1
+        type: string
+      commit:
+        minLength: 1
+        type: string
+      command:
+        minLength: 1
+        type: string
+      exit_status:
+        type: integer
+      at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+    required:
+    - child
+    - commit
+    - command
+    - exit_status
+    - at
+    title: GateRun
+    type: object
+  HistoryEntry:
+    additionalProperties: false
+    properties:
+      status:
+        enum:
+        - pending
+        - in_progress
+        - blocked
+        - in_review
+        - done
+        - cancelled
+        - superseded
+        - duplicate
+        type: string
+      at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      actor:
+        $ref: '#/$defs/Identity'
+      reopen:
+        const: true
+        type: boolean
+    required:
+    - status
+    - at
+    - actor
+    title: HistoryEntry
+    type: object
+  Identity:
+    additionalProperties: false
+    description: Who is assigned or acting; `harness` names a harness, a key of the harness definitions.
+    properties:
+      name:
+        minLength: 1
+        type: string
+      fleet:
+        minLength: 1
+        type: string
+      type:
+        minLength: 1
+        type: string
+      harness:
+        minLength: 1
+        type: string
+    required:
+    - name
+    - fleet
+    - type
+    title: Identity
+    type: object
+  Meta:
+    additionalProperties: false
+    properties:
+      title:
+        minLength: 1
+        type: string
+      created:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      updated:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      last_id:
+        description: The highest task counter assigned, subtasks included; 00 before any.
+        pattern: ^([0-9a-f]{2})+$
+        type: string
+        x-id-counter: true
+    required:
+    - created
+    - updated
+    - last_id
+    title: Meta
+    type: object
+  Ref:
+    additionalProperties: false
+    properties:
+      type:
+        pattern: ^[a-z][a-z0-9_-]{0,31}$
+        type: string
+      tracker:
+        pattern: ^[a-z][a-z0-9_-]{0,31}$
+        type: string
+      id:
+        minLength: 1
+        type: string
+      url:
+        minLength: 1
+        type: string
+    required:
+    - type
+    - id
+    title: Ref
+    type: object
+  Task:
+    additionalProperties: false
+    properties:
+      id:
+        minLength: 1
+        type: string
+      title:
+        minLength: 1
+        type: string
+      description:
+        type: string
+      priority:
+        maximum: 9
+        minimum: 0
+        type: integer
+      depends_on:
+        items:
+          minLength: 1
+          type: string
+        type: array
+      acceptance_criteria:
+        items:
+          minLength: 1
+          type: string
+        type: array
+      tags:
+        items:
+          minLength: 1
+          type: string
+        type: array
+      repos:
+        items:
+          minLength: 1
+          type: string
+        type: array
+        uniqueItems: true
+      lands_together:
+        const: true
+        type: boolean
+      refs:
+        items:
+          $ref: '#/$defs/Ref'
+        type: array
+      due:
+        pattern: ^\d{4}-\d{2}-\d{2}$
+        type: string
+      subtasks:
+        items:
+          $ref: '#/$defs/Task'
+        type: array
+      gate_evidence:
+        items:
+          oneOf:
+          - $ref: '#/$defs/GateRun'
+          - $ref: '#/$defs/GateRequest'
+        type: array
+      status:
+        enum:
+        - pending
+        - in_progress
+        - blocked
+        - in_review
+        - done
+        - cancelled
+        - superseded
+        - duplicate
+        type: string
+      status_history:
+        items:
+          $ref: '#/$defs/HistoryEntry'
+        type: array
+      blocked_reason:
+        minLength: 1
+        type: string
+      reason:
+        minLength: 1
+        type: string
+      replaced_by:
+        minLength: 1
+        type: string
+      assignee:
+        $ref: '#/$defs/Assignee'
+      directed_by:
+        $ref: '#/$defs/DirectedBy'
+    required:
+    - title
+    - status
+    - status_history
+    title: Task
+    type: object
+  Tracker:
+    additionalProperties: false
+    properties:
+      type:
+        enum:
+        - github
+        - gitlab
+        - jira
+        - other
+        type: string
+      url:
+        minLength: 1
+        type: string
+    required:
+    - type
+    title: Tracker
+    type: object
+additionalProperties: false
+description: The whole file.
+properties:
+  schema:
+    const: 1
+    type: integer
+  kind:
+    const: agent-fleet-todo
+    type: string
+  meta:
+    $ref: '#/$defs/Meta'
+  config:
+    $ref: '#/$defs/BoardConfig'
+  todos:
+    items:
+      $ref: '#/$defs/Task'
+    type: array
+required:
+- schema
+- kind
+- meta
+- todos
+title: TodoFile
+type: object

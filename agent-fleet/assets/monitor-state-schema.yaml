@@ -1,0 +1,1020 @@
+# Generated from contracts.monitor_state:MonitorStateFile by `just gen-schemas`; edit the model, not this file.
+$schema: https://json-schema.org/draft/2020-12/schema
+$defs:
+  Backoff:
+    additionalProperties: false
+    properties:
+      delay_seconds:
+        minimum: 1
+        type: integer
+      until:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+    required:
+    - delay_seconds
+    - until
+    title: Backoff
+    type: object
+  Burn:
+    additionalProperties: false
+    properties:
+      model:
+        minLength: 1
+        type: string
+      effort:
+        minLength: 1
+        type: string
+      points_per_hour:
+        items:
+          type: number
+        type: array
+    required:
+    - model
+    - points_per_hour
+    title: Burn
+    type: object
+  BurnCheck:
+    additionalProperties: false
+    properties:
+      started_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      used:
+        type: number
+    required:
+    - started_at
+    - used
+    title: BurnCheck
+    type: object
+  Captain:
+    additionalProperties: false
+    properties:
+      state:
+        enum:
+        - found
+        - missing
+        type: string
+      backoff:
+        $ref: '#/$defs/CaptainBackoff'
+      pacing:
+        $ref: '#/$defs/Pacing'
+      hold:
+        $ref: '#/$defs/Hold'
+      dispatch:
+        $ref: '#/$defs/Dispatch'
+      routine_duties:
+        $ref: '#/$defs/RoutineDuties'
+      duty_wakes:
+        additionalProperties:
+          $ref: '#/$defs/DutyWake'
+        type: object
+      stuck:
+        $ref: '#/$defs/Stuck'
+    required:
+    - state
+    title: Captain
+    type: object
+  CaptainBackoff:
+    additionalProperties: false
+    properties:
+      lookup:
+        $ref: '#/$defs/Backoff'
+      send:
+        $ref: '#/$defs/Backoff'
+    title: CaptainBackoff
+    type: object
+  Check:
+    additionalProperties: false
+    properties:
+      scope:
+        enum:
+        - captain
+        - duty
+        - admiral_duty
+        type: string
+      subject:
+        minLength: 1
+        type: string
+      state:
+        enum:
+        - no_check
+        - window_open
+        - reprompt_owed
+        - admiral_notified
+        - operator_notified
+        - hung_before_wake
+        - reset
+        type: string
+      trigger_reason:
+        minLength: 1
+        type: string
+      wake_ids:
+        items:
+          minLength: 1
+          type: string
+        type: array
+      wake_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      due_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      digest:
+        minLength: 1
+        type: string
+      outcome:
+        minLength: 1
+        type: string
+      flagged:
+        type: boolean
+      reset_outcome:
+        enum:
+        - board
+        - notional
+        - blocked_card
+        - motion
+        - fleet_full
+        - minimum_working
+        - duty_acted
+        - duty_escalated
+        - duty_none_needed
+        type: string
+      miss_count:
+        minimum: 0
+        type: integer
+      rung:
+        enum:
+        - none
+        - reprompt
+        - admiral
+        - operator
+        type: string
+      notified_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+    required:
+    - scope
+    - subject
+    - state
+    - trigger_reason
+    - wake_ids
+    - wake_at
+    - due_at
+    - flagged
+    - miss_count
+    - rung
+    title: Check
+    type: object
+  Daemon:
+    additionalProperties: false
+    properties:
+      state:
+        enum:
+        - starting
+        - running
+        - backing_off
+        - stopped
+        type: string
+      since:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      backoff_seconds:
+        minimum: 1
+        type: integer
+    required:
+    - state
+    - since
+    title: Daemon
+    type: object
+  Degraded:
+    additionalProperties: false
+    properties:
+      component:
+        enum:
+        - fleet-monitor
+        - seat-watch
+        - notifier
+        - send
+        type: string
+      condition:
+        enum:
+        - herdr_unreachable
+        - old_format_file
+        - policy_invalid_reload
+        - heartbeat_stale
+        - seat_watch_stream_dropped
+        - state_file_unwritable
+        - profile_drift
+        - notifier_missing
+        - notifier_failing
+        - notifier_session_unreachable
+        - hung_pane
+        - missing_captain
+        - board_unparsable
+        type: string
+      since:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      subject:
+        minLength: 1
+        type: string
+      detail:
+        minLength: 1
+        type: string
+      end_condition:
+        enum:
+        - lookup
+        - delivery
+        type: string
+    required:
+    - component
+    - condition
+    - since
+    title: Degraded
+    type: object
+  Dispatch:
+    additionalProperties: false
+    properties:
+      last_work_pending_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      running_at_last_work_pending:
+        minimum: 0
+        type: integer
+    required:
+    - last_work_pending_at
+    - running_at_last_work_pending
+    title: Dispatch
+    type: object
+  DutyWake:
+    additionalProperties: false
+    properties:
+      last_wake_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+    required:
+    - last_wake_at
+    title: DutyWake
+    type: object
+  FeatureStart:
+    additionalProperties: false
+    properties:
+      last_start_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+    required:
+    - last_start_at
+    title: FeatureStart
+    type: object
+  Features:
+    additionalProperties: false
+    properties:
+      budget_watch:
+        $ref: '#/$defs/FeatureStart'
+      budget_check_in:
+        $ref: '#/$defs/FeatureStart'
+      hygiene:
+        $ref: '#/$defs/FeatureStart'
+      seat_watch:
+        $ref: '#/$defs/FeatureStart'
+    title: Features
+    type: object
+  Grant:
+    additionalProperties: false
+    properties:
+      status:
+        enum:
+        - granted
+        - started
+        - expired
+        - revoked
+        type: string
+      started_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      baseline:
+        type: number
+    required:
+    - status
+    title: Grant
+    type: object
+  Heartbeat:
+    additionalProperties: false
+    properties:
+      at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      next_tick_due:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+    required:
+    - at
+    - next_tick_due
+    title: Heartbeat
+    type: object
+  HeldNote:
+    additionalProperties: false
+    properties:
+      key:
+        minLength: 1
+        type: string
+      at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      cause:
+        enum:
+        - window
+        - rate_limit
+        type: string
+      level:
+        enum:
+        - emergency
+        - urgent
+        - fyi
+        type: string
+      sender:
+        minLength: 1
+        type: string
+      title:
+        minLength: 1
+        type: string
+      body:
+        minLength: 1
+        type: string
+      link:
+        minLength: 1
+        type: string
+    required:
+    - key
+    - at
+    - cause
+    - level
+    - sender
+    - title
+    - body
+    title: HeldNote
+    type: object
+  Hold:
+    additionalProperties: false
+    properties:
+      reasons:
+        items:
+          minLength: 1
+          type: string
+        type: array
+    required:
+    - reasons
+    title: Hold
+    type: object
+  Meta:
+    additionalProperties: false
+    properties:
+      created:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      updated:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+    required:
+    - created
+    - updated
+    title: Meta
+    type: object
+  Notes:
+    additionalProperties: false
+    properties:
+      last_shown:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      held:
+        items:
+          $ref: '#/$defs/HeldNote'
+        type: array
+      recent:
+        items:
+          $ref: '#/$defs/RecentNote'
+        type: array
+    required:
+    - held
+    - recent
+    title: Notes
+    type: object
+  NotionalSeat:
+    additionalProperties: false
+    properties:
+      harness:
+        minLength: 1
+        type: string
+      model:
+        minLength: 1
+        type: string
+      effort:
+        minLength: 1
+        type: string
+      backend:
+        minLength: 1
+        type: string
+      started_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      used:
+        type: number
+    required:
+    - harness
+    - model
+    - effort
+    - started_at
+    - used
+    title: NotionalSeat
+    type: object
+  OkReading:
+    additionalProperties: false
+    properties:
+      read_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      result:
+        const: ok
+        type: string
+      dry_run:
+        const: true
+        type: boolean
+      type:
+        enum:
+        - used_percent
+        - used_amount
+        - balance_amount
+        type: string
+      used:
+        minimum: 0
+        type: number
+      start:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      resets:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      drift:
+        enum:
+        - moved
+        - none
+        type: string
+      early_reset:
+        type: boolean
+      free_resets:
+        minimum: 0
+        type: integer
+      applicable:
+        type: boolean
+      free_expires:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+    required:
+    - read_at
+    - result
+    - type
+    - used
+    - start
+    - resets
+    - drift
+    - early_reset
+    title: OkReading
+    type: object
+  Pacing:
+    additionalProperties: false
+    properties:
+      last_wake_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+    required:
+    - last_wake_at
+    title: Pacing
+    type: object
+  PoolNotional:
+    additionalProperties: false
+    properties:
+      seats:
+        additionalProperties:
+          $ref: '#/$defs/NotionalSeat'
+        type: object
+      burn_check:
+        $ref: '#/$defs/BurnCheck'
+      burn:
+        items:
+          $ref: '#/$defs/Burn'
+        type: array
+    required:
+    - seats
+    - burn
+    title: PoolNotional
+    type: object
+  PoolReadings:
+    additionalProperties: false
+    properties:
+      latest:
+        oneOf:
+        - $ref: '#/$defs/OkReading'
+        - $ref: '#/$defs/UnreadableReading'
+      latest_ok:
+        oneOf:
+        - $ref: '#/$defs/OkReading'
+        - $ref: '#/$defs/UnreadableReading'
+      latest_live:
+        oneOf:
+        - $ref: '#/$defs/OkReading'
+        - $ref: '#/$defs/UnreadableReading'
+      latest_settled:
+        oneOf:
+        - $ref: '#/$defs/OkReading'
+        - $ref: '#/$defs/UnreadableReading'
+      last_no_drift:
+        oneOf:
+        - $ref: '#/$defs/OkReading'
+        - $ref: '#/$defs/UnreadableReading'
+      day_start:
+        oneOf:
+        - $ref: '#/$defs/OkReading'
+        - $ref: '#/$defs/UnreadableReading'
+      recent:
+        items:
+          oneOf:
+          - $ref: '#/$defs/OkReading'
+          - $ref: '#/$defs/UnreadableReading'
+        type: array
+    required:
+    - recent
+    title: PoolReadings
+    type: object
+  Pressure:
+    additionalProperties: false
+    properties:
+      hold:
+        enum:
+        - none
+        - dispatch
+        - heavy
+        type: string
+      since:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      calm_since:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      calm_samples:
+        minimum: 1
+        type: integer
+      reported_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      no_signal_warned:
+        const: true
+        type: boolean
+    required:
+    - hold
+    - since
+    title: Pressure
+    type: object
+  QueueItem:
+    additionalProperties: false
+    description: 'One queued dispatch (docs/specs/fleet-monitor.md, Dispatch and Queue); the task''s priority is read from
+      the
+
+      board at each drain, never stored here.'
+    properties:
+      target:
+        minLength: 1
+        type: string
+      heavy:
+        const: true
+        type: boolean
+      goal:
+        const: true
+        type: boolean
+      queued_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      state:
+        enum:
+        - queued
+        - sending
+        type: string
+      message_id:
+        description: 'A saved-message id: `M-` and a lowercase hex counter in digit pairs, from 01, widening a pair at a time
+          (ff, then 0100).'
+        pattern: ^M-([0-9a-f]{2})+$
+        type: string
+    required:
+    - target
+    - queued_at
+    - state
+    title: QueueItem
+    type: object
+  ReasonRef:
+    additionalProperties: false
+    properties:
+      code:
+        minLength: 1
+        type: string
+      subject:
+        minLength: 1
+        type: string
+    required:
+    - code
+    title: ReasonRef
+    type: object
+  RecentNote:
+    additionalProperties: false
+    properties:
+      key:
+        minLength: 1
+        type: string
+      at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      level:
+        enum:
+        - emergency
+        - urgent
+        - fyi
+        type: string
+      sender:
+        minLength: 1
+        type: string
+    required:
+    - key
+    - at
+    - level
+    - sender
+    title: RecentNote
+    type: object
+  RoutineDuties:
+    additionalProperties: false
+    properties:
+      first_seen_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      last_wake_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+    required:
+    - first_seen_at
+    title: RoutineDuties
+    type: object
+  Run:
+    additionalProperties: false
+    properties:
+      id:
+        minLength: 1
+        type: string
+      started_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      clean_stop:
+        const: true
+        type: boolean
+    required:
+    - id
+    - started_at
+    title: Run
+    type: object
+  Seat:
+    additionalProperties: false
+    properties:
+      state:
+        enum:
+        - working
+        - ready
+        - blocked
+        - unknown
+        type: string
+      blocked_cause:
+        enum:
+        - dialog
+        - screen_pattern
+        - idle_with_work
+        type: string
+      unknown_cause:
+        enum:
+        - unclassified
+        - missing_field
+        - pane_without_agent
+        type: string
+      herdr_status:
+        minLength: 1
+        type: string
+      output_hash:
+        minLength: 1
+        type: string
+      since:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      pane:
+        minLength: 1
+        type: string
+      harness:
+        minLength: 1
+        type: string
+      session:
+        $ref: '#/$defs/Session'
+      watch:
+        $ref: '#/$defs/SeatWatch'
+    required:
+    - state
+    title: Seat
+    type: object
+  SeatAnchor:
+    additionalProperties: false
+    properties:
+      server_instance:
+        minLength: 1
+        type: string
+      pane_id:
+        minLength: 1
+        type: string
+      terminal_id:
+        minLength: 1
+        type: string
+      harness:
+        minLength: 1
+        type: string
+      cwd:
+        description: An absolute path.
+        pattern: ^/
+        type: string
+      session:
+        minLength: 1
+        type: string
+      unrestored:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+    required:
+    - server_instance
+    - pane_id
+    - terminal_id
+    - harness
+    - cwd
+    title: SeatAnchor
+    type: object
+  SeatWatch:
+    additionalProperties: false
+    properties:
+      misses:
+        minimum: 0
+        type: integer
+    required:
+    - misses
+    title: SeatWatch
+    type: object
+  Session:
+    additionalProperties: false
+    properties:
+      state:
+        enum:
+        - known
+        - pending
+        - unknown
+        type: string
+      id:
+        minLength: 1
+        type: string
+      since:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+    required:
+    - state
+    title: Session
+    type: object
+  Stuck:
+    additionalProperties: false
+    properties:
+      state:
+        enum:
+        - clear
+        - counting
+        - card_open
+        type: string
+      draft_hash:
+        minLength: 1
+        type: string
+      ticks:
+        minimum: 1
+        type: integer
+      card_key:
+        minLength: 1
+        type: string
+    required:
+    - state
+    title: Stuck
+    type: object
+  UnreadableReading:
+    additionalProperties: false
+    properties:
+      read_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      result:
+        const: unreadable
+        type: string
+      dry_run:
+        const: true
+        type: boolean
+      error:
+        enum:
+        - command_failed
+        - command_timeout
+        - invalid_output
+        type: string
+    required:
+    - read_at
+    - result
+    - error
+    title: UnreadableReading
+    type: object
+  Wake:
+    additionalProperties: false
+    properties:
+      actor:
+        minLength: 1
+        type: string
+      role:
+        enum:
+        - captain
+        - quartermaster
+        - admiral
+        type: string
+      reasons:
+        items:
+          $ref: '#/$defs/ReasonRef'
+        type: array
+      form:
+        enum:
+        - inline
+        - file
+        type: string
+      file:
+        description: An absolute path.
+        pattern: ^/
+        type: string
+      first_attempt_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      state:
+        enum:
+        - ambiguous
+        - acknowledged
+        - superseded
+        - abandoned
+        type: string
+      outcome:
+        minLength: 1
+        type: string
+    required:
+    - actor
+    - role
+    - reasons
+    - form
+    - first_attempt_at
+    - state
+    title: Wake
+    type: object
+additionalProperties: false
+description: The whole file.
+properties:
+  schema:
+    const: 1
+    type: integer
+  kind:
+    const: agent-fleet-monitor-state
+    type: string
+  meta:
+    $ref: '#/$defs/Meta'
+  heartbeat:
+    $ref: '#/$defs/Heartbeat'
+  daemon:
+    $ref: '#/$defs/Daemon'
+  run:
+    $ref: '#/$defs/Run'
+  features:
+    $ref: '#/$defs/Features'
+  seats:
+    additionalProperties:
+      $ref: '#/$defs/Seat'
+    type: object
+  seat_anchor:
+    additionalProperties:
+      $ref: '#/$defs/SeatAnchor'
+    type: object
+  captains:
+    additionalProperties:
+      $ref: '#/$defs/Captain'
+    type: object
+  degraded:
+    additionalProperties:
+      $ref: '#/$defs/Degraded'
+    type: object
+  pressure:
+    $ref: '#/$defs/Pressure'
+  queue:
+    additionalProperties:
+      $ref: '#/$defs/QueueItem'
+    type: object
+  checks:
+    additionalProperties:
+      $ref: '#/$defs/Check'
+    type: object
+  wakes:
+    additionalProperties:
+      $ref: '#/$defs/Wake'
+    type: object
+  notes:
+    $ref: '#/$defs/Notes'
+  readings:
+    additionalProperties:
+      $ref: '#/$defs/PoolReadings'
+    type: object
+  notional:
+    additionalProperties:
+      $ref: '#/$defs/PoolNotional'
+    type: object
+  grants:
+    additionalProperties:
+      $ref: '#/$defs/Grant'
+    type: object
+required:
+- schema
+- kind
+- meta
+title: MonitorStateFile
+type: object

@@ -1,0 +1,100 @@
+# Generated from contracts.seats:SeatsFile by `just gen-schemas`; edit the model, not this file.
+$schema: https://json-schema.org/draft/2020-12/schema
+$defs:
+  BackendState:
+    additionalProperties: false
+    properties:
+      status:
+        enum:
+        - available
+        - reserved
+        - away
+        - suspect
+        type: string
+      reserved_for:
+        minLength: 1
+        type: string
+      away_until:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      suspect_since:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      last_check_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      consecutive_failures:
+        minimum: 0
+        type: integer
+      set_by:
+        minLength: 1
+        type: string
+      set_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+    required:
+    - status
+    title: BackendState
+    type: object
+  Seat:
+    additionalProperties: false
+    properties:
+      fleet:
+        minLength: 1
+        type: string
+      agent:
+        minLength: 1
+        type: string
+      pane:
+        minLength: 1
+        type: string
+      started_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      backend:
+        minLength: 1
+        type: string
+      temp:
+        const: true
+        type: boolean
+    required:
+    - fleet
+    - agent
+    - pane
+    - started_at
+    title: Seat
+    type: object
+additionalProperties: false
+description: The whole file.
+properties:
+  schema:
+    const: 1
+    type: integer
+  kind:
+    const: agent-fleet-seats
+    type: string
+  seats:
+    items:
+      $ref: '#/$defs/Seat'
+    type: array
+  backend_status:
+    additionalProperties:
+      $ref: '#/$defs/BackendState'
+    type: object
+required:
+- schema
+- kind
+- seats
+- backend_status
+title: SeatsFile
+type: object

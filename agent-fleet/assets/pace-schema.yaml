@@ -1,0 +1,427 @@
+# Generated from contracts.pace:PaceFile by `just gen-schemas`; edit the model, not this file.
+$schema: https://json-schema.org/draft/2020-12/schema
+$defs:
+  BudgetRecord:
+    additionalProperties: false
+    properties:
+      id:
+        minLength: 1
+        type: string
+      pool:
+        minLength: 1
+        type: string
+      type:
+        enum:
+        - target
+        - ceiling
+        - day_target
+        - cap
+        - grant
+        - hold
+        - cost_hint
+        - warn
+        - reset_plan
+        type: string
+      value:
+        type: number
+      scope:
+        $ref: '#/$defs/Scope'
+      until:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      due:
+        description: A local-offset instant or `start+<hours>h`.
+        pattern: ^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}|start\+\d+h)$
+        type: string
+      day:
+        pattern: ^\d{4}-\d{2}-\d{2}$
+        type: string
+      reset_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      source:
+        $ref: '#/$defs/Source'
+      set_by:
+        $ref: '#/$defs/SetBy'
+      set_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      supersedes:
+        minLength: 1
+        type: string
+      stop_scope:
+        const: all
+        type: string
+    required:
+    - id
+    - pool
+    - type
+    - set_by
+    - set_at
+    title: BudgetRecord
+    type: object
+  FreeResets:
+    additionalProperties: false
+    properties:
+      available:
+        minimum: 0
+        type: integer
+      applicable:
+        type: boolean
+      expires_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      planned:
+        type: boolean
+    title: FreeResets
+    type: object
+  LastWindow:
+    additionalProperties: false
+    properties:
+      at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      used:
+        minimum: 0
+        type: number
+      target:
+        minimum: 0
+        type: number
+      short:
+        minimum: 0
+        type: number
+    required:
+    - at
+    - used
+    - target
+    - short
+    title: LastWindow
+    type: object
+  PoolEntry:
+    additionalProperties: false
+    properties:
+      pool:
+        pattern: ^[a-z][a-z0-9_-]{0,31}$
+        type: string
+      status:
+        enum:
+        - ok
+        - stale
+        - unknown
+        type: string
+      unit:
+        enum:
+        - percent
+        - amount
+        type: string
+      flags:
+        items:
+          enum:
+          - over_pace
+          - behind_pace
+          - reset_mismatch
+          - stale
+          - unknown
+          - early_reset
+          - stop_pending
+          - near_full
+          - reset_unplanned
+          type: string
+        type: array
+      flag:
+        enum:
+        - over_pace
+        - behind_pace
+        - reset_mismatch
+        - stale
+        - unknown
+        - early_reset
+        - stop_pending
+        - near_full
+        - reset_unplanned
+        type: string
+      used:
+        minimum: 0
+        type: number
+      age_seconds:
+        minimum: 0
+        type: number
+      reason:
+        enum:
+        - stale
+        - no_reading
+        - command_failed
+        - command_timeout
+        - invalid_output
+        type: string
+      window:
+        $ref: '#/$defs/Window'
+      target:
+        type: number
+      due:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      day_target:
+        type: number
+      mark:
+        type: number
+      pace:
+        enum:
+        - on the mark
+        - over
+        - behind
+        type: string
+      late_start:
+        const: true
+        type: boolean
+      rate_per_hour:
+        $ref: '#/$defs/Rate'
+      projected:
+        $ref: '#/$defs/Projected'
+      exhausts_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      baseline_hours:
+        type: number
+      projection:
+        const: unknown
+        type: string
+      last_window:
+        $ref: '#/$defs/LastWindow'
+      free_resets:
+        $ref: '#/$defs/FreeResets'
+      reset_plan:
+        $ref: '#/$defs/ResetPlan'
+      carried:
+        minimum: 0
+        type: number
+      shared:
+        const: true
+        type: boolean
+      note:
+        const: usage includes use outside the fleet
+        type: string
+      budget:
+        type: number
+      thresholds:
+        items:
+          $ref: '#/$defs/Threshold'
+        type: array
+    required:
+    - pool
+    - status
+    - unit
+    - flags
+    title: PoolEntry
+    type: object
+  Projected:
+    additionalProperties: false
+    properties:
+      day:
+        $ref: '#/$defs/Projection'
+      window:
+        $ref: '#/$defs/Projection'
+    required:
+    - day
+    - window
+    title: Projected
+    type: object
+  Projection:
+    additionalProperties: false
+    properties:
+      low:
+        type: number
+      high:
+        type: number
+      verdict:
+        enum:
+        - projected_over
+        - projected_miss
+        - on_track
+        type: string
+    required:
+    - low
+    - high
+    - verdict
+    title: Projection
+    type: object
+  Rate:
+    additionalProperties: false
+    properties:
+      low:
+        minimum: 0
+        type: number
+      high:
+        minimum: 0
+        type: number
+    required:
+    - low
+    - high
+    title: Rate
+    type: object
+  ResetPlan:
+    additionalProperties: false
+    properties:
+      reset_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      source:
+        $ref: '#/$defs/Source'
+      overdue:
+        type: boolean
+    required:
+    - reset_at
+    - source
+    - overdue
+    title: ResetPlan
+    type: object
+  Scope:
+    additionalProperties: false
+    properties:
+      agent:
+        minLength: 1
+        type: string
+      model:
+        items:
+          minLength: 1
+          type: string
+        type: array
+      effort:
+        minLength: 1
+        type: string
+      fleet:
+        minLength: 1
+        type: string
+    title: Scope
+    type: object
+  SetBy:
+    additionalProperties: false
+    properties:
+      address:
+        minLength: 1
+        type: string
+      role:
+        enum:
+        - quartermaster
+        - admiral
+        - operator
+        type: string
+      pane:
+        minLength: 1
+        type: string
+    required:
+    - address
+    - role
+    title: SetBy
+    type: object
+  Source:
+    additionalProperties: false
+    properties:
+      text:
+        minLength: 1
+        type: string
+      date:
+        pattern: ^\d{4}-\d{2}-\d{2}$
+        type: string
+    title: Source
+    type: object
+  Threshold:
+    additionalProperties: false
+    properties:
+      percent:
+        type: number
+      amount:
+        type: number
+    required:
+    - percent
+    - amount
+    title: Threshold
+    type: object
+  Window:
+    additionalProperties: false
+    properties:
+      state:
+        enum:
+        - pending-start
+        - started
+        type: string
+      start:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      resets_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      read_at:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
+      length_hours:
+        type: number
+      drift:
+        enum:
+        - moved
+        - none
+        type: string
+      early_reset:
+        type: boolean
+    required:
+    - state
+    - start
+    - resets_at
+    - read_at
+    - length_hours
+    - drift
+    - early_reset
+    title: Window
+    type: object
+additionalProperties: false
+description: The whole file.
+properties:
+  schema:
+    const: 1
+    type: integer
+  kind:
+    const: agent-fleet-pace
+    type: string
+  generated_at:
+    description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+    pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+    type: string
+    x-format: instant
+  records:
+    items:
+      $ref: '#/$defs/BudgetRecord'
+    type: array
+  pools:
+    items:
+      $ref: '#/$defs/PoolEntry'
+    type: array
+required:
+- schema
+- kind
+- generated_at
+- records
+- pools
+title: PaceFile
+type: object
