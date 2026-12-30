@@ -121,3 +121,11 @@ test:
       just --justfile tests/justfile --working-directory tests scan-private
       echo "test: tests/ holds no test files yet"
     fi
+
+# Run the given test files or folders (paths as in the checkout, such as tests/scripts/test_x.py) without the coverage floor.
+test-one PATH:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{ root_dir }}"
+    [ -f tests/justfile ] || { echo "Error: tests/ is missing; run: git submodule update --init tests" >&2; exit 1; }
+    just --justfile tests/justfile --working-directory tests run "$@"
