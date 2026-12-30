@@ -17,6 +17,7 @@ Durable agent material lives in the work root's `agents/`, never in `/tmp`; agen
 The system keeps no `fleet.yaml`, `fleet.py`, roster file, or cached pane map (the configuration-only fleet folder a meta repository tracks is the one exception): liveness comes from herdr read live, work from the board, doctrine from `AGENTS.md` and skill references, inventory from the declared checkouts or `.gitmodules`, and addressing from herdr names and pane ids.
 The skill `agent-fleet/` covers the fleet lifecycle (setup, launch and relaunch, the monitor daemon, the captain wake procedure, kickoff, task tracking, the decision queue, multiple harnesses, multi-repo fleets, the quartermaster) and depends on, without duplicating, `herdr`, `task-management`, and `decision-log`.
 Its `SKILL.md` follows the repository's skill authoring standards.
+Its `references/push-setups.md` lists the recommended `urgent_push` setups (ntfy, Gotify, Pushover, Apprise, email, Slack, Discord, Microsoft Teams), each with its argv, any wrapper script, emergency priority where the service has one, and a test command; setup offers them ([Setup Check](#setup-check)).
 Its `references/dispatch-batching.md` holds the dispatch batching rules (forming batches, per-unit and per-batch steps), and `SKILL.md` points to it from the dispatch procedure.
 The fleet tools are Python with the standard library only, reaching sibling skills through `require_skill`; the in-repository `yaml_lite` and schema validator are the only YAML and schema code.
 Peers in lanes: peers have their own lowercase herdr names, panes, sessions, and folders; a lane address is a usage error listing its agents and delivery never guesses a peer; each peer counts separately for budget and backend, hang watch, urgent-note intervals, and `recorded_by.agent`; wake reasons from peers batch per dispatching captain; ready lane work with an idle peer is a missed dispatch for that peer.
@@ -159,7 +160,7 @@ The rename output holds these fields.
 
 ## Setup Check
 
-Traces To: R-SETUP-001, R-SETUP-002, R-SETUP-003, R-SETUP-004, R-SETUP-005
+Traces To: R-SETUP-001, R-SETUP-002, R-SETUP-003, R-SETUP-004, R-SETUP-005, R-MON-045
 
 `fleet_setup_check.py [--config PATH] [--dry-run] [--all|--full]` reports local fleet setup and the safe fixes it made, in one setup session; it uses the shared reader, check report, and `cli_tolerance`, runs every check after a failure, and `--dry-run` creates nothing (each safe fix is a `would_create` note).
 A `fleets.yaml` with one entry needs no fleet name; with several, the fleet comes from `FLEET_MONITOR_FLEET`, and with none the check exits 2 naming it.
@@ -190,6 +191,7 @@ Areas in order:
 12. `meta`: only with a `meta` block or a work root `.gitmodules`, calls [`fleet_meta.py check`](meta-repos.md#meta-repository-needs) in process, each finding an item with the same `code` and `subject`.
 13. `envoy`: no `role: envoy` entry gives the step of [Envoy](fleet-roles.md#envoy) unless `setup.envoy: declined` (info for a standalone captain).
 14. `agent-relaunch`: whether the optional command of [Self Relaunch](fleet-config.md#self-relaunch) is on the path; when it is not, a step asks whether to install it into `~/.local/bin`, and a declined answer is remembered as `setup.agent_relaunch: declined`.
+15. `push`: `info` when the policy sets no global `urgent_push` and no role sets one, with a step that offers the setups of `references/push-setups.md` and helps the user test one before writing it (the guide of [Setup Guide](fleet-monitor.md#setup-guide)); a declined offer is not remembered and the item stays `info`.
 Policy captains: `fleet_monitor_policy.py check` and the `names` area compare each policy captain's name (and an acting admiral's) with the map for its `work_area`, ignoring case, as item `policy-captains.<N>.name` or `policy-admiral.name`: a name with an entry passes (including the default `captain`).
 A name with no entry in a map that has entries is an error in `check` (exit 1) and `wrong` in setup, naming the work area and the fix `fleet_monitor_policy.py set captains.<N>.name <seat>` (or `admiral.name`), and saying when the name is a seeded placeholder (`captain`, `captain2`, ...); with no map a placeholder is a `warnings` record and `info` and any other name passes; an unreadable configuration is a `warnings` record and `info`.
 The comparison is never part of shared validation, so a policy can precede the map.

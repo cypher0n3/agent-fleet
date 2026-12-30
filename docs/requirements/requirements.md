@@ -232,6 +232,8 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-MON-042: The `notifier_missing` condition SHALL be raised at daemon start when the notification command is not found, and `notifier_failing` after two failed sends in a row (Q-LAST-UNRULED).
 - R-MON-043: The service manager SHALL report a crashed monitor daemon as an emergency: on Linux when systemd gives up restarting it, and on macOS when a separate heartbeat check finds its heartbeat stale by more than two tick intervals (Q-DAEMON-DOWN).
 - R-MON-044: Emergencies SHALL have no rate limit, and each emergency episode SHALL fire once when it starts and once when it clears (Q-EMERGENCY-RATE).
+- R-MON-045: When no `urgent_push` is set, setup SHALL offer the recommended push setups of the skill's reference and help the user test one, and a push command in the policy SHALL contain no token, webhook URL, or password (Q-PUSH-SETUPS, Q-PUSH-SETUP-LIST).
+- R-MON-046: The daemon SHALL set `FLEET_ALERT_LEVEL` to `emergency` or `urgent` in the environment of the single `urgent_push` command, so the command can map the level to the service's priority (Q-PUSH-LEVEL).
 
 ## Dispatch Requirements
 

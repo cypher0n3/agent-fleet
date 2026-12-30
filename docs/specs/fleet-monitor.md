@@ -34,7 +34,7 @@ The daemon and the tools it runs write history as structured lines to the system
 
 ## Policy Format
 
-Traces To: R-MON-002, R-MON-023, R-MON-027, R-MON-030, R-MON-031, R-MON-032, R-MON-037, R-MON-038
+Traces To: R-MON-002, R-MON-023, R-MON-027, R-MON-030, R-MON-031, R-MON-032, R-MON-037, R-MON-038, R-MON-045, R-MON-046
 
 `policy.yaml` has kind `agent-fleet-policy`.
 The format is defined once by its model in `contracts/`, generated to the schema `policy-schema.yaml` that the policy tool seeds beside the policy ([File Envelope](agent-fleet-lib.md#file-envelope)); the lists below state that model in the field-list notation of the same section.
@@ -52,7 +52,8 @@ Every other top-level key is optional.
 - `wake_delay_minutes` (integer, at least 1, default 10; minutes): the one timer for every check; the daemon runs all its checks at each tick and sends a wake only when the checks find something that the captain, quartermaster, or admiral must be woken for.
 - `regular_duties_minutes` (integer, at least 1, default 240; minutes): the interval of the `routine_duties` wake ([Wake Preconditions and Reasons](#wake-preconditions-and-reasons)).
 - `quiet_hours` (window, optional; absent means no quiet window), `work_hours` (window, optional; absent means no work window), and `quiet_days` (list of `date`, optional): the fleet-wide windows, in local time; `quiet_hours` wins where the windows overlap.
-- `urgent_push` (argv, optional): the global push command; absent or an empty list means no push, and the daemon runs it with the alert text as its last argument, for an emergency in any window and for an urgent alert outside `quiet_hours` ([Alert Levels](#alert-levels)).
+- `urgent_push` (argv, optional): the global push command; absent or an empty list means no push, and the daemon runs it with the alert text as its last argument; it holds no secret (a meta repository tracks the policy): the argv calls a wrapper script or reads an untracked environment file under `$XDG_CONFIG_HOME/agent-fleet/` (`references/push-setups.md`), for an emergency in any window and for an urgent alert outside `quiet_hours` ([Alert Levels](#alert-levels)).
+  The daemon sets `FLEET_ALERT_LEVEL` (`emergency` or `urgent`) in the command's environment, so the one command can map the level to the service's priority.
 - `send.profile_drift_seconds` (integer, at least 1, default 300; seconds).
 - `subagents.waiting_seconds` (integer, at least 0, default 7200; seconds): how long a waiting subagent counts ([Counting and Wake Section](fleet-budget.md#counting-and-wake-section)).
 - `captains` (list of captain; empty only in a budget-only policy); a captain holds these keys.
@@ -730,9 +731,11 @@ Grants: a grant is a budget record, written under the grant guard ([Writing Reco
 
 ## Setup Guide
 
-Traces To: R-MON-026, R-MON-043
+Traces To: R-MON-026, R-MON-043, R-MON-045
 
 The skill's `references/` holds a short fleet-monitor setup guide that no tool performs; the agent follows it with the operator's consent.
+
+- Push command: when no `urgent_push` is set, the agent offers the setups of `references/push-setups.md` and helps the operator test one before writing it into the policy.
 
 - Install the daemon: render `fleet-monitor@<fleet>.service` from `agent-fleet/assets/units/` (the renderer `unit_templates.py` replaces `__FLEET__`, `__HOME__`, `__XDG_STATE_HOME__`, and `__WATCHDOG_SECONDS__` (the constant 300), and refuses an unknown or leftover placeholder), show the operator the result and the `systemctl --user` commands, and enable it only when the operator chooses.
 - Render the notify unit `fleet-monitor-down@<fleet>.service` from the same templates and set `OnFailure=` of the daemon unit to it ([Liveness](#liveness)).
