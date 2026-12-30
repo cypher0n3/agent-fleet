@@ -17,16 +17,13 @@ The [Requirement Coverage](#requirement-coverage) list maps every requirement id
 
 The plan states an assumption for each open point so work can start; a different answer changes only the part named.
 
-- D5, live checks:
-  - R-CFG-013, R-CFG-022, and R-SEND-004 ask for a definition to ship only after its live check passes and for profiles pinned by captures from the real agent programs, which offline CI cannot run.
-  - Assumed: CI pins the captures and definition fields already held, and the owner runs and records the live checks outside CI.
-  - The other choice defers those clauses and needs the owner's word.
 - D6, CI workflow:
   - R-LIB-006 and the gate specification require Python 3.11 and the latest release, and `.github/workflows/ci.yml` runs one job.
   - Assumed: Z01 edits the workflow only after the owner approves the matrix.
 
 Settled points, no longer open:
 
+- D5: CI pins the captures and definition fields already held; the live checks against the real agent programs are run by the coordinator or a host lead with those programs installed, and the results are recorded (owner ruling Q-LIVE-CHECKS).
 - D1: both repositories get an integration branch `build/rebuild`; the tests branch merges first through its own pull request, and the one build pull request pins that merged commit (owner ruling Q-TESTS-BRANCH, Z04).
 - D2: the test runner is pytest with pytest-bdd and coverage, used at development time only.
 - D3: the coordinator fixes the `Traces To:` line of the Card Status section of `docs/specs/decision-log.md` to include R-DL-012, so no unit waits on it.
