@@ -79,7 +79,7 @@ Free-text switches are the question, `--context`, `--reason`, `--note`, `--evide
 
 ## Card Status
 
-Traces To: R-DL-006, R-DL-007
+Traces To: R-DL-006, R-DL-007, R-DL-012
 
 Machine: `states.CARD`; `status` is the only thing that says open or resolved.
 
