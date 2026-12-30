@@ -101,6 +101,21 @@ scan-private:
         echo "scan-private: skipped: no pattern file at $patterns"
     fi
 
+# flake8 and pylint over the given Python files, or every tracked one, after a scan that fails on any suppression comment.
+lint-python *PATHS:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{ root_dir }}"
+    if [ "$#" -eq 0 ]; then
+        mapfile -d '' paths < <(git ls-files -z -co --exclude-standard -- '*.py')
+    else
+        paths=("$@")
+    fi
+    [ "${#paths[@]}" -gt 0 ] || { echo "Error: no Python files to lint." >&2; exit 1; }
+    for p in "${paths[@]}"; do [ -f "$p" ] || { echo "Error: $p is not a file." >&2; exit 1; }; done
+    python3 scripts/check_suppressions.py "${paths[@]}"
+    uv run --no-project --with flake8 --with pylint --with pyyaml --with jsonschema --with pydantic --with pytest --with pytest-bdd bash -c 'flake8 "$@" && pylint --rcfile=.pylintrc "$@"' lint "${paths[@]}"
+
 # Check each file-format schema: valid JSON Schema, inside the schema_lite subset, indexed, and accepting its example.
 check-contracts:
     uv run --no-project --with pyyaml --with jsonschema --with pydantic python3 scripts/check_contracts.py
