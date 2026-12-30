@@ -122,7 +122,7 @@ lint-python *PATHS:
     uv run --no-project --with flake8 --with pylint --with pyyaml --with jsonschema --with pydantic --with pytest --with pytest-bdd bash -c 'flake8 "$@" && pylint --rcfile=.pylintrc "$@"' lint "${paths[@]}"
 
 # Check each file-format schema: valid JSON Schema, inside the schema_lite subset, indexed, and accepting its example.
-check-contracts:
+check-contracts: check-public-contracts
     uv run --no-project --with pyyaml --with jsonschema --with pydantic python3 scripts/check_contracts.py
 
 # Write each file kind's JSON Schema from its Pydantic model in contracts/.
@@ -160,3 +160,10 @@ check-traceability *ARGS:
 # Fail when a generated entry bootstrap block of a tool differs from its source copy (R-LIB-002).
 check-bootstrap:
     python3 agent-fleet-lib/scripts/sync_bootstrap.py --check
+
+# Fail when a public function states no PEP 316 pre: and post: lines or leading asserts; PATHS default to the shipped skill scripts (R-LIB-071).
+check-public-contracts *PATHS:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{ root_dir }}"
+    python3 scripts/check_public_contracts.py "$@"
