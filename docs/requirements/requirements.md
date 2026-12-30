@@ -294,7 +294,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-BND-007: Readings SHALL be honest, with unknown values never shown as zero.
 - R-BND-008: Dispatch wakes SHALL carry a backend section, with limits first and full fleets holding low-work wakes.
 - R-BND-009: One tool SHALL manage the registry and show a cross-fleet capacity view.
-- R-BND-010: Only an agent of the policy's `quartermasters` list (else the admiral, else the captain) or the operator SHALL change the registry, and resource authority SHALL stay on one host.
+- R-BND-010: Only an agent of the policy's `quartermasters` list (else the admiral, else the captain) or the operator SHALL change the registry, except that any captain MAY flag a backend `suspect` (Q-REGISTRY-GUARD), and resource authority SHALL stay on one host.
 - R-BND-011: A suspect backend SHALL be rechecked without disturbing a working seat.
 - R-BND-012: Load and health checks SHALL read a host's status or metrics endpoint and SHALL NOT read its journal or service logs.
 - R-BND-013: Backend status SHALL be state kept in the host-wide seats file, never in the registry configuration.

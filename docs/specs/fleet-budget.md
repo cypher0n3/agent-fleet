@@ -144,7 +144,7 @@ Each write logs `budget_add` (`id`, `type`, `pool`, `value`, `name`) or `budget_
 
 ## Windows and Readings
 
-Traces To: R-BUD-008, R-BUD-009, R-BUD-010, R-BUD-022
+Traces To: R-BUD-008, R-BUD-009, R-BUD-010, R-BUD-017, R-BUD-022
 
 The meter reader accepts `used_percent` from 0 to 1000, `used_amount`, or `balance_amount` (numbers at least 0), and an optional `step`; the reading `type` is the key printed and `used` its value, and the `meter` event carries it in `data.used`.
 A `balance_amount` reading keeps its type; the watch reports the amount spent as the pool's first balance of the window minus the current balance.
@@ -161,6 +161,7 @@ The `meter` event carries `free_resets` (integer), `applicable` (boolean), and `
 - `drift` is `moved` when `resets_at` moved with `start` unchanged and the reading does not show a reset used, else `none`.
 - A drift logs `window_drift` (`pool`, `drift`, `start`, `resets`) once per distinct drift and tells the quartermaster, and `reset_mismatch` stays set until a reading shows no drift; while it lasts the window in force is that of the `last_no_drift` reading until its `resets_at` passes, then (or with no such reading) the reported window; `check-in` prints it with the drift.
 A pool whose newest reading is unreadable, or whose last readable reading is older than 1800 seconds, shows `status: unknown` or `stale` with its last readable `used`, that reading's age, and the reason; the last readable reading is the newer of the monitor state's `latest_ok` and the watch's `last_sample`; it is never dropped, and its usage is never taken as zero.
+A pool whose watch last ran more than two budget-watch intervals ago also shows `status: stale`, with reason `watch_not_running` and its `last_run` (R-BUD-017, Q-UNWATCHED-POOL).
 The watch counts consecutive failed reads; at 3 failed reads it logs `meter_down` (`pool`, `reason`), tells the quartermaster, and marks the pool down once per outage, and failed reads before that, or while marked down, send nothing; the first good reading logs `meter_up` (`pool`), tells the quartermaster, and clears the mark; watch state written before failure counts existed is read as not down.
 A tick that fails before its alerts are sent saves the pool's state as it was at tick start.
 A `meter.command` change, the operator's included, logs `meter_command` (`pool`, `name`) with each argument shown as a single-line word.
@@ -290,6 +291,7 @@ Traces To: R-BUD-014, R-BUD-016, R-BUD-017
 `budget-watch.yaml` (kind `agent-fleet-budget-watch`) holds `schema`, `kind`, and `pools` (map of pool name to pool state, required, empty before the first run).
 A pool state is a closed record whose keys are all optional; an absent key is unset.
 
+- `last_run` (instant): when the watch last ran for the pool, read or failed; a pool whose `last_run` is older than two budget-watch intervals is `stale` with reason `watch_not_running` (Q-UNWATCHED-POOL).
 - `last_sample` (record): `used` (number, at least 0; the amount spent for an amount pool), `read_at` (instant), and `window` (record `state`, `pending-start` or `started`, with `start` and `resets_at`, instants), required; `target` (number; T), `day_target` (number; D), and `carried` (number, at least 0; the usage carried across an early reset under a target above 100), optional, kept for `window_end`, `day_end`, the jump baseline, and the lines.
 - `last_window` (record `at`, `used`, `target`, `short`): the same record the pace file shows.
 - `down` (boolean, only ever `true`): the meter is marked down; absent reads as not down, as does a state written before failure counts existed.
@@ -452,6 +454,7 @@ Read commands never refuse for that: differing paths are read per file with a `r
 `validate` checks the schema and every configured fleet's agent entries for unknown backend names; every command except `add`, `list`, `validate`, and `usage` refuses an unknown backend name and lists the known ones.
 Anyone may run the read commands (`list`, `show`, `validate`, `usage`); the caller guard applies only to commands that change the registry.
 Caller guard (`HERDR_PANE_ID` against live herdr state; unset or empty is the outside operator): outside herdr is the operator and allowed; otherwise the caller's pane must be one of the host's quartermaster holders (the agents in a fleet policy's `quartermasters` list, else the admiral, else the captain); any other caller is refused `backend registry changes belong to the quartermaster (<names>)`.
+A captain's `set STATUS suspect` passes the guard, and the setters below decide it (Q-REGISTRY-GUARD).
 With no holder, only the operator may change it.
 The quartermaster changes `status`, `notes`, and `lane_limits` within `lanes`; `add`, `remove`, and `set lanes` need `--ruling LOG:U-NN` unless the operator calls.
 `usage` is read-only, reads the registry, every fleet's policy and agent entries, every task board, and the live herdr listing, covers every configured fleet unless `--fleet` names one, and prints, per backend, `lanes`, `working`, `spare` (`max(0, lanes - working)`), load, and per fleet `limit` (omitted when unset), `allocation`, `live`, `working`, `spare`, `ready_tasks` (actionable unblocked `pending` tasks), plus `unassigned` and `unattributed` summaries.

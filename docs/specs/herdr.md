@@ -106,6 +106,7 @@ Traces To: R-SEND-010, R-SEND-011, R-SEND-012, R-SEND-018
 - The header is `[agent <name>@<fleet> (<role>)@<pane>, not operator]`, with `, reply wanted` before the bracket under `--reply`.
   The sender name and fleet are derived ([Derived Values](agent-fleet-lib.md#derived-values)); the tool has no switch for either.
 - A `name@fleet` target and a caller's fleet are resolved by the herdr workspace `label`, matched case-insensitively; herdr workspace rows carry `label`, never `name`, and a test is pinned by a captured `herdr workspace list` row.
+  A `name@fleet` whose fleet matches no workspace label is `target_missing` (reason `target_missing`, retry later), and nothing is typed (Q-UNKNOWN-FLEET).
 - A caller outside any pane (a service) has no `HERDR_PANE_ID`, so the in-herdr check and the own-pane check do not apply to it, every other check and saved-message rule still does, and its header shows `<name>@<fleet> (<role>)@ext`.
   The service's unit sets `AGENT_FLEET_AGENT` and `FLEET_MONITOR_FLEET`.
   `fleet-monitor` is accepted only outside a pane; `operator` and names beginning `operator` are refused for every sender; names compare ignoring case.
@@ -137,7 +138,7 @@ A refusal from bad input is `retryable: true` with a remedy even when `stop` is 
   `stop` is true for that message.
   `uncertain` means the send may have been typed and delivery cannot be known (a timeout record or any result not classifiable as delivered or not delivered); the monitor stores the wake as `ambiguous` and a retry reuses the wake id.
 - `attempt` goes to each of these on its own event (`claim_send_mark_sent`, `wait_ran_out_with_handoff`, `check_refused_retryable`, `check_refused_permanent`, `no_agent_found`, `target_cannot_be_used`, `saved_message_died`, `bad_usage`, `not_in_herdr`, `herdr_command_failed`, `bad_input`, `send_failed_after_typing_began`, `prompt_open_after_send`).
-  `refused_retryable` is the result under `--no-handoff` or `--wait 0`.
+  `refused_retryable` is the result under `--no-handoff` (Q-WAIT-ZERO).
 
 Refusal reasons, outcome, and stop:
 

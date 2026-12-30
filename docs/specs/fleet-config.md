@@ -24,7 +24,7 @@ A fleet's folder is the path its `fleets.yaml` entry names, the `{root}` folder 
 It holds every authored, reviewed file of the fleet, all tracked: `fleet-config.yaml`, `policy.yaml` and `policy-schema.yaml` (next to the fleet configuration), the shared and per-agent `AGENTS.md` files and homes, and `_data/` (the board, the decision log, and the work log).
 The preference is that a meta repository tracks the folder; not tracking it is the user's choice.
 The folder holds no run-time state.
-Machine state, including the generated launchd plists (`launchd/`), stays under `${XDG_STATE_HOME:-~/.local/state}/agent-fleet/<fleet>/` and is never tracked; lock files and backup files of any fleet file also live there, outside every tracked location.
+Machine state, including the generated launchd plists (`launchd/`), stays under `${XDG_STATE_HOME:-~/.local/state}/agent-fleet/<fleet>/` and is never tracked; lock files and last good copies of fleet files live where [Locked Writes](agent-fleet-lib.md#locked-writes) puts them, outside every tracked location (Q-LOCK-PATH).
 The `fleet-monitor@<fleet>` unit template names no path in a fleet's folder (its instance name gives `FLEET_MONITOR_FLEET`), so moving the folder needs only a new `fleets.yaml` entry and no `systemctl` call.
 
 ## File Format

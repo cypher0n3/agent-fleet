@@ -182,7 +182,7 @@ Finer detail stays in the error record's `code`.
 - 2 `usage_error`: the command line is wrong, including `identity_invalid`; the error shows a corrected example.
 - 10 `refused_retryable`: a corrected or later call can clear it (a busy input box, `field_conflict`, `template_unconfirmed`).
 - 11 `old_format` (OQ-06, Q-EXIT: one small table coded by reason, shared by all tools): the remedy names `agent-fleet-migrate`.
-- 12 `lock_held`: another process holds the lock, or a second single-instance tool was refused.
+- 12 `lock_held` or `lock_timeout`: another process holds the lock (refused at once, or still held after the wait), or a second single-instance tool was refused (Q-LOCK-TIMEOUT).
 - 13 `missing_skill`.
 - 14 `target_not_ready`: a blocked or trust dialog, no room, a pane that cannot move into its home.
 - 15 `budget_refused`.

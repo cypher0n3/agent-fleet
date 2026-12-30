@@ -57,6 +57,7 @@ class Marker(Record):
 class PoolState(Record):
     """The watch state of one pool: its last sample, last window, health, and markers."""
 
+    last_run: Instant | None = None
     last_sample: Sample | None = None
     last_window: LastWindow | None = None
     down: Literal[True] | None = None

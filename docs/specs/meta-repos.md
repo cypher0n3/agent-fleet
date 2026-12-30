@@ -120,7 +120,7 @@ The meta repository has no worktrees and no branch but `main`.
 - `child-worktrees-in-meta`: a child's worktrees live in `<meta checkout>/<child>_worktrees/<agent>-<unit>` (lowercase), listed in the meta `.gitignore`; none inside the child submodule.
 - `siblings`: `../<child>_wt-<agent>-<unit>`; none inside the meta checkout.
 
-`wt-add CHILD NAME BRANCH` (the `wt-add` recipe) creates the worktree (and the branch from the child's `HEAD` when new), refusing, with exit 1, an existing path, an uninitialized child, a path the layout does not allow, and under the first layout a `<child>_worktrees/` that git does not ignore.
+`wt-add CHILD NAME BRANCH` (the `wt-add` recipe) creates the worktree (and the branch from the child's `HEAD` when new), refusing, with exit 10 (retryable, Q-WTADD-EXIT), an existing path, an uninitialized child, a path the layout does not allow, and under the first layout a `<child>_worktrees/` that git does not ignore.
 A worker removes only its own worktrees once pushed or merged and clean, and reports leftover worktrees of others to the captain; the captain's brief names the child, branch, and path.
 
 ## Meta Writes

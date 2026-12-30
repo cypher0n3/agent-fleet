@@ -97,7 +97,7 @@ Transitions on `status_set`: `open` to any other state except itself; `interim` 
 To change the decision, `add --supersedes ID ...` (one or more card ids) opens a new card: in one locked write the new card records `supersedes` (a list of card ids), each old card moves to `superseded` with `closed.replaced_by` naming the new card and a history entry, and each keeps its answer, evidence, and ruling id.
 It refuses the whole command (Q-DL-1), writing nothing, if any named card is not `answered`; an unanswered card is replaced by `close ID --status superseded --replaced-by ID`.
 `show` shows both links.
-A refused change is `transition_refused` (retryable, 10).
+A refused change is `transition_refused`: exit 10 (retryable) when a later state can clear it, otherwise 1, as for a final card (Q-FINAL-REFUSAL).
 
 Field effects of a transition (Q-AUTOSTATE; each is applied in the same write and reported as a `normalized` note with `step: derived`): `deferred` sets `revisit_at`, and a move out of `deferred` clears it, so `revisit_at` is present exactly while `deferred`.
 `interim` sets `interim` (`option`, `reason`, `applied_by`, `at`), and an `answer` that closes it keeps it as audit with its `interim_result`; `answered` sets the answer, evidence, and ruling id; `withdrawn` sets `closed.note` and `closed.at`; `superseded` and `duplicate` set `closed.replaced_by`; every transition appends one history entry.
@@ -149,7 +149,7 @@ Traces To: R-DL-008, R-DL-009
   - option-rule violations (two or more options for a decision, 2 to 26 on add, `--recommend` with `--reason`, a recommendation naming an option)
   - an answer with neither `--option` nor `--note` or that would exceed 26 options
   - an invalid citation, a ruling id where a card id is needed or the reverse, and an invalid `--log-id`
-- An unknown card id outside `check` is a `general_error` (exit 1), and a status that does not allow the change is a `transition_refused`; neither is a usage error.
+- An unknown card id outside `check`, and a `blocks` `task` or `card` ref that names nothing existing (each named, Q-MISSING-BLOCK-REF), is a `general_error` (exit 1), and a status that does not allow the change is a `transition_refused`; neither is a usage error.
 - Synonyms (beyond the shared list): `--log-file` is `--file`; for `add` and `promote`, `--choice` is `--option`, `--why` is `--reason`, `--recommendation` is `--recommend`; `add` also `--asker` is `--requester` and `--replaces` is `--supersedes`.
   For `answer`, `--choice` and `--chosen` are `--option`, `--quote` and `--words` are `--evidence`, `--where` and `--when` are `--evidence-where` and `--evidence-when`, `--comment` is `--note`, `--answered-by` is `--by`, `--ref` is `--record`; for `close`, `--why` is `--reason`; for `set-status`, `--when` is `--revisit-at`.
   Card id arguments (folded as the [shared library](agent-fleet-lib.md#file-envelope) states): `ID`, `--follows`, `--supersedes`, `--replaced-by`, each id of `archive`; ruling ids (`--ruling ID`, `U-07`) fold the same way.

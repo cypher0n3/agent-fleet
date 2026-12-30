@@ -206,7 +206,7 @@ The preconditions, in order, are these.
 - at least one reason (`no_reason`).
 - cooldown (`prompting.cooldown_seconds`), the one limit on how often a captain is woken; hang wakes use it too.
 
-A duty wake and the pace check-in wake ignore the cooldown since their own schedule limits them.
+A duty wake, the `routine_duties` wake, and the pace check-in wake ignore the cooldown since their own schedule limits them (Q-DUTY-COOLDOWN).
 A working captain is woken like an idle one (its agent queues or steers the line), except for `work_pending`, which needs an idle captain (herdr reports `idle` or `done`); unsubmitted input is busy, not working.
 The reasons:
 
@@ -597,7 +597,7 @@ An open decision card whose `blocks` holds `system:<component>` shows that compo
 `profile_drift` is per pane and is the one condition the deliverer (`herdr_send.py`) writes and clears, through the shared state writer, when a later send to that pane succeeds ([Retries and Saved Messages](herdr.md#retries-and-saved-messages)); the monitor only reads it and notifies the captain or operator before the saved message expires.
 Every active one is a `degraded` warning in the next wake.
 Board and state writes use the shared `yaml_lite` writer (temporary file, validate, atomic replace) and keep the last good copy of each, as [Locked Writes](agent-fleet-lib.md#locked-writes) states, and the daemon falls back to that copy; the todos tool and fleet code use the same writer.
-A board that fails to parse sets the `board_unparsable` degraded condition for its captain once per episode, logs it to the system log, and sends that captain one wake naming the problem; the condition clears when the board parses; the daemon uses the last good copy, wakes carry a `degraded: board` warning, and with none the tick is a skip `board-unparsable`.
+A board that fails to parse sets the `board_unparsable` degraded condition for its captain once per episode, logs it to the system log, and sends that captain one wake naming the problem; the condition clears when the board parses; the daemon uses the last good copy, wakes carry a `degraded: board` warning, and with none the tick is a skip `board_unreadable`, from the closed list.
 Board tags: `tags_of(task)` in the library returns tags and a malformed flag (present and not a list, or any non-string; absent means none); malformed tags warn `malformed_tags` (open tasks only), do not count as `pool`, and count a non-local or seatless `in_progress` task as notional on every pool; the tag names `pool` and `notional` are a closed vocabulary, so a misspelled tag is a validation warning.
 Events are structured lines in the system log (the history of the fleet, never read back): each holds `at`, `event`, `subject`, `actor`, `data` (typed values), and `detail` (free text, never read); the writer accepts a name only from the `event_names` of `agent-fleet-lib/assets/closed-lists.yaml` (with each event's required and optional `data` keys) and refuses unnamed `data` keys; an agent may add a `note` event (no meaning read).
 The system-log line names are these: each is the `event` of a system-log line and nothing reads them back.

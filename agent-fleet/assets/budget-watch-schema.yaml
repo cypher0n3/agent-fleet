@@ -71,6 +71,11 @@ $defs:
     additionalProperties: false
     description: 'The watch state of one pool: its last sample, last window, health, and markers.'
     properties:
+      last_run:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
       last_sample:
         $ref: '#/$defs/Sample'
       last_window:
