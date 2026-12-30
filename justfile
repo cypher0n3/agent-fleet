@@ -156,3 +156,7 @@ check-traceability *ARGS:
     set -euo pipefail
     cd "{{ root_dir }}"
     python3 scripts/check_traceability.py "$@"
+
+# Fail when a generated entry bootstrap block of a tool differs from its source copy (R-LIB-002).
+check-bootstrap:
+    python3 agent-fleet-lib/scripts/sync_bootstrap.py --check
