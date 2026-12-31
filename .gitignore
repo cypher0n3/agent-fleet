@@ -5,3 +5,4 @@ tmp/
 .markdownlint-repo/
 __pycache__/
 .coverage
+/report.json
