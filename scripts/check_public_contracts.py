@@ -5,8 +5,8 @@ path it reads every Python file under the `scripts` folder of each skill folder 
 A public function is a function or method whose name does not start with an underscore, outside nested functions
 and private classes. Its contract is stated when its docstring holds a `pre:` line and a `post:` line (PEP 316), or
 when its body starts with assert statements, after an optional docstring.
-Exit 0 when every public function states one, 1 when some do not (each printed as `path:line: name`), 2 when a path
-cannot be read or parsed.
+Every path is checked. Exit 0 when every public function states one, 1 when some do not (each printed as
+`path:line: name`), 2 when a path cannot be read or parsed, whatever else was found.
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
+COMPOUND = (ast.If, ast.Try, ast.TryStar, ast.With, ast.AsyncWith, ast.For, ast.AsyncFor, ast.While)
 Function = ast.FunctionDef | ast.AsyncFunctionDef
 PRE = re.compile(r"^\s*pre:", re.MULTILINE)
 POST = re.compile(r"^\s*post:", re.MULTILINE)
@@ -39,14 +40,29 @@ def states_contract(function: Function) -> bool:
 
 
 def _public_functions(nodes: list[ast.stmt], prefix: str = "") -> list[tuple[Function, str]]:
-    """Return each public function in the statements, with its dotted name, descending into public classes."""
+    """Return each public function in the statements, with its dotted name.
+
+    Descends into public classes and into if, try, with, for, and while blocks, never into function bodies.
+    """
     found = []
     for node in nodes:
-        if isinstance(node, ast.ClassDef) and not node.name.startswith("_"):
-            found.extend(_public_functions(node.body, f"{prefix}{node.name}."))
-        elif isinstance(node, FUNCTIONS) and not node.name.startswith("_"):
-            found.append((node, f"{prefix}{node.name}"))
+        if isinstance(node, ast.ClassDef):
+            if not node.name.startswith("_"):
+                found.extend(_public_functions(node.body, f"{prefix}{node.name}."))
+        elif isinstance(node, FUNCTIONS):
+            if not node.name.startswith("_"):
+                found.append((node, f"{prefix}{node.name}"))
+        elif isinstance(node, COMPOUND):
+            found.extend(_public_functions(_blocks(node), prefix))
     return found
+
+
+def _blocks(node: ast.stmt) -> list[ast.stmt]:
+    """Return the statements in every block of a compound statement, including except handlers."""
+    blocks = [*getattr(node, "body", []), *getattr(node, "orelse", []), *getattr(node, "finalbody", [])]
+    for handler in getattr(node, "handlers", []):
+        blocks.extend(handler.body)
+    return blocks
 
 
 def missing_contracts(source: str) -> list[tuple[int, str]]:
@@ -86,18 +102,20 @@ def main(argv: list[str]) -> int:
     """
     files = _expand(argv) if argv else shipped_files(ROOT)
     found = False
+    failed = False
     for path in files:
         try:
             missing = missing_contracts(path.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError, SyntaxError) as error:
             print(f"Error: cannot check {path}: {error}", file=sys.stderr)
-            return 2
+            failed = True
+            continue
         for line, name in missing:
             print(f"{path}:{line}: {name}")
             found = True
     if found:
         print("Error: public functions must state pre: and post: lines or leading asserts.", file=sys.stderr)
-    return 1 if found else 0
+    return 2 if failed else 1 if found else 0
 
 
 if __name__ == "__main__":
