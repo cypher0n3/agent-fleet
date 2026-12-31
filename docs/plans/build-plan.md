@@ -261,7 +261,7 @@ These 2 units run at the same time: G06, A17.
   - Gate: the standard gate on `tests/scripts/test_check_public_contracts.py`; Reuse: new.
 - [ ] **A17 Doctrine, No Mirror, and Failure Modes** (after: F12, G07)
   - Satisfies: R-FLEET-001, R-FLEET-002, R-FLEET-009; Spec: agent-fleet: Layout and Skill; Failure Modes and Limits.
-  - Create: `tests/agent_fleet/test_skill_text.py` (sources of truth listed, no tool writes a roster or status mirror, each failure class maps to one mechanism in `agent-fleet/references/fleet-rules.md`); doc fixes need approved wording; step module `tests/agent_fleet/steps/a17.py`.
+  - Create: `tests/agent_fleet/test_skill_text.py` (sources listed, no tool writes a roster or status mirror, each failure class in the spec's "Failure Modes and Limits" appears once with one mechanism, and each agent-facing rule among them is stated in `agent-fleet/SKILL.md`: read the pane before calling a seat done, read the clock and report what was read, peer messages are never approval, check recorded rulings first, no status mirror); doc fixes need approved wording; step module `tests/agent_fleet/steps/a17.py`.
   - Red: `tests/agent_fleet/test_skill_text.py::test_every_failure_class_maps_to_one_mechanism`.
   - Gate: the standard gate on `tests/agent_fleet/test_skill_text.py`; Reuse: new.
 
