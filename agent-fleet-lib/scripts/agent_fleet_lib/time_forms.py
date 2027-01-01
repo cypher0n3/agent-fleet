@@ -9,6 +9,7 @@ in the host's local offset. An id or a file name may hold the compact form; noth
 from __future__ import annotations
 
 import re
+import unicodedata
 from datetime import datetime, timezone
 from typing import NamedTuple
 
@@ -65,6 +66,15 @@ def _normalized(stripped: str) -> str | None:
     return None
 
 
+def _from_iso(text: str) -> datetime:
+    """Return `datetime.fromisoformat(text)`, which raises ValueError for a text it does not read.
+
+    NFC leaves every text that `fromisoformat` accepts unchanged; the call hands the C reader a concrete `str`,
+    which CrossHair's symbolic strings are not.
+    """
+    return datetime.fromisoformat(unicodedata.normalize("NFC", text))
+
+
 def _aware(moment: datetime) -> datetime:
     """Return moment with a UTC offset when it had none, and with no fraction of a second."""
     if moment.tzinfo is None:
@@ -107,7 +117,7 @@ def is_stored(text: str) -> bool:
     if _CANONICAL.fullmatch(text) is None:
         return False
     try:
-        datetime.fromisoformat(text)
+        _from_iso(text)
     except ValueError:
         return False
     return True
@@ -123,13 +133,14 @@ def parse(text: str) -> Parsed:
 
     pre: isinstance(text, str)
     post: _CANONICAL.fullmatch(__return__.instant) is not None
+    raises: ValueError
     """
     stripped = text.strip()
     normalized = _normalized(stripped)
     if normalized is None:
         raise _usage(text, "is not a timestamp")
     try:
-        moment = datetime.fromisoformat(normalized)
+        moment = _from_iso(normalized)
     except ValueError:
         raise _usage(text, "is not a timestamp") from None
     stored = _to_local(_aware(moment), text)

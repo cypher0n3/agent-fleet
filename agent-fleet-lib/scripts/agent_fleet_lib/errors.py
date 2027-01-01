@@ -115,6 +115,7 @@ def validate(table: object) -> dict[str, dict]:
 
     pre: isinstance(table, dict)
     post: isinstance(__return__, dict)
+    raises: ValueError
     """
     if not isinstance(table, dict) or not isinstance(table.get("codes"), list):
         raise ValueError("the table needs a codes list")
@@ -153,7 +154,7 @@ def _copy_remedy(item: object) -> dict:
     return copied
 
 
-def remedy(label: str, command: list | None = None, ids: dict | None = None) -> dict:
+def remedy(label: str, command: list[str] | None = None, ids: dict[str, str] | None = None) -> dict:
     """Return one remedy: a label, the command as a list of arguments when there is one, and any ids.
 
     pre: isinstance(label, str) and label != ""
@@ -161,6 +162,7 @@ def remedy(label: str, command: list | None = None, ids: dict | None = None) -> 
     pre: ids is None or isinstance(ids, dict)
     post: __return__["label"] == label
     post: command is None or __return__["command"] == list(command)
+    raises: ValueError
     """
     item: dict = {"label": label}
     if command is not None:
@@ -178,8 +180,8 @@ def remedy(label: str, command: list | None = None, ids: dict | None = None) -> 
 class FleetError(Exception):
     """A command failure that carries its error record and the exit status of its code."""
 
-    def __init__(self, code: str, message: str | None = None, subject: object = None,
-                 remedies: list | None = None, candidates: list | None = None) -> None:
+    def __init__(self, code: str, message: str | None = None, subject: str | None = None,
+                 remedies: list[dict[str, str | list[str]]] | None = None, candidates: list[str] | None = None) -> None:
         if code not in BY_CODE:
             raise ValueError(f"error code {code!r} is not in the closed list")
         text = BY_CODE[code]["message"] if message is None else message
@@ -250,8 +252,8 @@ class FleetError(Exception):
 class UsageError(FleetError):
     """The command line was wrong: code `usage`, exit status 2."""
 
-    def __init__(self, message: str | None = None, subject: object = None,
-                 remedies: list | None = None) -> None:
+    def __init__(self, message: str | None = None, subject: str | None = None,
+                 remedies: list[dict[str, str | list[str]]] | None = None) -> None:
         super().__init__("usage", message, subject, remedies)
 
 

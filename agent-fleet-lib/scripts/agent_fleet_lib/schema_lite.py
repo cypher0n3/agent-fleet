@@ -44,7 +44,7 @@ class SchemaValidationError(ValueError):
         self.problem = problem
 
 
-def resolve(schema: dict, root: dict) -> dict:
+def resolve(schema: dict[str, object], root: dict[str, object]) -> dict:
     """Follow local ``$ref`` and ``closed-lists#/`` references until the schema names neither.
 
     Keywords written beside a ``$ref`` are kept and win over the target, including a ``$ref`` closer to the
@@ -52,6 +52,7 @@ def resolve(schema: dict, root: dict) -> dict:
 
     pre: isinstance(schema, dict) and isinstance(root, dict)
     post: isinstance(__return__, dict) and "$ref" not in __return__
+    raises: SchemaError
     """
     seen: set[str] = set()
     kept: dict = {}
@@ -70,27 +71,29 @@ def resolve(schema: dict, root: dict) -> dict:
     return {**current, **kept}
 
 
-def iter_errors(instance: object, schema: dict) -> list[dict]:
+def iter_errors(instance: object, schema: dict[str, object]) -> list[dict]:
     """Return every failure of ``instance`` against ``schema``, each with its JSON path.
 
     pre: isinstance(schema, dict)
     post: all(item["path"].startswith("$") for item in __return__)
+    raises: SchemaError
     """
     return _problems(schema, instance, "$", schema)
 
 
-def validate(instance: object, schema: dict) -> None:
+def validate(instance: object, schema: dict[str, object]) -> None:
     """Raise ``SchemaValidationError`` for the first failure of ``instance`` against ``schema``.
 
     pre: isinstance(schema, dict)
     post: __return__ is None
+    raises: SchemaError, SchemaValidationError
     """
     found = iter_errors(instance, schema)
     if found:
         raise SchemaValidationError(found[0]["path"], found[0]["problem"])
 
 
-def repair(instance: object, schema: dict) -> object:
+def repair(instance: object, schema: dict[str, object]) -> object:
     """Return a copy of ``instance`` with enum strings mapped by punctuation, case, and separator.
 
     A string that those steps map to exactly one listed value is replaced by it. Anything else is left, so
@@ -100,6 +103,7 @@ def repair(instance: object, schema: dict) -> object:
     pre: isinstance(schema, dict)
     post: not isinstance(instance, (dict, list)) or __return__ is not instance
     post: not isinstance(instance, str) or isinstance(__return__, str)
+    raises: SchemaError
     """
     return _repair(schema, copy.deepcopy(instance), schema, "$")
 

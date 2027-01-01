@@ -58,7 +58,7 @@ class _Rooted:
     def yaml_repairs(self) -> list[int]:
         """Return the 1-based lines of flow collections repaired into block style.
 
-        pre: True
+        pre: isinstance(self.root.repairs, list)
         post: __return__ == self.root.repairs
         """
         return self.root.repairs
@@ -88,6 +88,7 @@ def load(source: str | bytes) -> object:
 
     pre: isinstance(source, (str, bytes))
     post: __return__ is None or isinstance(__return__, (dict, list))
+    raises: YamlLiteError
     """
     if isinstance(source, bytes):
         try:

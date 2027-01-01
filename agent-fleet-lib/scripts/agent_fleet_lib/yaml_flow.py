@@ -11,6 +11,7 @@ a collection that does not finish on its line, and nesting deeper than MAX_DEPTH
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 
 from . import yaml_scalars as scalars
 
@@ -27,6 +28,7 @@ def flow_end(text: str, start: int = 0) -> int:
 
     pre: isinstance(text, str) and 0 <= start < len(text)
     post: start < __return__ <= len(text)
+    raises: FlowError
     """
     depth, index, previous = 0, start, ""
     while index < len(text):
@@ -50,8 +52,9 @@ def flow_end(text: str, start: int = 0) -> int:
 def flow_quote_end(text: str, start: int = 0) -> int:
     """Return the index just past the quoted scalar that starts at `text[start]`.
 
-    pre: isinstance(text, str) and text[start:start + 1] in "\"'"
+    pre: isinstance(text, str) and 0 <= start < len(text) and text[start] in "\"'"
     post: start + 1 < __return__ <= len(text)
+    raises: FlowError
     """
     quote, index = text[start], start + 1
     while index < len(text):
@@ -67,11 +70,14 @@ def flow_quote_end(text: str, start: int = 0) -> int:
     raise FlowError("an unterminated quoted scalar")
 
 
-def parse_flow(text: str, map_class: type, seq_class: type) -> object:
-    """Return the collection written in `text`, built from the two container classes.
+def parse_flow(text: str, map_class: Callable[[], dict], seq_class: Callable[[], list]) -> object:
+    """Return the collection written in `text`, built from the two container factories.
 
-    pre: isinstance(text, str) and isinstance(map_class, type) and isinstance(seq_class, type)
+    Each factory takes no argument and returns an empty `dict` or `list` (or a subclass).
+
+    pre: isinstance(text, str) and callable(map_class) and callable(seq_class)
     post: isinstance(__return__, (dict, list))
+    raises: FlowError
     """
     if text[:1] not in ("[", "{"):
         raise FlowError("not a flow collection")
@@ -81,7 +87,7 @@ def parse_flow(text: str, map_class: type, seq_class: type) -> object:
 class _Parser:
     """Recursive-descent reader over the text of one flow collection."""
 
-    def __init__(self, text: str, map_class: type, seq_class: type) -> None:
+    def __init__(self, text: str, map_class: Callable[[], dict], seq_class: Callable[[], list]) -> None:
         self.text, self.index, self.depth = text, 0, 0
         self.map_class, self.seq_class = map_class, seq_class
 

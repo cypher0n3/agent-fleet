@@ -50,6 +50,7 @@ def unescape(body: str) -> str:
 
     pre: isinstance(body, str)
     post: isinstance(__return__, str)
+    raises: ScalarError
     """
     out: list[str] = []
     index = 0

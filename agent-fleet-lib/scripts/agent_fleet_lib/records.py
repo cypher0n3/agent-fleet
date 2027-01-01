@@ -37,6 +37,7 @@ def result_record(outcome: str, record_type: str, item_id: object, path: str,
     pre: isinstance(outcome, str) and isinstance(record_type, str) and record_type != ""
     post: __return__["outcome"] == outcome and __return__["type"] == record_type
     post: __return__["id"] == item_id and __return__["path"] == path
+    raises: ValueError
     """
     if outcome not in OUTCOMES:
         raise ValueError(f"outcome {outcome!r} is not in the closed list")
@@ -60,6 +61,7 @@ def note(code: str, switch: str | None = None, path: str | None = None, old: obj
     pre: isinstance(code, str)
     post: __return__["code"] == code
     post: step is None or __return__["step"] == step
+    raises: ValueError
     """
     if code not in NOTE_CODES:
         raise ValueError(f"note {code!r} is not in the closed list")
@@ -84,6 +86,7 @@ def warning(code: str, subject: str, message: str) -> dict:
 
     pre: isinstance(code, str) and isinstance(subject, str) and isinstance(message, str)
     post: set(__return__) == {"code", "subject", "message"}
+    raises: ValueError
     """
     if not isinstance(code, str) or CODE_NAME.fullmatch(code) is None:
         raise ValueError(f"warning {code!r} is not a code")
@@ -124,6 +127,7 @@ def refusal(reason: str, remedy_record: object) -> dict:
 
     pre: isinstance(reason, str)
     post: set(__return__) == {"reason", "remedy"} and __return__["reason"] == reason
+    raises: ValueError
     """
     if reason not in BY_CODE:
         raise ValueError(f"reason {reason!r} is not in the closed list")
@@ -144,11 +148,12 @@ def _without_message(value: object) -> object:
     return value
 
 
-def same_aside_from_message(left: object, right: object) -> bool:
+def same_aside_from_message(left: dict[str, str | int | None], right: dict[str, str | int | None]) -> bool:
     """Return whether two records are the same once message wording is ignored.
 
     pre: isinstance(left, dict) and isinstance(right, dict)
     post: isinstance(__return__, bool)
+    post: not __return__ or set(left) - {"message"} == set(right) - {"message"}
     """
     if not isinstance(left, dict) or not isinstance(right, dict):
         raise ValueError("records are mappings")
@@ -204,6 +209,7 @@ def service_log_line(component: str, event: str, events: object, fields: dict | 
 
     pre: isinstance(component, str) and component != "" and isinstance(event, str)
     post: "\\n" not in __return__ and __return__.startswith("{") and __return__.endswith("}")
+    raises: ValueError
     """
     if not isinstance(component, str) or not component or not _one_line(component):
         raise ValueError("component is one non-empty line")
@@ -222,6 +228,7 @@ def check_document(findings: object) -> dict:
 
     pre: isinstance(findings, list)
     post: list(__return__) == ["findings"] and isinstance(__return__["findings"], list)
+    raises: ValueError
     """
     if not isinstance(findings, list) or any(not isinstance(item, dict) for item in findings):
         raise ValueError("findings are a list of records")
