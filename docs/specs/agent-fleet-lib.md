@@ -53,7 +53,10 @@ It stops at the first failure of these checks, in order.
    Hosted checks read the same patterns from an Actions secret and run the full scan.
    A pattern is never printed (OQ-08).
 5. The published-table test: each state machine, the exit table, and each closed list in this documentation equal the code's table.
-6. The contract checks: each schema matches its model, stays in the schema subset, and accepts its example; and CrossHair finds no input that breaks a function contract.
+6. The contract checks: each schema matches its model, stays in the schema subset, and accepts its example; and CrossHair finds no input that breaks a function contract in a Python module under a skill's `scripts` folder that the change touches (Q-CROSSHAIR).
+   The touched modules are those that differ from the merge base with the target branch: the pull request's base in hosted checks, otherwise the branch's upstream or `origin/main`, counting uncommitted and untracked files.
+   When none differ, the check says so and passes; when no merge base can be found, it checks the whole library.
+   `check-crosshair-all` checks the whole library, and a scheduled nightly workflow (`crosshair-nightly.yml`) runs it without blocking any pull request.
    A public function of the library or a tool states its preconditions and postconditions as PEP 316 docstring contracts or leading `assert` statements, so the shipped code needs no extra package (Q-PROGRAM-CONTRACTS).
 7. The traceability check: every requirement id appears in a `Traces To:` line and is cited by a test.
 8. Unit and acceptance tests on Python 3.11 and the latest release, line and branch coverage over all skill code, failing below 100 percent.

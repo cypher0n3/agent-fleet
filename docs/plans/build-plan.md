@@ -298,8 +298,8 @@ These 6 units run at the same time: L02, L03, L05, L07, L19, G08.
   - Gate: the standard gate on `tests/lib/test_text_search.py`; Reuse: r2:L/text_matcher.py; r2:tests/test_text_matcher.py.
 - [ ] **G08 CrossHair Recipe** (after: G06)
   - Satisfies: R-LIB-071; Spec: lib: The Gate (step 6).
-  - Create: recipe `check-crosshair PATH` (`uv run --with crosshair-tool crosshair check`), added to the `check-contracts` recipe; fixture `tests/scripts/fixtures/broken_contract.py`.
-  - Red: `tests/scripts/test_crosshair_recipe.py::test_fixture_with_broken_postcondition_fails_the_recipe`.
+  - Create: recipes `check-crosshair [PATH ...]` (`uv run --with crosshair-tool crosshair check`; with no PATH it checks only the modules changed since the merge base with the target branch, and the whole library when no base is found), added to the `check-contracts` recipe, and `check-crosshair-all` (every shipped `scripts` folder), run nightly by `.github/workflows/crosshair-nightly.yml`, which blocks no pull request; `scripts/select_crosshair_paths.py`; fixture `tests/scripts/fixtures/broken_contract.py`.
+  - Red: `tests/scripts/test_crosshair_recipe.py::test_fixture_with_broken_postcondition_fails_the_recipe`; `tests/scripts/test_crosshair_selection.py`.
   - Gate: the standard gate on `tests/scripts/test_crosshair_recipe.py`; Reuse: new.
 
 Hold point: start wave 7 units only when every wave 6 unit they follow has passed its gate and review.

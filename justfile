@@ -169,20 +169,53 @@ check-public-contracts *PATHS:
     python3 scripts/check_public_contracts.py "$@"
 
 # Fail when CrossHair finds an input that breaks a function contract (lib: The Gate, step 6).
-# PATHS are files or folders, each run on a scratch copy of the checkout so no run can touch it; with none, every
-# shipped `scripts` folder (each skill folder with a SKILL.md, the library included). Each condition gets 3 seconds.
+# PATHS are files or folders, each run on a scratch copy of the checkout so no run can touch it. With none, only the
+# Python modules under a skill's `scripts` folder that changed since the merge base with the target branch are checked:
+# the base ref in hosted checks, else the branch's upstream (unless that is its own pushed copy), else origin/main.
+# When no such module changed it says so and passes; when no base can be found it runs check-crosshair-all instead.
+# Each condition gets 3 seconds.
 check-crosshair *PATHS:
     #!/usr/bin/env bash
     set -euo pipefail
     cd "{{ root_dir }}"
-    paths=("$@")
-    if [ "${#paths[@]}" -eq 0 ]; then
-      for skill in */SKILL.md; do paths+=("$(dirname "$skill")/scripts"); done
+    if [ "$#" -gt 0 ]; then
+      scratch="$(mktemp -d)"
+      trap 'rm -rf "$scratch"' EXIT
+      tar --exclude=./.git --exclude=./tests -cf - . | tar -xf - -C "$scratch"
+      cd "$scratch"
+      for path in "$@"; do
+        uv run --no-project --with crosshair-tool crosshair check --per_condition_timeout=3 "$path"
+      done
+      exit 0
     fi
-    scratch="$(mktemp -d)"
-    trap 'rm -rf "$scratch"' EXIT
-    tar --exclude=./.git --exclude=./tests -cf - . | tar -xf - -C "$scratch"
-    cd "$scratch"
-    for path in "${paths[@]}"; do
-      uv run --no-project --with crosshair-tool crosshair check --per_condition_timeout=3 "$path"
-    done
+    if [ -n "${GITHUB_BASE_REF:-}" ]; then
+      ref="origin/$GITHUB_BASE_REF"
+    else
+      branch="$(git rev-parse --abbrev-ref HEAD)"
+      ref="$(git rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null || true)"
+      if [ -z "$ref" ] || [ "$ref" = "origin/$branch" ]; then ref=origin/main; fi
+    fi
+    if ! base="$(git merge-base HEAD "$ref" 2>/dev/null)"; then
+      echo "check-crosshair: no merge base with $ref; checking the whole library." >&2
+      exec just check-crosshair-all
+    fi
+    mapfile -t changed < <({
+      git diff --name-only --diff-filter=ACMR "$base"
+      git ls-files -o --exclude-standard
+    } | sort -u)
+    mapfile -t modules < <(printf '%s\n' "${changed[@]}" | python3 scripts/select_crosshair_paths.py)
+    if [ "${#modules[@]}" -eq 0 ]; then
+      echo "check-crosshair: no Python module under a scripts folder changed since $ref; nothing to check."
+      exit 0
+    fi
+    echo "check-crosshair: checking ${#modules[@]} changed module(s) since $ref."
+    exec just check-crosshair "${modules[@]}"
+
+# Run CrossHair on every shipped `scripts` folder (each skill folder with a SKILL.md, the library included); the nightly job runs this.
+check-crosshair-all:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{ root_dir }}"
+    paths=()
+    for skill in */SKILL.md; do paths+=("$(dirname "$skill")/scripts"); done
+    exec just check-crosshair "${paths[@]}"
