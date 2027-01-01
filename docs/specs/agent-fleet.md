@@ -112,9 +112,9 @@ Traces To: R-FLEET-007, R-FLEET-010
 Patterns: `-e PATTERN` (repeatable) and the positional pattern; each pattern is compiled and searched on its own (a line matches when any pattern matches); at most 64 patterns of at most 1,000 characters each, and more or longer is a usage error; `-F` plain text; `-i`, `-s`, `-S` (last wins.
 Smart case is the default and ignores case when no pattern has a capital letter; every letter in a pattern counts as a possible capital except a letter right after a backslash, so `\N{...}` names and group names such as `(?P<Name>)` count); `-w` (a non-word character or the text edge on each side of a match), `-x` (the match covers a whole line); lines searched alone unless `-U` (whole text, `^` and `$` still per line, a match covers every line it touches).
 A pattern that will not compile is repaired, not refused, in search and in `list` alike: the broken character is escaped and the pattern is compiled again, by these rules only.
-The rules: an unmatched `(` (`escape_open_paren`), an unmatched `)` (`escape_close_paren`), an unmatched `[` (`escape_open_bracket`), a trailing lone backslash (`escape_backslash`), and a `*`, `+`, or `?` with nothing to repeat (`escape_quantifier`).
-Each repair is one `repaired` note with that `step`, the pattern it read as `from`, and the result as `to`.
-A pattern no rule fixes is a usage error naming it.
+The rules: an unmatched `(` not followed by `?` (`escape_open_paren`), an unmatched `)` (`escape_close_paren`), an unmatched `[` (`escape_open_bracket`), a trailing lone backslash (`escape_backslash`), and a `*`, `+`, or `?` with nothing to repeat (`escape_quantifier`).
+Each repair step is one `repaired` note with that `step`, the pattern before the step as `from`, the pattern after it as `to`, and `switch` the switch the caller used (`-e`, `--search`, or `--query`), so a chain of notes reads in order.
+An unclosed `(?` group is not repaired, since escaping its `(` would turn the `?` into a quantifier, and a pattern nested too deeply for the parser is refused; a pattern no rule fixes is a usage error naming it.
 A slow pattern the caller wrote is the caller's own choice.
 A pattern starting with `-` is passed as `--regexp=VALUE`; `list` also takes `--search` and `--query` as `-e`; `--source` (synonym `--sources`, repeatable) narrows the search to `decision`, `worklog`, `todos`, and `mail`, and `--fleet` is repeatable.
 A usage error is no pattern, a pattern no rule fixes, an unknown source, `-l` with `-c`, or an unknown fleet (the last lists the known fleets).

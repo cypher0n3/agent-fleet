@@ -111,27 +111,30 @@ def _repair(body: str, error: re.error) -> tuple[str, str] | None:
     position = error.pos
     if rule is None or position is None or not 0 <= position < len(body) or body[position] not in rule[1]:
         return None
+    if rule[0] == "escape_open_paren" and body[position + 1:position + 2] == "?":
+        return None
     return body[:position] + "\\" + body[position:], rule[0]
 
 
-def _compile_one(pattern: str, options: Options, flags: int) -> tuple[re.Pattern[str], list[dict]]:
+def _compile_one(pattern: str, options: Options, flags: int, switch: str) -> tuple[re.Pattern[str], list[dict]]:
     """Compile one pattern, repairing it by the closed rules, or raise a usage FleetError naming it."""
     body = re.escape(pattern) if options.fixed else pattern
     notes: list[dict] = []
-    for _ in range(MAX_PATTERN_LENGTH + 1):
+    while True:  # each repair escapes one more character, so the loop ends
         try:
             re.compile(body, flags)
             return re.compile(_wrapped(body, options), flags), notes
+        except RecursionError as error:
+            raise FleetError("usage", "A pattern is nested too deeply.", subject=pattern) from error
         except re.error as error:
             repaired = _repair(body, error)
             if repaired is None:
                 raise FleetError("usage", "A pattern is not valid.", subject=pattern) from error
-            notes.append(note("repaired", switch="--search", old=body, new=repaired[0], step=repaired[1]))
+            notes.append(note("repaired", switch=switch, old=body, new=repaired[0], step=repaired[1]))
             body = repaired[0]
-    raise FleetError("usage", "A pattern is not valid.", subject=pattern)
 
 
-def _compile(options: Options) -> tuple[list[re.Pattern[str]], list[dict]]:
+def _compile(options: Options, switch: str) -> tuple[list[re.Pattern[str]], list[dict]]:
     """Compile each pattern of options on its own, with one note per repair, or raise a usage FleetError."""
     if not options.patterns:
         raise FleetError("usage", "No pattern was given.")
@@ -145,7 +148,7 @@ def _compile(options: Options) -> tuple[list[re.Pattern[str]], list[dict]]:
     for pattern in options.patterns:
         if len(pattern) > MAX_PATTERN_LENGTH:
             raise FleetError("usage", f"A pattern is at most {MAX_PATTERN_LENGTH} characters.", subject=pattern)
-        regex, repairs = _compile_one(pattern, options, flags)
+        regex, repairs = _compile_one(pattern, options, flags, switch)
         compiled.append(regex)
         notes.extend(repairs)
     return compiled, notes
@@ -160,15 +163,17 @@ def _span(text: str, hit: re.Match[str]) -> Match:
 class Matcher:
     """Matches texts against options; it holds the options, the compiled expressions, and the repair notes."""
 
-    def __init__(self, options: Options) -> None:
+    def __init__(self, options: Options, switch: str = "--search") -> None:
         """Compile options; ``notes`` holds one ``repaired`` note for each repair of a pattern.
 
-        pre: isinstance(options, Options)
+        ``switch`` is the switch the caller read the patterns from, and each note names it.
+
+        pre: isinstance(options, Options) and isinstance(switch, str) and bool(switch)
         post: self.options is options and isinstance(self.notes, list)
         raises: FleetError
         """
         self.options = options
-        self._regexes, self.notes = _compile(options)
+        self._regexes, self.notes = _compile(options, switch)
 
     def find(self, text: str) -> list[Match]:
         """Return every match in text, in order.
@@ -233,12 +238,19 @@ def add_arguments(parser: argparse.ArgumentParser, names: tuple[str, ...] = ("--
     parser.add_argument("-U", "--multiline", action="store_true", help="Let a match span lines")
 
 
-def from_args(args: argparse.Namespace, extra: tuple[str, ...] = ()) -> Matcher | None:
+def _takes(args: object, extra: object, switch: object) -> bool:
+    """Return whether from_args can read these: a parsed namespace with every switch, a tuple, and a name."""
+    return (isinstance(args, argparse.Namespace) and isinstance(extra, tuple) and isinstance(switch, str)
+            and bool(switch) and all(hasattr(args, name) for name in DESTS))
+
+
+def from_args(args: argparse.Namespace, extra: tuple[str, ...] = (), switch: str = "--search") -> Matcher | None:
     """Return the matcher the parsed switches ask for, or None when no pattern was given.
 
     ``extra`` holds patterns the tool took another way, such as a positional one, and those come first.
+    ``switch`` is the switch name the notes give for the patterns.
 
-    pre: isinstance(args, argparse.Namespace) and isinstance(extra, tuple) and all(hasattr(args, n) for n in DESTS)
+    pre: _takes(args, extra, switch)
     post: __return__ is None or isinstance(__return__, Matcher)
     raises: FleetError
     """
@@ -246,4 +258,4 @@ def from_args(args: argparse.Namespace, extra: tuple[str, ...] = ()) -> Matcher 
     if not patterns:
         return None
     return Matcher(Options(patterns, args.fixed_strings, args.case or "smart", args.word_regexp, args.line_regexp,
-                           args.invert_match, args.multiline))
+                           args.invert_match, args.multiline), switch)
