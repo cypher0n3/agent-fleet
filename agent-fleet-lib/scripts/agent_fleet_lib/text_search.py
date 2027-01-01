@@ -1,16 +1,18 @@
-"""The shared text matcher.
+"""The shared text search.
 
 Satisfies R-WL-008 (search uses the shared matcher). Work-log list and export, and decision-log ``--search``,
 match through it. Flags: ``-e -F -i -s -S -w -x -v -U``. Smart case is the default and ignores case when no
-pattern has a capital letter; a regex escape such as ``\\W`` or ``\\B`` holds none. Of ``-i``, ``-s``, and
-``-S``, the last one wins. Patterns join into one alternation, and each is compiled on its own first so an
-invalid one is named. Each line is searched alone unless ``-U`` (the whole text; ``^`` and ``$`` still mean a
-line edge, and a match covers every line it touches). ``-w`` wants a non-word character or the text edge on
-each side. ``-x`` wants the match to cover a whole line. ``-v`` selects a text that holds no match.
+pattern has a capital letter; every letter counts as a possible capital except one right after a backslash.
+Of ``-i``, ``-s``, and ``-S``, the last one wins. Each pattern is compiled and searched on its own, and an
+invalid one is named; a line matches when any pattern matches. At most 64 patterns of at most 1,000
+characters each are taken; a slow pattern the caller wrote is the caller's own choice. Each line is searched
+alone unless ``-U`` (the whole text; ``^`` and ``$`` still mean a line edge, and a match covers every line
+it touches). ``-w`` wants a non-word character or the text edge on each side. ``-x`` wants the match to cover
+a whole line. ``-v`` selects a text that holds no match.
 
 No pattern makes ``from_args`` return None, which is how list applies no filter. An empty pattern list passed
-to ``Matcher``, an unknown case mode, or a pattern ``re`` rejects raises ValueError, and the message names
-the pattern. Search reports that as a usage error and list as an argument error.
+to ``Matcher``, too many or too long patterns, an unknown case mode, or a pattern ``re`` rejects raises
+FleetError with the ``usage`` code (exit 2), and its subject names the pattern or mode.
 """
 
 from __future__ import annotations
@@ -19,7 +21,12 @@ import argparse
 import re
 from dataclasses import dataclass
 
+from .errors import FleetError
+
 CASE_MODES = ("smart", "ignore", "sensitive")
+DESTS = ("search", "fixed_strings", "case", "word_regexp", "line_regexp", "invert_match", "multiline")
+MAX_PATTERNS = 64
+MAX_PATTERN_LENGTH = 1000
 SEARCH_HELP = ("Regular expression (Python re) to find, ignoring case when it has no capital letter; "
                "repeat it for any of several")
 _ESCAPE = re.compile(r"\\.", re.DOTALL)
@@ -59,7 +66,8 @@ def ignores_case(options: Options) -> bool:
     """Return whether the options match without regard to case.
 
     ``-i`` ignores case, ``-s`` does not, and smart case ignores case when no pattern has a capital letter.
-    A regex escape is not a capital letter; a fixed string is read as it is written.
+    Every letter of a pattern counts as a possible capital except one right after a backslash; a fixed string
+    is read as it is written.
 
     pre: isinstance(options, Options)
     post: isinstance(__return__, bool)
@@ -70,27 +78,30 @@ def ignores_case(options: Options) -> bool:
     return not any(char.isupper() for pattern in shown for char in pattern)
 
 
-def _compile(options: Options) -> re.Pattern[str]:
-    """Compile the patterns of options into one expression, or raise ValueError naming the defect."""
+def _compile(options: Options) -> list[re.Pattern[str]]:
+    """Compile each pattern of options on its own, or raise a usage FleetError naming the defect."""
     if not options.patterns:
-        raise ValueError("no pattern given")
+        raise FleetError("usage", "No pattern was given.")
+    if len(options.patterns) > MAX_PATTERNS:
+        raise FleetError("usage", f"At most {MAX_PATTERNS} patterns are taken.", subject=str(len(options.patterns)))
     if options.case not in CASE_MODES:
-        raise ValueError(f"unknown case mode {options.case!r}")
+        raise FleetError("usage", "The case mode is unknown.", subject=options.case or None)
     flags = re.MULTILINE | (re.IGNORECASE if ignores_case(options) else 0)
-    parts = []
+    compiled = []
     for pattern in options.patterns:
-        part = re.escape(pattern) if options.fixed else pattern
+        if len(pattern) > MAX_PATTERN_LENGTH:
+            raise FleetError("usage", f"A pattern is at most {MAX_PATTERN_LENGTH} characters.", subject=pattern)
+        body = re.escape(pattern) if options.fixed else pattern
         try:
-            re.compile(part, flags)
+            re.compile(body, flags)
+            if options.word:
+                body = rf"(?<!\w)(?:{body})(?!\w)"
+            if options.line:
+                body = rf"(?<![^\n])(?:{body})(?![^\n])"
+            compiled.append(re.compile(body, flags))
         except re.error as error:
-            raise ValueError(f"invalid pattern {pattern!r}: {error}") from error
-        parts.append(f"(?:{part})")
-    body = "|".join(parts)
-    if options.word:
-        body = rf"(?<!\w)(?:{body})(?!\w)"
-    if options.line:
-        body = rf"^(?:{body})$"
-    return re.compile(body, flags)
+            raise FleetError("usage", "A pattern is not valid.", subject=pattern) from error
+    return compiled
 
 
 def _span(text: str, hit: re.Match[str]) -> Match:
@@ -107,22 +118,30 @@ class Matcher:
 
         pre: isinstance(options, Options)
         post: self.options is options
+        raises: FleetError
         """
         self.options = options
-        self._regex = _compile(options)
+        self._regexes = _compile(options)
 
     def find(self, text: str) -> list[Match]:
         """Return every match in text, in order.
 
-        ``-v`` does not apply. Without ``-U`` each line is searched alone.
+        ``-v`` does not apply. Without ``-U`` each line is searched alone and is one match when any pattern
+        matches it.
 
         pre: isinstance(text, str)
         post: all(hit.last >= hit.first >= 1 for hit in __return__)
         """
         if self.options.multiline:
-            return [_span(text, hit) for hit in self._regex.finditer(text)]
-        return [Match(number, number) for number, row in enumerate(text.split("\n"), 1)
-                for _ in self._regex.finditer(row)]
+            spans = [_span(text, hit) for regex in self._regexes for hit in regex.finditer(text)]
+        else:
+            spans = [Match(number, number) for number, row in enumerate(text.split("\n"), 1)
+                     for regex in self._regexes if regex.search(row)]
+        found: list[Match] = []
+        for hit in sorted(spans, key=lambda span: (span.first, span.last)):
+            if not found or found[-1] != hit:
+                found.append(hit)
+        return found
 
     def accepts(self, text: str) -> bool:
         """Return whether text is wanted: it holds a match, or with ``-v`` it holds none.
@@ -172,8 +191,9 @@ def from_args(args: argparse.Namespace, extra: tuple[str, ...] = ()) -> Matcher 
 
     ``extra`` holds patterns the tool took another way, such as a positional one, and those come first.
 
-    pre: isinstance(args, argparse.Namespace) and isinstance(extra, tuple)
+    pre: isinstance(args, argparse.Namespace) and isinstance(extra, tuple) and all(hasattr(args, n) for n in DESTS)
     post: __return__ is None or isinstance(__return__, Matcher)
+    raises: FleetError
     """
     patterns = (*extra, *(args.search or ()))
     if not patterns:

@@ -293,9 +293,9 @@ These 6 units run at the same time: L02, L03, L05, L07, L19, G08.
   - Gate: the standard gate on `tests/lib/test_records_and_errors.py`; Reuse: r2:L/errors.py, records.py; r2:assets/error-codes.yaml; r2:tests/test_records_and_errors.py.
 - [ ] **L19 Shared Text Matcher** (after: F10, G06)
   - Satisfies: R-WL-008; Spec: work-log: Commands (search); decision-log: Commands (--search).
-  - Create: `LIB/text_matcher.py`; step module `tests/lib/steps/l19.py`.
-  - Red: `tests/lib/test_text_matcher.py::test_smart_case_and_fixed_string_flags`.
-  - Gate: the standard gate on `tests/lib/test_text_matcher.py`; Reuse: r2:L/text_matcher.py; r2:tests/test_text_matcher.py.
+  - Create: `LIB/text_search.py`; step module `tests/lib/steps/l19.py`.
+  - Red: `tests/lib/test_text_search.py::test_smart_case_and_fixed_string_flags`.
+  - Gate: the standard gate on `tests/lib/test_text_search.py`; Reuse: r2:L/text_matcher.py; r2:tests/test_text_matcher.py.
 - [ ] **G08 CrossHair Recipe** (after: G06)
   - Satisfies: R-LIB-071; Spec: lib: The Gate (step 6).
   - Create: recipe `check-crosshair PATH` (`uv run --with crosshair-tool crosshair check`), added to the `check-contracts` recipe; fixture `tests/scripts/fixtures/broken_contract.py`.
