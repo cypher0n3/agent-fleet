@@ -30,6 +30,7 @@ MAX_PATTERN_LENGTH = 1000
 SEARCH_HELP = ("Regular expression (Python re) to find, ignoring case when it has no capital letter; "
                "repeat it for any of several")
 _ESCAPE = re.compile(r"\\.", re.DOTALL)
+_LEADING_FLAGS = re.compile(r"(?:\(\?[aiLmsux]+\))+")
 
 
 @dataclass(frozen=True)
@@ -78,6 +79,19 @@ def ignores_case(options: Options) -> bool:
     return not any(char.isupper() for pattern in shown for char in pattern)
 
 
+def _wrapped(body: str, options: Options) -> str:
+    """Wrap a pattern for ``-w`` and ``-x``, keeping its leading inline global flags ahead of the wrapper."""
+    lead = _LEADING_FLAGS.match(body)
+    flags = lead.group() if lead else ""
+    body = body[len(flags):]
+    end = "\n" if "x" in flags else ""
+    if options.word:
+        body = rf"(?<!\w)(?:{body}{end})(?!\w)"
+    if options.line:
+        body = rf"(?<![^\n])(?:{body}{end})(?![^\n])"
+    return flags + body
+
+
 def _compile(options: Options) -> list[re.Pattern[str]]:
     """Compile each pattern of options on its own, or raise a usage FleetError naming the defect."""
     if not options.patterns:
@@ -94,11 +108,7 @@ def _compile(options: Options) -> list[re.Pattern[str]]:
         body = re.escape(pattern) if options.fixed else pattern
         try:
             re.compile(body, flags)
-            if options.word:
-                body = rf"(?<!\w)(?:{body})(?!\w)"
-            if options.line:
-                body = rf"(?<![^\n])(?:{body})(?![^\n])"
-            compiled.append(re.compile(body, flags))
+            compiled.append(re.compile(_wrapped(body, options), flags))
         except re.error as error:
             raise FleetError("usage", "A pattern is not valid.", subject=pattern) from error
     return compiled

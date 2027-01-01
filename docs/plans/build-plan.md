@@ -591,6 +591,7 @@ These 13 units run at the same time: H07, H08, H09, D04, D07, W04, T04, T07, A04
 - [ ] **W04 List, Search, Export, and Zone Notes** (after: W03, L19, L20)
   - Satisfies: R-WL-007, R-WL-008, R-WL-011; Spec: work-log: Commands; Time Zone.
   - Create: `WLG/commands.py` (list), `WLG/export.py`; step module `tests/work_log/steps/w04.py`.
+  - Scenario: W04 makes pass "Export with a search holds only the matching entries" (`features/work_log/work_log.feature`, R-WL-008), in its step module.
   - Red: `tests/work_log/test_work_log_commands.py::test_list_states_log_zone_and_converts_time_only_when_reader_zone_differs`.
   - Gate: the standard gate on `tests/work_log/test_work_log_commands.py`; Reuse: r2:W/export.py, commands.py; r2:tests/test_work_log_commands.py.
 - [ ] **T04 Status Machine** (after: T03, L16)
