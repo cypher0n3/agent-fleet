@@ -13,14 +13,15 @@ REASONS = ("refused_retryable", "old_format", "lock_held", "missing_skill", "tar
 FIELDS = ("code", "name", "meaning", "remedy")
 
 
-def validate(table: dict) -> dict[str, int]:
+def validate(table: dict[str, list[dict[str, object]]]) -> dict[str, int]:
     """Check a table and return every code by name; raise ValueError naming the first defect.
 
     Each row has exactly the fields `code`, `name`, `meaning`, `remedy`, a code from 0 to 255, and a name; the
     fixed codes carry their fixed names; every name of the suite is present; no code or name repeats.
 
-    pre: isinstance(table, dict) and "codes" in table
+    pre: "codes" in table
     post: len(set(__return__.values())) == len(__return__)
+    raises: ValueError
     """
     found: dict[str, int] = {}
     for row in table["codes"]:
