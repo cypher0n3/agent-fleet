@@ -1,0 +1,612 @@
+# Error record codes (lib: Output). Each row is a closed code, a one-sentence default message,
+# the exit status from the shared exit table, and whether a corrected call can succeed.
+# A later unit adds a code by appending a row. A tool never adds a code at run time.
+codes:
+  - code: agent_already_running
+    message: 'The agent is already running.'
+    exit: 1
+    retryable: true
+  - code: agent_not_found
+    message: 'No agent with that name exists in the workspace.'
+    exit: 1
+    retryable: true
+  - code: agent_owned_run_target
+    message: 'The run target belongs to an agent, so it cannot be used for a plain run.'
+    exit: 1
+    retryable: true
+  - code: agent_type_unknown
+    message: 'The agent type is not a built-in type or a defined agent type.'
+    exit: 10
+    retryable: true
+  - code: agent_types_unavailable
+    message: 'The agent type definitions could not be read.'
+    exit: 1
+    retryable: false
+  - code: allocation_refused
+    message: 'No backend has room for another agent.'
+    exit: 14
+    retryable: true
+  - code: ambiguous_target
+    message: 'The target matches more than one pane or agent.'
+    exit: 1
+    retryable: true
+  - code: blocked
+    message: 'The target shows a blocking dialog that must close first.'
+    exit: 14
+    retryable: true
+  - code: budget_decision_refused
+    message: 'The budget decision cannot be recorded in this state.'
+    exit: 10
+    retryable: true
+  - code: budget_refused
+    message: 'The budget gate refused the start.'
+    exit: 15
+    retryable: true
+  - code: caller_not_allowed
+    message: 'The caller is not allowed to make this change.'
+    exit: 17
+    retryable: true
+  - code: caller_unknown
+    message: 'The caller is not an agent of this fleet.'
+    exit: 10
+    retryable: true
+  - code: card_failed
+    message: 'The decision card could not be changed.'
+    exit: 1
+    retryable: true
+  - code: card_unknown
+    message: 'No decision card has that id.'
+    exit: 10
+    retryable: true
+  - code: child_not_landed
+    message: 'The child repository has changes that are not yet landed.'
+    exit: 10
+    retryable: true
+  - code: child_uninitialized
+    message: 'The child repository is not initialized.'
+    exit: 1
+    retryable: true
+  - code: claim_held
+    message: 'Another agent already holds the claim.'
+    exit: 10
+    retryable: true
+  - code: claimed_elsewhere
+    message: 'The task is claimed by another agent.'
+    exit: 10
+    retryable: true
+  - code: clock_moved_back
+    message: 'The clock reads earlier than the last recorded time.'
+    exit: 10
+    retryable: true
+  - code: config_conflict
+    message: 'Two configuration values disagree.'
+    exit: 1
+    retryable: false
+  - code: config_fatal
+    message: 'The configuration fails an integrity check.'
+    exit: 16
+    retryable: false
+  - code: config_missing
+    message: 'The configuration file is missing.'
+    exit: 10
+    retryable: true
+  - code: count_failed
+    message: 'The count could not be made.'
+    exit: 1
+    retryable: true
+  - code: date_in_future
+    message: 'The date is after today in the root time zone.'
+    exit: 10
+    retryable: true
+  - code: day_missing
+    message: 'The work log has no file for that day.'
+    exit: 10
+    retryable: true
+  - code: dependency_invalid
+    message: 'The dependency names a task that cannot be depended on.'
+    exit: 10
+    retryable: true
+  - code: dependency_loop
+    message: 'The dependencies form a loop.'
+    exit: 10
+    retryable: true
+  - code: entry_ambiguous
+    message: 'The entry id matches more than one entry.'
+    exit: 10
+    retryable: true
+  - code: entry_missing
+    message: 'No entry has that id.'
+    exit: 10
+    retryable: true
+  - code: event_stream_error
+    message: 'The event stream failed or ended early.'
+    exit: 1
+    retryable: true
+  - code: evidence_mismatch
+    message: 'The evidence does not match the recorded answer.'
+    exit: 10
+    retryable: true
+  - code: evidence_missing
+    message: 'The answer needs evidence and none was given.'
+    exit: 10
+    retryable: true
+  - code: exit_failed
+    message: 'The agent did not exit.'
+    exit: 14
+    retryable: true
+  - code: external_caller_misuse
+    message: 'A caller outside the fleet used a command meant for fleet agents.'
+    exit: 2
+    retryable: true
+  - code: field_conflict
+    message: 'Two values of one field disagree.'
+    exit: 10
+    retryable: true
+  - code: field_invalid
+    message: 'A field holds a value that is not allowed.'
+    exit: 10
+    retryable: true
+  - code: field_missing
+    message: 'A required field is missing.'
+    exit: 10
+    retryable: true
+  - code: file_exists
+    message: 'The file already exists.'
+    exit: 10
+    retryable: true
+  - code: file_invalid
+    message: 'The file fails an integrity check.'
+    exit: 16
+    retryable: false
+  - code: file_missing
+    message: 'The file does not exist.'
+    exit: 10
+    retryable: true
+  - code: file_unreadable
+    message: 'The file cannot be read.'
+    exit: 1
+    retryable: false
+  - code: force_required
+    message: 'The change needs explicit approval.'
+    exit: 17
+    retryable: false
+  - code: gate_missing
+    message: 'The gate recipe is missing.'
+    exit: 1
+    retryable: true
+  - code: git_failed
+    message: 'A git command failed.'
+    exit: 1
+    retryable: true
+  - code: header_lookalike
+    message: 'A later message line starts like the message header.'
+    exit: 2
+    retryable: true
+  - code: herdr_error
+    message: 'Herdr reported an error.'
+    exit: 1
+    retryable: true
+  - code: identity_invalid
+    message: 'The identity on the command line is not valid.'
+    exit: 2
+    retryable: true
+  - code: input_invalid
+    message: 'The input is not valid.'
+    exit: 10
+    retryable: true
+  - code: input_unrecognized
+    message: 'The input is not in a form the command accepts.'
+    exit: 10
+    retryable: true
+  - code: internal_error
+    message: 'The command hit an unexpected failure.'
+    exit: 1
+    retryable: false
+  - code: interrupted
+    message: 'The command was interrupted.'
+    exit: 130
+    retryable: true
+  - code: invalid_branch
+    message: 'The branch name is not valid.'
+    exit: 1
+    retryable: true
+  - code: invalid_input
+    message: 'The input is not valid.'
+    exit: 1
+    retryable: true
+  - code: invalid_work_root
+    message: 'The work log root is not an absolute path or a path starting with ~/.'
+    exit: 1
+    retryable: true
+  - code: lane_not_address
+    message: 'A lane name is not an address a message can be sent to.'
+    exit: 1
+    retryable: true
+  - code: lock_timeout
+    message: 'The lock was still held after the wait.'
+    exit: 12
+    retryable: true
+  - code: log_mismatch
+    message: 'The card belongs to another decision log.'
+    exit: 10
+    retryable: true
+  - code: message_ambiguous
+    message: 'The message id matches more than one message.'
+    exit: 1
+    retryable: true
+  - code: message_dead
+    message: 'The saved message was dropped or expired.'
+    exit: 1
+    retryable: true
+  - code: message_not_found
+    message: 'No message has that id.'
+    exit: 1
+    retryable: true
+  - code: message_unknown
+    message: 'No saved message has that id.'
+    exit: 10
+    retryable: true
+  - code: meta_not_clean
+    message: 'The meta repository has uncommitted changes.'
+    exit: 10
+    retryable: true
+  - code: meter_unreadable
+    message: 'The usage meter cannot be read.'
+    exit: 14
+    retryable: true
+  - code: missing_field
+    message: 'A state field is missing.'
+    exit: 14
+    retryable: true
+  - code: missing_header_part
+    message: 'The message header lacks a required part.'
+    exit: 1
+    retryable: true
+  - code: move_invalid
+    message: 'The pane cannot be moved there.'
+    exit: 10
+    retryable: true
+  - code: naming_failed
+    message: 'The agent could not be named.'
+    exit: 14
+    retryable: true
+  - code: ndjson_invalid
+    message: 'A line of the file is not a valid record.'
+    exit: 16
+    retryable: false
+  - code: needs_trust
+    message: 'The harness needs trust before it can start.'
+    exit: 14
+    retryable: true
+  - code: no_agents_found
+    message: 'Herdr reports no agents.'
+    exit: 1
+    retryable: true
+  - code: no_header_not_slash_command
+    message: 'The text is not a single slash command, so it needs a header.'
+    exit: 2
+    retryable: true
+  - code: no_input_frame
+    message: 'The pane has no input frame.'
+    exit: 10
+    retryable: true
+  - code: no_profile
+    message: 'No profile exists for this kind of agent.'
+    exit: 10
+    retryable: true
+  - code: no_prompt_row
+    message: 'The input box has no prompt row.'
+    exit: 10
+    retryable: true
+  - code: no_work_root
+    message: 'No work root is set and strict mode forbids the fallback.'
+    exit: 1
+    retryable: true
+  - code: not_assignee
+    message: 'The caller is not the assignee of the task.'
+    exit: 10
+    retryable: true
+  - code: not_in_herdr
+    message: 'The command is not running inside a herdr pane.'
+    exit: 1
+    retryable: true
+  - code: not_interactive_ready
+    message: 'The agent is not ready for interactive input.'
+    exit: 14
+    retryable: true
+  - code: not_offline
+    message: 'The agent is still running.'
+    exit: 14
+    retryable: true
+  - code: not_pin_owner
+    message: 'Only the captain may pin a child.'
+    exit: 1
+    retryable: true
+  - code: not_ready
+    message: 'The agent is not ready to receive a message.'
+    exit: 14
+    retryable: true
+  - code: old_format
+    message: 'The file is in an old format.'
+    exit: 11
+    retryable: false
+  - code: option_ambiguous
+    message: 'The option matches more than one choice.'
+    exit: 10
+    retryable: true
+  - code: option_unknown
+    message: 'The option is not one of the card options.'
+    exit: 10
+    retryable: true
+  - code: output_folder_unsafe
+    message: 'The output folder is a link, is not a folder, or is owned by someone else.'
+    exit: 16
+    retryable: false
+  - code: own_pane
+    message: 'The target is the caller's own pane.'
+    exit: 1
+    retryable: true
+  - code: pane_not_at_prompt
+    message: 'The pane is not at a shell prompt.'
+    exit: 14
+    retryable: true
+  - code: pattern_invalid
+    message: 'The pattern is not valid.'
+    exit: 10
+    retryable: true
+  - code: policy_invalid
+    message: 'The policy file is not valid.'
+    exit: 16
+    retryable: false
+  - code: pool_unknown
+    message: 'No budget pool has that name.'
+    exit: 2
+    retryable: true
+  - code: quit_unknown
+    message: 'The harness has no quit line to read a session id from.'
+    exit: 10
+    retryable: true
+  - code: raw_unsafe
+    message: 'The text cannot be sent raw without risk.'
+    exit: 10
+    retryable: true
+  - code: ready_timeout
+    message: 'The agent was not ready before the wait ran out.'
+    exit: 14
+    retryable: true
+  - code: recheck
+    message: 'The pane changed during the check, so it must be checked again.'
+    exit: 10
+    retryable: true
+  - code: record_not_found
+    message: 'No record has that id.'
+    exit: 2
+    retryable: true
+  - code: ref_ambiguous
+    message: 'The reference matches more than one item.'
+    exit: 10
+    retryable: true
+  - code: ref_invalid
+    message: 'The reference is not valid.'
+    exit: 10
+    retryable: true
+  - code: registry_ambiguous
+    message: 'The registry has more than one match.'
+    exit: 10
+    retryable: true
+  - code: registry_change_refused
+    message: 'The registry cannot be changed this way.'
+    exit: 10
+    retryable: true
+  - code: registry_unreadable
+    message: 'The registry cannot be read.'
+    exit: 16
+    retryable: false
+  - code: rename_refused
+    message: 'The name cannot be changed.'
+    exit: 10
+    retryable: true
+  - code: reserved_name
+    message: 'The name is reserved.'
+    exit: 10
+    retryable: true
+  - code: reserved_sender
+    message: 'The sender name is reserved.'
+    exit: 2
+    retryable: true
+  - code: send_failed_after_typing
+    message: 'The send failed after the text was typed, so a retry may repeat it.'
+    exit: 1
+    retryable: true
+  - code: session_pending
+    message: 'A session is still pending.'
+    exit: 10
+    retryable: true
+  - code: settings_invalid
+    message: 'A setting holds a value that is not allowed.'
+    exit: 10
+    retryable: true
+  - code: skill_missing
+    message: 'A sibling skill is missing.'
+    exit: 13
+    retryable: false
+  - code: state_changed
+    message: 'The pane state changed before the text was sent.'
+    exit: 10
+    retryable: true
+  - code: state_unknown_value
+    message: 'A stored state is not one of the allowed states.'
+    exit: 10
+    retryable: true
+  - code: status_not_allowed
+    message: 'The status cannot be set this way.'
+    exit: 10
+    retryable: true
+  - code: subtasks_present
+    message: 'The task still has subtasks.'
+    exit: 10
+    retryable: true
+  - code: target_error
+    message: 'The target cannot be used, and no retry can succeed.'
+    exit: 1
+    retryable: true
+  - code: target_not_ready
+    message: 'The target is not ready.'
+    exit: 14
+    retryable: true
+  - code: target_missing
+    message: 'The target pane or agent does not exist.'
+    exit: 1
+    retryable: true
+  - code: task_id_taken
+    message: 'Another task already has that id.'
+    exit: 10
+    retryable: true
+  - code: task_not_found
+    message: 'No task has that id.'
+    exit: 10
+    retryable: true
+  - code: template_unconfirmed
+    message: 'The template is not confirmed.'
+    exit: 10
+    retryable: true
+  - code: terminated
+    message: 'The command was terminated.'
+    exit: 143
+    retryable: true
+  - code: time_invalid
+    message: 'The time is not in an accepted form.'
+    exit: 10
+    retryable: true
+  - code: timezone_unknown
+    message: 'The time zone is not in the zone table.'
+    exit: 10
+    retryable: true
+  - code: tool_failed
+    message: 'A delegated tool or an operating-system write failed.'
+    exit: 1
+    retryable: false
+  - code: transition_refused
+    message: 'The requested state change is not allowed from the current state.'
+    exit: 10
+    retryable: true
+  - code: trust_refused
+    message: 'Trust for the agent was refused.'
+    exit: 10
+    retryable: true
+  - code: typed_text
+    message: 'The input box already holds typed text.'
+    exit: 10
+    retryable: true
+  - code: unit_not_found
+    message: 'No unit has that name.'
+    exit: 1
+    retryable: true
+  - code: unknown_ref_type
+    message: 'The reference type is not a known type.'
+    exit: 10
+    retryable: true
+  - code: unknown_state
+    message: 'The agent state is not one the tool knows.'
+    exit: 14
+    retryable: true
+  - code: unknown_switch
+    message: 'The command line has an unknown switch.'
+    exit: 2
+    retryable: true
+  - code: unreadable_file
+    message: 'The file cannot be read.'
+    exit: 1
+    retryable: true
+  - code: unrecognized_chrome
+    message: 'The pane shows screen elements the kind profile does not know.'
+    exit: 10
+    retryable: true
+  - code: unsafe_submit
+    message: 'The pane shows queued follow-ups or a send-now footer.'
+    exit: 10
+    retryable: true
+  - code: unsupported_file
+    message: 'The file is not a supported format.'
+    exit: 1
+    retryable: false
+  - code: usage
+    message: 'The command line is wrong.'
+    exit: 2
+    retryable: true
+  - code: validation_failed
+    message: 'The change does not fit the schema, so nothing was written.'
+    exit: 10
+    retryable: true
+  - code: wake_not_found
+    message: 'No wake has that id.'
+    exit: 1
+    retryable: true
+  - code: work_root_not_found
+    message: 'No work root was found.'
+    exit: 10
+    retryable: true
+  - code: working
+    message: 'The agent is working.'
+    exit: 14
+    retryable: true
+  - code: worktree_refused
+    message: 'The worktree cannot be created there.'
+    exit: 1
+    retryable: true
+  - code: wrong_kind
+    message: 'The target runs another kind of agent than expected.'
+    exit: 1
+    retryable: true
+  - code: yaml_invalid
+    message: 'The file is not valid YAML.'
+    exit: 16
+    retryable: false
+  - code: zone_code_invalid
+    message: 'The zone code in the zone table is not valid.'
+    exit: 16
+    retryable: false
+  - code: zone_table_unreadable
+    message: 'The zone table cannot be read.'
+    exit: 16
+    retryable: false
+  - code: agent_not_ready
+    message: 'The agent is not ready.'
+    exit: 14
+    retryable: true
+  - code: exit_not_confirmed
+    message: 'The exit was not confirmed.'
+    exit: 14
+    retryable: true
+  - code: lib_missing
+    message: 'Install the agent-fleet skills with dotagents so agent-fleet-lib is present.'
+    exit: 13
+    retryable: false
+  - code: caller_unnamed
+    message: 'The caller pane has no name from any source.'
+    exit: 2
+    retryable: true
+  - code: card_missing
+    message: 'No decision card has the id that was checked.'
+    exit: 1
+    retryable: true
+  - code: invalid_file
+    message: 'The file is not shaped as the tool expects.'
+    exit: 1
+    retryable: false
+  - code: parse_error
+    message: 'The file cannot be parsed.'
+    exit: 1
+    retryable: false
+  - code: read_error
+    message: 'The file could not be read.'
+    exit: 1
+    retryable: false
+  - code: write_failed
+    message: 'The file could not be written.'
+    exit: 1
+    retryable: false
+  - code: repair_failed
+    message: 'The file could not be repaired, so the command did not run.'
+    exit: 1
+    retryable: false
