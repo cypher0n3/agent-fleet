@@ -89,15 +89,17 @@ def validate(instance: object, schema: dict) -> None:
 
 
 def repair(instance: object, schema: dict) -> object:
-    """Return ``instance`` with enum strings mapped by punctuation, case, and separator.
+    """Return a copy of ``instance`` with enum strings mapped by punctuation, case, and separator.
 
     A string that those steps map to exactly one listed value is replaced by it. Anything else is left, so
-    validation still refuses it. The caller writes the result at the next save. The alias step is not applied.
+    validation still refuses it. ``instance`` is never changed; the caller writes the result at the next save.
+    The alias step is not applied.
 
     pre: isinstance(schema, dict)
-    post: "oneOf" in schema or "$ref" in schema or isinstance(__return__, type(instance))
+    post: not isinstance(instance, (dict, list)) or __return__ is not instance
+    post: not isinstance(instance, str) or isinstance(__return__, str)
     """
-    return _repair(schema, instance, schema, "$")
+    return _repair(schema, copy.deepcopy(instance), schema, "$")
 
 
 def _problem(path: str, problem: str, **fields: object) -> dict:
