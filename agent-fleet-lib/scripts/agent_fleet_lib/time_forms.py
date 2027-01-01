@@ -9,20 +9,19 @@ in the host's local offset. An id or a file name may hold the compact form; noth
 from __future__ import annotations
 
 import re
-from collections.abc import Container
-from datetime import datetime, timedelta, timezone, tzinfo
+from datetime import datetime, timezone
 from typing import NamedTuple
 
 ACCEPTED_FORM = "YYYY-MM-DDTHH:MM[:SS[.fraction]][Z|+HH:MM|-HH:MM|+HHMM|+HH]"
 _CANONICAL = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$")
+_MINUTE_FRACTION = re.compile(r"\d{2}:\d{2}[.,]\d")
 _INPUT = re.compile(
     r"""
     ^
     (?P<date>\d{4}-\d{2}-\d{2})
     (?:
         (?P<sep>[Tt ])
-        (?P<clock>\d{2}:\d{2}(?::\d{2})?)
-        (?:\.(?P<fraction>\d{1,9}))?
+        (?P<clock>\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?)
         (?P<zone>Z|z|[+-]\d{2}(?::?\d{2})?)?
     )?
     $
@@ -57,7 +56,10 @@ def _normalized(stripped: str) -> str | None:
     """Return an ISO text `datetime.fromisoformat` accepts, or None when `stripped` has no time."""
     match = _INPUT.fullmatch(stripped)
     if match and match.group("sep"):
-        return f"{match.group('date')}T{match.group('clock')}{_colon_zone(match.group('zone'))}"
+        clock = match.group("clock").split(".")[0]
+        return f"{match.group('date')}T{clock}{_colon_zone(match.group('zone'))}"
+    if _MINUTE_FRACTION.search(stripped):
+        return None
     if "T" in stripped or "t" in stripped or " " in stripped:
         return stripped
     return None
@@ -71,46 +73,41 @@ def _aware(moment: datetime) -> datetime:
 
 
 def _to_local(moment: datetime, text: str) -> str:
-    """Return moment in the host's local offset to the second, or raise when its UTC year is out of range."""
+    """Return moment in the host's local offset to the second.
+
+    Refuses an instant whose UTC or local form is outside years 1 through 9999, and one whose local offset
+    has a seconds part (a historical mean-time offset), because the stored form is exactly ±HH:MM.
+    """
     try:
         moment.astimezone(timezone.utc)
+        local = moment.astimezone()
+        offset = local.utcoffset()
     except (OverflowError, OSError, ValueError):
-        raise _usage(text, "is outside years 1 through 9999") from None
-    return moment.astimezone().isoformat(timespec="seconds")
+        raise _usage(text, "is outside years 1 through 9999 in UTC or in the host's zone") from None
+    if offset is None or offset.total_seconds() % 60:
+        raise _usage(text, "has a local offset that is not a whole number of minutes on this host")
+    return local.isoformat(timespec="seconds")
 
 
 def now() -> str:
     """Return the current instant in the stored form: the host's local offset, to the whole second.
 
     pre: True
-    post: __return__[10] == "T" and "." not in __return__ and "Z" not in __return__
+    post: _CANONICAL.fullmatch(__return__) is not None
     """
-    return format_instant(datetime.now().astimezone())
-
-
-def format_instant(moment: datetime, offset: tzinfo | timedelta | None = None) -> str:
-    """Return `moment` to the second with `offset`, or with the host's local offset when `offset` is None.
-
-    The work log passes its root's zone offset. UTC is `+00:00`, never `Z`.
-
-    pre: isinstance(moment, datetime) and moment.tzinfo is not None and (
-        offset is None or isinstance(offset, (tzinfo, timedelta)))
-    post: "T" in __return__ and "." not in __return__ and "Z" not in __return__
-    """
-    if moment.tzinfo is None:
-        raise ValueError("an instant needs a timezone offset")
-    zone = timezone(offset) if isinstance(offset, timedelta) else offset
-    return moment.astimezone(zone).isoformat(timespec="seconds")
+    return _to_local(datetime.now().astimezone(), "now")
 
 
 def parse(text: str) -> Parsed:
     """Return the stored form of one input time, and a defaulted note when the input is not canonical.
 
     Whitespace around the input is ignored. A missing zone is UTC. A fraction of a second is dropped. A date
-    alone, an impossible value, or a UTC year outside 1 through 9999 is a usage error naming the accepted form.
+    alone, an impossible value, an instant outside years 1 through 9999 (in UTC or locally), or a local offset
+    that is not whole minutes is a usage error naming the accepted form. A note is returned whenever the stored
+    text differs from the input text.
 
     pre: isinstance(text, str)
-    post: "T" in __return__.instant and "." not in __return__.instant and "Z" not in __return__.instant
+    post: _CANONICAL.fullmatch(__return__.instant) is not None
     """
     stripped = text.strip()
     normalized = _normalized(stripped)
@@ -121,45 +118,6 @@ def parse(text: str) -> Parsed:
     except ValueError:
         raise _usage(text, "is not a timestamp") from None
     stored = _to_local(_aware(moment), text)
-    if _CANONICAL.fullmatch(stripped):
+    if text == stored:
         return Parsed(stored, None)
     return Parsed(stored, {"code": "defaulted", "from": text, "to": stored})
-
-
-def compact_local(moment: datetime) -> str:
-    """Return `moment` as `YYYYMMDDTHHMMSS+HHMM` or with a minus, in the host's local offset.
-
-    pre: isinstance(moment, datetime) and moment.tzinfo is not None
-    post: len(__return__) == 20 and "T" in __return__
-    """
-    if moment.tzinfo is None:
-        raise ValueError("an instant needs a timezone offset")
-    return moment.astimezone().strftime("%Y%m%dT%H%M%S%z")
-
-
-def unique_compact(moment: datetime, taken: Container[str]) -> str:
-    """Return the compact form, or that form plus `-2`, `-3`, ... when `taken` already holds it.
-
-    pre: isinstance(moment, datetime) and moment.tzinfo is not None and isinstance(taken, Container) and not
-        isinstance(taken, (str, bytes))
-    post: __return__ == compact_local(moment) or __return__.startswith(compact_local(moment) + "-")
-    """
-    base = compact_local(moment)
-    candidate, number = base, 1
-    while candidate in taken:
-        number += 1
-        candidate = f"{base}-{number}"
-    return candidate
-
-
-def read_moment(record: dict) -> str:
-    """Return the record's timestamp field. A missing or null time is refused; the name and the id are not read.
-
-    pre: isinstance(record, dict)
-    post: __return__ == record["timestamp"]
-    """
-    value = record["timestamp"] if "timestamp" in record else None
-    if not isinstance(value, str):
-        raise ValueError(f"a required time is never null; the accepted form is {ACCEPTED_FORM}")
-    parse(value)
-    return value
