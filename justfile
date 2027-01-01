@@ -169,12 +169,9 @@ check-public-contracts *PATHS:
     python3 scripts/check_public_contracts.py "$@"
 
 # Fail when CrossHair finds an input that breaks a function contract (lib: The Gate, step 6).
-# PATH is one file or directory. With no PATH, there is nothing to check.
-check-crosshair PATH="":
+# PATH is one file or directory; the default is the shipped library.
+check-crosshair PATH="agent-fleet-lib/scripts":
     #!/usr/bin/env bash
     set -euo pipefail
     cd "{{ root_dir }}"
-    if [ -z "{{PATH}}" ]; then
-        exit 0
-    fi
     uv run --no-project --with crosshair-tool crosshair check "{{PATH}}"

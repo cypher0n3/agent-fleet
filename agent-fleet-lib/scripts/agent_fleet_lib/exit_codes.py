@@ -19,8 +19,10 @@ def validate(table: dict) -> dict[str, int]:
     Each row has exactly the fields `code`, `name`, `meaning`, `remedy`, a code from 0 to 255, and a name; the
     fixed codes carry their fixed names; every name of the suite is present; no code or name repeats.
 
-    pre: isinstance(table, dict) and "codes" in table
+    pre: isinstance(table, dict) and isinstance(table.get("codes"), list)
+    pre: all(isinstance(row, dict) for row in table["codes"])
     post: len(set(__return__.values())) == len(__return__)
+    raises: ValueError
     """
     found: dict[str, int] = {}
     for row in table["codes"]:

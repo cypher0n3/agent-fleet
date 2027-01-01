@@ -37,6 +37,7 @@ def parse(text: str) -> dict:
 
     pre: isinstance(text, str)
     post: isinstance(__return__, dict)
+    raises: ValueError
     """
     result: dict = {}
     current = None
