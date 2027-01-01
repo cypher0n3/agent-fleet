@@ -1,0 +1,584 @@
+# Error record codes (lib: Output). Each row is a closed code, a one-sentence default message,
+# the exit status from the shared exit table, and whether a corrected call can succeed.
+# A later unit adds a code by appending a row. A tool never adds a code at run time.
+codes:
+  - code: agent_already_running
+    message: 'The agent already running condition was reported.'
+    exit: 1
+    retryable: true
+  - code: agent_not_found
+    message: 'The agent not found condition was reported.'
+    exit: 1
+    retryable: true
+  - code: agent_owned_run_target
+    message: 'The agent owned run target condition was reported.'
+    exit: 1
+    retryable: true
+  - code: agent_type_unknown
+    message: 'The agent type unknown condition was reported.'
+    exit: 10
+    retryable: true
+  - code: agent_types_unavailable
+    message: 'The agent types unavailable condition was reported.'
+    exit: 1
+    retryable: false
+  - code: allocation_refused
+    message: 'The allocation refused condition was reported.'
+    exit: 14
+    retryable: true
+  - code: ambiguous_target
+    message: 'The ambiguous target condition was reported.'
+    exit: 1
+    retryable: true
+  - code: blocked
+    message: 'The blocked condition was reported.'
+    exit: 14
+    retryable: true
+  - code: budget_decision_refused
+    message: 'The budget decision refused condition was reported.'
+    exit: 10
+    retryable: true
+  - code: budget_refused
+    message: 'The budget gate refused the start.'
+    exit: 15
+    retryable: true
+  - code: caller_not_allowed
+    message: 'The caller not allowed condition was reported.'
+    exit: 17
+    retryable: true
+  - code: caller_unknown
+    message: 'The caller unknown condition was reported.'
+    exit: 10
+    retryable: true
+  - code: card_failed
+    message: 'The card failed condition was reported.'
+    exit: 1
+    retryable: true
+  - code: card_unknown
+    message: 'The card unknown condition was reported.'
+    exit: 10
+    retryable: true
+  - code: child_not_landed
+    message: 'The child not landed condition was reported.'
+    exit: 10
+    retryable: true
+  - code: child_uninitialized
+    message: 'The child uninitialized condition was reported.'
+    exit: 1
+    retryable: true
+  - code: claim_held
+    message: 'The claim held condition was reported.'
+    exit: 10
+    retryable: true
+  - code: claimed_elsewhere
+    message: 'The claimed elsewhere condition was reported.'
+    exit: 10
+    retryable: true
+  - code: clock_moved_back
+    message: 'The clock moved back condition was reported.'
+    exit: 10
+    retryable: true
+  - code: config_conflict
+    message: 'The config conflict condition was reported.'
+    exit: 1
+    retryable: false
+  - code: config_fatal
+    message: 'The configuration fails an integrity check.'
+    exit: 16
+    retryable: false
+  - code: config_missing
+    message: 'The config missing condition was reported.'
+    exit: 10
+    retryable: true
+  - code: count_failed
+    message: 'The count failed condition was reported.'
+    exit: 1
+    retryable: true
+  - code: date_in_future
+    message: 'The date in future condition was reported.'
+    exit: 10
+    retryable: true
+  - code: day_missing
+    message: 'The day missing condition was reported.'
+    exit: 10
+    retryable: true
+  - code: dependency_invalid
+    message: 'The dependency invalid condition was reported.'
+    exit: 10
+    retryable: true
+  - code: dependency_loop
+    message: 'The dependency loop condition was reported.'
+    exit: 10
+    retryable: true
+  - code: entry_ambiguous
+    message: 'The entry ambiguous condition was reported.'
+    exit: 10
+    retryable: true
+  - code: entry_missing
+    message: 'The entry missing condition was reported.'
+    exit: 10
+    retryable: true
+  - code: event_stream_error
+    message: 'The event stream error condition was reported.'
+    exit: 1
+    retryable: true
+  - code: evidence_mismatch
+    message: 'The evidence mismatch condition was reported.'
+    exit: 10
+    retryable: true
+  - code: evidence_missing
+    message: 'The evidence missing condition was reported.'
+    exit: 10
+    retryable: true
+  - code: exit_failed
+    message: 'The exit failed condition was reported.'
+    exit: 14
+    retryable: true
+  - code: external_caller_misuse
+    message: 'The external caller misuse condition was reported.'
+    exit: 2
+    retryable: true
+  - code: field_conflict
+    message: 'Two values of one field disagree.'
+    exit: 10
+    retryable: true
+  - code: field_invalid
+    message: 'The field invalid condition was reported.'
+    exit: 10
+    retryable: true
+  - code: field_missing
+    message: 'The field missing condition was reported.'
+    exit: 10
+    retryable: true
+  - code: file_exists
+    message: 'The file exists condition was reported.'
+    exit: 10
+    retryable: true
+  - code: file_invalid
+    message: 'The file fails an integrity check.'
+    exit: 16
+    retryable: false
+  - code: file_missing
+    message: 'The file missing condition was reported.'
+    exit: 10
+    retryable: true
+  - code: file_unreadable
+    message: 'The file unreadable condition was reported.'
+    exit: 1
+    retryable: false
+  - code: force_required
+    message: 'The change needs explicit approval.'
+    exit: 17
+    retryable: false
+  - code: gate_missing
+    message: 'The gate missing condition was reported.'
+    exit: 1
+    retryable: true
+  - code: git_failed
+    message: 'The git failed condition was reported.'
+    exit: 1
+    retryable: true
+  - code: header_lookalike
+    message: 'The header lookalike condition was reported.'
+    exit: 2
+    retryable: true
+  - code: herdr_error
+    message: 'The herdr error condition was reported.'
+    exit: 1
+    retryable: true
+  - code: identity_invalid
+    message: 'The identity on the command line is not valid.'
+    exit: 2
+    retryable: true
+  - code: input_invalid
+    message: 'The input invalid condition was reported.'
+    exit: 10
+    retryable: true
+  - code: input_unrecognized
+    message: 'The input unrecognized condition was reported.'
+    exit: 10
+    retryable: true
+  - code: internal_error
+    message: 'The command hit an unexpected failure.'
+    exit: 1
+    retryable: false
+  - code: interrupted
+    message: 'The command was interrupted.'
+    exit: 130
+    retryable: true
+  - code: invalid_branch
+    message: 'The invalid branch condition was reported.'
+    exit: 1
+    retryable: true
+  - code: invalid_input
+    message: 'The invalid input condition was reported.'
+    exit: 1
+    retryable: true
+  - code: invalid_work_root
+    message: 'The invalid work root condition was reported.'
+    exit: 1
+    retryable: true
+  - code: lane_not_address
+    message: 'The lane not address condition was reported.'
+    exit: 1
+    retryable: true
+  - code: lock_timeout
+    message: 'The lock was still held after the wait.'
+    exit: 12
+    retryable: true
+  - code: log_mismatch
+    message: 'The log mismatch condition was reported.'
+    exit: 10
+    retryable: true
+  - code: message_ambiguous
+    message: 'The message ambiguous condition was reported.'
+    exit: 1
+    retryable: true
+  - code: message_dead
+    message: 'The message dead condition was reported.'
+    exit: 1
+    retryable: true
+  - code: message_not_found
+    message: 'The message not found condition was reported.'
+    exit: 1
+    retryable: true
+  - code: message_unknown
+    message: 'The message unknown condition was reported.'
+    exit: 10
+    retryable: true
+  - code: meta_not_clean
+    message: 'The meta not clean condition was reported.'
+    exit: 10
+    retryable: true
+  - code: meter_unreadable
+    message: 'The meter unreadable condition was reported.'
+    exit: 14
+    retryable: true
+  - code: missing_field
+    message: 'The missing field condition was reported.'
+    exit: 14
+    retryable: true
+  - code: missing_header_part
+    message: 'The missing header part condition was reported.'
+    exit: 1
+    retryable: true
+  - code: move_invalid
+    message: 'The move invalid condition was reported.'
+    exit: 10
+    retryable: true
+  - code: naming_failed
+    message: 'The naming failed condition was reported.'
+    exit: 14
+    retryable: true
+  - code: ndjson_invalid
+    message: 'The ndjson invalid condition was reported.'
+    exit: 16
+    retryable: false
+  - code: needs_trust
+    message: 'The harness needs trust before it can start.'
+    exit: 14
+    retryable: true
+  - code: no_agents_found
+    message: 'The no agents found condition was reported.'
+    exit: 1
+    retryable: true
+  - code: no_header_not_slash_command
+    message: 'The no header not slash command condition was reported.'
+    exit: 2
+    retryable: true
+  - code: no_input_frame
+    message: 'The pane has no input frame.'
+    exit: 10
+    retryable: true
+  - code: no_profile
+    message: 'The no profile condition was reported.'
+    exit: 10
+    retryable: true
+  - code: no_prompt_row
+    message: 'The no prompt row condition was reported.'
+    exit: 10
+    retryable: true
+  - code: no_work_root
+    message: 'The no work root condition was reported.'
+    exit: 1
+    retryable: true
+  - code: not_assignee
+    message: 'The not assignee condition was reported.'
+    exit: 10
+    retryable: true
+  - code: not_in_herdr
+    message: 'The not in herdr condition was reported.'
+    exit: 1
+    retryable: true
+  - code: not_interactive_ready
+    message: 'The not interactive ready condition was reported.'
+    exit: 14
+    retryable: true
+  - code: not_offline
+    message: 'The not offline condition was reported.'
+    exit: 14
+    retryable: true
+  - code: not_pin_owner
+    message: 'The not pin owner condition was reported.'
+    exit: 1
+    retryable: true
+  - code: not_ready
+    message: 'The not ready condition was reported.'
+    exit: 14
+    retryable: true
+  - code: old_format
+    message: 'The file is in an old format.'
+    exit: 11
+    retryable: false
+  - code: option_ambiguous
+    message: 'The option ambiguous condition was reported.'
+    exit: 10
+    retryable: true
+  - code: option_unknown
+    message: 'The option unknown condition was reported.'
+    exit: 10
+    retryable: true
+  - code: output_folder_unsafe
+    message: 'The output folder unsafe condition was reported.'
+    exit: 16
+    retryable: false
+  - code: own_pane
+    message: 'The own pane condition was reported.'
+    exit: 1
+    retryable: true
+  - code: pane_not_at_prompt
+    message: 'The pane not at prompt condition was reported.'
+    exit: 14
+    retryable: true
+  - code: pattern_invalid
+    message: 'The pattern invalid condition was reported.'
+    exit: 10
+    retryable: true
+  - code: policy_invalid
+    message: 'The policy invalid condition was reported.'
+    exit: 16
+    retryable: false
+  - code: pool_unknown
+    message: 'The pool unknown condition was reported.'
+    exit: 2
+    retryable: true
+  - code: quit_unknown
+    message: 'The quit unknown condition was reported.'
+    exit: 10
+    retryable: true
+  - code: raw_unsafe
+    message: 'The raw unsafe condition was reported.'
+    exit: 10
+    retryable: true
+  - code: ready_timeout
+    message: 'The ready timeout condition was reported.'
+    exit: 14
+    retryable: true
+  - code: recheck
+    message: 'The recheck condition was reported.'
+    exit: 10
+    retryable: true
+  - code: record_not_found
+    message: 'The record not found condition was reported.'
+    exit: 2
+    retryable: true
+  - code: ref_ambiguous
+    message: 'The ref ambiguous condition was reported.'
+    exit: 10
+    retryable: true
+  - code: ref_invalid
+    message: 'The ref invalid condition was reported.'
+    exit: 10
+    retryable: true
+  - code: registry_ambiguous
+    message: 'The registry ambiguous condition was reported.'
+    exit: 10
+    retryable: true
+  - code: registry_change_refused
+    message: 'The registry change refused condition was reported.'
+    exit: 10
+    retryable: true
+  - code: registry_unreadable
+    message: 'The registry cannot be read.'
+    exit: 16
+    retryable: false
+  - code: rename_refused
+    message: 'The rename refused condition was reported.'
+    exit: 10
+    retryable: true
+  - code: reserved_name
+    message: 'The reserved name condition was reported.'
+    exit: 10
+    retryable: true
+  - code: reserved_sender
+    message: 'The reserved sender condition was reported.'
+    exit: 2
+    retryable: true
+  - code: send_failed_after_typing
+    message: 'The send failed after typing condition was reported.'
+    exit: 1
+    retryable: true
+  - code: session_pending
+    message: 'A session is still pending.'
+    exit: 10
+    retryable: true
+  - code: settings_invalid
+    message: 'The settings invalid condition was reported.'
+    exit: 10
+    retryable: true
+  - code: skill_missing
+    message: 'A sibling skill is missing.'
+    exit: 13
+    retryable: false
+  - code: state_changed
+    message: 'The state changed condition was reported.'
+    exit: 10
+    retryable: true
+  - code: state_unknown_value
+    message: 'The state unknown value condition was reported.'
+    exit: 10
+    retryable: true
+  - code: status_not_allowed
+    message: 'The status not allowed condition was reported.'
+    exit: 10
+    retryable: true
+  - code: subtasks_present
+    message: 'The subtasks present condition was reported.'
+    exit: 10
+    retryable: true
+  - code: target_error
+    message: 'The target error condition was reported.'
+    exit: 1
+    retryable: true
+  - code: target_not_ready
+    message: 'The target not ready condition was reported.'
+    exit: 14
+    retryable: true
+  - code: target_missing
+    message: 'The target missing condition was reported.'
+    exit: 1
+    retryable: true
+  - code: task_id_taken
+    message: 'The task id taken condition was reported.'
+    exit: 10
+    retryable: true
+  - code: task_not_found
+    message: 'The task not found condition was reported.'
+    exit: 10
+    retryable: true
+  - code: template_unconfirmed
+    message: 'The template is not confirmed.'
+    exit: 10
+    retryable: true
+  - code: terminated
+    message: 'The command was terminated.'
+    exit: 143
+    retryable: true
+  - code: time_invalid
+    message: 'The time invalid condition was reported.'
+    exit: 10
+    retryable: true
+  - code: timezone_unknown
+    message: 'The timezone unknown condition was reported.'
+    exit: 10
+    retryable: true
+  - code: tool_failed
+    message: 'A delegated tool or an operating-system write failed.'
+    exit: 1
+    retryable: false
+  - code: transition_refused
+    message: 'The transition refused condition was reported.'
+    exit: 10
+    retryable: true
+  - code: trust_refused
+    message: 'The trust refused condition was reported.'
+    exit: 10
+    retryable: true
+  - code: typed_text
+    message: 'The typed text condition was reported.'
+    exit: 10
+    retryable: true
+  - code: unit_not_found
+    message: 'The unit not found condition was reported.'
+    exit: 1
+    retryable: true
+  - code: unknown_ref_type
+    message: 'The unknown ref type condition was reported.'
+    exit: 10
+    retryable: true
+  - code: unknown_state
+    message: 'The unknown state condition was reported.'
+    exit: 14
+    retryable: true
+  - code: unknown_switch
+    message: 'The command line has an unknown switch.'
+    exit: 2
+    retryable: true
+  - code: unreadable_file
+    message: 'The unreadable file condition was reported.'
+    exit: 1
+    retryable: true
+  - code: unrecognized_chrome
+    message: 'The unrecognized chrome condition was reported.'
+    exit: 10
+    retryable: true
+  - code: unsafe_submit
+    message: 'The unsafe submit condition was reported.'
+    exit: 10
+    retryable: true
+  - code: unsupported_file
+    message: 'The file is not a supported format.'
+    exit: 16
+    retryable: false
+  - code: usage
+    message: 'The command line is wrong.'
+    exit: 2
+    retryable: true
+  - code: validation_failed
+    message: 'The validation failed condition was reported.'
+    exit: 10
+    retryable: true
+  - code: wake_not_found
+    message: 'The wake not found condition was reported.'
+    exit: 1
+    retryable: true
+  - code: work_root_not_found
+    message: 'The work root not found condition was reported.'
+    exit: 10
+    retryable: true
+  - code: working
+    message: 'The working condition was reported.'
+    exit: 14
+    retryable: true
+  - code: worktree_refused
+    message: 'The worktree refused condition was reported.'
+    exit: 1
+    retryable: true
+  - code: wrong_kind
+    message: 'The wrong kind condition was reported.'
+    exit: 1
+    retryable: true
+  - code: yaml_invalid
+    message: 'The yaml invalid condition was reported.'
+    exit: 16
+    retryable: false
+  - code: zone_code_invalid
+    message: 'The zone code invalid condition was reported.'
+    exit: 16
+    retryable: false
+  - code: zone_table_unreadable
+    message: 'The zone table unreadable condition was reported.'
+    exit: 16
+    retryable: false
+  - code: agent_not_ready
+    message: 'The agent is not ready.'
+    exit: 14
+    retryable: true
+  - code: exit_not_confirmed
+    message: 'The exit was not confirmed.'
+    exit: 14
+    retryable: true
+  - code: lib_missing
+    message: 'Install the agent-fleet skills with dotagents so agent-fleet-lib is present.'
+    exit: 13
+    retryable: false
