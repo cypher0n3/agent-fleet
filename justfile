@@ -169,9 +169,20 @@ check-public-contracts *PATHS:
     python3 scripts/check_public_contracts.py "$@"
 
 # Fail when CrossHair finds an input that breaks a function contract (lib: The Gate, step 6).
-# PATH is one file or directory; the default is the shipped library.
-check-crosshair PATH="agent-fleet-lib/scripts":
+# PATHS are files or folders, each run on a scratch copy of the checkout so no run can touch it; with none, every
+# shipped `scripts` folder (each skill folder with a SKILL.md, the library included). Each condition gets 3 seconds.
+check-crosshair *PATHS:
     #!/usr/bin/env bash
     set -euo pipefail
     cd "{{ root_dir }}"
-    uv run --no-project --with crosshair-tool crosshair check "{{PATH}}"
+    paths=("$@")
+    if [ "${#paths[@]}" -eq 0 ]; then
+      for skill in */SKILL.md; do paths+=("$(dirname "$skill")/scripts"); done
+    fi
+    scratch="$(mktemp -d)"
+    trap 'rm -rf "$scratch"' EXIT
+    tar --exclude=./.git --exclude=./tests -cf - . | tar -xf - -C "$scratch"
+    cd "$scratch"
+    for path in "${paths[@]}"; do
+      uv run --no-project --with crosshair-tool crosshair check --per_condition_timeout=3 "$path"
+    done

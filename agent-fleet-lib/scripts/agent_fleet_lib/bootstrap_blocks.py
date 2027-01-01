@@ -38,6 +38,7 @@ def source_text() -> str:
 
     pre: SOURCE.is_file()
     post: __return__ != ""
+    raises: OSError, ValueError
     """
     return SOURCE.read_text(encoding="utf-8")
 
@@ -45,13 +46,17 @@ def source_text() -> str:
 def render_block(source: str) -> str:
     """Return the marker lines and the source between them, ending in a newline; a leading docstring stays out.
 
+    Raise ValueError when the source opens a docstring it never closes.
+
     pre: source != ""
-    post: __return__.splitlines()[0] == BEGIN
-    post: __return__.splitlines()[-1] == END
-    post: __return__[-1:] == chr(10)
+    post: __return__.startswith(BEGIN + chr(10))
+    post: __return__.endswith(END + chr(10))
+    raises: ValueError
     """
-    parts = source.split('"""', 2)
-    if source.startswith('"""') and len(parts) == 3:
+    if source.startswith('"""'):
+        parts = source.split('"""', 2)
+        if len(parts) < 3:
+            raise ValueError("the source opens a docstring it never closes")
         source = parts[2].lstrip("\n")
     return f"{BEGIN}\n{source.rstrip()}\n{END}\n"
 
@@ -101,7 +106,7 @@ def run_sync(skills_root: Path, check_only: bool) -> Report:
 
     pre: skills_root.is_dir()
     post: __return__.checked == len(tool_files(skills_root))
-    raises: OSError
+    raises: OSError, ValueError
     """
     source = source_text()
     stale: list[str] = []
@@ -128,7 +133,7 @@ def render_report(report: Report) -> str:
     """Return the report as a YAML document.
 
     pre: report.checked >= 0
-    post: __return__[-1:] == chr(10)
+    post: __return__.endswith(chr(10))
     """
     lines = [f"checked: {report.checked}"]
     lines += _yaml_list("stale", report.stale)
@@ -145,7 +150,7 @@ def main(argv: list[str], stdout: TextIO | None = None, default_root: Path | Non
 
     pre: all(isinstance(arg, str) for arg in argv)
     post: __return__ in (0, 1, EXIT_USAGE)
-    raises: OSError
+    raises: OSError, ValueError
     """
     stdout = stdout or sys.stdout
     flags = [arg for arg in argv if arg.startswith("-")]
