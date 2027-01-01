@@ -1,0 +1,182 @@
+"""The shared text matcher.
+
+Satisfies R-WL-008 (search uses the shared matcher). Work-log list and export, and decision-log ``--search``,
+match through it. Flags: ``-e -F -i -s -S -w -x -v -U``. Smart case is the default and ignores case when no
+pattern has a capital letter; a regex escape such as ``\\W`` or ``\\B`` holds none. Of ``-i``, ``-s``, and
+``-S``, the last one wins. Patterns join into one alternation, and each is compiled on its own first so an
+invalid one is named. Each line is searched alone unless ``-U`` (the whole text; ``^`` and ``$`` still mean a
+line edge, and a match covers every line it touches). ``-w`` wants a non-word character or the text edge on
+each side. ``-x`` wants the match to cover a whole line. ``-v`` selects a text that holds no match.
+
+No pattern makes ``from_args`` return None, which is how list applies no filter. An empty pattern list passed
+to ``Matcher``, an unknown case mode, or a pattern ``re`` rejects raises ValueError, and the message names
+the pattern. Search reports that as a usage error and list as an argument error.
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+from dataclasses import dataclass
+
+CASE_MODES = ("smart", "ignore", "sensitive")
+SEARCH_HELP = ("Regular expression (Python re) to find, ignoring case when it has no capital letter; "
+               "repeat it for any of several")
+_ESCAPE = re.compile(r"\\.", re.DOTALL)
+
+
+@dataclass(frozen=True)
+class Options:
+    """One field per switch: -e patterns, -F, -i/-s/-S, -w, -x, -v, -U."""
+
+    patterns: tuple[str, ...] = ()
+    fixed: bool = False
+    case: str = "smart"
+    word: bool = False
+    line: bool = False
+    invert: bool = False
+    multiline: bool = False
+
+
+@dataclass(frozen=True)
+class Match:
+    """One match as the 1-based first and last line it covers."""
+
+    first: int
+    last: int
+
+
+@dataclass(frozen=True)
+class Line:
+    """One numbered line of a text, and whether a match covers it (else it is context)."""
+
+    number: int
+    text: str
+    matched: bool
+
+
+def ignores_case(options: Options) -> bool:
+    """Return whether the options match without regard to case.
+
+    ``-i`` ignores case, ``-s`` does not, and smart case ignores case when no pattern has a capital letter.
+    A regex escape is not a capital letter; a fixed string is read as it is written.
+
+    pre: isinstance(options, Options)
+    post: isinstance(__return__, bool)
+    """
+    if options.case != "smart":
+        return options.case == "ignore"
+    shown = options.patterns if options.fixed else [_ESCAPE.sub("", pattern) for pattern in options.patterns]
+    return not any(char.isupper() for pattern in shown for char in pattern)
+
+
+def _compile(options: Options) -> re.Pattern[str]:
+    """Compile the patterns of options into one expression, or raise ValueError naming the defect."""
+    if not options.patterns:
+        raise ValueError("no pattern given")
+    if options.case not in CASE_MODES:
+        raise ValueError(f"unknown case mode {options.case!r}")
+    flags = re.MULTILINE | (re.IGNORECASE if ignores_case(options) else 0)
+    parts = []
+    for pattern in options.patterns:
+        part = re.escape(pattern) if options.fixed else pattern
+        try:
+            re.compile(part, flags)
+        except re.error as error:
+            raise ValueError(f"invalid pattern {pattern!r}: {error}") from error
+        parts.append(f"(?:{part})")
+    body = "|".join(parts)
+    if options.word:
+        body = rf"(?<!\w)(?:{body})(?!\w)"
+    if options.line:
+        body = rf"^(?:{body})$"
+    return re.compile(body, flags)
+
+
+def _span(text: str, hit: re.Match[str]) -> Match:
+    """Return the lines a match touches, without counting a trailing newline as a further line."""
+    last = max(hit.start(), hit.end() - 1)
+    return Match(text.count("\n", 0, hit.start()) + 1, text.count("\n", 0, last) + 1)
+
+
+class Matcher:
+    """Matches texts against options; it holds the options and the compiled expression."""
+
+    def __init__(self, options: Options) -> None:
+        """Compile options.
+
+        pre: isinstance(options, Options)
+        post: self.options is options
+        """
+        self.options = options
+        self._regex = _compile(options)
+
+    def find(self, text: str) -> list[Match]:
+        """Return every match in text, in order.
+
+        ``-v`` does not apply. Without ``-U`` each line is searched alone.
+
+        pre: isinstance(text, str)
+        post: all(hit.last >= hit.first >= 1 for hit in __return__)
+        """
+        if self.options.multiline:
+            return [_span(text, hit) for hit in self._regex.finditer(text)]
+        return [Match(number, number) for number, row in enumerate(text.split("\n"), 1)
+                for _ in self._regex.finditer(row)]
+
+    def accepts(self, text: str) -> bool:
+        """Return whether text is wanted: it holds a match, or with ``-v`` it holds none.
+
+        pre: isinstance(text, str)
+        post: isinstance(__return__, bool)
+        """
+        return bool(self.find(text)) != self.options.invert
+
+    def lines(self, text: str, context: int = 0) -> list[Line]:
+        """Return the matched lines of text with context lines around each, and none under ``-v``.
+
+        pre: isinstance(text, str) and isinstance(context, int) and context >= 0
+        post: all(row.number >= 1 for row in __return__)
+        """
+        if self.options.invert:
+            return []
+        matched = {number for hit in self.find(text) for number in range(hit.first, hit.last + 1)}
+        shown = {number for found in matched for number in range(found - context, found + context + 1)}
+        rows = text.split("\n")
+        return [Line(number, rows[number - 1], number in matched) for number in sorted(shown)
+                if 1 <= number <= len(rows)]
+
+
+def add_arguments(parser: argparse.ArgumentParser, names: tuple[str, ...] = ("--search", "-e", "--regexp"),
+                  help_text: str = SEARCH_HELP) -> None:
+    """Add the pattern switch under names, stored as ``search``, and the other matching switches.
+
+    pre: isinstance(parser, argparse.ArgumentParser) and isinstance(names, tuple) and isinstance(help_text, str)
+    post: __return__ is None
+    """
+    parser.add_argument(*names, dest="search", action="append", metavar="PATTERN", help=help_text)
+    parser.add_argument("-F", "--fixed-strings", action="store_true", help="Read each pattern as plain text")
+    parser.add_argument("-i", "--ignore-case", dest="case", action="store_const", const="ignore", help="Ignore case")
+    parser.add_argument("-s", "--case-sensitive", dest="case", action="store_const", const="sensitive",
+                        help="Match case")
+    parser.add_argument("-S", "--smart-case", dest="case", action="store_const", const="smart",
+                        help="Ignore case unless a pattern has a capital letter (the default)")
+    parser.add_argument("-w", "--word-regexp", action="store_true", help="Match only whole words")
+    parser.add_argument("-x", "--line-regexp", action="store_true", help="Match only whole lines")
+    parser.add_argument("-v", "--invert-match", action="store_true", help="Select the texts that match nothing")
+    parser.add_argument("-U", "--multiline", action="store_true", help="Let a match span lines")
+
+
+def from_args(args: argparse.Namespace, extra: tuple[str, ...] = ()) -> Matcher | None:
+    """Return the matcher the parsed switches ask for, or None when no pattern was given.
+
+    ``extra`` holds patterns the tool took another way, such as a positional one, and those come first.
+
+    pre: isinstance(args, argparse.Namespace) and isinstance(extra, tuple)
+    post: __return__ is None or isinstance(__return__, Matcher)
+    """
+    patterns = (*extra, *(args.search or ()))
+    if not patterns:
+        return None
+    return Matcher(Options(patterns, args.fixed_strings, args.case or "smart", args.word_regexp, args.line_regexp,
+                           args.invert_match, args.multiline))
