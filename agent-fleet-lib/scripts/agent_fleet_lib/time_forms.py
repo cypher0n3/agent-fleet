@@ -98,6 +98,21 @@ def now() -> str:
     return _to_local(datetime.now().astimezone(), "now")
 
 
+def is_stored(text: str) -> bool:
+    """Return whether ``text`` is exactly the stored form of a real instant, such as 2026-12-27T15:04:05-05:00.
+
+    pre: isinstance(text, str)
+    post: isinstance(__return__, bool)
+    """
+    if _CANONICAL.fullmatch(text) is None:
+        return False
+    try:
+        datetime.fromisoformat(text)
+    except ValueError:
+        return False
+    return True
+
+
 def parse(text: str) -> Parsed:
     """Return the stored form of one input time, and a defaulted note when the input is not canonical.
 

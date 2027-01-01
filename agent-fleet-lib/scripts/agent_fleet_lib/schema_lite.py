@@ -3,7 +3,8 @@
 Satisfies R-LIB-051 (one schema subset validator checks every fleet schema).
 The rules are the Schema subset of docs/specs/agent-fleet-lib.md.
 
-An instant is not checked here. ``time_forms.parse`` owns that check.
+An ``x-format: instant`` string must be in the exact stored form (``time_forms.is_stored``), because validation
+reads stored files; other input forms go through ``time_forms.parse`` first.
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ from __future__ import annotations
 import copy
 import re
 
+from . import time_forms
 from .closed_lists import ALL
 
 CLOSED_REF = "closed-lists#/"
@@ -198,12 +200,13 @@ def _address_ok(value: str) -> bool:
 
 
 def _format_problems(kind: object, value: object, path: str) -> list[dict]:
-    # An instant is accepted unchecked until time_forms.parse lands.
-    if kind == "instant":
-        return []
-    if kind != "address":
+    if kind not in ("instant", "address"):
         raise SchemaError(f"{path}: x-format {kind!r} is not instant or address")
-    if isinstance(value, str) and not _address_ok(value):
+    if not isinstance(value, str):
+        return []
+    if kind == "instant" and not time_forms.is_stored(value):
+        return [_problem(path, "bad_instant")]
+    if kind == "address" and not _address_ok(value):
         return [_problem(path, "bad_address")]
     return []
 
