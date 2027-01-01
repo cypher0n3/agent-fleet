@@ -13,7 +13,7 @@ The agent-fleet skill refers to another skill's role vocabulary only when that s
 Traces To: R-ROLE-001
 
 - Agent: an individual worker.
-- Fleet: agents working toward shared objectives, one per herdr workspace by default.
+- Fleet: agents working toward shared objectives, one per herdr workspace by default, or in several workspaces that the `workspaces` key lists ([Fleet Workspaces](fleet-config.md#fleet-workspaces)).
 - Captain: an optional coordinator for one fleet.
 - Quartermaster: an optional seat that takes from the admiral the shared-resource duties across fleets: backend capacity, budget pacing, thread limits, the heavy-run lock, model hosts, reallocating inter-fleet shares, repository hygiene counts, seat watching, and the shared repository update relay (each a feature of the one `fleet-monitor` service whose results it reads).
 - Admiral: the standing role giving strategic direction (priorities, objectives, competing-priority resolution, resource policy, progress monitoring across fleets, operator-facing status, task forces); it also holds the quartermaster duties unless a separate quartermaster is configured, keeping priority and resource records separate.
@@ -48,7 +48,7 @@ A specialization (such as Go for a reviewer) is not a role and has no field; the
 
 ## Name, Harness, and Lifetime
 
-Traces To: R-ROLE-004, R-ROLE-005, R-ROLE-006
+Traces To: R-ROLE-004, R-ROLE-005, R-ROLE-006, R-MON-049
 
 - The name is the `agents` map key: the agent's home, inbox, herdr name, and message sender.
   The role is the `role` field and is never a key or part of the identity; no tool derives one from the other, and the setup only suggests a name.
@@ -61,7 +61,7 @@ Traces To: R-ROLE-004, R-ROLE-005, R-ROLE-006
 - Ephemeral: one agent in one tab, a herdr pane started by the owning captain for one or two units, with no agents-map entry, home, inbox, or todos; any record of it (a `seats.yaml` row with `temp: true`, its seat's backend) lives only as long as its seat.
   The repository's `AGENTS.md` applies through its worktree; the brief carries harness, model, role, worktree, brief path, and result path.
   The default name is `<harness>-<unit>` lowercase (a short suffix for a second seat, such as `grok-<unit>rev`); the captain may choose another; the tool checks only for collisions with map keys and reserved names.
-  Its owner captain is the one whose worker workspace (id or label) matches the seat's workspace (a one-captain fleet needs no derivation), and its fleet comes from that workspace.
+  Its owner captain is the one whose worker workspaces (ids and resolved labels, [Captain Workspaces](fleet-monitor.md#captain-workspaces)) hold the seat's workspace (a one-captain fleet needs no derivation), and its fleet comes from that workspace.
   The brief names a result file; the seat's last line is `RESULT WRITTEN <path> <verdict>` (free text, read by the captain as a person); the captain reads the result file, never the pane, because an idle pane is not finished; a seat is finished only when the result file exists and its last line is written.
   The daemon watches every live agent in the fleet's workspaces, so an ephemeral seat is watched by default and no watch list is kept.
   The captain counts each ephemeral seat in its budget lines and starts a fresh seat on the same brief instead of compacting.
