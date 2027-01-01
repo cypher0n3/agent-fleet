@@ -3,15 +3,17 @@
 Satisfies R-WL-008 (search uses the shared matcher). Work-log list and export, and decision-log ``--search``,
 match through it. Flags: ``-e -F -i -s -S -w -x -v -U``. Smart case is the default and ignores case when no
 pattern has a capital letter; every letter counts as a possible capital except one right after a backslash.
-Of ``-i``, ``-s``, and ``-S``, the last one wins. Each pattern is compiled and searched on its own, and an
-invalid one is named; a line matches when any pattern matches. At most 64 patterns of at most 1,000
+Of ``-i``, ``-s``, and ``-S``, the last one wins. Each pattern is compiled and searched on its own; a
+line matches when any pattern matches. A pattern that will not compile is repaired by the closed rules of
+``REPAIR_RULES`` (each escapes the broken character), and ``Matcher.notes`` holds one ``repaired`` note for each
+repair, for the caller to print; a pattern no rule fixes is named in a usage error. At most 64 patterns of at most 1,000
 characters each are taken; a slow pattern the caller wrote is the caller's own choice. Each line is searched
 alone unless ``-U`` (the whole text; ``^`` and ``$`` still mean a line edge, and a match covers every line
 it touches). ``-w`` wants a non-word character or the text edge on each side. ``-x`` wants the match to cover
 a whole line. ``-v`` selects a text that holds no match.
 
 No pattern makes ``from_args`` return None, which is how list applies no filter. An empty pattern list passed
-to ``Matcher``, too many or too long patterns, an unknown case mode, or a pattern ``re`` rejects raises
+to ``Matcher``, too many or too long patterns, an unknown case mode, or a pattern the rules cannot fix raises
 FleetError with the ``usage`` code (exit 2), and its subject names the pattern or mode.
 """
 
@@ -22,6 +24,7 @@ import re
 from dataclasses import dataclass
 
 from .errors import FleetError
+from .records import note
 
 CASE_MODES = ("smart", "ignore", "sensitive")
 DESTS = ("search", "fixed_strings", "case", "word_regexp", "line_regexp", "invert_match", "multiline")
@@ -30,6 +33,16 @@ MAX_PATTERN_LENGTH = 1000
 SEARCH_HELP = ("Regular expression (Python re) to find, ignoring case when it has no capital letter; "
                "repeat it for any of several")
 _ESCAPE = re.compile(r"\\.", re.DOTALL)
+# The closed repair rules: the message ``re`` gives, the note step, and the characters that may sit at the
+# error position. The broken character is escaped and the pattern is compiled again.
+REPAIR_RULES = {
+    "missing ), unterminated subpattern": ("escape_open_paren", "("),
+    "unbalanced parenthesis": ("escape_close_paren", ")"),
+    "unterminated character set": ("escape_open_bracket", "["),
+    "bad escape (end of pattern)": ("escape_backslash", "\\"),
+    "nothing to repeat": ("escape_quantifier", "*+?"),
+    "multiple repeat": ("escape_quantifier", "*+?"),
+}
 _LEADING_FLAGS = re.compile(r"(?:\(\?[aiLmsux]+\))+")
 
 
@@ -92,8 +105,34 @@ def _wrapped(body: str, options: Options) -> str:
     return flags + body
 
 
-def _compile(options: Options) -> list[re.Pattern[str]]:
-    """Compile each pattern of options on its own, or raise a usage FleetError naming the defect."""
+def _repair(body: str, error: re.error) -> tuple[str, str] | None:
+    """Return the pattern with the broken character escaped and the rule's step, or None when no rule fits."""
+    rule = REPAIR_RULES.get(error.msg)
+    position = error.pos
+    if rule is None or position is None or not 0 <= position < len(body) or body[position] not in rule[1]:
+        return None
+    return body[:position] + "\\" + body[position:], rule[0]
+
+
+def _compile_one(pattern: str, options: Options, flags: int) -> tuple[re.Pattern[str], list[dict]]:
+    """Compile one pattern, repairing it by the closed rules, or raise a usage FleetError naming it."""
+    body = re.escape(pattern) if options.fixed else pattern
+    notes: list[dict] = []
+    for _ in range(MAX_PATTERN_LENGTH + 1):
+        try:
+            re.compile(body, flags)
+            return re.compile(_wrapped(body, options), flags), notes
+        except re.error as error:
+            repaired = _repair(body, error)
+            if repaired is None:
+                raise FleetError("usage", "A pattern is not valid.", subject=pattern) from error
+            notes.append(note("repaired", switch="--search", old=body, new=repaired[0], step=repaired[1]))
+            body = repaired[0]
+    raise FleetError("usage", "A pattern is not valid.", subject=pattern)
+
+
+def _compile(options: Options) -> tuple[list[re.Pattern[str]], list[dict]]:
+    """Compile each pattern of options on its own, with one note per repair, or raise a usage FleetError."""
     if not options.patterns:
         raise FleetError("usage", "No pattern was given.")
     if len(options.patterns) > MAX_PATTERNS:
@@ -101,17 +140,15 @@ def _compile(options: Options) -> list[re.Pattern[str]]:
     if options.case not in CASE_MODES:
         raise FleetError("usage", "The case mode is unknown.", subject=options.case or None)
     flags = re.MULTILINE | (re.IGNORECASE if ignores_case(options) else 0)
-    compiled = []
+    compiled: list[re.Pattern[str]] = []
+    notes: list[dict] = []
     for pattern in options.patterns:
         if len(pattern) > MAX_PATTERN_LENGTH:
             raise FleetError("usage", f"A pattern is at most {MAX_PATTERN_LENGTH} characters.", subject=pattern)
-        body = re.escape(pattern) if options.fixed else pattern
-        try:
-            re.compile(body, flags)
-            compiled.append(re.compile(_wrapped(body, options), flags))
-        except re.error as error:
-            raise FleetError("usage", "A pattern is not valid.", subject=pattern) from error
-    return compiled
+        regex, repairs = _compile_one(pattern, options, flags)
+        compiled.append(regex)
+        notes.extend(repairs)
+    return compiled, notes
 
 
 def _span(text: str, hit: re.Match[str]) -> Match:
@@ -121,17 +158,17 @@ def _span(text: str, hit: re.Match[str]) -> Match:
 
 
 class Matcher:
-    """Matches texts against options; it holds the options and the compiled expression."""
+    """Matches texts against options; it holds the options, the compiled expressions, and the repair notes."""
 
     def __init__(self, options: Options) -> None:
-        """Compile options.
+        """Compile options; ``notes`` holds one ``repaired`` note for each repair of a pattern.
 
         pre: isinstance(options, Options)
-        post: self.options is options
+        post: self.options is options and isinstance(self.notes, list)
         raises: FleetError
         """
         self.options = options
-        self._regexes = _compile(options)
+        self._regexes, self.notes = _compile(options)
 
     def find(self, text: str) -> list[Match]:
         """Return every match in text, in order.

@@ -85,6 +85,11 @@ repair_steps:
   - strip_null
   - strip_unknown
   - close_match
+  - escape_open_paren
+  - escape_close_paren
+  - escape_open_bracket
+  - escape_backslash
+  - escape_quantifier
 
 # The built-in types of a typed reference (lib: Output).
 ref_types:
