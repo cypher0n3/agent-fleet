@@ -8,7 +8,7 @@ Owner ruling Q-PATH: rebuild code and tests from the specifications on a new bra
 Owner rulings that bind every unit: shipped tools use only the Python standard library and Pydantic is a development-time tool only (R-LIB-005, R-LIB-070); public functions state PEP 316 contracts that CrossHair checks in CI (R-LIB-071); requirements, specifications, and Gherkin feature files come before code; BDD scenarios are independent tests whose in-process steps assert observable effects; `just ci` is the single gate, and the final gate runs on GitHub CI (R-LIB-006).
 Specifications state the intended state, so no status text goes into them; this plan may state status.
 
-The plan holds 174 units in 25 waves.
+The plan holds 176 units in 25 waves.
 Every wave heading lists the units that can run at the same time, each on its own branch and worktree, and no two units of a wave edit the same production module.
 A coding seat takes one unit at a time; the reviewer checks each unit before it merges into the integration branch.
 The [Requirement Coverage](#requirement-coverage) list maps every requirement id to its feature unit and its build units.
@@ -156,10 +156,10 @@ These 21 units run at the same time: F01, F02, F03, F04, F05, F06, F07, F08, F09
   - Red: `just check-traceability --features --ids "R-SEND-001..007 R-SEND-019 R-SEND-021 R-SEND-023"` fails and lists each of those ids as having no scenario.
   - Gate: `just check-traceability --features --ids "R-SEND-001..007 R-SEND-019 R-SEND-021 R-SEND-023"` passes, each scenario carries its `@R-...` tag, is independent, and asserts an observable effect; Reuse: new; read `r2:tests/**` for scenario wording only.
 - [ ] **F08 Safe Send Queue, Header, and Outcome Features** (after: G03)
-  - Satisfies: R-SEND-008 to R-SEND-018, R-SEND-020, R-SEND-022; Spec: herdr: Retries and Saved Messages; Sender and Header; Send Outcomes; Saved Message; Tolerant Input.
+  - Satisfies: R-SEND-008 to R-SEND-018, R-SEND-020, R-SEND-022, R-SEND-024 to R-SEND-027; Spec: herdr: Retries and Saved Messages; Sender and Header; Send Outcomes; Saved Message; Tolerant Input; Target Lookup.
   - Create: `tests/features/herdr/queue_header_outcomes.feature`.
-  - Red: `just check-traceability --features --ids "R-SEND-008..018 R-SEND-020 R-SEND-022"` fails and lists each of those ids as having no scenario.
-  - Gate: `just check-traceability --features --ids "R-SEND-008..018 R-SEND-020 R-SEND-022"` passes, each scenario carries its `@R-...` tag, is independent, and asserts an observable effect; Reuse: new; read `r2:tests/**` for scenario wording only.
+  - Red: `just check-traceability --features --ids "R-SEND-008..018 R-SEND-020 R-SEND-022 R-SEND-024..027"` fails and lists each of those ids as having no scenario.
+  - Gate: `just check-traceability --features --ids "R-SEND-008..018 R-SEND-020 R-SEND-022 R-SEND-024..027"` passes, each scenario carries its `@R-...` tag, is independent, and asserts an observable effect; Reuse: new; read `r2:tests/**` for scenario wording only.
 - [ ] **F09 Decision Log Features** (after: G03)
   - Satisfies: R-DL-001 to R-DL-004, R-DL-006 to R-DL-012; Spec: decision-log: all sections.
   - Create: `tests/features/decision_log/decision_log.feature`.
@@ -171,30 +171,30 @@ These 21 units run at the same time: F01, F02, F03, F04, F05, F06, F07, F08, F09
   - Red: `just check-traceability --features --ids "R-WL-001..011"` fails and lists each of those ids as having no scenario.
   - Gate: `just check-traceability --features --ids "R-WL-001..011"` passes, each scenario carries its `@R-...` tag, is independent, and asserts an observable effect; Reuse: new; read `r2:tests/**` for scenario wording only.
 - [ ] **F11 Task Management Features** (after: G03)
-  - Satisfies: R-TASK-001 to R-TASK-023; Spec: task-management: all sections.
+  - Satisfies: R-TASK-001 to R-TASK-024; Spec: task-management: all sections.
   - Create: `tests/features/task_management/tasks.feature`.
-  - Red: `just check-traceability --features --ids "R-TASK-001..023"` fails and lists each of those ids as having no scenario.
-  - Gate: `just check-traceability --features --ids "R-TASK-001..023"` passes, each scenario carries its `@R-...` tag, is independent, and asserts an observable effect; Reuse: new; read `r2:tests/**` for scenario wording only.
+  - Red: `just check-traceability --features --ids "R-TASK-001..024"` fails and lists each of those ids as having no scenario.
+  - Gate: `just check-traceability --features --ids "R-TASK-001..024"` passes, each scenario carries its `@R-...` tag, is independent, and asserts an observable effect; Reuse: new; read `r2:tests/**` for scenario wording only.
 - [ ] **F12 Fleet, Mail, Kickoff, Search, and Setup Features** (after: G03)
-  - Satisfies: R-FLEET-001 to R-FLEET-011, R-MAIL-001 to R-MAIL-006, R-SETUP-001 to R-SETUP-007; Spec: agent-fleet: all sections.
+  - Satisfies: R-FLEET-001 to R-FLEET-012, R-MAIL-001 to R-MAIL-006, R-SETUP-001 to R-SETUP-007; Spec: agent-fleet: all sections.
   - Create: `tests/features/agent_fleet/fleet_mail_setup.feature`.
-  - Red: `just check-traceability --features --ids "R-FLEET-001..011 R-MAIL-001..006 R-SETUP-001..007"` fails and lists each of those ids as having no scenario.
-  - Gate: `just check-traceability --features --ids "R-FLEET-001..011 R-MAIL-001..006 R-SETUP-001..007"` passes, each scenario carries its `@R-...` tag, is independent, and asserts an observable effect; Reuse: new; read `r2:tests/**` for scenario wording only.
+  - Red: `just check-traceability --features --ids "R-FLEET-001..012 R-MAIL-001..006 R-SETUP-001..007"` fails and lists each of those ids as having no scenario.
+  - Gate: `just check-traceability --features --ids "R-FLEET-001..012 R-MAIL-001..006 R-SETUP-001..007"` passes, each scenario carries its `@R-...` tag, is independent, and asserts an observable effect; Reuse: new; read `r2:tests/**` for scenario wording only.
 - [ ] **F13 Fleet Configuration and Agent Home Features** (after: G03)
-  - Satisfies: R-CFG-001 to R-CFG-012, R-CFG-023, R-CFG-025 to R-CFG-030; Spec: fleet-config: Configuration Folder; File Format; Configuration Schema; Names, Paths, and Discovery; Agent Folders and Lanes; Inboxes; Agents Map.
+  - Satisfies: R-CFG-001 to R-CFG-012, R-CFG-023, R-CFG-025 to R-CFG-030, R-CFG-034 to R-CFG-037; Spec: fleet-config: Configuration Folder; File Format; Configuration Schema; Names, Paths, and Discovery; Agent Folders and Lanes; Inboxes; Fleet Workspaces; Agents Map.
   - Create: `tests/features/agent_fleet/config_and_homes.feature`.
-  - Red: `just check-traceability --features --ids "R-CFG-001..012 R-CFG-023 R-CFG-025..030"` fails and lists each of those ids as having no scenario.
-  - Gate: `just check-traceability --features --ids "R-CFG-001..012 R-CFG-023 R-CFG-025..030"` passes, each scenario carries its `@R-...` tag, is independent, and asserts an observable effect; Reuse: new; read `r2:tests/**` for scenario wording only.
+  - Red: `just check-traceability --features --ids "R-CFG-001..012 R-CFG-023 R-CFG-025..030 R-CFG-034..037"` fails and lists each of those ids as having no scenario.
+  - Gate: `just check-traceability --features --ids "R-CFG-001..012 R-CFG-023 R-CFG-025..030 R-CFG-034..037"` passes, each scenario carries its `@R-...` tag, is independent, and asserts an observable effect; Reuse: new; read `r2:tests/**` for scenario wording only.
 - [ ] **F14 Agent Tool and Harness Features** (after: G03)
-  - Satisfies: R-CFG-013 to R-CFG-022, R-CFG-024, R-CFG-031 to R-CFG-032; Spec: fleet-config: Harness Definitions; Generated Commands and Harness Definitions; Agent Tool; Seat Session; Self Relaunch; Trust, Relaunch Into Home, and Rename.
+  - Satisfies: R-CFG-013 to R-CFG-022, R-CFG-024, R-CFG-031 to R-CFG-033; Spec: fleet-config: Harness Definitions; Generated Commands and Harness Definitions; Agent Tool; Seat Session; Self Relaunch; Trust, Relaunch Into Home, and Rename.
   - Create: `tests/features/agent_fleet/agent_tool_and_harnesses.feature`.
-  - Red: `just check-traceability --features --ids "R-CFG-013..022 R-CFG-024 R-CFG-031..032"` fails and lists each of those ids as having no scenario.
-  - Gate: `just check-traceability --features --ids "R-CFG-013..022 R-CFG-024 R-CFG-031..032"` passes, each scenario carries its `@R-...` tag, is independent, and asserts an observable effect; Reuse: new; read `r2:tests/**` for scenario wording only.
+  - Red: `just check-traceability --features --ids "R-CFG-013..022 R-CFG-024 R-CFG-031..033"` fails and lists each of those ids as having no scenario.
+  - Gate: `just check-traceability --features --ids "R-CFG-013..022 R-CFG-024 R-CFG-031..033"` passes, each scenario carries its `@R-...` tag, is independent, and asserts an observable effect; Reuse: new; read `r2:tests/**` for scenario wording only.
 - [ ] **F15 Monitor Core Features** (after: G03)
-  - Satisfies: R-MON-001 to R-MON-022, R-MON-027 to R-MON-031, R-MON-033 to R-MON-035, R-MON-037; Spec: fleet-monitor: Daemon and Policy; Policy Format; Hot Reload; Hang Watch; Wake Preconditions and Reasons; Wake Delivery; Captain Wake Procedure; No-Idle Protocol; Captain Lookup and Seat Names; Roles and Hierarchy Resolution; Quartermaster; Monitor State; Features.
+  - Satisfies: R-MON-001 to R-MON-022, R-MON-027 to R-MON-031, R-MON-033 to R-MON-035, R-MON-037, R-MON-047 to R-MON-053; Spec: fleet-monitor: Daemon and Policy; Policy Format; Hot Reload; Hang Watch; Wake Preconditions and Reasons; Wake Delivery; Captain Wake Procedure; No-Idle Protocol; Captain Lookup and Seat Names; Roles and Hierarchy Resolution; Quartermaster; Monitor State; Features; Captain Workspaces.
   - Create: `tests/features/agent_fleet/monitor_core.feature`.
-  - Red: `just check-traceability --features --ids "R-MON-001..022 R-MON-027..031 R-MON-033..035 R-MON-037"` fails and lists each of those ids as having no scenario.
-  - Gate: `just check-traceability --features --ids "R-MON-001..022 R-MON-027..031 R-MON-033..035 R-MON-037"` passes, each scenario carries its `@R-...` tag, is independent, and asserts an observable effect; Reuse: new; read `r2:tests/**` for scenario wording only.
+  - Red: `just check-traceability --features --ids "R-MON-001..022 R-MON-027..031 R-MON-033..035 R-MON-037 R-MON-047..053"` fails and lists each of those ids as having no scenario.
+  - Gate: `just check-traceability --features --ids "R-MON-001..022 R-MON-027..031 R-MON-033..035 R-MON-037 R-MON-047..053"` passes, each scenario carries its `@R-...` tag, is independent, and asserts an observable effect; Reuse: new; read `r2:tests/**` for scenario wording only.
 - [ ] **F16 Monitor Liveness and Notification Features** (after: G03)
   - Satisfies: R-MON-023 to R-MON-026, R-MON-032, R-MON-036, R-MON-038 to R-MON-046; Spec: fleet-monitor: Liveness; Alert Levels; Notional Gate; Setup Guide.
   - Create: `tests/features/agent_fleet/monitor_liveness_notifications.feature`.
@@ -206,10 +206,10 @@ These 21 units run at the same time: F01, F02, F03, F04, F05, F06, F07, F08, F09
   - Red: `just check-traceability --features --ids "R-DISP-001..009"` fails and lists each of those ids as having no scenario.
   - Gate: `just check-traceability --features --ids "R-DISP-001..009"` passes, each scenario carries its `@R-...` tag, is independent, and asserts an observable effect; Reuse: new; read `r2:tests/**` for scenario wording only.
 - [ ] **F18 Budget Features** (after: G03)
-  - Satisfies: R-BUD-001 to R-BUD-025; Spec: fleet-budget: Tool and Files through Cost Hints.
+  - Satisfies: R-BUD-001 to R-BUD-026; Spec: fleet-budget: Tool and Files through Cost Hints.
   - Create: `tests/features/agent_fleet/budget.feature`.
-  - Red: `just check-traceability --features --ids "R-BUD-001..025"` fails and lists each of those ids as having no scenario.
-  - Gate: `just check-traceability --features --ids "R-BUD-001..025"` passes, each scenario carries its `@R-...` tag, is independent, and asserts an observable effect; Reuse: new; read `r2:tests/**` for scenario wording only.
+  - Red: `just check-traceability --features --ids "R-BUD-001..026"` fails and lists each of those ids as having no scenario.
+  - Gate: `just check-traceability --features --ids "R-BUD-001..026"` passes, each scenario carries its `@R-...` tag, is independent, and asserts an observable effect; Reuse: new; read `r2:tests/**` for scenario wording only.
 - [ ] **F19 Backend Features** (after: G03)
   - Satisfies: R-BND-001 to R-BND-013; Spec: fleet-budget: Backend Registry through Suspect Backend Check.
   - Create: `tests/features/agent_fleet/backends.feature`.
@@ -413,9 +413,9 @@ These 9 units run at the same time: L20, L21, L15, L17, H03, D01, W01, T01, A01.
   - Red: `tests/lib/test_live_config.py::test_invalid_edit_keeps_last_good_generation_and_reports_degraded`.
   - Gate: the standard gate on `tests/lib/test_live_config.py`; Reuse: partial: r2:F/daemon_policy.py (reload logic).
 - [ ] **H03 Targets, Senders, and Header** (after: F07, F08, L10, L11, G05)
-  - Satisfies: R-SEND-010, R-SEND-011, R-SEND-018, R-SEND-021; Spec: herdr: Sender and Header; Tiers (--kind).
+  - Satisfies: R-SEND-010, R-SEND-011, R-SEND-018, R-SEND-021, R-SEND-024; Spec: herdr: Sender and Header (one slash command per send); Tiers (--kind).
   - Create: `HRD/target.py`, `HRD/targets.py`, `HRD/senders.py`, `HRD/message.py`; step module `tests/herdr/steps/h03.py`.
-  - Red: `tests/herdr/test_senders.py::test_reserved_sender_name_is_refused_ignoring_case`.
+  - Red: `tests/herdr/test_senders.py::test_reserved_sender_name_is_refused_ignoring_case` and `tests/herdr/test_senders.py::test_a_slash_command_is_sent_alone_and_two_commands_are_two_sends`.
   - Gate: the standard gate on `tests/herdr/test_senders.py`; Reuse: r2:H/target.py, targets.py, senders.py, message.py; r2:tests/herdr/test_senders.py, test_target.py, test_targets.py, test_message.py.
 - [ ] **D01 Decision Log Store and Caller** (after: F09, L04, L06, L09, L11)
   - Satisfies: R-DL-001, R-DL-002; Spec: decision-log: Storage.
@@ -433,16 +433,16 @@ These 9 units run at the same time: L20, L21, L15, L17, H03, D01, W01, T01, A01.
   - Red: `tests/task_management/test_todos_files.py::test_init_does_not_overwrite_and_missing_file_is_named`.
   - Gate: the standard gate on `tests/task_management/test_todos_files.py`; Reuse: r2:T/models.py, store.py, session.py, problems.py; r2:tests/test_todos_files.py, test_todos_schema.py.
 - [ ] **A01 Configuration Folder, Fleets File, and Paths** (after: F13, L09, L06, L11)
-  - Satisfies: R-CFG-001, R-CFG-026, R-CFG-027, R-CFG-028, R-CFG-029, R-CFG-030; Spec: fleet-config: Configuration Folder; File Format.
-  - Create: `LIB/fleet_config.py` (folders, `fleets.yaml`, `paths` block, `host_load` block), `AFS/state_paths.py`; step module `tests/agent_fleet/steps/a01.py`.
-  - Red: `tests/lib/test_fleet_config.py::test_fleets_yaml_points_to_fleet_folder_and_holds_nothing_else`.
+  - Satisfies: R-CFG-001, R-CFG-026, R-CFG-027, R-CFG-028, R-CFG-029, R-CFG-030, R-CFG-034; Spec: fleet-config: Configuration Folder; File Format; Fleet Workspaces (the `workspaces` key and the label resolver).
+  - Create: `LIB/fleet_config.py` (folders, `fleets.yaml`, `paths` block, `host_load` block, `workspaces` key, and the shared `resolve_labels` resolver, with the `workspaces` field added to `contracts/fleet_config.py` and its schema regenerated), `AFS/state_paths.py`; step module `tests/agent_fleet/steps/a01.py`.
+  - Red: `tests/lib/test_fleet_config.py::test_fleets_yaml_points_to_fleet_folder_and_holds_nothing_else` and `tests/lib/test_fleet_config.py::test_workspaces_key_takes_one_label_or_a_list_and_defaults_to_the_fleet_name`.
   - Gate: the standard gate on `tests/lib/test_fleet_config.py`; Reuse: r2:L/fleet_config.py; r2:F/state_paths.py; r2:tests/test_fleet_config.py.
 
 Hold point: start wave 10 units only when every wave 9 unit they follow has passed its gate and review.
 
 ### Wave 10
 
-These 8 units run at the same time: L14, H04, D02, W02, T02, A02, M01, X01.
+These 9 units run at the same time: L14, H04, H14, D02, W02, T02, A02, M01, X01.
 
 - [ ] **L14 Command Input** (after: F04, L21, L08)
   - Satisfies: R-LIB-035; Spec: lib: Command Input.
@@ -465,9 +465,9 @@ These 8 units run at the same time: L14, H04, D02, W02, T02, A02, M01, X01.
   - Red: `tests/work_log/test_work_log_days.py::test_entry_ids_restart_each_day_and_cite_as_date_code_id`.
   - Gate: the standard gate on `tests/work_log/test_work_log_days.py`; Reuse: r2:W/days.py, entries.py; r2:tests/test_work_log_days.py.
 - [ ] **T02 Task Ids and Structure** (after: T01, L10)
-  - Satisfies: R-TASK-005, R-TASK-006, R-TASK-022; Spec: task-management: IDs and Structure.
+  - Satisfies: R-TASK-005, R-TASK-006, R-TASK-022, R-TASK-024; Spec: task-management: IDs and Structure.
   - Create: `TSK/edit.py`, `TSK/vocabulary.py`; step module `tests/task_management/steps/t02.py`.
-  - Red: `tests/task_management/test_todos_ids.py::test_subtask_ids_are_flat_and_drawn_from_one_counter`.
+  - Red: `tests/task_management/test_todos_ids.py::test_subtask_ids_are_flat_and_drawn_from_one_counter` and `tests/task_management/test_todos_ids.py::test_id_given_with_add_id_or_new_id_is_cut_after_its_fifth_word_with_a_note`.
   - Gate: the standard gate on `tests/task_management/test_todos_ids.py`; Reuse: r2:T/edit.py, vocabulary.py; r2:tests/test_todos_commands.py.
 - [ ] **A02 Configuration Schema, Selection, and Names** (after: A01)
   - Satisfies: R-CFG-002, R-CFG-004, R-CFG-005, R-CFG-006; Spec: fleet-config: Configuration Schema; Names, Paths, and Discovery.
@@ -475,21 +475,26 @@ These 8 units run at the same time: L14, H04, D02, W02, T02, A02, M01, X01.
   - Red: `tests/lib/test_fleet_config.py::test_unknown_key_is_refused_before_any_use`.
   - Gate: the standard gate on `tests/lib/test_fleet_config.py`; Reuse: r2:L/fleet_config.py.
 - [ ] **M01 Policy Schema and Policy Tool** (after: F15, L05, L09, L15, A01)
-  - Satisfies: R-MON-001, R-MON-002; Spec: fleet-monitor: Daemon and Policy; Policy Format.
-  - Create: `AFS/policy_cli.py`, `AFS/policy_edit.py`, `AFS/policy_schema.py`, `AFS/policy_check.py`, `agent-fleet/scripts/fleet_monitor_policy.py`; step module `tests/agent_fleet/steps/m01.py`.
-  - Red: `tests/agent_fleet/test_policy_cli.py::test_unset_of_an_absent_key_changes_nothing_and_succeeds`.
+  - Satisfies: R-MON-001, R-MON-002, R-MON-048; Spec: fleet-monitor: Daemon and Policy; Policy Format; Captain Workspaces (list keys).
+  - Create: `AFS/policy_cli.py`, `AFS/policy_edit.py`, `AFS/policy_schema.py`, `AFS/policy_check.py`, `agent-fleet/scripts/fleet_monitor_policy.py`, with the list-valued captain keys in `contracts/policy.py` and its schema regenerated, a single string read as a list of one, and a comma-separated `set` value; step module `tests/agent_fleet/steps/m01.py`.
+  - Red: `tests/agent_fleet/test_policy_cli.py::test_unset_of_an_absent_key_changes_nothing_and_succeeds` and `tests/agent_fleet/test_policy_cli.py::test_a_single_worker_workspace_string_loads_as_a_list_of_one_and_the_file_is_not_rewritten`.
   - Gate: the standard gate on `tests/agent_fleet/test_policy_cli.py`; Reuse: r2:F/policy_*.py; r2:skills/agent-fleet/references/policy-schema.yaml; r2:tests/agent_fleet/test_policy_cli.py.
 - [ ] **X01 Meta Configuration, Tool, and Inventory** (after: F21, A01)
   - Satisfies: R-META-001, R-META-002, R-META-003; Spec: meta-repos: Fleet and Configuration; Meta Tool; Inventory.
   - Create: `AFS/meta_cli.py`, `AFS/meta_inventory.py`, `agent-fleet/scripts/fleet_meta.py`; step module `tests/agent_fleet/steps/x01.py`.
   - Red: `tests/agent_fleet/test_meta_inventory.py::test_inventory_comes_from_the_submodules`.
   - Gate: the standard gate on `tests/agent_fleet/test_meta_inventory.py`; Reuse: r2:F/meta_cli.py, meta_inventory.py; r2:tests/agent_fleet/test_meta_inventory.py, test_meta_tool.py.
+- [ ] **H14 Target Lookup Across Workspaces** (after: H03, A01)
+  - Satisfies: R-SEND-025, R-SEND-026, R-SEND-027; Spec: herdr: Target Lookup; fleet-config: Fleet Workspaces.
+  - Create: `HRD/workspaces.py` (the listed workspaces from `LIB/fleet_config.py`, the duplicate refusal, the listed-seat preference with its `passed_over` notes), the lane-address check placed first in `HRD/targets.py`, and the reason `duplicate_seat` and the note code `passed_over` appended to the closed lists; step module `tests/herdr/steps/h14.py`.
+  - Red: `tests/herdr/test_workspaces.py::test_a_name_on_seats_in_two_listed_workspaces_is_a_usage_error_before_the_home_shortcut`.
+  - Gate: the standard gate on `tests/herdr/test_workspaces.py`; Reuse: new; r2:H/targets.py for the lookup shape.
 
 Hold point: start wave 11 units only when every wave 10 unit they follow has passed its gate and review.
 
 ### Wave 11
 
-These 13 units run at the same time: H05, H06, D03, W03, T03, T06, A03, A05, M02, M03, B01, X02, X03.
+These 14 units run at the same time: H05, H06, D03, W03, T03, T06, A03, A05, M02, M03, M26, B01, X02, X03.
 
 - [ ] **H05 Steering** (after: H04)
   - Satisfies: R-SEND-006, R-SEND-007; Spec: herdr: Steering.
@@ -527,9 +532,9 @@ These 13 units run at the same time: H05, H06, D03, W03, T03, T06, A03, A05, M02
   - Red: `tests/agent_fleet/test_entries.py::test_lane_conversion_with_add_creates_peers_and_leaves_shared_agents_md_and_repeat_changes_nothing`.
   - Gate: the standard gate on `tests/agent_fleet/test_entries.py`; Reuse: r2:F/entries.py, inbox.py, entry_cli.py; r2:tests/agent_fleet/test_entries.py, test_inbox.py.
 - [ ] **A05 Harness Definitions and Generated Commands** (after: F14, A02)
-  - Satisfies: R-CFG-012, R-CFG-013, R-CFG-022, R-CFG-024, R-CFG-031, R-CFG-032; Spec: fleet-config: Harness Definitions; Generated Commands and Harness Definitions.
-  - Create: `agent-fleet/assets/agent-harnesses.yaml` (data only), `AFS/tuis.py`, `AFS/seat_ports.py` (read-only subagent reader); step module `tests/agent_fleet/steps/a05.py`.
-  - Red: `tests/agent_fleet/test_harnesses.py::test_launch_command_is_generated_from_entry_and_harness_never_stored`.
+  - Satisfies: R-CFG-012, R-CFG-013, R-CFG-022, R-CFG-024, R-CFG-031, R-CFG-032, R-CFG-033; Spec: fleet-config: Harness Definitions; Generated Commands and Harness Definitions.
+  - Create: `agent-fleet/assets/agent-harnesses.yaml` (data only, with `model_command` and `effort_command` for pi and grok and the two fields with their patterns in `contracts/agent_harnesses.py`, schema regenerated), `AFS/tuis.py`, `AFS/seat_ports.py` (read-only subagent reader); step module `tests/agent_fleet/steps/a05.py`.
+  - Red: `tests/agent_fleet/test_harnesses.py::test_launch_command_is_generated_from_entry_and_harness_never_stored` and `tests/agent_fleet/test_harnesses.py::test_model_command_without_a_leading_slash_or_its_placeholder_is_refused`.
   - Gate: the standard gate on `tests/agent_fleet/test_harnesses.py`; Reuse: r2:skills/agent-fleet/references/agent-tuis.yaml (reshape to the harness contract); r2:F/tuis.py, seat_ports.py; r2:tests/agent_fleet/test_tuis_roles.py, test_seat_ports.py.
 - [ ] **M02 Hot Reload** (after: M01, L17)
   - Satisfies: R-MON-027; Spec: fleet-monitor: Hot Reload.
@@ -556,6 +561,11 @@ These 13 units run at the same time: H05, H06, D03, W03, T03, T06, A03, A05, M02
   - Create: `AFS/meta_check.py`, `AFS/meta_findings.py`, `AFS/meta_worktree.py`, `AFS/meta_hygiene.py`, `agent-fleet/scripts/meta_check_template.py`; step module `tests/agent_fleet/steps/x03.py`.
   - Red: `tests/agent_fleet/test_meta_check.py::test_check_command_runs_without_a_shell_within_a_time_limit_and_does_not_stop_the_run`.
   - Gate: the standard gate on `tests/agent_fleet/test_meta_check.py`; Reuse: r2:F/meta_check.py, meta_findings.py, meta_worktree.py, meta_hygiene.py; r2:tests/agent_fleet/test_meta_check.py.
+- [ ] **M26 Captain Workspace Sets** (after: F15, M01, A01, G05)
+  - Satisfies: R-MON-049, R-MON-050, R-MON-051, R-MON-052; Spec: fleet-monitor: Captain Workspaces; fleet-config: Fleet Workspaces (label resolver).
+  - Create: `AFS/captain_spaces.py` (each captain's worker workspace set from ids and resolved labels, the claimed-workspace and duplicate-captain-name conflicts, the missing-label and unreadable-list notes), the warning codes `workspace_label_missing` and `workspace_list_unreadable` appended to the closed list; step module `tests/agent_fleet/steps/m26.py`.
+  - Red: `tests/agent_fleet/test_captain_spaces.py::test_a_workspace_two_captains_claim_is_an_error_for_those_captains_only`.
+  - Gate: the standard gate on `tests/agent_fleet/test_captain_spaces.py`; Reuse: new; r2:F/herdr_watch.py for the workspace listing shape.
 
 Hold point: start wave 12 units only when every wave 11 unit they follow has passed its gate and review.
 
@@ -605,9 +615,9 @@ These 13 units run at the same time: H07, H08, H09, D04, D07, W04, T04, T07, A04
   - Red: `tests/task_management/test_todos_settings.py::test_ref_inherits_tracker_from_board_settings`.
   - Gate: the standard gate on `tests/task_management/test_todos_settings.py`; Reuse: r2:T/settings.py, config_command.py.
 - [ ] **A04 Agents Map and Temporary Agents** (after: A03, F20)
-  - Satisfies: R-CFG-010, R-CFG-011, R-ROLE-006; Spec: fleet-config: Agents Map.
-  - Create: `AFS/detected_agents.py`, `AFS/temp_agents.py`, `AFS/agent_temp.py`; step module `tests/agent_fleet/steps/a04.py`.
-  - Red: `tests/agent_fleet/test_temp_agents.py::test_detected_agent_gets_a_temporary_row_and_is_never_written_to_the_map`.
+  - Satisfies: R-CFG-010, R-CFG-011, R-CFG-035, R-CFG-036, R-CFG-037, R-ROLE-006; Spec: fleet-config: Agents Map; Fleet Workspaces.
+  - Create: `AFS/detected_agents.py`, `AFS/temp_agents.py`, `AFS/agent_temp.py` (registration from every listed workspace, the `workspace_not_found` note code appended to the closed list, and the refusal of a name found in two listed workspaces); step module `tests/agent_fleet/steps/a04.py`.
+  - Red: `tests/agent_fleet/test_temp_agents.py::test_detected_agent_gets_a_temporary_row_and_is_never_written_to_the_map` and `tests/agent_fleet/test_temp_agents.py::test_a_detected_name_in_two_listed_workspaces_is_a_usage_error_and_writes_nothing`.
   - Gate: the standard gate on `tests/agent_fleet/test_temp_agents.py`; Reuse: r2:F/detected_agents.py, temp_agents.py, agent_temp.py.
 - [ ] **A10 Agent Mail Core** (after: F12, A03, L14, L10)
   - Satisfies: R-MAIL-001, R-MAIL-002, R-MAIL-003, R-MAIL-004; Spec: agent-fleet: Agent Mail.
@@ -723,30 +733,30 @@ These 18 units run at the same time: H11, D06, W06, T08, A20, A15, A19, M04, M10
   - Create: `AFS/setup_names.py`, `AFS/setup_name_repair.py`; step module `tests/agent_fleet/steps/a15.py`.
   - Red: `tests/agent_fleet/test_setup_name_repair.py::test_policy_captain_names_are_compared_with_the_agents_map`.
   - Gate: the standard gate on `tests/agent_fleet/test_setup_name_repair.py`; Reuse: r2:F/setup_names.py, setup_name_repair.py; r2:tests/agent_fleet/test_setup_name_repair.py.
-- [ ] **A19 Fleet Rename** (after: F12, A03, L06, A06)
-  - Satisfies: R-FLEET-008; Spec: agent-fleet: Fleet Rename.
+- [ ] **A19 Fleet Rename** (after: F12, A03, L06, A06, M26)
+  - Satisfies: R-FLEET-008, R-FLEET-012; Spec: agent-fleet: Fleet Rename.
   - Create: `AFS/fleet_rename.py` (resumable plan, checks first, by-hand steps listed), command in `agent-fleet/scripts/fleet_agents.py`; step module `tests/agent_fleet/steps/a19.py`.
-  - Red: `tests/agent_fleet/test_fleet_rename.py::test_rename_resumes_after_interruption_and_lists_by_hand_steps`.
+  - Red: `tests/agent_fleet/test_fleet_rename.py::test_rename_resumes_after_interruption_and_lists_by_hand_steps` and `tests/agent_fleet/test_fleet_rename.py::test_rename_refuses_on_an_unreadable_workspace_list_or_a_workspace_two_captains_claim`.
   - Gate: the standard gate on `tests/agent_fleet/test_fleet_rename.py`; Reuse: new; r2:F/agent_rename.py for plan and check shape.
-- [ ] **M04 Hang Watch** (after: M03, L22, G05, T05, A05)
-  - Satisfies: R-MON-003, R-MON-029; Spec: fleet-monitor: Hang Watch.
+- [ ] **M04 Hang Watch** (after: M03, L22, G05, T05, A05, M26)
+  - Satisfies: R-MON-003, R-MON-029, R-MON-049; Spec: fleet-monitor: Hang Watch; Captain Workspaces (seat ownership).
   - Create: `AFS/hang_watch.py`, `AFS/hang_watch_file.py`; step module `tests/agent_fleet/steps/m04.py`.
-  - Red: `tests/agent_fleet/test_hang_watch.py::test_seat_with_in_progress_claim_past_stall_limit_is_listed_with_task_id`.
+  - Red: `tests/agent_fleet/test_hang_watch.py::test_seat_with_in_progress_claim_past_stall_limit_is_listed_with_task_id` and `tests/agent_fleet/test_hang_watch.py::test_seat_belongs_to_the_captain_whose_worker_workspaces_hold_its_workspace`.
   - Gate: the standard gate on `tests/agent_fleet/test_hang_watch.py`; Reuse: r2:F/hang_watch.py, hang_watch_file.py; r2:tests/agent_fleet/test_hang_watch.py, test_watch_list.py.
-- [ ] **M10 Hierarchy and Quartermaster** (after: M01, R01)
-  - Satisfies: R-MON-017, R-MON-018, R-MON-019, R-MON-020; Spec: fleet-monitor: Roles and Hierarchy Resolution; Quartermaster.
+- [ ] **M10 Hierarchy and Quartermaster** (after: M01, R01, A05, H03)
+  - Satisfies: R-MON-017, R-MON-018, R-MON-019, R-MON-020, R-MON-047; Spec: fleet-monitor: Roles and Hierarchy Resolution; Quartermaster (seat model and effort).
   - Create: `AFS/roles.py` (hierarchy resolution), `AFS/pool_tasks.py`, `AFS/pool_board.py`; step module `tests/agent_fleet/steps/m10.py`.
-  - Red: `tests/agent_fleet/test_pool.py::test_quartermaster_is_first_live_agent_of_list_else_admiral_else_captain`.
+  - Red: `tests/agent_fleet/test_pool.py::test_quartermaster_is_first_live_agent_of_list_else_admiral_else_captain` and `tests/agent_fleet/test_pool.py::test_model_change_is_one_slash_command_sent_between_turns_and_confirmed_from_the_pane`.
   - Gate: the standard gate on `tests/agent_fleet/test_pool.py`; Reuse: r2:F/roles.py, pool_tasks.py, pool_board.py; r2:tests/agent_fleet/test_pool.py.
 - [ ] **B04 Lines and Projections** (after: B03)
   - Satisfies: R-BUD-011, R-BUD-012; Spec: fleet-budget: Lines and Projections.
   - Create: `AFS/budget_lines.py`; step module `tests/agent_fleet/steps/b04.py`.
   - Red: `tests/agent_fleet/test_budget_lines.py::test_day_lines_rebase_at_midnight_and_projection_respects_meter_step`.
   - Gate: the standard gate on `tests/agent_fleet/test_budget_lines.py`; Reuse: r2:F/budget_lines.py; r2:tests/agent_fleet/test_budget_lines.py.
-- [ ] **K02 Allocation and Seats With No Entry** (after: K01, A06, L22)
-  - Satisfies: R-BND-004, R-BND-005, R-BND-006; Spec: fleet-budget: Allocation at Seat Start; Seats With No Entry.
+- [ ] **K02 Allocation and Seats With No Entry** (after: K01, A06, L22, M26)
+  - Satisfies: R-BND-004, R-BND-005, R-BND-006, R-MON-049, R-MON-052; Spec: fleet-budget: Allocation at Seat Start; Seats With No Entry; fleet-monitor: Captain Workspaces (seat-start chooser).
   - Create: `AFS/backend_start.py`, `AFS/backend_seats.py`, `AFS/backend_roster.py`; step module `tests/agent_fleet/steps/k02.py`.
-  - Red: `tests/agent_fleet/test_backend_start.py::test_allocation_is_enforced_at_seat_start_and_an_override_is_recorded`.
+  - Red: `tests/agent_fleet/test_backend_start.py::test_allocation_is_enforced_at_seat_start_and_an_override_is_recorded` and `tests/agent_fleet/test_backend_start.py::test_unreadable_workspace_list_refuses_a_backend_with_an_allocation_and_a_chooser_with_no_warning_channel`.
   - Gate: the standard gate on `tests/agent_fleet/test_backend_start.py`; Reuse: r2:F/backend_start.py, backend_seats.py, backend_roster.py; r2:tests/agent_fleet/test_backend_start.py, test_backend_seats.py, test_backend_roster.py.
 - [ ] **K04 Registry Tool** (after: K01)
   - Satisfies: R-BND-009, R-BND-010; Spec: fleet-budget: Registry Tool.
@@ -769,9 +779,9 @@ These 18 units run at the same time: H11, D06, W06, T08, A20, A15, A19, M04, M10
   - Red: `tests/agent_fleet/test_backend_load.py::test_load_check_reads_the_status_endpoint_not_the_journal`.
   - Gate: the standard gate on `tests/agent_fleet/test_backend_load.py`; Reuse: r2:F/backend_load.py, backend_live.py; r2:tests/agent_fleet/test_backend_load.py.
 - [ ] **A23 Setup Areas** (after: A14)
-  - Satisfies: R-SETUP-002; Spec: agent-fleet: Setup Check.
+  - Satisfies: R-SETUP-002, R-CFG-035; Spec: agent-fleet: Setup Check; fleet-config: Fleet Workspaces (seat scope).
   - Create: `AFS/setup_data.py`, `AFS/setup_layout.py`, `AFS/setup_herdr.py`, `AFS/setup_daemon.py`; step module `tests/agent_fleet/steps/a23.py`.
-  - Red: `tests/agent_fleet/test_setup_areas.py::test_check_covers_the_listed_areas_scopes_seats_to_the_fleet_and_reports_error_summary`.
+  - Red: `tests/agent_fleet/test_setup_areas.py::test_check_covers_the_listed_areas_scopes_seats_to_the_fleet_and_reports_error_summary` and `tests/agent_fleet/test_setup_areas.py::test_seat_scope_takes_every_listed_workspace_and_every_worker_workspace`.
   - Gate: the standard gate on `tests/agent_fleet/test_setup_areas.py`; Reuse: r2:F/setup_data.py, setup_layout.py, setup_herdr.py, setup_daemon.py; r2:tests/agent_fleet/test_setup_areas.py.
 - [ ] **A24 Agent Launch and Stop** (after: A06)
   - Satisfies: R-CFG-014; Spec: fleet-config: Agent Tool; Generated Commands.
@@ -779,9 +789,9 @@ These 18 units run at the same time: H11, D06, W06, T08, A20, A15, A19, M04, M10
   - Red: `tests/agent_fleet/test_agent_launch.py::test_launch_reports_needs_trust_and_prints_the_remaining_command`.
   - Gate: the standard gate on `tests/agent_fleet/test_agent_launch.py`; Reuse: r2:F/agent_launch.py; r2:tests/agent_fleet/test_agent_launch.py.
 - [ ] **A25 Agent Check** (after: A06)
-  - Satisfies: R-CFG-016; Spec: fleet-config: Agent Tool (check).
+  - Satisfies: R-CFG-016, R-CFG-035, R-CFG-037; Spec: fleet-config: Agent Tool (check); Fleet Workspaces.
   - Create: `AFS/agent_check.py`; step module `tests/agent_fleet/steps/a25.py`.
-  - Red: `tests/agent_fleet/test_agent_check.py::test_check_lists_unmapped_folder_as_a_problem_before_fine_rows`.
+  - Red: `tests/agent_fleet/test_agent_check.py::test_check_lists_unmapped_folder_as_a_problem_before_fine_rows` and `tests/agent_fleet/test_agent_check.py::test_check_finds_a_seat_across_listed_workspaces_and_refuses_a_name_in_two_of_them`.
   - Gate: the standard gate on `tests/agent_fleet/test_agent_check.py`; Reuse: r2:F/agent_check.py; r2:tests/agent_fleet/test_agent_check.py.
 
 Hold point: start wave 15 units only when every wave 14 unit they follow has passed its gate and review.
@@ -790,7 +800,7 @@ Hold point: start wave 15 units only when every wave 14 unit they follow has pas
 
 These 13 units run at the same time: H12, D08, T10, A07, A16, M05, B08, B09, K05, R02, M18, A21, A22.
 
-- [ ] **H12 Safe Send CLI** (after: H11, H07, H08, L14, L11, H13)
+- [ ] **H12 Safe Send CLI** (after: H11, H07, H08, L14, L11, H13, H14)
   - Satisfies: R-SEND-016; Spec: herdr: Tolerant Input; Send Outcomes.
   - Create: `HRD/cli.py`, `HRD/commands.py`, `herdr/scripts/herdr_send.py` (`check`, `prompt`, `run`, `pending list`, `pending drop`); step module `tests/herdr/steps/h12.py`.
   - Red: `tests/herdr/test_cli.py::test_caller_name_mismatch_is_refused_as_a_mistake_guard_not_a_boundary`.
@@ -840,10 +850,10 @@ These 13 units run at the same time: H12, D08, T10, A07, A16, M05, B08, B09, K05
   - Create: `AFS/roles.py` (relay map), `AFS/agent_options.py` (sender and fleet checks); step module `tests/agent_fleet/steps/r02.py`.
   - Red: `tests/agent_fleet/test_roles.py::test_relayed_message_is_not_an_approval_and_a_relay_grants_none`.
   - Gate: the standard gate on `tests/agent_fleet/test_roles.py`; Reuse: r2:F/roles.py.
-- [ ] **M18 Seat Watch and Subagent Count** (after: M04, A05)
-  - Satisfies: R-MON-004, R-MON-028; Spec: fleet-monitor: Hang Watch; Features (seat_watch).
+- [ ] **M18 Seat Watch and Subagent Count** (after: M04, A05, M26)
+  - Satisfies: R-MON-004, R-MON-028, R-MON-049, R-MON-050, R-MON-053; Spec: fleet-monitor: Hang Watch; Features (seat_watch); Captain Workspaces (seat watch).
   - Create: `AFS/seat_watch.py`, `AFS/seat_watch_cli.py`, `agent-fleet/scripts/seat_watch.py`; step module `tests/agent_fleet/steps/m18.py`.
-  - Red: `tests/agent_fleet/test_seat_watch.py::test_unreadable_subagents_count_is_unknown_never_zero`.
+  - Red: `tests/agent_fleet/test_seat_watch.py::test_unreadable_subagents_count_is_unknown_never_zero` and `tests/agent_fleet/test_seat_watch.py::test_seat_watch_reconciles_when_its_workspace_map_changes_and_keeps_its_lease_on_a_claimed_workspace`.
   - Gate: the standard gate on `tests/agent_fleet/test_seat_watch.py`; Reuse: r2:F/seat_watch.py, seat_watch_cli.py; r2:tests/agent_fleet/test_seat_watch.py, test_seat_watch_cli.py.
 - [ ] **A21 Setup Relaunch Offer** (after: A15)
   - Satisfies: R-SETUP-004; Spec: agent-fleet: Setup Check.
@@ -903,10 +913,10 @@ These 12 units run at the same time: D09, A08, A09, A11, A12, A13, M06, M15, K03
   - Red: `tests/agent_fleet/test_fleet_capacity.py::test_work_hours_limit_lifts_outside_work_hours`.
   - Gate: the standard gate on `tests/agent_fleet/test_fleet_capacity.py`; Reuse: r2:F/fleet_capacity.py; r2:tests/agent_fleet/test_fleet_capacity.py.
 - [ ] **K03 Counting and Backend Wake Section** (after: K02, M05)
-  - Satisfies: R-BND-007, R-BND-008; Spec: fleet-budget: Counting and Wake Section.
+  - Satisfies: R-BND-007, R-BND-008, R-MON-049, R-MON-052; Spec: fleet-budget: Counting and Wake Section; fleet-monitor: Captain Workspaces (backend views).
   - Create: `AFS/backend_capacity.py`, `AFS/backend_usage.py`, `AFS/backend_wake.py`, `AFS/backend_board.py`; step module `tests/agent_fleet/steps/k03.py`.
-  - Red: `tests/agent_fleet/test_backend_wake.py::test_unknown_reading_is_never_shown_as_zero_and_limits_come_first`.
-  - Gate: the standard gate on `tests/agent_fleet/test_backend_wake.py`; Reuse: r2:F/backend_capacity.py, backend_usage.py, backend_wake.py, backend_board.py; r2:tests/agent_fleet/test_backend_capacity.py, test_backend_wake.py, test_backend_usage.py.
+  - Red: `tests/agent_fleet/test_backend_wake.py::test_unknown_reading_is_never_shown_as_zero_and_limits_come_first` and `tests/agent_fleet/test_backend_usage.py::test_label_only_worker_workspaces_are_counted_and_an_unreadable_list_is_noted`.
+  - Gate: the standard gate on `tests/agent_fleet/test_backend_wake.py` and `tests/agent_fleet/test_backend_usage.py`; Reuse: r2:F/backend_capacity.py, backend_usage.py, backend_wake.py, backend_board.py; r2:tests/agent_fleet/test_backend_capacity.py, test_backend_wake.py, test_backend_usage.py.
 - [ ] **M19 Stuck Draft Card** (after: M05)
   - Satisfies: R-MON-007; Spec: fleet-monitor: Wake Preconditions and Reasons.
   - Create: `AFS/captain_cards.py`; step module `tests/agent_fleet/steps/m19.py`.
@@ -976,11 +986,11 @@ These 8 units run at the same time: M08, M11, M12, S02, S03, R03, M22, M23.
   - Create: `AFS/fleet_monitor_watchdog_cli.py`, `agent-fleet/scripts/fleet_monitor_watchdog.py`; step module `tests/agent_fleet/steps/m11.py`.
   - Red: `tests/agent_fleet/test_watchdog.py::test_heartbeat_stale_by_more_than_two_ticks_is_an_emergency`.
   - Gate: the standard gate on `tests/agent_fleet/test_watchdog.py`; Reuse: r2:F/fleet_monitor_watchdog_cli.py; r2:tests/agent_fleet/test_watchdog.py.
-- [ ] **M12 Notifications and Windows** (after: M07, M10, F16)
-  - Satisfies: R-MON-024, R-MON-032, R-MON-036; Spec: fleet-monitor: Liveness (notifications); Alert Levels.
+- [ ] **M12 Notifications and Windows** (after: M07, M10, F16, M26)
+  - Satisfies: R-MON-024, R-MON-032, R-MON-036, R-MON-049; Spec: fleet-monitor: Liveness (notifications); Alert Levels; Captain Workspaces (note sender worker check).
   - Create: `AFS/notifier.py`, `AFS/notice_policy.py`, `AFS/desk_notes.py`, `AFS/notify_notes.py`, `AFS/notify_cli.py`, `agent-fleet/scripts/fleet_notify.py`; step module `tests/agent_fleet/steps/m12.py`.
-  - Red: `tests/agent_fleet/test_notifier.py::test_blocked_desktop_note_is_dropped_and_blocked_note_is_held_until_a_window_allows`.
-  - Gate: the standard gate on `tests/agent_fleet/test_notifier.py`; Reuse: r2:F/notifier.py, notice_policy.py, desk_notes.py, notify_notes.py, notify_cli.py; r2:tests/agent_fleet/test_notifier.py, test_notify_notes.py, test_notify_cli.py, test_desk_notes.py.
+  - Red: `tests/agent_fleet/test_notifier.py::test_blocked_desktop_note_is_dropped_and_blocked_note_is_held_until_a_window_allows` and `tests/agent_fleet/test_notify_notes.py::test_a_seat_in_a_label_only_worker_workspace_is_a_worker_of_its_captain`.
+  - Gate: the standard gate on `tests/agent_fleet/test_notifier.py` and `tests/agent_fleet/test_notify_notes.py`; Reuse: r2:F/notifier.py, notice_policy.py, desk_notes.py, notify_notes.py, notify_cli.py; r2:tests/agent_fleet/test_notifier.py, test_notify_notes.py, test_notify_cli.py, test_desk_notes.py.
 - [ ] **S02 Dispatch Start and Send** (after: S01, H12, F12)
   - Satisfies: R-DISP-003, R-DISP-009, R-FLEET-004; Spec: fleet-monitor: Dispatch and Queue; agent-fleet: Content Placement and Delivery.
   - Create: `AFS/dispatch_send.py`; step module `tests/agent_fleet/steps/s02.py`.
@@ -1013,10 +1023,10 @@ Hold point: start wave 19 units only when every wave 18 unit they follow has pas
 
 These 7 units run at the same time: M09, M13, M14, S04, S05, B05, M24.
 
-- [ ] **M09 Degraded Captain, Lookup, and Seat Names** (after: M08)
-  - Satisfies: R-MON-014, R-MON-015, R-MON-016; Spec: fleet-monitor: No-Idle Protocol; Captain Lookup and Seat Names.
+- [ ] **M09 Degraded Captain, Lookup, and Seat Names** (after: M08, M26)
+  - Satisfies: R-MON-014, R-MON-015, R-MON-016, R-MON-050, R-MON-051, R-MON-052; Spec: fleet-monitor: No-Idle Protocol; Captain Lookup and Seat Names; Captain Workspaces (lookup, conflicts, notes).
   - Create: `AFS/herdr_names.py`, `AFS/herdr_live.py`, `AFS/herdr_watch.py`, `AFS/herdr_ports.py`; step module `tests/agent_fleet/steps/m09.py`.
-  - Red: `tests/agent_fleet/test_herdr_names.py::test_lost_seat_name_is_restored`.
+  - Red: `tests/agent_fleet/test_herdr_names.py::test_lost_seat_name_is_restored` and `tests/agent_fleet/test_herdr_names.py::test_a_captain_name_in_two_workspaces_is_an_error_for_that_captain_only_and_a_conflicted_captain_skips_its_checks`.
   - Gate: the standard gate on `tests/agent_fleet/test_herdr_names.py`; Reuse: r2:F/herdr_names.py, herdr_live.py, herdr_watch.py, herdr_ports.py; r2:tests/agent_fleet/test_herdr_names.py, test_herdr_live.py.
 - [ ] **M13 Alert Levels and Emergencies** (after: M12, F16)
   - Satisfies: R-MON-038, R-MON-039, R-MON-040, R-MON-041, R-MON-044; Spec: fleet-monitor: Alert Levels.
@@ -1055,10 +1065,10 @@ Hold point: start wave 20 units only when every wave 19 unit they follow has pas
 
 These 2 units run at the same time: B06, M25.
 
-- [ ] **B06 Watch and Watch State** (after: B05, B10)
-  - Satisfies: R-BUD-014, R-BUD-015, R-BUD-016, R-BUD-017; Spec: fleet-budget: The Watch; Watch State.
+- [ ] **B06 Watch and Watch State** (after: B05, B10, M26)
+  - Satisfies: R-BUD-014, R-BUD-015, R-BUD-016, R-BUD-017, R-BUD-026, R-MON-049; Spec: fleet-budget: The Watch; Watch State; fleet-monitor: Captain Workspaces (budget audience).
   - Create: `AFS/budget_watch.py`, `AFS/budget_tick.py`; step module `tests/agent_fleet/steps/b06.py`.
-  - Red: `tests/agent_fleet/test_budget_watch.py::test_alert_fires_once_per_window_and_failed_tick_keeps_outage_open`.
+  - Red: `tests/agent_fleet/test_budget_watch.py::test_alert_fires_once_per_window_and_failed_tick_keeps_outage_open` and `tests/agent_fleet/test_budget_watch.py::test_a_distinct_audience_note_is_reported_once_across_ticks`.
   - Gate: the standard gate on `tests/agent_fleet/test_budget_watch.py`; Reuse: r2:F/budget_watch.py, budget_tick.py; r2:tests/agent_fleet/test_budget_watch.py, test_budget_state.py.
 - [ ] **M25 Push Command Holds No Secret** (after: M24)
   - Satisfies: R-MON-045; Spec: fleet-monitor: Policy Format.
@@ -1201,6 +1211,10 @@ Each line names the feature unit that writes the scenarios, then the build units
 - R-SEND-021: F07; H03
 - R-SEND-022: F08; H06
 - R-SEND-023: F07; H07
+- R-SEND-024: F08; H03
+- R-SEND-025: F08; H14
+- R-SEND-026: F08; H14
+- R-SEND-027: F08; H14
 
 ### Decision Log Coverage
 
@@ -1255,6 +1269,7 @@ Each line names the feature unit that writes the scenarios, then the build units
 - R-TASK-021: F11; T05
 - R-TASK-022: F11; T02
 - R-TASK-023: F11; T09
+- R-TASK-024: F11; T02
 
 ### Agent Fleet, Mail, and Setup Coverage
 
@@ -1269,6 +1284,7 @@ Each line names the feature unit that writes the scenarios, then the build units
 - R-FLEET-009: F12; A17
 - R-FLEET-010: F12; A13
 - R-FLEET-011: F12; A12
+- R-FLEET-012: F12; A19
 - R-MAIL-001: F12; A10
 - R-MAIL-002: F12; A10
 - R-MAIL-003: F12; A10
@@ -1317,6 +1333,11 @@ Each line names the feature unit that writes the scenarios, then the build units
 - R-CFG-030: F13; A01
 - R-CFG-031: F14; A05
 - R-CFG-032: F14; A05
+- R-CFG-033: F14; A05
+- R-CFG-034: F13; A01
+- R-CFG-035: F13; A04, A23, A25
+- R-CFG-036: F13; A04
+- R-CFG-037: F13; A04, A25
 
 ### Monitor Coverage
 
@@ -1366,6 +1387,13 @@ Each line names the feature unit that writes the scenarios, then the build units
 - R-MON-044: F16; M13
 - R-MON-045: F16; A16, M25
 - R-MON-046: F16; M24
+- R-MON-047: F15; M10
+- R-MON-048: F15; M01
+- R-MON-049: F15; M26, M04, M18, K02, K03, B06, M12
+- R-MON-050: F15; M26, M09, M18
+- R-MON-051: F15; M26, M09
+- R-MON-052: F15; M26, M09, K02, K03
+- R-MON-053: F15; M18
 
 ### Dispatch Coverage
 
@@ -1406,6 +1434,7 @@ Each line names the feature unit that writes the scenarios, then the build units
 - R-BUD-023: F18; B07
 - R-BUD-024: F18; B07
 - R-BUD-025: F18; B07
+- R-BUD-026: F18; B06
 - R-BND-001: F19; K01
 - R-BND-002: F19; K01
 - R-BND-003: F19; K01
