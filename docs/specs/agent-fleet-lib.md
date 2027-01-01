@@ -234,6 +234,7 @@ Traces To: R-LIB-030, R-LIB-031, R-LIB-032, R-LIB-033, R-LIB-034, R-LIB-036
 The golden rule: when intent is clear, fix the input and report each fix as a note; refuse only real ambiguity, and then with an error that names the candidates and a corrected example (OQ-05).
 Repair is deterministic and each step resolves to exactly one target.
 The steps (OQ-05a; a canonical key wins over a synonym), each a note `step`: `case_fold`, `separator_fold` (underscore equals hyphen), `alias` (the versioned alias dictionary `assets/aliases.yaml`), `strip_wrapper`, `key_synonym` (canonical key wins), `default` (a default the specification declares; a task with no status becomes `pending`), `derived`, `key_order`, `strip_null`, `strip_unknown`, `close_match`.
+The shared text search adds the pattern repairs `escape_open_paren`, `escape_close_paren`, `escape_open_bracket`, `escape_backslash`, and `escape_quantifier` ([fleet search](agent-fleet.md)).
 Forbidden: fuzzy matching other than `close_match`, invented values, guessed defaults for required fields, meaning-changing coercion, and splitting an ambiguous call.
 A refusal is retryable and carries `reason`, `steps_tried`, and `candidates`.
 

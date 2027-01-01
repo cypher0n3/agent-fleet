@@ -293,9 +293,9 @@ These 6 units run at the same time: L02, L03, L05, L07, L19, G08.
   - Gate: the standard gate on `tests/lib/test_records_and_errors.py`; Reuse: r2:L/errors.py, records.py; r2:assets/error-codes.yaml; r2:tests/test_records_and_errors.py.
 - [ ] **L19 Shared Text Matcher** (after: F10, G06)
   - Satisfies: R-WL-008; Spec: work-log: Commands (search); decision-log: Commands (--search).
-  - Create: `LIB/text_matcher.py`; step module `tests/lib/steps/l19.py`.
-  - Red: `tests/lib/test_text_matcher.py::test_smart_case_and_fixed_string_flags`.
-  - Gate: the standard gate on `tests/lib/test_text_matcher.py`; Reuse: r2:L/text_matcher.py; r2:tests/test_text_matcher.py.
+  - Create: `LIB/text_search.py`; step module `tests/lib/steps/l19.py`.
+  - Red: `tests/lib/test_text_search.py::test_smart_case_and_fixed_string_flags`.
+  - Gate: the standard gate on `tests/lib/test_text_search.py`; Reuse: r2:L/text_matcher.py; r2:tests/test_text_matcher.py.
 - [ ] **G08 CrossHair Recipe** (after: G06)
   - Satisfies: R-LIB-071; Spec: lib: The Gate (step 6).
   - Create: recipe `check-crosshair PATH` (`uv run --with crosshair-tool crosshair check`), added to the `check-contracts` recipe; fixture `tests/scripts/fixtures/broken_contract.py`.
@@ -591,6 +591,7 @@ These 13 units run at the same time: H07, H08, H09, D04, D07, W04, T04, T07, A04
 - [ ] **W04 List, Search, Export, and Zone Notes** (after: W03, L19, L20)
   - Satisfies: R-WL-007, R-WL-008, R-WL-011; Spec: work-log: Commands; Time Zone.
   - Create: `WLG/commands.py` (list), `WLG/export.py`; step module `tests/work_log/steps/w04.py`.
+  - Scenario: W04 makes pass "Export with a search holds only the matching entries" (`features/work_log/work_log.feature`, R-WL-008), in its step module.
   - Red: `tests/work_log/test_work_log_commands.py::test_list_states_log_zone_and_converts_time_only_when_reader_zone_differs`.
   - Gate: the standard gate on `tests/work_log/test_work_log_commands.py`; Reuse: r2:W/export.py, commands.py; r2:tests/test_work_log_commands.py.
 - [ ] **T04 Status Machine** (after: T03, L16)
