@@ -386,6 +386,7 @@ YAML subset.
 - One block mapping or sequence at column zero; an empty or comment-only document loads `None`; a root `{}` or `[]` loads empty.
   UTF-8 (a file that is not UTF-8 text makes `load` raise `YamlLiteError`); a BOM is dropped; CRLF is read as LF, remembered in `yaml_newline`, and written back as CRLF (a file mixing CRLF and LF is written with CRLF throughout, any other with LF); `dump` translates nothing.
 - Spaces only; keys plain or quoted, unique, never resolving to a non-string (spaces between a plain key and its colon are not part of the key and are kept on write, and a quoted key is followed directly by its colon); a key with no value is `null`; a sequence under a key may sit at the key's column or deeper; a sequence item is a scalar or a mapping starting on the `-` line; a sequence directly in a sequence is rejected; an optional `---` opens.
+  A comment may follow the opening `---`; a `---` or `...` anywhere else, or with text after it, is rejected as a second document.
 - Scalars follow the YAML 1.2 core schema (dates stay strings).
   A plain scalar may hold `:` not followed by a space; quoted scalars use the standard escapes; block scalars `|` and `>` take `-` or `+` chomping and no indentation indicator; a whitespace-only line in a block scalar holds at most the block indent, and one holding a tab, or any one before the first content line (the indentation is not yet known), is rejected; a whitespace-only line holding a tab outside a block scalar and a quoted scalar with text after its closing quote are rejected.
   A quoted scalar ends on its own line, and the unclosed-quote error points to block scalars for multi-line text.
@@ -395,6 +396,7 @@ YAML subset.
   `yaml_repairs` lists only the outermost repaired collection's line, and a trailing comment on it stays on that line when dumped.
 - Comments and blank lines belong to the entry on the next content line; trailing comments to their entry; those before the first and after the last content line are the header and footer.
 - Rejected: anchors, aliases, tags, directives, explicit keys, `@` and backtick, a second document, `...`, tabs in indentation, inconsistent indentation, a plain scalar continued on the next line, and a plain scalar containing `:` followed by space or ending in `:`.
+  Nesting deeper than 64 levels, in block collections and in flow collections each, is rejected with the line.
 
 Round trip.
 `load` returns `CommentedMap` and `CommentedSeq` (dict and list subclasses).

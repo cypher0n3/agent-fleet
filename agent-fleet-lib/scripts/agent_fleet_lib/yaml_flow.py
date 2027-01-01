@@ -2,32 +2,37 @@
 
 Satisfies docs/specs/agent-fleet-lib.md (YAML Lite and Schema Lite, the YAML subset) and R-LIB-050.
 A flow sequence or mapping may hold scalars and nested flow collections. Quoted scalars may hold commas, colons,
-brackets, braces, and `#`. A plain scalar may not. A mapping entry is `key: value` with a space after the colon,
-or `key:` for null. A trailing comma is allowed. A sequence directly inside a sequence, a `key: value` pair inside
-a sequence, an empty entry, a duplicate or non-string key, and a collection that does not finish on its line are
-refused.
+brackets, braces, and `#`. A plain scalar may not, and may not start with `-` or `?` and a space. A mapping entry
+is `key: value` with a space after the colon, or `key:` for null. A trailing comma is allowed. A sequence directly
+inside a sequence, a `key: value` pair inside a sequence, an empty entry, a duplicate or non-string key, a comment,
+a collection that does not finish on its line, and nesting deeper than MAX_DEPTH levels are refused.
 """
 
 from __future__ import annotations
 
+import re
+
 from . import yaml_scalars as scalars
+
+
+MAX_DEPTH = 64
 
 
 class FlowError(ValueError):
     """A flow collection the subset does not read."""
 
 
-def flow_end(text: str) -> int:
-    """Return the index just past the bracket that closes the flow collection starting at `text`.
+def flow_end(text: str, start: int = 0) -> int:
+    """Return the index just past the bracket that closes the flow collection starting at `text[start]`.
 
-    pre: isinstance(text, str) and len(text) > 0
-    post: 0 < __return__ <= len(text)
+    pre: isinstance(text, str) and 0 <= start < len(text)
+    post: start < __return__ <= len(text)
     """
-    depth, index, previous = 0, 0, ""
+    depth, index, previous = 0, start, ""
     while index < len(text):
         char = text[index]
         if char in "\"'" and previous in ("", "[", "{", ",", ":"):
-            index += flow_quote_end(text[index:])
+            index = flow_quote_end(text, index)
             previous = char
             continue
         if char in "[{":
@@ -42,13 +47,13 @@ def flow_end(text: str) -> int:
     raise FlowError("a flow collection must open and close on one line")
 
 
-def flow_quote_end(text: str) -> int:
-    """Return the length of the quoted scalar that starts `text`.
+def flow_quote_end(text: str, start: int = 0) -> int:
+    """Return the index just past the quoted scalar that starts at `text[start]`.
 
-    pre: isinstance(text, str) and text[:1] in "\"'"
-    post: 1 < __return__ <= len(text)
+    pre: isinstance(text, str) and text[start:start + 1] in "\"'"
+    post: start + 1 < __return__ <= len(text)
     """
-    quote, index = text[0], 1
+    quote, index = text[start], start + 1
     while index < len(text):
         if quote == '"' and text[index] == "\\":
             index += 2
@@ -77,7 +82,7 @@ class _Parser:
     """Recursive-descent reader over the text of one flow collection."""
 
     def __init__(self, text: str, map_class: type, seq_class: type) -> None:
-        self.text, self.index = text, 0
+        self.text, self.index, self.depth = text, 0, 0
         self.map_class, self.seq_class = map_class, seq_class
 
     def read(self) -> object:
@@ -100,16 +105,25 @@ class _Parser:
         if char == "[":
             if in_sequence:
                 raise FlowError("a sequence directly inside a sequence is not supported")
-            return self._sequence()
+            return self._nested(self._sequence)
         if char == "{":
-            return self._mapping()
+            return self._nested(self._mapping)
         if char in ('"', "'"):
             return self._quoted()
         return self._plain(",]}")
 
+    def _nested(self, read_collection) -> object:
+        """Read one collection one level deeper, refusing one past the nesting ceiling."""
+        self.depth += 1
+        if self.depth > MAX_DEPTH:
+            raise FlowError(f"nesting deeper than {MAX_DEPTH} levels")
+        value = read_collection()
+        self.depth -= 1
+        return value
+
     def _quoted(self) -> str:
         start = self.index
-        self.index += flow_quote_end(self.text[start:])
+        self.index = flow_quote_end(self.text, start)
         body = self.text[start:self.index]
         try:
             if body[0] == '"':
@@ -127,8 +141,10 @@ class _Parser:
             raise FlowError("an empty entry in a flow collection")
         if any(char in word for char in ":[]{},"):
             raise FlowError(f"{word!r} holds a flow indicator; quote it")
-        if word[0] in "&*!%@`|>#":
+        if word[0] in "&*!%@`|>#" or word[:2] in ("- ", "? ") or word in ("-", "?"):
             raise FlowError(f"`{word[0]}` is not supported in a flow collection")
+        if re.search(r"[ \t]#", word):
+            raise FlowError("a comment inside a flow collection is not supported; quote a `#` that is text")
         return scalars.resolve(word)
 
     def _sequence(self) -> object:

@@ -4,20 +4,22 @@ Satisfies docs/specs/agent-fleet-lib.md (YAML Lite and Schema Lite, the YAML sub
 `load` reads one block mapping or sequence. An empty or comment-only document is None. A root `{}` or `[]`
 loads empty. UTF-8 text is required, a BOM is dropped, and CRLF is read as LF and remembered on `yaml_newline`.
 Flow collections on one line are repaired to block style and their lines listed on `yaml_repairs`, except `{}`
-and `[]`, which are kept. Comments stay with the next entry, a trailing comment with its entry, and the comments
-before the first and after the last content line are the header and footer. Anything outside the subset raises
-YamlLiteError with the line. Writing the document back belongs to the round-trip unit.
+and `[]`, which are kept. Nesting deeper than 64 levels is refused. Anything outside the subset raises
+YamlLiteError with the line. Comments are skipped; keeping them and writing the document back belong to the
+round-trip unit.
 """
 
 from __future__ import annotations
 
 import re
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 from . import yaml_scalars as scalars
-from .yaml_flow import FlowError, flow_end, flow_quote_end, parse_flow
+from .yaml_flow import MAX_DEPTH, FlowError, flow_end, flow_quote_end, parse_flow
 
-_KEY = re.compile(r"([^\s#].*?)( *):(?= |$)")
+_KEY = re.compile(r"(?!:(?: |$))([^\s#].*?)[ \t]*:(?= |$)")
+_MARKER = re.compile(r"(---|\.\.\.)(?=[ \t]|$)")
 _BLOCK_HEADER = re.compile(r"([|>])([-+]?)")
 _NOT_KEY_START = "&*!%@`|>[{,]}"
 _RESERVED = "&*!%@`"
@@ -32,39 +34,11 @@ class YamlLiteError(ValueError):
 
 
 @dataclass
-class _Style:
-    """How the source spelled and laid out one entry."""
-
-    key_text: str | None = None
-    key_gap: str = ""
-    val_gap: str = " "
-    block_step: int = 2
-    step: int | None = None
-    gap: int = 1
-    inline: bool = True
-
-
-@dataclass
-class _Entry:
-    """What the source said about one mapping entry or sequence item, beyond its value."""
-
-    lead: list = field(default_factory=list)
-    comment: tuple[str, str] | None = None
-    raw: str | None = None
-    value: object = None
-    block: list | None = None
-    style: _Style = field(default_factory=_Style)
-    line: int = 0
-
-
-@dataclass
 class _Root:
-    """What a whole document remembers: its line ends, flow repairs, and the comments around it."""
+    """What a whole document remembers: its line ends and the lines of its flow repairs."""
 
     newline: str = "\n"
     repairs: list = field(default_factory=list)
-    header: list = field(default_factory=list)
-    footer: list = field(default_factory=list)
 
 
 class _Rooted:
@@ -92,24 +66,18 @@ class _Rooted:
 
 
 class CommentedMap(_Rooted, dict):
-    """A mapping that remembers the comments and spelling of the entries it was read with."""
+    """A mapping read from a document; it keeps the document's key order and line ending."""
 
     def __init__(self) -> None:
         super().__init__()
-        self.entries: dict[str, _Entry] = {}
-        self.entry: _Entry | None = None
-        self.width = 0
         self.root = _Root()
 
 
 class CommentedSeq(_Rooted, list):
-    """A sequence that remembers the source style of its items by position."""
+    """A sequence read from a document; it keeps the document's line ending."""
 
     def __init__(self) -> None:
         super().__init__()
-        self.items_info: list[_Entry | None] = []
-        self.entry: _Entry | None = None
-        self.width = 0
         self.root = _Root()
 
 
@@ -143,10 +111,19 @@ def _refuse_nonprintable(text: str) -> None:
         f"the character {shown} is not printable; write it as an escape inside double quotes", line)
 
 
+def _refuse_marker(line: str, number: int) -> None:
+    """Raise when `line` is a `---` or `...` marker, which only the document's opening line may be."""
+    marker = _MARKER.match(line)
+    if marker:
+        raise YamlLiteError(
+            f"`{marker.group()}` is not supported: a second document and `...` are refused", number)
+
+
 def _refuse_preamble(text: str, number: int) -> None:
     """Raise when a document starts with a directive, a second document marker, or `...`."""
-    if text.startswith(("%", "...", "---")):
+    if text.startswith("%"):
         raise YamlLiteError("directives, a second document, and `...` are not supported", number)
+    _refuse_marker(text, number)
 
 
 def _refuse_indicator(text: str, number: int) -> None:
@@ -179,25 +156,24 @@ def _quoted(text: str, number: int) -> str:
         raise YamlLiteError(str(error), number) from error
 
 
-def _split_key(text: str, number: int) -> tuple[str, _Entry, str] | None:
-    """Split `key: rest`, or return None when `text` is not a key."""
+def _split_key(text: str, number: int) -> tuple[str, str] | None:
+    """Split `key: rest`, or return None when `text` is not a key. Tabs and spaces at the end are dropped."""
+    text = text.rstrip(" \t")
     if text[0] in "\"'":
         return _quoted_key(text, number)
     return _plain_key(text, number)
 
 
-def _quoted_key(text: str, number: int) -> tuple[str, _Entry, str] | None:
+def _quoted_key(text: str, number: int) -> tuple[str, str] | None:
     """Split a quoted key that is followed directly by its colon."""
     end = _quote_end(text, number)
     if text[end:end + 1] != ":" or text[end + 1:end + 2] not in ("", " "):
         return None
-    entry = _Entry(line=number)
-    entry.style.key_text = text[:end]
-    return _quoted(entry.style.key_text, number), entry, text[end + 1:]
+    return _quoted(text[:end], number), text[end + 1:]
 
 
-def _plain_key(text: str, number: int) -> tuple[str, _Entry, str] | None:
-    """Split a plain key. Spaces before the colon are not part of the key."""
+def _plain_key(text: str, number: int) -> tuple[str, str] | None:
+    """Split a plain key. Spaces and tabs before the colon are not part of the key."""
     if text[0] in _NOT_KEY_START or text.startswith(("- ", "? ")) or text in ("-", "?"):
         return None
     match = _KEY.match(text)
@@ -206,10 +182,7 @@ def _plain_key(text: str, number: int) -> tuple[str, _Entry, str] | None:
     key = match.group(1)
     if not isinstance(scalars.resolve(key), str):
         raise YamlLiteError(f"the plain key {key!r} is not a string; quote it", number)
-    entry = _Entry(line=number)
-    entry.style.key_text = key
-    entry.style.key_gap = match.group(2)
-    return key, entry, text[match.end(2) + 1:]
+    return key, text[match.end() + 1:]
 
 
 def _value_end(text: str, number: int) -> int:
@@ -225,19 +198,15 @@ def _value_end(text: str, number: int) -> int:
     return cut.start() if cut else len(text)
 
 
-def _split_comment(text: str, number: int, lead_gap: str) -> tuple[str, tuple[str, str] | None]:
-    """Split an entry into its value and its trailing comment, leaving quoted scalars whole."""
-    if not text:
-        return "", None
-    if text[0] == "#":
-        return "", (lead_gap, text)
+def _value_text(text: str, number: int) -> str:
+    """Return the value of an entry without its trailing comment, leaving quoted scalars whole."""
+    if not text or text[0] == "#":
+        return ""
     end = _value_end(text, number)
-    tail = text[end:]
-    stripped = tail.lstrip(" \t")
-    if stripped and not stripped.startswith("#"):
+    tail = text[end:].lstrip(" \t")
+    if tail and not tail.startswith("#"):
         raise YamlLiteError("text after a quoted scalar or flow collection", number)
-    comment = (tail[:len(tail) - len(stripped)], stripped) if stripped else None
-    return text[:end], comment
+    return text[:end]
 
 
 def _reject_plain(text: str, number: int) -> None:
@@ -332,16 +301,14 @@ def _root_flow(text: str, width: int) -> bool:
     return not width and text[:1] in ("[", "{") and text.replace(" ", "") in ("[]", "{}")
 
 
-def _line_kind(line: str, number: int) -> tuple[int, str] | None:
-    """Return a pending comment or blank, or None when `line` is content."""
+def _is_skipped(line: str, number: int) -> bool:
+    """Return whether `line` is blank or a comment, refusing a whitespace-only line that holds a tab."""
     stripped = line.strip(" ")
-    if not stripped:
-        return (0, "")
-    if stripped.startswith("#"):
-        return (len(line) - len(line.lstrip(" ")), stripped)
+    if not stripped or stripped.startswith("#"):
+        return True
     if not line.strip():
         raise YamlLiteError("a whitespace-only line holds a tab", number)
-    return None
+    return False
 
 
 class _Reader:
@@ -356,18 +323,15 @@ class _Reader:
         if not self.lines[-1]:
             self.lines.pop()
         self.pos = 0
-        self.pending: list[tuple[int, str]] = []
+        self.depth = 0
         self.repairs: list[int] = []
 
     def read(self) -> object:
         """Return the document's value, refusing anything left after it."""
         index = self._peek()
-        header = self._take_raw()
-        if index is not None and self.lines[index].rstrip() == "---":
-            header.append("---")
-            self.pos = index + 1
+        if index is not None and self.lines[index].startswith("---") and _MARKER.match(self.lines[index]):
+            self._open_document(index)
             index = self._peek()
-            header.extend(self._take_raw())
         if index is None:
             return None
         _refuse_preamble(self.lines[index], index + 1)
@@ -376,34 +340,37 @@ class _Reader:
         value = self._block(0)
         left = self._peek()
         if left is not None:
+            _refuse_marker(self.lines[left], left + 1)
             raise YamlLiteError("unexpected content after the document", left + 1)
-        value.root = _Root(self.newline, self.repairs, header, self._take_raw())
+        value.root = _Root(self.newline, self.repairs)
         return value
 
+    def _open_document(self, index: int) -> None:
+        """Step past the opening `---`, which may carry a comment and nothing else."""
+        rest = self.lines[index][3:].strip(" \t")
+        if rest and not rest.startswith("#"):
+            raise YamlLiteError("directives, a second document, and `...` are not supported", index + 1)
+        self.pos = index + 1
+
     def _peek(self) -> int | None:
-        """Return the index of the next content line, keeping comments and blanks pending."""
+        """Return the index of the next content line, skipping comments and blanks."""
         while self.pos < len(self.lines):
-            kind = _line_kind(self.lines[self.pos], self.pos + 1)
-            if kind is None:
+            if not _is_skipped(self.lines[self.pos], self.pos + 1):
                 return self.pos
-            self.pending.append(kind)
             self.pos += 1
         return None
 
-    def _take(self, width: int) -> list:
-        """Return the pending lines as offsets from `width`, and clear them."""
-        taken = [(offset - width if text else 0, text) for offset, text in self.pending]
-        self.pending = []
-        return taken
-
-    def _take_raw(self) -> list[str]:
-        """Return the pending lines as source text, and clear them."""
-        raw = [" " * offset + text if text else "" for offset, text in self.pending]
-        self.pending = []
-        return raw
-
     def _indent(self, index: int) -> int:
         return _content_width(self.lines[index], index + 1)
+
+    @contextmanager
+    def _level(self):
+        """Count one more open block collection, refusing one past the nesting ceiling."""
+        self.depth += 1
+        if self.depth > MAX_DEPTH:
+            raise YamlLiteError(f"nesting deeper than {MAX_DEPTH} levels", self._peek() + 1)
+        yield
+        self.depth -= 1
 
     def _block(self, minimum: int) -> object:
         """Parse the value at the next content line when it is indented at least `minimum`."""
@@ -418,52 +385,51 @@ class _Reader:
             return self._mapping(width)
         if _root_flow(text, width):
             self.pos = index + 1
-            return self._flow(text, index + 1, _Entry())
+            return self._flow(text, index + 1)
         raise YamlLiteError("expected `key: value` or `- item`", index + 1)
 
     def _mapping(self, width: int) -> CommentedMap:
         result = CommentedMap()
-        result.width = width
-        while True:
-            index = self._peek()
-            if index is None or self._indent(index) != width:
-                return result
-            text = self.lines[index][width:]
-            if text == "-" or text.startswith("- "):
-                return result
-            self._add_entry(result, text, index, width)
+        first_lines: dict[str, int] = {}
+        with self._level():
+            while True:
+                index = self._peek()
+                if index is None or self._indent(index) != width:
+                    return result
+                text = self.lines[index][width:]
+                if text == "-" or text.startswith("- "):
+                    return result
+                self._add_entry(result, first_lines, text, index, width)
 
-    def _add_entry(self, result: CommentedMap, text: str, index: int, width: int) -> None:
+    def _add_entry(self, result: CommentedMap, first_lines: dict[str, int], text: str, index: int,
+                   width: int) -> None:
         number = index + 1
+        _refuse_marker(self.lines[index], number)
         _refuse_indicator(text, number)
         split = _split_key(text, number)
         if split is None:
             raise YamlLiteError("expected `key: value`", number)
-        key, entry, rest = split
+        key, rest = split
         if key in result:
-            first = result.entries[key].line
-            raise YamlLiteError(f"duplicate key {key!r} (first at line {first}, again at line {number})", number)
-        entry.lead = self._take(width)
+            raise YamlLiteError(
+                f"duplicate key {key!r} (first at line {first_lines[key]}, again at line {number})", number)
+        first_lines[key] = number
         self.pos = index + 1
-        result[key] = self._entry_value(rest, number, width, entry)
-        result.entries[key] = entry
+        result[key] = self._entry_value(rest, number, width)
 
-    def _entry_value(self, rest: str, number: int, width: int, entry: _Entry) -> object:
+    def _entry_value(self, rest: str, number: int, width: int) -> object:
         """Return the value of a `key:` line whose text after the colon is `rest`."""
-        gap = len(rest) - len(rest.lstrip(" "))
-        entry.style.val_gap = " " * gap if gap else " "
-        text, entry.comment = _split_comment(rest.strip(" "), number, entry.style.val_gap)
+        text = _value_text(rest.strip(" \t"), number)
         if text:
-            return self._inline(text, number, width, entry)
-        return self._key_nested(width, entry)
+            return self._inline(text, number, width)
+        return self._key_nested(width)
 
-    def _key_nested(self, width: int, entry: _Entry) -> object:
+    def _key_nested(self, width: int) -> object:
         """Return the block nested under a key, including a sequence at the key's own column."""
         following = self._peek()
         if self._same_column_sequence(following, width):
-            entry.style.step = 0
             return self._sequence(width)
-        return self._indented(width, entry)
+        return self._block(width + 1)
 
     def _same_column_sequence(self, index: int | None, width: int) -> bool:
         if index is None or self._indent(index) != width:
@@ -471,99 +437,68 @@ class _Reader:
         first = self.lines[index][width:]
         return first == "-" or first.startswith("- ")
 
-    def _indented(self, width: int, entry: _Entry) -> object:
-        value = self._block(width + 1)
-        if value is None:
-            entry.raw = ""
-            entry.value = None
-            return None
-        entry.style.step = value.width - width
-        return value
-
     def _sequence(self, width: int) -> CommentedSeq:
         result = CommentedSeq()
-        result.width = width
-        while True:
-            index = self._peek()
-            if index is None or self._indent(index) != width:
-                return result
-            text = self.lines[index][width:]
-            if text != "-" and not text.startswith("- "):
-                return result
-            self._add_item(result, text, index, width)
+        with self._level():
+            while True:
+                index = self._peek()
+                if index is None or self._indent(index) != width:
+                    return result
+                text = self.lines[index][width:]
+                if text != "-" and not text.startswith("- "):
+                    return result
+                self._add_item(result, text, index, width)
 
     def _add_item(self, result: CommentedSeq, text: str, index: int, width: int) -> None:
         number = index + 1
-        entry = _Entry(lead=self._take(width), line=number)
-        body = text[1:].lstrip(" ")
+        body = text[1:].strip(" \t")
         self.pos = index + 1
-        value = self._item_value(body, text, index, width, entry)
+        value = self._item_value(body, text, index, width)
         if isinstance(value, CommentedSeq):
             raise YamlLiteError("a sequence directly inside a sequence item is not supported", number)
         result.append(value)
-        if isinstance(value, CommentedMap):
-            value.entry = entry
-            result.items_info.append(None)
-            return
-        result.items_info.append(entry)
 
-    def _item_value(self, body: str, text: str, index: int, width: int, entry: _Entry) -> object:
+    def _item_value(self, body: str, text: str, index: int, width: int) -> object:
         number = index + 1
         if not body or body.startswith("#"):
-            entry.style.inline = False
-            entry.comment = _split_comment(body, number, " ")[1]
-            return self._indented(width, entry)
+            return self._block(width + 1)
         if _split_key(body, number) is not None:
-            entry.style.gap = len(text) - 1 - len(body)
-            self.lines[index] = " " * (width + 1 + entry.style.gap) + body
+            gap = len(text) - 1 - len(text[1:].lstrip(" \t"))
+            self.lines[index] = " " * (width + 1 + gap) + body
             self.pos = index
-            return self._mapping(width + 1 + entry.style.gap)
-        inner, entry.comment = _split_comment(body, number, " ")
-        return self._inline(inner, number, width, entry)
+            return self._mapping(width + 1 + gap)
+        return self._inline(_value_text(body, number), number, width)
 
-    def _inline(self, text: str, number: int, parent: int, entry: _Entry) -> object:
+    def _inline(self, text: str, number: int, parent: int) -> object:
         """Return the inline value: a scalar, a flow collection, or a block scalar."""
         header = _BLOCK_HEADER.fullmatch(text)
         if header:
-            return self._block_scalar(header.group(1), header.group(2), number, parent, entry, text)
+            return self._block_scalar(header.group(1), header.group(2), number, parent)
         if text[0] in "|>":
             raise YamlLiteError("an indentation indicator on a block scalar is not supported", number)
         if text[0] in "[{":
-            return self._flow(text, number, entry)
-        entry.raw = text
-        entry.value = _scalar(text, number)
-        return entry.value
+            return self._flow(text, number)
+        return _scalar(text, number)
 
-    def _flow(self, text: str, number: int, entry: _Entry) -> object:
+    def _flow(self, text: str, number: int) -> object:
         """Parse one flow collection. `{}` and `[]` are kept; every other one is repaired."""
         try:
             value = parse_flow(text, CommentedMap, CommentedSeq)
         except FlowError as error:
             raise YamlLiteError(str(error), number) from error
-        if text in ("[]", "{}"):
-            entry.raw = text
-            entry.value = value
-        else:
+        if text not in ("[]", "{}"):
             self.repairs.append(number)
         return value
 
-    def _block_scalar(self, style: str, chomp: str, number: int, parent: int, entry: _Entry, header: str) -> str:
+    def _block_scalar(self, style: str, chomp: str, number: int, parent: int) -> str:
         """Read the literal or folded block scalar that follows its header."""
-        content, indent, trailing, last, end = self._read_block(parent, number)
-        entry.block = list(content)
-        entry.style.block_step = indent - parent
-        entry.raw = header
-        if chomp == "+":
-            entry.block.extend([""] * trailing)
-            self.pos = end
-        else:
-            self.pos = last
+        content, trailing, last, end = self._read_block(parent, number)
+        self.pos = end if chomp == "+" else last
         text = _fold(content) if style == ">" else "\n".join(content)
-        entry.value = _chomped(text, chomp, trailing)
-        return entry.value
+        return _chomped(text, chomp, trailing)
 
-    def _read_block(self, parent: int, number: int) -> tuple[list[str], int, int, int, int]:
-        """Return the block's content lines, indent, trailing blanks, and the two end positions."""
+    def _read_block(self, parent: int, number: int) -> tuple[list[str], int, int, int]:
+        """Return the block's content lines, trailing blank count, and the two end positions."""
         body: list[str] = []
         indent: int | None = None
         index = last = self.pos
@@ -583,4 +518,4 @@ class _Reader:
         content = body[:last - self.pos]
         if not content or indent is None:
             raise YamlLiteError("an empty block scalar", number)
-        return content, indent, len(body) - len(content), last, index
+        return content, len(body) - len(content), last, index
