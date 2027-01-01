@@ -55,7 +55,7 @@ def note(code: str, switch: str | None = None, path: str | None = None, old: obj
          new: object = None, step: str | None = None) -> dict:
     """Return a note for a value the tool defaulted, repaired, or created.
 
-    `path` is stored as `file`. `old` and `new` are stored as `from` and `to` when either is set.
+    `path` is stored as `file`. `old` and `new` are stored as `from` and `to`, each only when it has a value.
 
     pre: isinstance(code, str)
     post: __return__["code"] == code
@@ -72,8 +72,9 @@ def note(code: str, switch: str | None = None, path: str | None = None, old: obj
         record["switch"] = switch
     if path is not None:
         record["file"] = path
-    if old is not None or new is not None:
+    if old is not None:
         record["from"] = old
+    if new is not None:
         record["to"] = new
     return record
 
@@ -154,6 +155,18 @@ def same_aside_from_message(left: object, right: object) -> bool:
     return _without_message(left) == _without_message(right)
 
 
+RESERVED_LOG_FIELDS = frozenset({"component", "event", "message"})
+
+
+def _one_line(text: str) -> bool:
+    """Return whether `text` holds only printable characters and tabs.
+
+    That leaves out every character `str.splitlines` splits on (\\r, \\u2028, and the rest) and the control
+    characters YAML does not allow, so a quoted value stays on one valid line.
+    """
+    return all(char == "\t" or char.isprintable() for char in text)
+
+
 def _flow_scalar(value: object) -> str:
     """Return one YAML flow scalar for a log field."""
     if isinstance(value, bool):
@@ -161,7 +174,7 @@ def _flow_scalar(value: object) -> str:
     if isinstance(value, int):
         return str(value)
     if isinstance(value, str):
-        if "\n" in value:
+        if not _one_line(value):
             raise ValueError("a log field holds one line")
         return "'" + value.replace("'", "''") + "'"
     raise ValueError(f"a log field holds a string, an integer, or a boolean, not {type(value).__name__}")
@@ -177,6 +190,8 @@ def _log_fields(fields: object) -> list[tuple[str, object]]:
     for key in sorted(fields):
         if not isinstance(key, str) or CODE_NAME.fullmatch(key) is None:
             raise ValueError(f"log field {key!r} is not a name")
+        if key in RESERVED_LOG_FIELDS:
+            raise ValueError(f"log field {key!r} is reserved")
         pairs.append((key, fields[key]))
     return pairs
 
@@ -190,7 +205,7 @@ def service_log_line(component: str, event: str, events: object, fields: dict | 
     pre: isinstance(component, str) and component != "" and isinstance(event, str)
     post: "\\n" not in __return__ and __return__.startswith("{") and __return__.endswith("}")
     """
-    if not isinstance(component, str) or not component or "\n" in component:
+    if not isinstance(component, str) or not component or not _one_line(component):
         raise ValueError("component is one non-empty line")
     if not isinstance(events, (set, frozenset, list, tuple)) or event not in events:
         raise ValueError(f"event {event!r} is not in the closed list")

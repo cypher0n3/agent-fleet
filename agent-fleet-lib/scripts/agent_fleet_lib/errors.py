@@ -10,50 +10,61 @@ from __future__ import annotations
 import re
 
 from .assets import load_asset
-from .exit_codes import CODES
+from .exit_codes import CODES, TABLE as EXIT_TABLE
 
 FIELDS = ("code", "message", "exit", "retryable")
 CODE_NAME = re.compile(r"[a-z][a-z0-9_]*\Z")
 EXIT_STATUSES = frozenset(CODES.values())
-# Exit status and retryable flag the specification pins for these codes.
-PINNED = {
-    "session_pending": (10, True),
-    "needs_trust": (14, True),
-    "agent_not_ready": (14, True),
-    "exit_not_confirmed": (14, True),
-    "no_input_frame": (10, True),
-    "lib_missing": (13, False),
-    "skill_missing": (13, False),
-    "tool_failed": (1, False),
-    "identity_invalid": (2, True),
+# Members the Output section names, and the classes the exit-code section names as permanent (OQ-05).
+MEMBERS = ("session_pending", "needs_trust", "agent_not_ready", "exit_not_confirmed", "no_input_frame")
+PERMANENT = ("old_format", "unsupported_file", "file_invalid", "registry_unreadable", "config_fatal",
+             "force_required")
+SENTENCE_END = re.compile(r"[.\s]\.|\.\s")
+# Exit status (and retryable flag, when the line states one) that a specification line gives for a code the
+# exit table does not name: the table's own text covers the rest.
+STATED = {
+    "needs_trust": (14, None),
+    "allocation_refused": (14, None),
     "unknown_switch": (2, True),
-    "usage": (2, True),
-    "field_conflict": (10, True),
-    "template_unconfirmed": (10, True),
-    "old_format": (11, False),
-    "lock_timeout": (12, True),
-    "budget_refused": (15, True),
-    "file_invalid": (16, False),
-    "registry_unreadable": (16, False),
-    "config_fatal": (16, False),
-    "force_required": (17, False),
-    "unsupported_file": (16, False),
-    "interrupted": (130, True),
-    "terminated": (143, True),
+    "header_lookalike": (2, True),
+    "caller_unnamed": (2, None),
+    "unsupported_file": (1, None),
+    "card_missing": (1, None),
+    "write_failed": (1, None),
+    "repair_failed": (1, None),
+    "no_work_root": (1, None),
+    "invalid_work_root": (1, None),
+    "invalid_branch": (1, None),
+    "message_not_found": (1, None),
 }
 
 
 def one_sentence(text: object) -> bool:
-    """Return whether `text` is one sentence: no line break, and a single final period.
+    """Return whether `text` is one sentence: one line, a final period, and no other sentence end.
+
+    A period inside a word (a file name, a decimal) is not a sentence end; a period followed by a space or
+    another period is.
 
     pre: True
     post: isinstance(__return__, bool)
     """
-    if not isinstance(text, str) or "\n" in text:
+    if not isinstance(text, str) or len(text.splitlines()) != 1 or text.splitlines()[0] != text:
         return False
-    if not text.endswith(".") or text.count(".") != 1:
+    if not text.endswith(".") or len(text) < 2 or SENTENCE_END.search(text) is not None:
         return False
     return "?" not in text and "!" not in text
+
+
+def _table_exits() -> dict[str, int]:
+    """Return each error code the exit table names, by its row's status.
+
+    A code is named by a row when it is the row's name or appears in the row's meaning.
+    """
+    named: dict[str, int] = {}
+    for row in EXIT_TABLE["codes"]:
+        for word in re.findall(r"[a-z][a-z0-9_]*", f"{row['name']} {row['meaning']}"):
+            named.setdefault(word, row["code"])
+    return named
 
 
 def _known_exit(exit_code: object) -> bool:
@@ -79,12 +90,24 @@ def _check_row(row: object, found: dict[str, dict]) -> None:
     found[code] = dict(row)
 
 
-def _check_pinned(found: dict[str, dict]) -> None:
-    """Reject a table that drops a pinned code or gives it another exit or retryable flag."""
-    for code, (exit_code, retryable) in PINNED.items():
-        row = found.get(code)
-        if row is None or row["exit"] != exit_code or row["retryable"] != retryable:
-            raise ValueError(f"{code} must exit {exit_code} and be retryable {retryable}")
+def _check_exits(found: dict[str, dict]) -> None:
+    """Reject a row whose exit differs from the exit table's or from a status a specification line states."""
+    named = _table_exits()
+    for code, row in found.items():
+        expected = named.get(code)
+        if code in STATED:
+            expected = STATED[code][0]
+            retryable = STATED[code][1]
+            if retryable is not None and row["retryable"] != retryable:
+                raise ValueError(f"{code} must be retryable {retryable}")
+        if expected is not None and row["exit"] != expected:
+            raise ValueError(f"{code} must exit {expected}")
+    for code in PERMANENT:
+        if code in found and found[code]["retryable"]:
+            raise ValueError(f"{code} is a permanent error")
+    missing = [code for code in (*MEMBERS, *STATED, *PERMANENT) if code not in found]
+    if missing:
+        raise ValueError(f"the table lacks {', '.join(missing)}")
 
 
 def validate(table: object) -> dict[str, dict]:
@@ -98,7 +121,7 @@ def validate(table: object) -> dict[str, dict]:
     found: dict[str, dict] = {}
     for row in table["codes"]:
         _check_row(row, found)
-    _check_pinned(found)
+    _check_exits(found)
     return found
 
 
@@ -165,6 +188,8 @@ class FleetError(Exception):
         super().__init__(text)
         self.code = code
         self.message = text
+        if subject is not None and (not isinstance(subject, str) or not subject):
+            raise ValueError("a subject is a non-empty string")
         self.subject = subject
         if remedies is None:
             self.remedies: list[dict] = []
@@ -172,8 +197,9 @@ class FleetError(Exception):
             self.remedies = [_copy_remedy(item) for item in remedies]
         else:
             raise ValueError("remedies is a list of remedy records")
-        if candidates is not None and not isinstance(candidates, list):
-            raise ValueError("candidates is a list")
+        if candidates is not None and (not isinstance(candidates, list) or any(
+                not isinstance(item, str) or not item for item in candidates)):
+            raise ValueError("candidates is a list of non-empty strings")
         self.candidates = None if candidates is None else list(candidates)
 
     @property
@@ -210,13 +236,14 @@ class FleetError(Exception):
         post: __return__["code"] == self.code and __return__["message"] == self.message
         post: __return__["retryable"] == self.retryable
         """
-        result = {"code": self.code, "message": self.message, "retryable": self.retryable}
+        result = {"code": self.code, "message": self.message}
         if self.subject is not None:
             result["subject"] = self.subject
         if self.candidates is not None:
             result["candidates"] = list(self.candidates)
         if self.remedies:
             result["remedies"] = [_copy_remedy(item) for item in self.remedies]
+        result["retryable"] = self.retryable
         return result
 
 
