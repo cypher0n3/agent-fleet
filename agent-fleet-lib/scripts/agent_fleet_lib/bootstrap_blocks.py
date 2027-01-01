@@ -36,8 +36,9 @@ class Report(NamedTuple):
 def source_text() -> str:
     """Return the source copy of the bootstrap.
 
-    pre: SOURCE is a readable file
+    pre: SOURCE.is_file()
     post: __return__ != ""
+    raises: OSError, ValueError
     """
     return SOURCE.read_text(encoding="utf-8")
 
@@ -45,13 +46,29 @@ def source_text() -> str:
 def render_block(source: str) -> str:
     """Return the marker lines and the source between them, ending in a newline; a leading docstring stays out.
 
+    Raise ValueError when the source opens a docstring it never closes.
+
     pre: source != ""
-    post: __return__.startswith(BEGIN + "\\n")
-    post: __return__.endswith(END + "\\n")
+    post: __return__.startswith(BEGIN + chr(10))
+    post: __return__.endswith(END + chr(10))
+    raises: ValueError
     """
     if source.startswith('"""'):
-        source = source.split('"""', 2)[2].lstrip("\n")
+        parts = source.split('"""', 2)
+        if len(parts) < 3:
+            raise ValueError("the source opens a docstring it never closes")
+        source = parts[2].lstrip("\n")
     return f"{BEGIN}\n{source.rstrip()}\n{END}\n"
+
+
+def _tool_scripts(scripts: Path) -> list[Path]:
+    """Return the `*.py` files directly in `scripts` whose names do not start with `_`; none when it is no folder.
+
+    Lists the folder instead of globbing because CrossHair cannot run `Path.glob`.
+    """
+    if not scripts.is_dir():
+        return []
+    return [path for path in scripts.iterdir() if path.name.endswith(".py") and not path.name.startswith("_")]
 
 
 def tool_files(skills_root: Path) -> list[Path]:
@@ -61,9 +78,13 @@ def tool_files(skills_root: Path) -> list[Path]:
 
     pre: skills_root.is_dir()
     post: __return__ == sorted(__return__)
+    raises: OSError
     """
-    return sorted(path for skill in skills_root.iterdir() if (skill / "SKILL.md").is_file() and skill.name != LIB_NAME
-                  for path in (skill / "scripts").glob("*.py") if not path.name.startswith("_"))
+    found = []
+    for skill in skills_root.iterdir():
+        if (skill / "SKILL.md").is_file() and skill.name != LIB_NAME:
+            found.extend(_tool_scripts(skill / "scripts"))
+    return sorted(found)
 
 
 def sync_text(text: str, source: str) -> str | None:
@@ -85,6 +106,7 @@ def run_sync(skills_root: Path, check_only: bool) -> Report:
 
     pre: skills_root.is_dir()
     post: __return__.checked == len(tool_files(skills_root))
+    raises: OSError, ValueError
     """
     source = source_text()
     stale: list[str] = []
@@ -111,7 +133,7 @@ def render_report(report: Report) -> str:
     """Return the report as a YAML document.
 
     pre: report.checked >= 0
-    post: __return__.endswith("\\n")
+    post: __return__.endswith(chr(10))
     """
     lines = [f"checked: {report.checked}"]
     lines += _yaml_list("stale", report.stale)
@@ -126,8 +148,9 @@ def main(argv: list[str], stdout: TextIO | None = None, default_root: Path | Non
     one under --check; 2 with a YAML error record for any other switch, more than one folder, or a folder that
     does not exist or is not a directory.
 
-    pre: argv is a list of strings
+    pre: all(isinstance(arg, str) for arg in argv)
     post: __return__ in (0, 1, EXIT_USAGE)
+    raises: OSError, ValueError
     """
     stdout = stdout or sys.stdout
     flags = [arg for arg in argv if arg.startswith("-")]

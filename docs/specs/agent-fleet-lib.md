@@ -386,6 +386,7 @@ YAML subset.
 - One block mapping or sequence at column zero; an empty or comment-only document loads `None`; a root `{}` or `[]` loads empty.
   UTF-8 (a file that is not UTF-8 text makes `load` raise `YamlLiteError`); a BOM is dropped; CRLF is read as LF, remembered in `yaml_newline`, and written back as CRLF (a file mixing CRLF and LF is written with CRLF throughout, any other with LF); `dump` translates nothing.
 - Spaces only; keys plain or quoted, unique, never resolving to a non-string (spaces between a plain key and its colon are not part of the key and are kept on write, and a quoted key is followed directly by its colon); a key with no value is `null`; a sequence under a key may sit at the key's column or deeper; a sequence item is a scalar or a mapping starting on the `-` line; a sequence directly in a sequence is rejected; an optional `---` opens.
+  A comment may follow the opening `---`; a `---` or `...` anywhere else, or with text after it, is rejected as a second document.
 - Scalars follow the YAML 1.2 core schema (dates stay strings).
   A plain scalar may hold `:` not followed by a space; quoted scalars use the standard escapes; block scalars `|` and `>` take `-` or `+` chomping and no indentation indicator; a whitespace-only line in a block scalar holds at most the block indent, and one holding a tab, or any one before the first content line (the indentation is not yet known), is rejected; a whitespace-only line holding a tab outside a block scalar and a quoted scalar with text after its closing quote are rejected.
   A quoted scalar ends on its own line, and the unclosed-quote error points to block scalars for multi-line text.
@@ -395,6 +396,7 @@ YAML subset.
   `yaml_repairs` lists only the outermost repaired collection's line, and a trailing comment on it stays on that line when dumped.
 - Comments and blank lines belong to the entry on the next content line; trailing comments to their entry; those before the first and after the last content line are the header and footer.
 - Rejected: anchors, aliases, tags, directives, explicit keys, `@` and backtick, a second document, `...`, tabs in indentation, inconsistent indentation, a plain scalar continued on the next line, and a plain scalar containing `:` followed by space or ending in `:`.
+  Nesting deeper than 64 levels, in block collections and in flow collections each, is rejected with the line.
 
 Round trip.
 `load` returns `CommentedMap` and `CommentedSeq` (dict and list subclasses).
@@ -409,10 +411,13 @@ Schema subset.
 Supported: annotations (`$schema`, `$id`, `$comment`, `title`, `description`, `default`, `examples`, `format`) and the `x-` extension annotations below, `$defs` and `$ref` into the same schema, `type` (one or a list; a boolean is never a number), `enum`, `const`, `properties`, `required`, `additionalProperties`, `items`, `uniqueItems`, `minLength`, `maxLength`, `pattern` (`re.search`), `minimum`, `maximum`, `oneOf`.
 Other keywords raise `SchemaError` when reached; a subschema validation never reaches (under an unused `$defs` entry or a property the instance lacks) is not inspected.
 A float with no fraction counts as an integer for `type`, and `additionalProperties` is a boolean or a schema.
+A subschema is always a map: a boolean subschema (`true`, `false`) is not in the subset and raises `SchemaError`, as does a keyword value of the wrong type (a non-string `type` name, a non-integer `minLength`, an invalid `pattern`).
+Validation stops with a `SchemaError` that names the JSON path at 64 levels of nesting (document, `$ref`, and `oneOf` recursion), the same ceiling `yaml_lite` uses for YAML nesting.
 A string outside its `enum` goes through the value steps of input repair (punctuation, case, separator, and alias) before the file is refused, and a repaired file is written back at the next save.
 Conventions: a schema describes the whole file with `schema` and `kind` as required constants; `$ref: "closed-lists#/<list>"` stands for an enum of that list.
 Extension annotations (resolving the `x-id-counter` mark): every keyword starting `x-` is an annotation and never raises `SchemaError`.
 `validate` asserts only `x-format`, set to `instant` on every instant field and `address` on every address field, and ignores the rest; the tools read `x-id-counter` (a counter field that never decreases) and `x-restart-only` (a setting applied only at start, [Live Configuration](#live-configuration)).
+A string in an `instant` field that is not in the stored instant form of [File Envelope](#file-envelope) is reported as `bad_instant`, and one in an `address` field that is not an address as `bad_address`; a value of another type is left to `type`.
 The model emits each through Pydantic's `json_schema_extra`.
 
 ## Locked Writes

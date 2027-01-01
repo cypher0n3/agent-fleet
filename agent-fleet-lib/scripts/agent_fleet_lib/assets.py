@@ -37,6 +37,7 @@ def parse(text: str) -> dict:
 
     pre: isinstance(text, str)
     post: isinstance(__return__, dict)
+    raises: ValueError
     """
     result: dict = {}
     current = None
@@ -75,5 +76,6 @@ def load_asset(name: str) -> dict:
 
     pre: name != "" and "/" not in name
     post: isinstance(__return__, dict)
+    raises: OSError, ValueError
     """
     return parse((ASSETS_DIR / name).read_text(encoding="utf-8"))

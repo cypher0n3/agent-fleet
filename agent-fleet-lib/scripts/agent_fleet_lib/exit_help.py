@@ -15,6 +15,7 @@ def lookup(query: str | None = None) -> list[dict]:
 
     pre: query is None or isinstance(query, str)
     post: len(__return__) >= 1
+    raises: ValueError
     """
     rows = TABLE["codes"]
     if query is None:
@@ -32,5 +33,6 @@ def help_document(query: str | None = None) -> dict:
 
     pre: query is None or isinstance(query, str)
     post: list(__return__) == ["exit_codes"]
+    raises: ValueError
     """
     return {"exit_codes": lookup(query)}
