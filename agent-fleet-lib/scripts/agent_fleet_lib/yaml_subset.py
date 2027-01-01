@@ -18,7 +18,6 @@ from dataclasses import dataclass, field
 from . import yaml_scalars as scalars
 from .yaml_flow import MAX_DEPTH, FlowError, flow_end, flow_quote_end, parse_flow
 
-_KEY = re.compile(r"(?!:(?: |$))([^\s#].*?)[ \t]*:(?= |$)")
 _MARKER = re.compile(r"(---|\.\.\.)(?=[ \t]|$)")
 _BLOCK_HEADER = re.compile(r"([|>])([-+]?)")
 _NOT_KEY_START = "&*!%@`|>[{,]}"
@@ -176,13 +175,23 @@ def _plain_key(text: str, number: int) -> tuple[str, str] | None:
     """Split a plain key. Spaces and tabs before the colon are not part of the key."""
     if text[0] in _NOT_KEY_START or text.startswith(("- ", "? ")) or text in ("-", "?"):
         return None
-    match = _KEY.match(text)
-    if match is None or " #" in match.group(1):
+    colon = _key_colon(text)
+    if colon < 1 or text[0] in " \t#":
         return None
-    key = match.group(1)
+    key = text[:colon].rstrip(" \t")
+    if " #" in key:
+        return None
     if not isinstance(scalars.resolve(key), str):
         raise YamlLiteError(f"the plain key {key!r} is not a string; quote it", number)
-    return key, text[match.end() + 1:]
+    return key, text[colon + 1:]
+
+
+def _key_colon(text: str) -> int:
+    """Return the index of the first `:` followed by a space or the end, or -1 when there is none."""
+    colon = text.find(":")
+    while colon != -1 and text[colon + 1:colon + 2] not in ("", " "):
+        colon = text.find(":", colon + 1)
+    return colon
 
 
 def _value_end(text: str, number: int) -> int:
