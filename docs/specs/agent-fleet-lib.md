@@ -411,6 +411,8 @@ Schema subset.
 Supported: annotations (`$schema`, `$id`, `$comment`, `title`, `description`, `default`, `examples`, `format`) and the `x-` extension annotations below, `$defs` and `$ref` into the same schema, `type` (one or a list; a boolean is never a number), `enum`, `const`, `properties`, `required`, `additionalProperties`, `items`, `uniqueItems`, `minLength`, `maxLength`, `pattern` (`re.search`), `minimum`, `maximum`, `oneOf`.
 Other keywords raise `SchemaError` when reached; a subschema validation never reaches (under an unused `$defs` entry or a property the instance lacks) is not inspected.
 A float with no fraction counts as an integer for `type`, and `additionalProperties` is a boolean or a schema.
+A subschema is always a map: a boolean subschema (`true`, `false`) is not in the subset and raises `SchemaError`, as does a keyword value of the wrong type (a non-string `type` name, a non-integer `minLength`, an invalid `pattern`).
+Validation stops with a `SchemaError` that names the JSON path at 64 levels of nesting (document, `$ref`, and `oneOf` recursion), the same ceiling `yaml_lite` uses for YAML nesting.
 A string outside its `enum` goes through the value steps of input repair (punctuation, case, separator, and alias) before the file is refused, and a repaired file is written back at the next save.
 Conventions: a schema describes the whole file with `schema` and `kind` as required constants; `$ref: "closed-lists#/<list>"` stands for an enum of that list.
 Extension annotations (resolving the `x-id-counter` mark): every keyword starting `x-` is an annotation and never raises `SchemaError`.
