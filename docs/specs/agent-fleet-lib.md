@@ -417,6 +417,7 @@ A string outside its `enum` goes through the value steps of input repair (punctu
 Conventions: a schema describes the whole file with `schema` and `kind` as required constants; `$ref: "closed-lists#/<list>"` stands for an enum of that list.
 Extension annotations (resolving the `x-id-counter` mark): every keyword starting `x-` is an annotation and never raises `SchemaError`.
 `validate` asserts only `x-format`, set to `instant` on every instant field and `address` on every address field, and ignores the rest; the tools read `x-id-counter` (a counter field that never decreases) and `x-restart-only` (a setting applied only at start, [Live Configuration](#live-configuration)).
+A string in an `instant` field that is not in the stored instant form of [File Envelope](#file-envelope) is reported as `bad_instant`, and one in an `address` field that is not an address as `bad_address`; a value of another type is left to `type`.
 The model emits each through Pydantic's `json_schema_extra`.
 
 ## Locked Writes
