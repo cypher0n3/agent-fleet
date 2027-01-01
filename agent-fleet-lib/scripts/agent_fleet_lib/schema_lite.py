@@ -20,6 +20,7 @@ KEYWORDS = frozenset({
     "items", "uniqueItems", "minLength", "maxLength", "pattern", "minimum", "maximum", "oneOf",
 })
 _NAME = re.compile(r"[a-z][a-z0-9_-]{0,31}")
+MAX_DEPTH = 64
 _WRAPPERS = " \t\r\n`'\"*<>()[]{}:;,. "
 
 
@@ -138,10 +139,23 @@ def _is_number(value: object) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
-def _same(left: object, right: object) -> bool:
-    if isinstance(left, bool) or isinstance(right, bool):
-        return isinstance(left, bool) and isinstance(right, bool) and left == right
-    return left == right
+def _canonical(value: object, path: str, depth: int = 0) -> tuple:
+    """Return a hashable key; two values have equal keys when JSON equality holds (a boolean is never a number)."""
+    if depth > MAX_DEPTH:
+        raise SchemaError(f"{path}: nesting is deeper than {MAX_DEPTH} levels")
+    if isinstance(value, bool):
+        return ("boolean", value)
+    if isinstance(value, (int, float)):
+        return ("number", value)
+    if isinstance(value, list):
+        return ("array", tuple(_canonical(item, path, depth + 1) for item in value))
+    if isinstance(value, dict):
+        return ("object", frozenset((key, _canonical(item, path, depth + 1)) for key, item in value.items()))
+    return (type(value).__name__, value)
+
+
+def _same(left: object, right: object, path: str) -> bool:
+    return _canonical(left, path) == _canonical(right, path)
 
 
 _TYPE_CHECKS = {
@@ -167,7 +181,7 @@ def _type_names(schema: dict, path: str) -> list:
 def _type_problems(schema: dict, value: object, path: str) -> list[dict]:
     names = _type_names(schema, path)
     for name in names:
-        if name not in _TYPE_CHECKS:
+        if not isinstance(name, str) or name not in _TYPE_CHECKS:
             raise SchemaError(f"{path}: {name!r} is not a type of the subset")
     if any(_TYPE_CHECKS[name](value) for name in names):
         return []
@@ -203,18 +217,18 @@ def _enum_values(schema: dict, path: str) -> list | None:
 
 def _enum_problems(schema: dict, value: object, path: str) -> list[dict]:
     allowed = _enum_values(schema, path)
-    if allowed is None or any(_same(value, item) for item in allowed):
+    if allowed is None or any(_same(value, item, path) for item in allowed):
         return []
     return [_problem(path, "not_in_list", value=value)]
 
 
 def _const_problems(schema: dict, value: object, path: str) -> list[dict]:
-    if "const" not in schema or _same(value, schema["const"]):
+    if "const" not in schema or _same(value, schema["const"], path):
         return []
     return [_problem(path, "not_const", expected=schema["const"])]
 
 
-def _one_of_problems(schema: dict, value: object, path: str, root: dict) -> list[dict]:
+def _one_of_problems(schema: dict, value: object, path: str, root: dict, depth: int) -> list[dict]:
     options = schema["oneOf"]
     if not isinstance(options, list):
         raise SchemaError(f"{path}: oneOf must be a list of schemas")
@@ -222,11 +236,20 @@ def _one_of_problems(schema: dict, value: object, path: str, root: dict) -> list
     for option in options:
         if not isinstance(option, dict):
             raise SchemaError(f"{path}: oneOf must be a list of schemas")
-        if not _problems(option, value, path, root):
+        if not _problems(option, value, path, root, depth + 1):
             matched += 1
     if matched == 1:
         return []
     return [_problem(path, "one_of", matched=matched)]
+
+
+def _pattern(source: object, path: str) -> re.Pattern:
+    if not isinstance(source, str):
+        raise SchemaError(f"{path}: pattern must be a string")
+    try:
+        return re.compile(source)
+    except re.error as error:
+        raise SchemaError(f"{path}: pattern {source!r} is not a regular expression ({error})") from error
 
 
 def _text_problems(schema: dict, value: object, path: str) -> list[dict]:
@@ -237,7 +260,7 @@ def _text_problems(schema: dict, value: object, path: str) -> list[dict]:
         found.append(_problem(path, "too_short", minimum=schema["minLength"]))
     if "maxLength" in schema and len(value) > schema["maxLength"]:
         found.append(_problem(path, "too_long", maximum=schema["maxLength"]))
-    if "pattern" in schema and re.search(schema["pattern"], value) is None:
+    if "pattern" in schema and _pattern(schema["pattern"], path).search(value) is None:
         found.append(_problem(path, "pattern_mismatch", pattern=schema["pattern"]))
     return found
 
@@ -271,17 +294,17 @@ def _required_names(schema: dict, path: str) -> list:
     return required
 
 
-def _extra_problems(extra: object, item: object, path: str, root: dict) -> list[dict]:
+def _extra_problems(extra: object, item: object, path: str, root: dict, depth: int) -> list[dict]:
     if extra is True:
         return []
     if extra is False:
         return [_problem(path, "unknown_field")]
     if isinstance(extra, dict):
-        return _problems(extra, item, path, root)
+        return _problems(extra, item, path, root, depth + 1)
     raise SchemaError(f"{path}: additionalProperties must be a boolean or a schema")
 
 
-def _object_problems(schema: dict, value: object, path: str, root: dict) -> list[dict]:
+def _object_problems(schema: dict, value: object, path: str, root: dict, depth: int) -> list[dict]:
     if not isinstance(value, dict):
         return []
     properties = _property_map(schema, path)
@@ -291,20 +314,23 @@ def _object_problems(schema: dict, value: object, path: str, root: dict) -> list
     for name, item in value.items():
         where = f"{path}.{name}"
         if properties is not None and name in properties:
-            found.extend(_problems(properties[name], item, where, root))
+            found.extend(_problems(properties[name], item, where, root, depth + 1))
         else:
-            found.extend(_extra_problems(extra, item, where, root))
+            found.extend(_extra_problems(extra, item, where, root, depth))
     return found
 
 
-def _has_duplicate(values: list) -> bool:
-    for index, item in enumerate(values):
-        if any(_same(item, earlier) for earlier in values[:index]):
+def _has_duplicate(values: list, path: str) -> bool:
+    seen: set = set()
+    for item in values:
+        key = _canonical(item, path)
+        if key in seen:
             return True
+        seen.add(key)
     return False
 
 
-def _array_problems(schema: dict, value: object, path: str, root: dict) -> list[dict]:
+def _array_problems(schema: dict, value: object, path: str, root: dict, depth: int) -> list[dict]:
     if not isinstance(value, list):
         return []
     found: list[dict] = []
@@ -313,15 +339,47 @@ def _array_problems(schema: dict, value: object, path: str, root: dict) -> list[
         if not isinstance(items, dict):
             raise SchemaError(f"{path}: items must be a schema")
         for index, item in enumerate(value):
-            found.extend(_problems(items, item, f"{path}[{index}]", root))
-    if schema.get("uniqueItems") and _has_duplicate(value):
+            found.extend(_problems(items, item, f"{path}[{index}]", root, depth + 1))
+    if schema.get("uniqueItems") and _has_duplicate(value, path):
         found.append(_problem(path, "not_unique"))
     return found
 
 
-def _problems(schema: dict, value: object, path: str, root: dict) -> list[dict]:
+def _check_values(schema: dict, path: str) -> None:
+    """Raise SchemaError for a keyword value of the wrong shape, whether or not the instance reaches it."""
+    for name in ("minLength", "maxLength"):
+        if name in schema and (not _is_integer(schema[name]) or schema[name] < 0):
+            raise SchemaError(f"{path}: {name} must be a whole number of at least 0")
+    for name in ("minimum", "maximum"):
+        if name in schema and not _is_number(schema[name]):
+            raise SchemaError(f"{path}: {name} must be a number")
+    if "pattern" in schema:
+        _pattern(schema["pattern"], path)
+    if "uniqueItems" in schema and not isinstance(schema["uniqueItems"], bool):
+        raise SchemaError(f"{path}: uniqueItems must be a boolean")
+    if "required" in schema and not all(isinstance(name, str) for name in _required_names(schema, path)):
+        raise SchemaError(f"{path}: required must list field names")
+    for name, sub in (_property_map(schema, path) or {}).items():
+        _check_schema(sub, f"{path}.{name}")
+    if isinstance(schema.get("oneOf"), list):
+        for option in schema["oneOf"]:
+            _check_schema(option, path)
+    if "items" in schema:
+        _check_schema(schema["items"], path)
+
+
+def _check_schema(schema: object, path: str) -> None:
+    if not isinstance(schema, dict):
+        raise SchemaError(f"{path}: a schema must be a map, not {schema!r} (boolean subschemas are not in the subset)")
+
+
+def _problems(schema: dict, value: object, path: str, root: dict, depth: int = 0) -> list[dict]:
+    if depth > MAX_DEPTH:
+        raise SchemaError(f"{path}: nesting is deeper than {MAX_DEPTH} levels")
+    _check_schema(schema, path)
     schema = resolve(schema, root)
     _reject_unknown(schema, path)
+    _check_values(schema, path)
     if "type" in schema:
         typed = _type_problems(schema, value, path)
         if typed:
@@ -332,11 +390,11 @@ def _problems(schema: dict, value: object, path: str, root: dict) -> list[dict]:
     if "x-format" in schema:
         found.extend(_format_problems(schema["x-format"], value, path))
     if "oneOf" in schema:
-        found.extend(_one_of_problems(schema, value, path, root))
+        found.extend(_one_of_problems(schema, value, path, root, depth))
     found.extend(_text_problems(schema, value, path))
     found.extend(_number_problems(schema, value, path))
-    found.extend(_object_problems(schema, value, path, root))
-    found.extend(_array_problems(schema, value, path, root))
+    found.extend(_object_problems(schema, value, path, root, depth))
+    found.extend(_array_problems(schema, value, path, root, depth))
     return found
 
 
@@ -366,7 +424,7 @@ def _normalize(value: str, allowed: list) -> str | None:
 
 def _apply_enum(schema: dict, value: object, path: str) -> object:
     allowed = _enum_values(schema, path)
-    if allowed is None or not isinstance(value, str) or any(_same(value, item) for item in allowed):
+    if allowed is None or not isinstance(value, str) or any(_same(value, item, path) for item in allowed):
         return value
     mapped = _normalize(value, allowed)
     if mapped is None:
