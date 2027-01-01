@@ -201,7 +201,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-CFG-031: Each harness definition SHALL name the kind herdr knows the harness by (`herdr_kind`, default the harness name) (Q-HERDR-DRIFT).
 - R-CFG-032: A harness definition MAY hold a `goal` record with the `command` placed before a task sent as a goal and the plugin it `requires`, and a `probe` command that lists installed plugins (Q-GOAL-DISPATCH, Q-GOAL-PROBE).
 - R-CFG-033: A harness definition MAY hold `model_command` and `effort_command`, slash-command templates that change a running seat's model and effort, and each SHALL start with `/` and contain its placeholder (`{model}` or `{effort}`).
-- R-CFG-034: A fleet's configuration SHALL accept an optional `workspaces` key of one herdr workspace label or a list of labels, and a fleet that sets none SHALL use the one workspace labeled with its name.
+- R-CFG-034: A fleet's configuration SHALL accept an optional `workspaces` key of one herdr workspace label or a nonempty list of labels, and a fleet that sets none SHALL use the one workspace labeled with its name.
 - R-CFG-035: Setup and the agent check SHALL find a seat by name across every listed workspace and SHALL register detected agents from every listed workspace.
 - R-CFG-036: A label of an explicit `workspaces` list that no herdr workspace carries SHALL be skipped with a note while the labels that resolve still register, and the default label SHALL stay silent.
 - R-CFG-037: Setup and the agent check SHALL refuse with a usage error (exit 2) that names the workspaces, and write nothing, when a detected name is found in two listed workspaces, ephemeral names included.
@@ -258,8 +258,9 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-MON-047: The quartermaster SHALL change a running seat's model or effort with the harness definition's `model_command` or `effort_command`, sent as one slash command, between turns, and SHALL read the pane to confirm that it took effect.
 - R-MON-048: A captain's `workspace_label`, `worker_workspace_id`, and `worker_workspace_label` SHALL each take a list, and a single value SHALL still load as a list of one.
 - R-MON-049: A captain's worker workspaces SHALL be every listed id plus every listed label that resolves, and captain lookup, hang watch, seat watch, and the backend, budget, note-sender, and fleet rename views SHALL all use that one set.
-- R-MON-050: A duplicate captain name, or a worker workspace claimed by two captains, SHALL be an error for the captains it names only, the daemon, the other captains, and seat watch SHALL keep running, and a conflicted captain SHALL skip its no-idle and missing-captain checks.
-- R-MON-051: A captain workspace label that no herdr workspace carries SHALL be skipped with a note, and the captain's other workspaces SHALL keep working.
+- R-MON-050: A duplicate captain name, or a worker workspace claimed by two captains, SHALL be an error for the captains it names only, and the daemon, the other captains, and seat watch SHALL keep running.
+  A conflicted captain SHALL skip its no-idle and missing-captain checks.
+- R-MON-051: A `workspace_label` or `worker_workspace_label` that no herdr workspace carries SHALL be skipped with a note, and the captain's other workspaces SHALL keep working.
 - R-MON-052: A workspace list that cannot be read SHALL degrade with a note or refuse, and no view SHALL count fewer workers silently; a seat-start chooser with no warning channel SHALL refuse.
 - R-MON-053: Seat watch SHALL reconcile its seats when its workspace map changes.
 

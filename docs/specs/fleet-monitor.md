@@ -189,20 +189,20 @@ A worker workspace belongs to one captain.
 
 Conflicts are errors for the captains they name, not for the policy:
 
-- An id, or a label compared ignoring case, that two captains list as worker workspaces gives each named captain an `error` decision in that tick's log line with reason code `worker_workspace_claimed` (the workspace as `subject`, every captain named in the detail).
+- An id, or a label compared ignoring case, that two captains list as worker workspaces gives each named captain an `error` decision in that tick's log line with reason code `worker_workspace_claimed` (the workspace as `subject`, every captain named in the detail `captains`).
   Those captains run no no-idle and no missing-captain check that tick, and neither watches the workspace.
   The daemon, the other captains, and the seat watch keep running, and the seat watch notes the workspace, skips it, and keeps its lease.
-- A captain name found in two of the captain's resolved workspaces is an `error` decision for that captain with reason code `captain_name_duplicate` (the name as `subject`, both workspaces in the detail); the daemon never guesses, and only that captain's tick stops.
+- A captain name found in two of the captain's resolved workspaces is an `error` decision for that captain with reason code `captain_name_duplicate` (the name as `subject`, both workspaces in the detail `workspaces`); the daemon never guesses, and only that captain's tick stops.
 
 A list that cannot be read, or a label that no herdr workspace carries, never fails the policy or the tick:
 
-- A label that no herdr workspace carries is skipped with the warning `workspace_label_missing` (the label as `subject`, `message` `worker` for a worker label), and the other workspaces of the list keep working; no workspace is guessed from unrelated live agents.
+- A label that no herdr workspace carries is skipped with the warning `workspace_label_missing` for a `workspace_label` or `worker_workspace_label_missing` for a `worker_workspace_label` (the label as `subject`), and the other workspaces of the list keep working; no workspace is guessed from unrelated live agents.
 - A list that cannot be read gives the warning `workspace_list_unreadable`.
   While it is unreadable, or a conflict holds, the captain's count of working workers is unknown, so its no-idle check is skipped with that warning and no hang is raised for the missing workers.
 
 Each consumer reads the set this way:
 
-- Captain lookup ([Captain Lookup and Seat Names](#captain-lookup-and-seat-names)) searches every resolved captain workspace, and a captain found in none is missing, with `captain_missing` naming every listed workspace.
+- Captain lookup ([Captain Lookup and Seat Names](#captain-lookup-and-seat-names)) searches every resolved captain workspace, and a captain found in none is missing, with `captain_missing` naming every listed workspace in the detail `workspaces`.
 - The hang watch assigns a seat to the captain whose worker workspaces hold the seat's workspace ([Hang Watch](#hang-watch)), and the seat watch does the same: it rereads its map on every listing, and when the map changes it reconciles, watching every live seat that its new captain does not yet list.
   A worker label that resolves to nothing is noted once and skipped, and the notes reach the captain's wake warnings.
 - A pending-message sweep ends when the captain's name is listed in any resolved captain workspace; a label that does not resolve only adds its warning.
@@ -331,13 +331,13 @@ Outcome handling by send report (`outcome`, `reason`, `retryable`, `stop`, `kept
 Failure classes: skip (log, no cooldown, retry); backoff (herdr unreachable: skip ticks, retry from the wake delay (`wake_delay_minutes`) doubling to 3600 seconds, send and sweep nothing, log each skip; on return reset the backoff, rerun the startup sweep, and re-establish stall baselines; systemd does not restart); config-fatal (log and exit 16, `RestartPreventExitStatus=11 16`; other unexpected exits restart).
 A `herdr` call over 30 seconds is killed with its processes and counts as herdr unreachable; a `herdr_send.py` or decision-log call over 120 seconds is killed and logged as a timeout skip; these limits are fixed.
 SIGTERM or SIGINT only requests a stop: the send under way finishes, no further captain is woken, the sleep is cut short, a `stopping` skip (`detail.why` the signal) and the state are saved, and the daemon exits 0 (143 for SIGTERM).
-Each tick writes one structured line to the system log with `at`, `captain`, `decision` (`wake`, `skip`, `error`), `result`, and for a skip or error `reason` (`code`, `subject`, `detail` with keys from `state`, `cause`, `why`, `path`, `exit_code`, `send_outcome`, `workspace`) and `remedy` (`code` from `rename_pane`, `restart_agent`, `update_captain_name`, `trust_agent`, `fix_policy`, and `command` argv).
+Each tick writes one structured line to the system log with `at`, `captain`, `decision` (`wake`, `skip`, `error`), `result`, and for a skip or error `reason` (`code`, `subject`, `detail` with keys from `state`, `cause`, `why`, `path`, `exit_code`, `send_outcome`, `workspace`, and the lists `workspaces` and `captains`) and `remedy` (`code` from `rename_pane`, `restart_agent`, `update_captain_name`, `trust_agent`, `fix_policy`, and `command` argv).
 A remedy's display text is made from its code and never stored.
 The line also holds these.
 
 - `reasons` (`code`, `subject`).
 - `warnings` (only `code` is required, with `subject`, `count`, `limit`, `age_seconds`, `message` optional; `degraded` carries an active degraded condition with the component as `subject` and the condition as `message`).
-  The warning codes include `seat_unlisted`, `seat_ended_early`, `tail_unreadable`, `hang_batched`, `compacting_unverified`, `heartbeat_stale`, `pool_low`, `seat_name_unrestored`, `malformed_tags`, `duty_missed`, `degraded`, `workspace_conflict`, `workspace_label_missing`, `workspace_list_unreadable`, `undispatched_work`.
+  The warning codes include `seat_unlisted`, `seat_ended_early`, `tail_unreadable`, `hang_batched`, `compacting_unverified`, `heartbeat_stale`, `pool_low`, `seat_name_unrestored`, `malformed_tags`, `duty_missed`, `degraded`, `workspace_conflict`, `workspace_label_missing`, `worker_workspace_label_missing`, `workspace_list_unreadable`, `undispatched_work`.
 - `alarm` (`code` `under_dispatch`, `message`).
 - `delivery_form`.
 - `wake_file`.
@@ -345,6 +345,7 @@ The line also holds these.
 - `held` (such as `work-pending: fleet full`).
 
 The skip codes are `captain_not_wakeable`, `input_not_empty`, `input_unverified`, `compacting`, `board_unreadable`, `no_reason`, `role_missing`, `cooldown`, `captain_missing`, `captain_missing_backoff`, `send_missing_backoff`, `send_refused`, `send_ambiguous`, `herdr_unreachable`, `no_idle_miss_written`, `no_idle_operator_notified`, `no_idle_admiral_pinged`, `no_idle_cleared`, and `stopping`; readers match on `code`, never wording.
+The error codes are `worker_workspace_claimed` and `captain_name_duplicate`.
 A tick ends in exactly one result: `captain_missing`, `captain_missing_backoff`, `send_backoff`, `board_unreadable`, `skipped`, `delivered`, `not_delivered`, or `error`.
 The captain's wake record in the state holds `state`, `backoff` (`lookup`, `send` each with `delay_seconds`, `until`), `pacing` (`last_wake_at`), `hold.reasons`, and `dispatch` (`last_work_pending_at`, `running_at_last_work_pending`; both absent until a work-pending wake is delivered, so never woken is told apart from last wake not work-pending by the time field); backoff doubling is capped by one wake delay, one hour, and the outcome window.
 Restart: the daemon loads `state.yaml` and drops agents herdr no longer lists; cooldown and cadence clocks are timestamps and survive restarts.

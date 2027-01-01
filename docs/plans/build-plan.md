@@ -442,7 +442,7 @@ Hold point: start wave 10 units only when every wave 9 unit they follow has pass
 
 ### Wave 10
 
-These 9 units run at the same time: L14, H04, H14, D02, W02, T02, A02, M01, X01.
+These 8 units run at the same time: L14, H04, D02, W02, T02, A02, M01, X01.
 
 - [ ] **L14 Command Input** (after: F04, L21, L08)
   - Satisfies: R-LIB-035; Spec: lib: Command Input.
@@ -484,11 +484,6 @@ These 9 units run at the same time: L14, H04, H14, D02, W02, T02, A02, M01, X01.
   - Create: `AFS/meta_cli.py`, `AFS/meta_inventory.py`, `agent-fleet/scripts/fleet_meta.py`; step module `tests/agent_fleet/steps/x01.py`.
   - Red: `tests/agent_fleet/test_meta_inventory.py::test_inventory_comes_from_the_submodules`.
   - Gate: the standard gate on `tests/agent_fleet/test_meta_inventory.py`; Reuse: r2:F/meta_cli.py, meta_inventory.py; r2:tests/agent_fleet/test_meta_inventory.py, test_meta_tool.py.
-- [ ] **H14 Target Lookup Across Workspaces** (after: H03, A01)
-  - Satisfies: R-SEND-025, R-SEND-026, R-SEND-027; Spec: herdr: Target Lookup; fleet-config: Fleet Workspaces.
-  - Create: `HRD/workspaces.py` (the listed workspaces from `LIB/fleet_config.py`, the duplicate refusal, the listed-seat preference with its `passed_over` notes), the lane-address check placed first in `HRD/targets.py`, and the reason `duplicate_seat` and the note code `passed_over` appended to the closed lists; step module `tests/herdr/steps/h14.py`.
-  - Red: `tests/herdr/test_workspaces.py::test_a_name_on_seats_in_two_listed_workspaces_is_a_usage_error_before_the_home_shortcut`.
-  - Gate: the standard gate on `tests/herdr/test_workspaces.py`; Reuse: new; r2:H/targets.py for the lookup shape.
 
 Hold point: start wave 11 units only when every wave 10 unit they follow has passed its gate and review.
 
@@ -502,9 +497,9 @@ These 14 units run at the same time: H05, H06, D03, W03, T03, T06, A03, A05, M02
   - Red: `tests/herdr/test_steer.py::test_second_enter_only_when_confirmed_and_queued_followup_refuses`.
   - Gate: the standard gate on `tests/herdr/test_steer.py`; Reuse: r2:H/steer.py; r2:tests/herdr/test_steer.py.
 - [ ] **H06 Send Outcomes and Output** (after: H04, L01, L16)
-  - Satisfies: R-SEND-013, R-SEND-014, R-SEND-022; Spec: herdr: Send Outcomes.
+  - Satisfies: R-SEND-013, R-SEND-014, R-SEND-022, R-SEND-026; Spec: herdr: Send Outcomes (the `duplicate_seat` reason in the closed reason list).
   - Create: `HRD/outcomes.py` (`SEND_OUTCOME`), one JSON line by default and `--yaml` on request; step module `tests/herdr/steps/h06.py`.
-  - Red: `tests/herdr/test_outcomes.py::test_dead_message_is_not_a_target_error_and_says_whether_delivery_was_attempted`.
+  - Red: `tests/herdr/test_outcomes.py::test_dead_message_is_not_a_target_error_and_says_whether_delivery_was_attempted` and `tests/herdr/test_outcomes.py::test_duplicate_seat_is_a_usage_error_reason_with_exit_2`.
   - Gate: the standard gate on `tests/herdr/test_outcomes.py`; Reuse: r2:H/outcomes.py; r2:tests/herdr/test_outcomes.py.
 - [ ] **D03 Card Status Machine and Lifecycle** (after: D02, L16)
   - Satisfies: R-DL-006, R-DL-008; Spec: decision-log: Card Status; Commands (close, set-status).
@@ -563,7 +558,7 @@ These 14 units run at the same time: H05, H06, D03, W03, T03, T06, A03, A05, M02
   - Gate: the standard gate on `tests/agent_fleet/test_meta_check.py`; Reuse: r2:F/meta_check.py, meta_findings.py, meta_worktree.py, meta_hygiene.py; r2:tests/agent_fleet/test_meta_check.py.
 - [ ] **M26 Captain Workspace Sets** (after: F15, M01, A01, G05)
   - Satisfies: R-MON-049, R-MON-050, R-MON-051, R-MON-052; Spec: fleet-monitor: Captain Workspaces; fleet-config: Fleet Workspaces (label resolver).
-  - Create: `AFS/captain_spaces.py` (each captain's worker workspace set from ids and resolved labels, the claimed-workspace and duplicate-captain-name conflicts, the missing-label and unreadable-list notes), the warning codes `workspace_label_missing` and `workspace_list_unreadable` appended to the closed list; step module `tests/agent_fleet/steps/m26.py`.
+  - Create: `AFS/captain_spaces.py` (each captain's worker workspace set from ids and resolved labels, the claimed-workspace and duplicate-captain-name conflicts, the missing-label and unreadable-list notes), the warning codes `workspace_label_missing`, `worker_workspace_label_missing`, and `workspace_list_unreadable`, the error codes `worker_workspace_claimed` and `captain_name_duplicate`, and the tick-line detail keys `workspaces` and `captains` appended to the closed lists; step module `tests/agent_fleet/steps/m26.py`.
   - Red: `tests/agent_fleet/test_captain_spaces.py::test_a_workspace_two_captains_claim_is_an_error_for_those_captains_only`.
   - Gate: the standard gate on `tests/agent_fleet/test_captain_spaces.py`; Reuse: new; r2:F/herdr_watch.py for the workspace listing shape.
 
@@ -571,7 +566,7 @@ Hold point: start wave 12 units only when every wave 11 unit they follow has pas
 
 ### Wave 12
 
-These 13 units run at the same time: H07, H08, H09, D04, D07, W04, T04, T07, A04, A10, M17, B02, B10.
+These 14 units run at the same time: H07, H08, H09, H14, D04, D07, W04, T04, T07, A04, A10, M17, B02, B10.
 
 - [ ] **H07 Post-Send Check** (after: H06, L22)
   - Satisfies: R-SEND-023; Spec: herdr: Post-Send Check.
@@ -639,6 +634,11 @@ These 13 units run at the same time: H07, H08, H09, D04, D07, W04, T04, T07, A04
   - Create: `AFS/grants.py` (`GRANT`, status kept only in the monitor state `grants` map); step module `tests/agent_fleet/steps/b10.py`.
   - Red: `tests/agent_fleet/test_grants.py::test_expired_and_revoked_are_final_and_granted_starts_on_first_use`.
   - Gate: the standard gate on `tests/agent_fleet/test_grants.py`; Reuse: r2:F/grant_state.py.
+- [ ] **H14 Target Lookup Across Workspaces** (after: H03, H06, A01)
+  - Satisfies: R-SEND-025, R-SEND-026, R-SEND-027; Spec: herdr: Target Lookup; fleet-config: Fleet Workspaces.
+  - Create: `HRD/workspaces.py` (the listed workspaces from `LIB/fleet_config.py`, the duplicate refusal, the listed-seat preference with its `passed_over` notes), the lane-address check placed first in `HRD/targets.py`, and the note code `passed_over` appended to the closed list (the reason `duplicate_seat` is H06's); step module `tests/herdr/steps/h14.py`.
+  - Red: `tests/herdr/test_workspaces.py::test_a_name_on_seats_in_two_listed_workspaces_is_a_usage_error_before_the_home_shortcut`.
+  - Gate: the standard gate on `tests/herdr/test_workspaces.py`; Reuse: new; r2:H/targets.py for the lookup shape.
 
 Hold point: start wave 13 units only when every wave 12 unit they follow has passed its gate and review.
 
@@ -745,7 +745,7 @@ These 18 units run at the same time: H11, D06, W06, T08, A20, A15, A19, M04, M10
   - Gate: the standard gate on `tests/agent_fleet/test_hang_watch.py`; Reuse: r2:F/hang_watch.py, hang_watch_file.py; r2:tests/agent_fleet/test_hang_watch.py, test_watch_list.py.
 - [ ] **M10 Hierarchy and Quartermaster** (after: M01, R01, A05, H03)
   - Satisfies: R-MON-017, R-MON-018, R-MON-019, R-MON-020, R-MON-047; Spec: fleet-monitor: Roles and Hierarchy Resolution; Quartermaster (seat model and effort).
-  - Create: `AFS/roles.py` (hierarchy resolution), `AFS/pool_tasks.py`, `AFS/pool_board.py`; step module `tests/agent_fleet/steps/m10.py`.
+  - Create: `AFS/roles.py` (hierarchy resolution), `AFS/pool_tasks.py`, `AFS/pool_board.py`, `AFS/seat_settings.py` (fills `model_command` or `effort_command`, sends it as one slash command between turns, and reads the pane to confirm); step module `tests/agent_fleet/steps/m10.py`.
   - Red: `tests/agent_fleet/test_pool.py::test_quartermaster_is_first_live_agent_of_list_else_admiral_else_captain` and `tests/agent_fleet/test_pool.py::test_model_change_is_one_slash_command_sent_between_turns_and_confirmed_from_the_pane`.
   - Gate: the standard gate on `tests/agent_fleet/test_pool.py`; Reuse: r2:F/roles.py, pool_tasks.py, pool_board.py; r2:tests/agent_fleet/test_pool.py.
 - [ ] **B04 Lines and Projections** (after: B03)
@@ -836,9 +836,9 @@ These 13 units run at the same time: H12, D08, T10, A07, A16, M05, B08, B09, K05
   - Red: `tests/agent_fleet/test_budget_reset.py::test_pace_follows_the_reset_plan_until_a_reading_shows_the_reset_used`.
   - Gate: the standard gate on `tests/agent_fleet/test_budget_reset.py`; Reuse: new.
 - [ ] **B09 Notional Gate** (after: B03, K02, B10, F16)
-  - Satisfies: R-BUD-018, R-BUD-019, R-MON-025; Spec: fleet-budget: Notional Work Gate; fleet-monitor: Notional Gate.
+  - Satisfies: R-BUD-018, R-BUD-019, R-MON-025, R-MON-052; Spec: fleet-budget: Notional Work Gate; fleet-monitor: Notional Gate; Captain Workspaces (the gate's standard error as the chooser's warning channel).
   - Create: `AFS/notional_gate.py`, `AFS/notional_gate_live.py`; step module `tests/agent_fleet/steps/b09.py`.
-  - Red: `tests/agent_fleet/test_notional_gate.py::test_burn_tracking_pauses_while_a_task_is_blocked`.
+  - Red: `tests/agent_fleet/test_notional_gate.py::test_burn_tracking_pauses_while_a_task_is_blocked` and `tests/agent_fleet/test_notional_gate.py::test_gate_passes_its_standard_error_as_the_chooser_warning_channel_on_an_unreadable_workspace_list`.
   - Gate: the standard gate on `tests/agent_fleet/test_notional_gate.py`; Reuse: r2:F/notional_gate.py, notional_gate_live.py; r2:tests/agent_fleet/test_notional_gate.py, test_notional_gate_live.py.
 - [ ] **K05 Backend Status and Suspect Check** (after: K02, K04, M04)
   - Satisfies: R-BND-011, R-BND-013; Spec: fleet-budget: Backend Status; Suspect Backend Check.
@@ -1067,7 +1067,7 @@ These 2 units run at the same time: B06, M25.
 
 - [ ] **B06 Watch and Watch State** (after: B05, B10, M26)
   - Satisfies: R-BUD-014, R-BUD-015, R-BUD-016, R-BUD-017, R-BUD-026, R-MON-049; Spec: fleet-budget: The Watch; Watch State; fleet-monitor: Captain Workspaces (budget audience).
-  - Create: `AFS/budget_watch.py`, `AFS/budget_tick.py`; step module `tests/agent_fleet/steps/b06.py`.
+  - Create: `AFS/budget_watch.py`, `AFS/budget_tick.py`, with the optional `notes` field added to `contracts/budget_watch.py` and its schema regenerated; step module `tests/agent_fleet/steps/b06.py`.
   - Red: `tests/agent_fleet/test_budget_watch.py::test_alert_fires_once_per_window_and_failed_tick_keeps_outage_open` and `tests/agent_fleet/test_budget_watch.py::test_a_distinct_audience_note_is_reported_once_across_ticks`.
   - Gate: the standard gate on `tests/agent_fleet/test_budget_watch.py`; Reuse: r2:F/budget_watch.py, budget_tick.py; r2:tests/agent_fleet/test_budget_watch.py, test_budget_state.py.
 - [ ] **M25 Push Command Holds No Secret** (after: M24)
@@ -1213,7 +1213,7 @@ Each line names the feature unit that writes the scenarios, then the build units
 - R-SEND-023: F07; H07
 - R-SEND-024: F08; H03
 - R-SEND-025: F08; H14
-- R-SEND-026: F08; H14
+- R-SEND-026: F08; H06, H14
 - R-SEND-027: F08; H14
 
 ### Decision Log Coverage
@@ -1392,7 +1392,7 @@ Each line names the feature unit that writes the scenarios, then the build units
 - R-MON-049: F15; M26, M04, M18, K02, K03, B06, M12
 - R-MON-050: F15; M26, M09, M18
 - R-MON-051: F15; M26, M09
-- R-MON-052: F15; M26, M09, K02, K03
+- R-MON-052: F15; M26, M09, K02, K03, B09
 - R-MON-053: F15; M18
 
 ### Dispatch Coverage
