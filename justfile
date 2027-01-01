@@ -122,7 +122,7 @@ lint-python *PATHS:
     uv run --no-project --with flake8 --with pylint --with pyyaml --with jsonschema --with pydantic --with pytest --with pytest-bdd bash -c 'flake8 "$@" && pylint --rcfile=.pylintrc "$@"' lint "${paths[@]}"
 
 # Check each file-format schema: valid JSON Schema, inside the schema_lite subset, indexed, and accepting its example.
-check-contracts: check-public-contracts
+check-contracts: check-public-contracts check-crosshair
     uv run --no-project --with pyyaml --with jsonschema --with pydantic python3 scripts/check_contracts.py
 
 # Write each file kind's JSON Schema from its Pydantic model in contracts/.
@@ -167,3 +167,14 @@ check-public-contracts *PATHS:
     set -euo pipefail
     cd "{{ root_dir }}"
     python3 scripts/check_public_contracts.py "$@"
+
+# Fail when CrossHair finds an input that breaks a function contract (lib: The Gate, step 6).
+# PATH is one file or directory. With no PATH, there is nothing to check.
+check-crosshair PATH="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{ root_dir }}"
+    if [ -z "{{PATH}}" ]; then
+        exit 0
+    fi
+    uv run --no-project --with crosshair-tool crosshair check "{{PATH}}"
