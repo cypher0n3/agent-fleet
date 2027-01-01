@@ -1,8 +1,8 @@
 """Pick the Python modules the symbolic contract check must cover (agent-fleet-lib: The Gate, step 6).
 
-Usage: select_crosshair_paths.py < changed-files. Reads one repository-relative path per line and prints, one per
-line and sorted, each path that is a Python module in a `scripts` folder of a skill folder (a top-level folder
-holding a SKILL.md). Prints nothing when no path qualifies. Exit 0.
+Usage: select_crosshair_paths.py < changed-files. Reads repository-relative paths separated by NUL bytes and
+prints, sorted and each followed by a NUL byte, each path that is a Python module in a `scripts` folder of a skill
+folder (a top-level folder holding a SKILL.md). Prints nothing when no path qualifies. Exit 0.
 """
 
 from __future__ import annotations
@@ -33,9 +33,9 @@ def main() -> int:
     post: __return__ == 0
     """
     skills = {skill.parent.name for skill in Path(".").glob("*/SKILL.md")}
-    changed = [line.strip() for line in sys.stdin if line.strip()]
+    changed = [name for name in sys.stdin.buffer.read().decode("utf-8").split("\0") if name]
     for name in select_modules(changed, skills):
-        print(name)
+        sys.stdout.buffer.write(name.encode("utf-8") + b"\0")
     return 0
 
 

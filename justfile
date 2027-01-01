@@ -199,11 +199,17 @@ check-crosshair *PATHS:
       echo "check-crosshair: no merge base with $ref; checking the whole library." >&2
       exec just check-crosshair-all
     fi
-    mapfile -t changed < <({
-      git diff --name-only --diff-filter=ACMR "$base"
-      git ls-files -o --exclude-standard
-    } | sort -u)
-    mapfile -t modules < <(printf '%s\n' "${changed[@]}" | python3 scripts/select_crosshair_paths.py)
+    work="$(mktemp -d)"
+    trap 'rm -rf "$work"' EXIT
+    # Each command runs on its own line, so a failure stops the recipe instead of reading as "nothing changed".
+    git -c core.quotepath=off diff -z --name-only --diff-filter=ACMR "$base" >"$work/changed"
+    git -c core.quotepath=off ls-files -z -o --exclude-standard >>"$work/changed"
+    if [ "$base" = "$(git rev-parse HEAD)" ] && [ ! -s "$work/changed" ]; then
+      echo "check-crosshair: nothing differs from $ref, so the change cannot be told apart; checking the whole library." >&2
+      exec just check-crosshair-all
+    fi
+    python3 scripts/select_crosshair_paths.py <"$work/changed" >"$work/modules"
+    mapfile -d '' -t modules <"$work/modules"
     if [ "${#modules[@]}" -eq 0 ]; then
       echo "check-crosshair: no Python module under a scripts folder changed since $ref; nothing to check."
       exit 0
