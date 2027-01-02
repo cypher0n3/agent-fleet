@@ -161,7 +161,10 @@ def drop_derived(record: object, names: object) -> dict:
         raise ValueError("a record is a mapping")
     if not isinstance(names, frozenset) or any(not isinstance(name, str) for name in names):
         raise ValueError("derived fields are a set of names")
-    return {key: value for key, value in record.items() if key not in names}
+    stored = dict(record)
+    for name in names:
+        stored.pop(name, None)
+    return stored
 
 
 def typed_reference(ref_type: object, ref_id: object, tracker: object = None, url: object = None,
