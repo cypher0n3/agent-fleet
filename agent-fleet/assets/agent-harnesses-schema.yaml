@@ -33,9 +33,9 @@ $defs:
     type: object
   Goal:
     additionalProperties: false
-    description: 'How a task is sent as a goal. `command` goes before the task text; `requires` names the plugin that provides
-
-      it, which the setup check confirms is installed by running `probe`, an argv that lists plugins.'
+    description: |-
+      How a task is sent as a goal. `command` goes before the task text; `requires` names the plugin that provides
+      it, which the setup check confirms is installed by running `probe`, an argv that lists plugins.
     properties:
       command:
         minLength: 1
@@ -54,9 +54,9 @@ $defs:
     type: object
   Harness:
     additionalProperties: false
-    description: 'One harness definition. `current.effort` carries the one thinking or effort level. `herdr_kind` is the name
-
-      herdr knows the harness by, the value of `--kind` for herdr and `herdr_send.py`; absent means the harness name.'
+    description: |-
+      One harness definition. `current.effort` carries the one thinking or effort level. `herdr_kind` is the name
+      herdr knows the harness by, the value of `--kind` for herdr and `herdr_send.py`; absent means the harness name.
     properties:
       herdr_kind:
         minLength: 1

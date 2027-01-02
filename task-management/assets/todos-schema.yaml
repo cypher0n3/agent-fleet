@@ -3,9 +3,9 @@ $schema: https://json-schema.org/draft/2020-12/schema
 $defs:
   Assignee:
     additionalProperties: false
-    description: 'An identity record. A task goes to a human, an agent, or a lane (`type` `lane`, `name` the lane, no `harness`).
-
-      `requires_human_review` is valid for an agent assignee only (checked by the tool).'
+    description: |-
+      An identity record. A task goes to a human, an agent, or a lane (`type` `lane`, `name` the lane, no `harness`).
+      `requires_human_review` is valid for an agent assignee only (checked by the tool).
     properties:
       name:
         minLength: 1

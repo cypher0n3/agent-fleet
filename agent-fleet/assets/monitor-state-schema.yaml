@@ -652,10 +652,9 @@ $defs:
     type: object
   QueueItem:
     additionalProperties: false
-    description: 'One queued dispatch (docs/specs/fleet-monitor.md, Dispatch and Queue); the task''s priority is read from
-      the
-
-      board at each drain, never stored here.'
+    description: |-
+      One queued dispatch (docs/specs/fleet-monitor.md, Dispatch and Queue); the task's priority is read from the
+      board at each drain, never stored here.
     properties:
       target:
         minLength: 1
@@ -677,8 +676,7 @@ $defs:
         - sending
         type: string
       message_id:
-        description: 'A saved-message id: `M-` and a lowercase hex counter in digit pairs, from 01, widening a pair at a time
-          (ff, then 0100).'
+        description: 'A saved-message id: `M-` and a lowercase hex counter in digit pairs, from 01, widening a pair at a time (ff, then 0100).'
         pattern: ^M-([0-9a-f]{2})+$
         type: string
       unconfirmed:
