@@ -398,3 +398,6 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-PI-026: When a link fails partway, the plugin SHALL tolerate a link it made that is already gone and SHALL continue removing the others past a failed removal.
 - R-PI-027: When a link fails partway, the plugin SHALL report the skill whose link failed first.
 - R-PI-028: A folder with a path segment below `agents/` that starts with `_` or `.`, at any depth, or that lies inside a lane within a lane, SHALL NOT be an agent's folder.
+- R-PI-029: When the user stops with Esc a kickoff run that a compaction at the end of a turn started, the plugin SHALL count the stop report as the kickoff for that compaction, with report text that tells the agent to run the kickoff command itself.
+- R-PI-030: When the user stops with Esc a kickoff run for a request after a mid-run compaction, the plugin SHALL end that request, save nothing, and run kickoff afresh at the next prompt.
+- R-PI-031: When a kickoff run is stopped for a reason other than the time limit or Esc, the plugin SHALL report that cause with the signal, or "stopped (killed)" when the cause is unknown.

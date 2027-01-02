@@ -29,7 +29,7 @@ Traces To: R-PI-002, R-PI-003, R-PI-009, R-PI-028
 
 ## Kickoff Run
 
-Traces To: R-PI-002, R-PI-004, R-PI-009, R-PI-011, R-PI-015, R-PI-016, R-PI-019, R-PI-023, R-PI-024, R-PI-025
+Traces To: R-PI-002, R-PI-004, R-PI-009, R-PI-011, R-PI-015, R-PI-016, R-PI-019, R-PI-023, R-PI-024, R-PI-025, R-PI-029, R-PI-031
 
 - The command is `python3 <skills folder>/agent-fleet/scripts/kickoff.py`, with the skills folder as [Skills Link](#skills-link) defines it, run in the session's working folder.
 - Kickoff is due in an agent's folder at a session's start, and whenever the current branch of the session has no kickoff after its latest compaction, or, when the branch holds no compaction, none since the session's start.
@@ -46,16 +46,19 @@ Traces To: R-PI-002, R-PI-004, R-PI-009, R-PI-011, R-PI-015, R-PI-016, R-PI-019,
   A run stopped by the time limit, or by Esc, reports the signal in place of an exit code.
   On a failure the message to the agent holds the exit code or the signal (or the reason no code exists), the output so far, and the command, and the plugin warns the user in the session.
   A run the user stops with Esc gives the agent that same report but does not warn the user; a stop by the time limit still warns.
+  A run stopped for another reason, such as the output cap or a forced kill, reports that cause with the signal, or "stopped (killed)" when the cause is unknown.
+  When Esc stops a run that a compaction at the end of a turn started, the stop report counts as the kickoff for that compaction, so kickoff is not due again for it; the report's text tells the agent to run the kickoff command itself.
 
 ## Delivery
 
-Traces To: R-PI-010, R-PI-017, R-PI-018, R-PI-020, R-PI-022, R-PI-023
+Traces To: R-PI-010, R-PI-017, R-PI-018, R-PI-020, R-PI-022, R-PI-023, R-PI-030
 
 - The output goes into the session as one saved message.
 - At a session start the message goes in before the run starts.
 - When kickoff is due after a compaction in the middle of the agent's run, the plugin adds kickoff's output to the next request itself and saves it in the session when that turn ends.
   It never queues a message, so no extra turn starts.
   If that request fails, the next prompt runs kickoff again.
+  Esc during that kickoff ends the request, so nothing is saved and the next prompt runs kickoff afresh.
 - When kickoff is due after a compaction and the agent has already finished, the next prompt runs a fresh kickoff.
   Nothing is held.
 - A compaction proposed at the end of a turn runs kickoff in that step and saves its output at once.
