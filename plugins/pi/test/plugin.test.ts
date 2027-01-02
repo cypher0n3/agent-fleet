@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import fs, { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
@@ -41,17 +42,34 @@ with open(${JSON.stringify("RUNS")}, "a") as runs: runs.write("x")
 print("run", os.path.getsize("RUNS"), "in", os.path.basename(os.getcwd()))
 sys.exit(${exit})`;
 
-async function start(cwd: string, replies: AssistantMessage[], others: ((pi: ExtensionAPI) => void)[] = [], after: typeof others = []) {
-  const faux = fauxProvider({ models: [{ id: "stand-in", contextWindow: 100_000, maxTokens: 1_000 }] });
-  faux.appendResponses(replies);
+interface Options {
+  before?: ((pi: ExtensionAPI) => void)[];
+  after?: ((pi: ExtensionAPI) => void)[];
+  /** Pi's own compaction, with a window that fills after a few turns. */
+  piCompacts?: boolean;
+  unsaved?: boolean;
+}
+
+async function start(cwd: string, replies: AssistantMessage[], { before = [], after = [], piCompacts = false, unsaved = false }: Options = {}) {
+  /** For each request, whether it was pi's summary, and how many kickoffs the model saw. */
+  const seen: (number | "summary")[] = [];
+  const faux = fauxProvider({ models: [{ id: "stand-in", contextWindow: piCompacts ? 20_000 : 100_000, maxTokens: 1_000 }] });
+  const record = (reply: AssistantMessage) => (context: unknown) => {
+    const text = JSON.stringify(context);
+    const isSummary = /context summarization assistant/i.test(text);
+    seen.push(isSummary ? "summary" : text.split("FLEET KICKOFF").length - 1);
+    // Pi ignores the size that a reply older than the latest compaction reports.
+    return { ...reply, timestamp: Date.now() };
+  };
+  faux.appendResponses(replies.map(record));
   const modelRuntime = await ModelRuntime.create({ authPath: at("pi/auth.json"), modelsPath: null, modelsStorePath: at("pi/store.json") });
-  const settingsManager = SettingsManager.inMemory({ compaction: { enabled: false }, retry: { enabled: false } });
+  const settingsManager = SettingsManager.inMemory({ compaction: { enabled: piCompacts, reserveTokens: 4_000, keepRecentTokens: 1_000 }, retry: { enabled: false } });
   const provider = (pi: ExtensionAPI) => pi.registerProvider(faux.provider);
   const resourceLoader = new DefaultResourceLoader({
     cwd,
     agentDir: at("pi"),
     settingsManager,
-    extensionFactories: [provider, ...others, fleetPlugin, ...after],
+    extensionFactories: [provider, ...before, fleetPlugin, ...after],
   });
   await resourceLoader.reload();
   const { session } = await createAgentSession({
@@ -61,7 +79,7 @@ async function start(cwd: string, replies: AssistantMessage[], others: ((pi: Ext
     model: faux.getModel(),
     resourceLoader,
     settingsManager,
-    sessionManager: SessionManager.inMemory(cwd),
+    sessionManager: unsaved ? SessionManager.inMemory(cwd) : SessionManager.create(cwd, at("sessions")),
   });
   const errors: string[] = [];
   const notices: string[] = [];
@@ -69,7 +87,7 @@ async function start(cwd: string, replies: AssistantMessage[], others: ((pi: Ext
   await session.bindExtensions({ uiContext, onError: ({ event, error }) => errors.push(`${event}: ${error}`) });
   const kickoffs = () =>
     session.sessionManager.getBranch().flatMap((entry) => (entry.type === "custom_message" ? [String(entry.content)] : []));
-  return { session, errors, notices, kickoffs };
+  return { session, errors, notices, kickoffs, seen };
 }
 
 const say = (text: string) => fauxAssistantMessage(text);
@@ -97,14 +115,13 @@ const compactor = (pi: ExtensionAPI) => {
 };
 
 test("kickoff runs once more after a compaction in the middle of a run, whichever extension was loaded first", async () => {
-  for (const [before, after] of [[[compactor], []], [[], [compactor]]] as const) {
+  for (const options of [{ before: [compactor] }, { after: [compactor] }]) {
     rmSync(at("work/agents/builder/RUNS"), { force: true });
     write(KICKOFF, counting());
     const { session, errors, kickoffs } = await start(
       at("work/agents/builder"),
       [callTool(), callTool(), callTool(), callTool(), say("done"), say("more")],
-      [...before],
-      [...after],
+      options,
     );
     await session.prompt("go");
     await session.prompt("again");
@@ -124,13 +141,69 @@ test("kickoff runs again after a compaction between two runs", async () => {
     }));
   };
   const long = say("x".repeat(200_000));
-  const { session, kickoffs } = await start(at("work/agents/builder"), [long, say("two"), say("three")], [own]);
+  const { session, kickoffs } = await start(at("work/agents/builder"), [long, say("two"), say("three")], { before: [own] });
   await session.prompt("go");
   await session.prompt("go on");
   await session.compact();
   assert.equal(kickoffs().length, 1);
   await session.prompt("and now");
   assert.equal(kickoffs().length, 2);
+  session.dispose();
+});
+
+const long = () => fauxAssistantMessage([fauxToolCall("bash", { command: "head -c 24000 /dev/zero | tr '\\0' x" })], { stopReason: "toolUse" });
+
+test("after pi's own compaction in the middle of a run, the next request already holds the kickoff", async () => {
+  write(KICKOFF, counting());
+  const { session, errors, seen } = await start(at("work/agents/builder"), [long(), long(), long(), say("SUMMARY OR REPLY"), callTool(), say("done"), say("x")], {
+    piCompacts: true,
+  });
+  await session.prompt("go");
+  const summary = seen.indexOf("summary");
+  assert.ok(summary > 0, JSON.stringify(seen));
+  // One compaction can take two summary requests.
+  assert.equal(seen.slice(summary).find((entry) => entry !== "summary"), 1, JSON.stringify(seen));
+  assert.deepEqual(errors, []);
+  session.dispose();
+});
+
+test("a compaction after the final answer starts no turn, and the next prompt brings the kickoff", async () => {
+  write(KICKOFF, counting());
+  const { session, errors, seen } = await start(at("work/agents/builder"), [say("one"), say("x".repeat(72_000)), ...Array.from({ length: 5 }, () => say("short"))], {
+    piCompacts: true,
+  });
+  await session.prompt("go");
+  await session.prompt("finish");
+  const compactions = () => session.sessionManager.getBranch().filter((entry) => entry.type === "compaction").length;
+  assert.equal(compactions(), 1, JSON.stringify(seen));
+  assert.equal(seen.at(-1), "summary", JSON.stringify(seen));
+  await session.prompt("next");
+  assert.equal(seen.at(-1), 1, JSON.stringify(seen));
+  assert.equal(readFileSync(at("work/agents/builder/RUNS"), "utf8"), "xx");
+  assert.deepEqual(errors, []);
+  session.dispose();
+});
+
+test("a branch without the kickoff gets one, and a reload does not repeat it", async () => {
+  write(KICKOFF, counting());
+  const { session, kickoffs } = await start(at("work/agents/builder"), [say("one"), say("two"), say("three")]);
+  await session.prompt("first");
+  await session.reload();
+  await session.prompt("second");
+  assert.equal(kickoffs().length, 1);
+  const first = session.sessionManager.getBranch().find((entry) => entry.type === "message" && entry.message.role === "user");
+  await session.navigateTree(first?.id ?? "");
+  assert.equal(kickoffs().length, 0);
+  await session.prompt("first, again");
+  assert.equal(kickoffs().length, 1);
+  session.dispose();
+});
+
+test("a helper's session, which is not saved, gets no kickoff", async () => {
+  write(KICKOFF, counting());
+  const { session, kickoffs } = await start(at("work/agents/builder"), [say("one")], { unsaved: true });
+  await session.prompt("go");
+  assert.deepEqual(kickoffs(), []);
   session.dispose();
 });
 
@@ -185,6 +258,14 @@ test("all skills are linked when none is there, and only once", () => {
   assert.deepEqual(installSkills(at("package")), { linked: [] });
 });
 
+test("links that a stopped start left are completed, and other ones are not", () => {
+  const source = packageWith(true);
+  mkdirSync(skills(), { recursive: true });
+  symlinkSync(join(source, "herdr"), join(skills(), "herdr"));
+  assert.equal(installSkills(source).linked.length, SKILLS.length - 1);
+  assert.deepEqual(readdirSync(skills()).toSorted(), SKILLS.toSorted());
+});
+
 test("nothing is linked beside skills that are there, and the missing ones are named", () => {
   mkdirSync(skills(), { recursive: true });
   symlinkSync(at("nowhere"), join(skills(), "herdr"));
@@ -195,12 +276,32 @@ test("nothing is linked beside skills that are there, and the missing ones are n
   assert.ok(lstatSync(join(skills(), "herdr")).isSymbolicLink());
 });
 
-test("a folder that another installer keeps is left alone", () => {
+test("a folder that another installer keeps gets no links, and the missing skills are named", () => {
   for (const sign of ["home/.agents/.git", "home/.agents/skills/_lib"]) {
     mkdirSync(at(sign), { recursive: true });
-    assert.deepEqual(installSkills(packageWith(true)), { linked: [] });
+    const { linked, problem } = installSkills(packageWith(true));
+    assert.deepEqual(linked, []);
+    assert.match(problem ?? "", /missing[\s\S]*work-log/);
+    for (const name of SKILLS) assert.ok(!existsSync(join(skills(), name)));
     rmSync(at("home/.agents"), { recursive: true });
   }
+});
+
+test("when one link fails, those made before it are taken back", (context) => {
+  // A real disk does not fail on demand at the third link.
+  const link = fs.symlinkSync;
+  let calls = 0;
+  context.mock.method(fs, "symlinkSync", (...args: Parameters<typeof link>) => {
+    if (++calls === 3) throw new Error("disk full");
+    link(...args);
+  });
+  syncBuiltinESMExports();
+  const { linked, problem } = installSkills(packageWith(true));
+  context.mock.restoreAll();
+  syncBuiltinESMExports();
+  assert.deepEqual(linked, []);
+  assert.match(problem ?? "", /decision-log could not be linked[\s\S]*disk full/);
+  assert.deepEqual(readdirSync(skills()), []);
 });
 
 test("a package without the tools links nothing and says so", () => {

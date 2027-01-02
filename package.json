@@ -1,5 +1,5 @@
 {
-  "name": "pi-fleet-captain",
+  "name": "pi-fleet-kit",
   "version": "0.1.0-prototype.1",
   "private": true,
   "description": "Runs the agent fleet kickoff in the pi coding agent, and brings the agent fleet skills.",

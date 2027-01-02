@@ -24,20 +24,18 @@ export function inAgentFolder(cwd: string): boolean {
 }
 
 export default function fleetPlugin(pi: ExtensionAPI): void {
-  /** Compactions that a kickoff has followed, or `undefined` before the first kickoff of the session. */
-  let known: Set<string> | undefined;
-  /** True when the last kickoff followed a compaction that pi had not saved yet, so that its id was not known. */
-  let early = false;
+  /** True from the start of a session until its first kickoff. */
+  let starting = true;
 
-  /** True when the branch holds a compaction that no kickoff has followed. */
-  const compacted = (ctx: ExtensionContext): boolean => {
-    const ids = ctx.sessionManager.getBranch().flatMap((entry) => (entry.type === "compaction" ? [entry.id] : []));
-    const fresh = ids.filter((id) => !known?.has(id));
-    known = new Set(ids);
-    const count = fresh.length - (early ? 1 : 0);
-    early = false;
-    return count > 0;
+  /** True when the current branch holds a compaction with no kickoff after it, or no kickoff at all. */
+  const isDue = (ctx: ExtensionContext): boolean => {
+    const branch = ctx.sessionManager.getBranch();
+    const last = branch.findLastIndex((entry) => entry.type === "custom_message" && entry.customType === MESSAGE);
+    return last <= branch.findLastIndex((entry) => entry.type === "compaction");
   };
+
+  /** A session that is not saved belongs to a helper that an agent started, and the kickoff is for the agent. */
+  const applies = (ctx: ExtensionContext): boolean => ctx.sessionManager.getSessionFile() !== undefined && inAgentFolder(ctx.cwd);
 
   const kickoff = async (ctx: ExtensionContext, why: string) => {
     const script = kickoffIn(userSkillsRoot());
@@ -67,26 +65,30 @@ export default function fleetPlugin(pi: ExtensionAPI): void {
     }
   });
 
-  pi.on("session_start", () => {
-    known = undefined;
-    early = false;
+  pi.on("session_start", (event) => {
+    starting = event.reason !== "reload";
   });
 
   pi.on("before_agent_start", async (_event, ctx) => {
-    if (!inAgentFolder(ctx.cwd)) return;
-    const first = known === undefined;
-    if (!compacted(ctx) && !first) return;
-    return { message: await kickoff(ctx, first ? "at the start of this session" : "after a compaction") };
+    if (!applies(ctx) || (!starting && !isDue(ctx))) return;
+    const why = starting ? "at the start of this session" : "after a compaction or a change of branch";
+    starting = false;
+    return { message: await kickoff(ctx, why) };
   });
 
-  // A compaction in the middle of a run has no later start to wait for.
+  // An extension can compact in the middle of a run by proposing it at the end of a turn.
   pi.on("turn_end", async (event, ctx) => {
-    if (event.outcome !== "completed" || !inAgentFolder(ctx.cwd)) return;
-    const saved = compacted(ctx);
-    const proposed = event.entries.some((entry) => entry.type === "compaction");
-    if (!saved && !proposed) return;
-    const message = await kickoff(ctx, "after a compaction");
-    early = proposed;
-    return { entries: [...event.entries, { type: "custom_message" as const, ...message }] };
+    if (event.outcome !== "completed" || !applies(ctx)) return;
+    if (!event.entries.some((entry) => entry.type === "compaction") && !isDue(ctx)) return;
+    return { entries: [...event.entries, { type: "custom_message" as const, ...(await kickoff(ctx, "after a compaction")) }] };
+  });
+
+  // Pi's own compaction comes after the end of the turn, and the next request follows at once.
+  pi.on("session_compact", async (event, ctx) => {
+    // A queued message starts a turn of its own, so once the work is finished the kickoff waits for the next prompt.
+    const last = ctx.sessionManager.getBranch().findLast((entry) => entry.type === "message")?.message;
+    const isFinished = last?.role === "assistant" && !event.willRetry && !ctx.hasPendingMessages();
+    if (event.reason === "manual" || ctx.isIdle() || isFinished || !applies(ctx)) return;
+    pi.sendMessage(await kickoff(ctx, "after a compaction"), { deliverAs: "steer" });
   });
 }
