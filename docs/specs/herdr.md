@@ -151,7 +151,23 @@ A refusal from bad input is `retryable: true` with a remedy even when `stop` is 
   Final.
 - `queued`: final success; the wait ran out and the deliverer has it.
   Final.
-- `refused_retryable`, `refused_permanent`, `target_missing`, `target_invalid`, `message_dead`, `usage_error`, `not_in_herdr`, `herdr_error`, `invalid_input`: the attempt ended in this outcome, with the reasons listed below.
+- `refused_retryable`: a check refused, and a corrected or later call can succeed; the reasons are listed below.
+  Final.
+- `refused_permanent`: a check refused, and the same call never can succeed; the reasons are listed below.
+  Final.
+- `target_missing`: no agent was found for the target; the reasons are listed below.
+  Final.
+- `target_invalid`: the target cannot be used; the reasons are listed below.
+  Final.
+- `message_dead`: the saved message died; the reasons are listed below.
+  Final.
+- `usage_error`: the command line or header was wrong; the reasons are listed below.
+  Final.
+- `not_in_herdr`: the caller is outside herdr; the reasons are listed below.
+  Final.
+- `herdr_error`: a herdr command failed; the reasons are listed below.
+  Final.
+- `invalid_input`: the typed line or input was invalid; the reasons are listed below.
   Final.
 - `unconfirmed`: a prompt was open when the post-send check ran ([Post-Send Check](#post-send-check)); a consumer never resends it, never marks a wake or task delivered, and treats it separately from `uncertain` (a retry of `uncertain` may be safe; this one never is).
   `stop` is true for that message.

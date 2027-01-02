@@ -509,17 +509,16 @@ The state is stored by its owner; no tool computes it by reading a log.
 A requested state outside the allowed set fails `transition_refused` (`subject`, `current`, `requested`, `allowed` sorted), exit 10 when a later call can clear it and otherwise 1, writing nothing.
 A stored value outside `states` fails `state_unknown_value` (`subject`, `value`, `allowed`) and the file is unchanged, after the repair steps (case, alias, near-miss; OQ-05); herdr's own status string is the one outside value read as `unknown`.
 
-Seat state (`seat_state.SEAT_STATE`).
-`seat_state.normalize(herdr_row, harness, overrides)` is the only reader of a herdr status.
 Machine: `seat_state.SEAT_STATE`.
 
-- `working`: the seat is working.
-- `ready`: the seat is ready.
-- `blocked`: the seat is blocked, with `blocked_cause`.
-- `unknown`: the state cannot be told, with `unknown_cause`.
+- `working`: herdr says `working`.
+- `ready`: herdr says `idle` or `done`.
+- `blocked`: herdr says `blocked`, or a `ready` seat is found blocked by its screen or by waiting work; it has `blocked_cause`.
+- `unknown`: herdr says `unknown`, gives no or another status, or lists no agent for the pane; it has `unknown_cause`.
 - `*` to `*` on `read`: every pair of states is allowed.
 
 No state is final or waits; the cause exists exactly in `blocked` and `unknown`.
+`seat_state.normalize(herdr_row, harness, overrides)` is the only reader of a herdr status.
 Mapping, in order:
 
 1. Herdr `working` is `working`.
@@ -535,7 +534,6 @@ The caller supplies `pane_process`, `screen`, and `in_progress_tasks` in `overri
 `interactive_ready` (boolean, absent when unknown) stays a separate field.
 A captain wake is skipped unless the captain is `ready` or `working`; a no-idle check treats `blocked` and `unknown` as hung; backend load counts only `working` seats and counts capacity unknown when any seat is `unknown`; a send is refused to a `blocked` or `unknown` target.
 
-Grants (`grants.GRANT`).
 Machine: `grants.GRANT`.
 
 - `granted`: the grant exists and is unused.

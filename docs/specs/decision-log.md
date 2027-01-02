@@ -90,7 +90,11 @@ Machine: `states.CARD`; `status` is the only thing that says open or resolved.
   Waits: `revisit_at` passes, after which it is reported due.
 - `answered`: the owner answered.
   Final.
-- `withdrawn`, `superseded`, `duplicate`: the card is closed with that status.
+- `withdrawn`: the card was withdrawn.
+  Final.
+- `superseded`: a newer card replaced it.
+  Final.
+- `duplicate`: it repeats another card.
   Final.
 - `open` to `interim`, `deferred`, `answered`, `withdrawn`, `superseded`, or `duplicate` on `status_set`.
 - `interim` to `answered`, `withdrawn`, `superseded`, or `duplicate` on `status_set`.

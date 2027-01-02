@@ -108,7 +108,6 @@ Machine: `models.TASK`; `status` is required and matched ignoring case.
   Final.
 - `duplicate`: needs `replaced_by`.
   Final.
-
 - `pending` to `in_progress`, `blocked`, `done`, `cancelled`, `superseded`, or `duplicate` on `status_set`.
 - `in_progress` to `in_review`, `done`, `blocked`, `pending`, `cancelled`, `superseded`, or `duplicate` on `status_set`.
 - `blocked` to `pending`, `in_progress`, `cancelled`, `superseded`, or `duplicate` on `status_set`.
@@ -151,7 +150,6 @@ A fleet `start` (and `update --status in_progress`), under the lock: loads the t
 
 - `unclaimed`: no claim is held.
 - `claimed`: the last history entry is held by its `actor` since its `at`.
-  Waits: the task leaves `in_progress`.
 - `unclaimed` to `claimed` on `start`.
 - `claimed` to `claimed` on `same_claimant_starts_again`: nothing changes, so the claim keeps its time.
 - `claimed` to `unclaimed` on `status_leaves_in_progress`: every change out of `in_progress` ends the claim in the same write.
