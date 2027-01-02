@@ -184,6 +184,68 @@ test("a compaction after the final answer starts no turn, and the next prompt br
   session.dispose();
 });
 
+/** Replaces pi's summary request, so that the replies stay in step. */
+const ownSummary = (pi: ExtensionAPI) => {
+  pi.on("session_before_compact", ({ preparation: { firstKeptEntryId, tokensBefore } }) => ({
+    compaction: { summary: "SUMMARY", firstKeptEntryId, tokensBefore },
+  }));
+};
+const shorts = () => Array.from({ length: 6 }, () => say("short"));
+const overflow = () => fauxAssistantMessage("", { stopReason: "error", errorMessage: "prompt is too long: 213462 tokens > 200000 maximum" });
+const runs = () => readFileSync(at("work/agents/builder/RUNS"), "utf8").length;
+
+test("a message that the user types before pi's compaction neither delays nor doubles the kickoff", async () => {
+  write(KICKOFF, counting());
+  let calls = 0;
+  const steer = (pi: ExtensionAPI) => {
+    pi.on("tool_call", () => {
+      if (++calls === 3) pi.sendUserMessage("CHANGE COURSE", { deliverAs: "steer" });
+    });
+  };
+  const replies = [long(), long(), long(), callTool(), callTool(), ...shorts()];
+  const { session, seen } = await start(at("work/agents/builder"), replies, { before: [steer, ownSummary], piCompacts: true });
+  await session.prompt("go");
+  assert.equal(session.sessionManager.getBranch().filter((entry) => entry.type === "compaction").length, 1);
+  assert.deepEqual(seen, seen.map(() => 1));
+  assert.equal(runs(), 2);
+  session.dispose();
+});
+
+test("a follow-up after the final answer gets the kickoff in its own request", async () => {
+  write(KICKOFF, counting());
+  let ends = 0;
+  const followUp = (pi: ExtensionAPI) => {
+    pi.on("agent_end", () => {
+      if (++ends === 2) pi.sendUserMessage("FOLLOW UP", { deliverAs: "followUp" });
+    });
+  };
+  const replies = [say("one"), say("x".repeat(72_000)), ...shorts()];
+  const { session, seen } = await start(at("work/agents/builder"), replies, { before: [followUp, ownSummary], piCompacts: true });
+  await session.prompt("go");
+  await session.prompt("finish");
+  assert.deepEqual(seen, [1, 1, 1]);
+  assert.equal(runs(), 2);
+  session.dispose();
+});
+
+test("an overflow that pi recovers from, and an abort right after its compaction, give one kickoff each", async () => {
+  for (const aborts of [false, true]) {
+    rmSync(at("work/agents/builder/RUNS"), { force: true });
+    write(KICKOFF, counting());
+    const abort = (pi: ExtensionAPI) => {
+      pi.on("session_compact", (_event, ctx) => {
+        if (aborts) ctx.abort();
+      });
+    };
+    const replies = [say("x".repeat(20_000)), say("two"), overflow(), ...shorts()];
+    const { session, seen } = await start(at("work/agents/builder"), replies, { before: [ownSummary], after: [abort], piCompacts: true });
+    for (const text of ["go", "on", "overflow", "again"]) await session.prompt(text);
+    assert.deepEqual(seen, seen.map(() => 1));
+    assert.equal(runs(), 2);
+    session.dispose();
+  }
+});
+
 test("a branch without the kickoff gets one, and a reload does not repeat it", async () => {
   write(KICKOFF, counting());
   const { session, kickoffs } = await start(at("work/agents/builder"), [say("one"), say("two"), say("three")]);

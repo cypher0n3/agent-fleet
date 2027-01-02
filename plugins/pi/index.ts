@@ -26,6 +26,8 @@ export function inAgentFolder(cwd: string): boolean {
 export default function fleetPlugin(pi: ExtensionAPI): void {
   /** True from the start of a session until its first kickoff. */
   let starting = true;
+  /** A kickoff that requests show to the agent, until the end of a turn saves it. */
+  let held: { customType: string; content: string; display: boolean } | undefined;
 
   /** True when the current branch holds a compaction with no kickoff after it, or no kickoff at all. */
   const isDue = (ctx: ExtensionContext): boolean => {
@@ -45,7 +47,7 @@ export default function fleetPlugin(pi: ExtensionAPI): void {
     const output = (works ? [stdout, stderr] : [stderr, stdout]).map((text) => text.trim()).filter(Boolean).join("\n\n");
     const shown =
       output.length > MAX_CHARACTERS ? `${output.slice(0, MAX_CHARACTERS)}\n[Cut off here. Run ${script} to see the rest.]` : output;
-    if (!works) ctx.ui.notify(`The fleet kickoff failed${killed ? " or took too long" : ` with exit code ${code}`}.`, "warning");
+    if (!works && !ctx.signal?.aborted) ctx.ui.notify(`The fleet kickoff failed${killed ? " or took too long" : ` with exit code ${code}`}.`, "warning");
     const heading = works
       ? `FLEET KICKOFF, run automatically ${why}. Do not run it again now. Read the instruction files that it lists, then go on.`
       : `FLEET KICKOFF FAILED ${why} (exit code ${code}). Run it yourself, and tell your user when it fails again: python3 ${script}`;
@@ -71,24 +73,32 @@ export default function fleetPlugin(pi: ExtensionAPI): void {
 
   pi.on("before_agent_start", async (_event, ctx) => {
     if (!applies(ctx) || (!starting && !isDue(ctx))) return;
-    const why = starting ? "at the start of this session" : "after a compaction or a change of branch";
+    const message = held ?? (await kickoff(ctx, starting ? "at the start of this session" : "after a compaction or a change of branch"));
     starting = false;
-    return { message: await kickoff(ctx, why) };
+    held = undefined;
+    return { message };
   });
 
-  // An extension can compact in the middle of a run by proposing it at the end of a turn.
+  // Pi can compact right before a request. A queued message would come late or start a turn of its own,
+  // so the kickoff goes into the request itself.
+  pi.on("context", async (event, ctx) => {
+    if (!applies(ctx) || !isDue(ctx)) return;
+    held ??= await kickoff(ctx, "after a compaction");
+    if (ctx.signal?.aborted) held = undefined;
+    return held && { messages: [...event.messages, { role: "custom" as const, ...held, timestamp: Date.now() }] };
+  });
+
   pi.on("turn_end", async (event, ctx) => {
     if (event.outcome !== "completed" || !applies(ctx)) return;
-    if (!event.entries.some((entry) => entry.type === "compaction") && !isDue(ctx)) return;
-    return { entries: [...event.entries, { type: "custom_message" as const, ...(await kickoff(ctx, "after a compaction")) }] };
-  });
-
-  // Pi's own compaction comes after the end of the turn, and the next request follows at once.
-  pi.on("session_compact", async (event, ctx) => {
-    // A queued message starts a turn of its own, so once the work is finished the kickoff waits for the next prompt.
-    const last = ctx.sessionManager.getBranch().findLast((entry) => entry.type === "message")?.message;
-    const isFinished = last?.role === "assistant" && !event.willRetry && !ctx.hasPendingMessages();
-    if (event.reason === "manual" || ctx.isIdle() || isFinished || !applies(ctx)) return;
-    pi.sendMessage(await kickoff(ctx, "after a compaction"), { deliverAs: "steer" });
+    const shown = held;
+    held = undefined;
+    if (shown) {
+      const message = { ...shown, content: `You have already seen this output, in your last step.\n\n${shown.content}` };
+      return { entries: [...event.entries, { type: "custom_message" as const, ...message }] };
+    }
+    // An extension compacts in the middle of a run by proposing it here.
+    if (!event.entries.some((entry) => entry.type === "compaction")) return;
+    const message = await kickoff(ctx, "after a compaction");
+    return ctx.signal?.aborted ? undefined : { entries: [...event.entries, { type: "custom_message" as const, ...message }] };
   });
 }
