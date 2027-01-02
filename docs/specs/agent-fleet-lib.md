@@ -78,6 +78,10 @@ Each format is defined once, as a Pydantic model in `contracts/` used only at de
 `just gen-schemas` generates from the models one schema per file kind, `assets/<name>-schema.yaml` of the owning skill, inside the schema subset below, and the index `assets/schemas.yaml` (kind, version, path); no schema is written by hand, and the gate fails when a committed schema differs from its model.
 The shipped tools and `agent-fleet-migrate` read the generated schemas with the standard library, and `file_kinds.schema_file(kind)` returns a path.
 Each load and each write is checked against the schema; a failing write changes nothing and returns `validation_failed` with the schema path.
+An update rewrites only the fields it sets: comments, line ends, and the order of the other fields stay, and a message also keeps its marker lines, a byte order mark, and its body.
+A YAML file loses a byte order mark on update, because the YAML reader repairs it ([Tool-Maintained File Repair](#tool-maintained-file-repair)).
+A message held as bare YAML, with no `---` markers, is written back as front matter with an empty body, its markers ending lines as the YAML does.
+A YAML kind is written with its tool and a message with none, and a call that mixes them is refused before any write.
 
 The file kinds, all prefixed `agent-fleet-`: `config`, `policy`, `monitor-state`, `message` (every inbox file), `backend-registry`, `budget-watch`, `budget-records`, `seats`, `pace`, `fleets`, `harnesses`, `fleet-rename`, `todo`, `todo-settings`, `decision-log`, `work-log-root`, `work-log-day`, `saved-message`.
 An inbox file is a wake when its `from` is `fleet-monitor@<fleet>`; every other inbox file is a plain message (OQ-11).

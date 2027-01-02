@@ -82,14 +82,19 @@ def save_records(path: Path, kind: str, records: list[dict]) -> None:
 def update(path: Path, kind: str, change: Callable[[dict], None], tool: Tool | None = None) -> dict:
     """Load ``path``, apply ``change``, and write it back. A failed check leaves the file as it was.
 
-    Only the fields ``change`` sets are rewritten: comments, marker text, line ends, a BOM, and the body text of a
-    message stay as they were. ``change`` may not alter ``schema`` or ``kind``.
+    Only the fields ``change`` sets are rewritten: comments, line ends, and, for a message, the marker text, a BOM,
+    and the body text stay as they were. A YAML kind loses a BOM, as the YAML subset repairs it. A message held as
+    bare YAML is written back as front matter with an empty body, its markers using the YAML's line end.
+    ``change`` may not alter ``schema`` or ``kind``, and a kind that takes a tool and one that takes none are not
+    mixed (a ValueError).
 
     pre: isinstance(path, Path) and isinstance(kind, str) and callable(change)
     pre: (kind in FRONT_MATTER) == (tool is None)
     post: isinstance(__return__, dict)
     raises: FleetError, ValueError, OSError
     """
+    if (kind in FRONT_MATTER) != (tool is None):
+        raise ValueError("a YAML kind takes a tool and a front-matter kind takes none")
     read_header(path, kind)
     raw = path.read_bytes().decode("utf-8")
     layout = front_layout(raw) if kind in FRONT_MATTER else None
@@ -102,19 +107,19 @@ def update(path: Path, kind: str, change: Callable[[dict], None], tool: Tool | N
     if tool is not None:
         dump_file(document, path, tool)
     elif layout is None:
-        _write_text(path, front_text(dump(document), ""))
+        _write_text(path, front_text(dump(document), "", document.yaml_newline))
     else:
         _write_text(path, layout[0] + dump(document) + layout[2] + layout[3])
     return document
 
 
-def front_text(yaml_text: str, text: str) -> str:
+def front_text(yaml_text: str, text: str, newline: str = "\n") -> str:
     r"""Return the file text of a front-matter file: the YAML between markers, then ``text`` unchanged.
 
-    pre: isinstance(yaml_text, str) and isinstance(text, str)
-    post: __return__ == "---\n" + yaml_text + "---\n" + text
+    pre: isinstance(yaml_text, str) and isinstance(text, str) and newline in ("\n", "\r\n")
+    post: __return__ == "---" + newline + yaml_text + "---" + newline + text
     """
-    return f"---\n{yaml_text}---\n{text}"
+    return f"---{newline}{yaml_text}---{newline}{text}"
 
 
 def read_files(files: list[tuple[Path, str]], *, monitor: bool = False) -> dict:
