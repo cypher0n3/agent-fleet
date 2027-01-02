@@ -1,0 +1,105 @@
+{
+  "claude": {
+    "steer": "none_verified",
+    "multi_line": true,
+    "faint_is_suggestion": true,
+    "frame": {
+      "rule_chars": "─━",
+      "left": "─━",
+      "right": "─━",
+      "min_run": 20,
+      "indent": 0
+    },
+    "idle": [
+      "^\\s*❯\\s*$"
+    ]
+  },
+  "codex": {
+    "steer": "enter",
+    "multi_line": true,
+    "prompt_regex": "^\\s*›(\\s|$)",
+    "footer": {
+      "model": "^\\s*\\S.* · Context \\d+% used.*$",
+      "wrap": "^\\s*(\\d+% )?left\\s*$",
+      "shortcuts": "^\\s*← for agents.*$"
+    },
+    "idle": [
+      "^\\s*›\\s+Ask Codex to do anything\\s*$"
+    ]
+  },
+  "cursor": {
+    "steer": "enter_then_enter",
+    "reflow_tail": "ctrl+c to stop",
+    "prompt_regex": "^\\s*→(\\s|$)",
+    "footer": {
+      "status": "^\\s*\\d+ tasks?\\s*$",
+      "model": "^\\s*\\S.*\\| models \\d+% used.*$",
+      "wrap": "^\\s*(\\d+% )?used(\\s+\\|\\s+\\S.*)?\\s*$"
+    },
+    "idle": [
+      "^\\s*→\\s+Add a follow-up(\\s{2,}ctrl\\+c to stop)?\\s*$"
+    ]
+  },
+  "agy": {
+    "steer": "none_verified",
+    "frame": {
+      "rule_chars": "─━",
+      "left": "─━",
+      "right": "─━",
+      "min_run": 20,
+      "indent": 0
+    },
+    "idle": [
+      "^\\s*>\\s*$"
+    ]
+  },
+  "pi": {
+    "steer": "enter",
+    "multi_line": true,
+    "frame": {
+      "rule_chars": "─━",
+      "left": "─━",
+      "right": "─━",
+      "min_run": 20,
+      "indent": 0
+    },
+    "idle": [
+      "^\\s*$",
+      "^\\s*(?:[↑↓]\\S+\\s+)*\\d+(?:\\.\\d+)?%/\\d+k?\\s+\\(auto\\)\\s+.*•\\s+\\S+\\s*$"
+    ]
+  },
+  "grok": {
+    "steer": "none_verified",
+    "frame": {
+      "rule_chars": "─",
+      "left": "╭╰",
+      "right": "╮╯",
+      "min_run": 20,
+      "indent": 4
+    },
+    "idle": [
+      "^\\s*│ ❯\\s*│\\s*$"
+    ],
+    "unsafe_submit": [
+      "^\\s*▾ Queued [1-9]\\d*\\s*$",
+      "^\\s*Enter:send now(?:\\s+│|\\s*$)"
+    ]
+  },
+  "xorc": {
+    "steer": "none_verified",
+    "frame": {
+      "rule_chars": "─",
+      "left": "─",
+      "right": "─",
+      "min_run": 20,
+      "indent": 0
+    },
+    "idle": [
+      "^>\\s*$"
+    ],
+    "unsafe_submit": [
+      "^\\s*Pending send \\(FIFO\\)",
+      "^\\s*Adjustment queued #\\d+"
+    ]
+  }
+}

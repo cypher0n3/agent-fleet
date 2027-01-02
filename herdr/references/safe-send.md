@@ -40,10 +40,10 @@ In an agent fleet, the agent-fleet skill's Safe-Send Integration documents the l
 A message to a working target should steer the running turn, so the agent reads it at its next step rather than after the turn.
 Each profile in [`tui-profiles.json`](../assets/tui-profiles.json) names one `steer` method:
 
-- `enter`: the submitting Enter steers; nothing more is sent (pi, codex, xorc).
+- `enter`: the submitting Enter steers; nothing more is sent (pi, codex).
 - `enter_then_enter`: Enter queues the message, and a second Enter on the empty input box moves it into steering (cursor).
 - `setting`: the agent is configured to steer, so nothing more is sent; no profile uses it yet.
-- `none_verified`: no steering method is verified, so the message is sent as before and may queue behind the turn (claude, agy).
+- `none_verified`: no steering method is verified, so the message is sent as before and may queue behind the turn (claude, agy, xorc).
 
 Claude, agy, and the cursor second Enter still await live confirmation; a method other than `none_verified` needs a live test first.
 For `enter_then_enter`, the wrapper presses a second Enter only when the target was `working` at the check, the input box reads empty, and it can see the queued message without a `· steering` mark; otherwise it reports `sent_not_steered_ambiguous` or `sent_not_steered_check_failed`.
