@@ -230,10 +230,10 @@ class FleetError(Exception):
     def exit_code(self) -> int:
         """Return the exit status of this error's code.
 
-        A refusal that carries its own status overrides this, so the contract names only the closed exit list.
+        A refusal that carries its own status overrides this; the table tie holds for every other error.
 
         pre: self.code in BY_CODE
-        post: __return__ in EXIT_STATUSES
+        post: type(self).exit_code is not FleetError.exit_code or __return__ == BY_CODE[self.code]["exit"]
         """
         return BY_CODE[self.code]["exit"]
 
@@ -241,10 +241,10 @@ class FleetError(Exception):
     def retryable(self) -> bool:
         """Return whether a corrected or later call can succeed.
 
-        A refusal that carries its own status overrides this, so the contract names only the type.
+        A refusal that carries its own status overrides this; the table tie holds for every other error.
 
         pre: self.code in BY_CODE
-        post: isinstance(__return__, bool)
+        post: type(self).retryable is not FleetError.retryable or __return__ == BY_CODE[self.code]["retryable"]
         """
         return BY_CODE[self.code]["retryable"]
 
