@@ -19,6 +19,18 @@ INDEX = ROOT / "agent-fleet-lib" / "assets" / "schemas.yaml"
 HEADER = "# Generated from {model} by `just gen-schemas`; edit the model, not this file.\n"
 
 
+class BlockDumper(yaml.SafeDumper):
+    """Writes text over one line as a block scalar, since the YAML subset ends a quoted scalar on its own line."""
+
+
+def _represent_text(dumper: yaml.SafeDumper, text: str):
+    """Return the node for `text`, in block style when it spans lines."""
+    return dumper.represent_scalar("tag:yaml.org,2002:str", text, style="|" if "\n" in text else None)
+
+
+BlockDumper.add_representer(str, _represent_text)
+
+
 class SubsetSchema(GenerateJsonSchema):
     """Pydantic's generator, shaped to the schema_lite subset."""
 
@@ -52,7 +64,7 @@ def load_model(reference: str):
 def generate(entry: dict) -> str:
     """Return the schema file text for one index entry."""
     schema = load_model(entry["model"]).model_json_schema(by_alias=True, schema_generator=SubsetSchema)
-    body = yaml.safe_dump(schema, sort_keys=False, allow_unicode=True, width=120)
+    body = yaml.dump(schema, Dumper=BlockDumper, sort_keys=False, allow_unicode=True, width=2**31)
     return HEADER.format(model=entry["model"]) + body
 
 

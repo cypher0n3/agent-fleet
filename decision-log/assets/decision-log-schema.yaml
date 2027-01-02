@@ -15,8 +15,7 @@ $defs:
         minLength: 1
         type: string
       ruling:
-        description: 'A decision-log ruling id: `U-` and a lowercase hex counter in digit pairs, from 01, widening a pair
-          at a time (ff, then 0100).'
+        description: 'A decision-log ruling id: `U-` and a lowercase hex counter in digit pairs, from 01, widening a pair at a time (ff, then 0100).'
         pattern: ^U-([0-9a-f]{2})+$
         type: string
       record:
@@ -44,14 +43,12 @@ $defs:
     type: object
   BlockRef:
     additionalProperties: false
-    description: 'A typed reference whose type is from `card_ref_types`.
+    description: |-
+      A typed reference whose type is from `card_ref_types`.
 
-
-      `task`, `card`, `issue`, and `pull_request` name an item. `fleet` (id: the fleet name) blocks all of that fleet''s
-
+      `task`, `card`, `issue`, and `pull_request` name an item. `fleet` (id: the fleet name) blocks all of that fleet's
       work; `system` (id: the component, such as `budget:<pool>`, `monitor`, `herdr`, or `send:<captain>`) blocks that
-
-      component of the system.'
+      component of the system.
     properties:
       type:
         enum:
@@ -81,8 +78,7 @@ $defs:
     description: One decision, question, or ruling card of a decision log.
     properties:
       id:
-        description: 'A decision-log card id: `D-` and a lowercase hex counter in digit pairs, from 01, widening a pair at
-          a time (ff, then 0100).'
+        description: 'A decision-log card id: `D-` and a lowercase hex counter in digit pairs, from 01, widening a pair at a time (ff, then 0100).'
         pattern: ^D-([0-9a-f]{2})+$
         type: string
       type:
@@ -95,8 +91,7 @@ $defs:
         minLength: 1
         type: string
       follows:
-        description: 'A decision-log card id: `D-` and a lowercase hex counter in digit pairs, from 01, widening a pair at
-          a time (ff, then 0100).'
+        description: 'A decision-log card id: `D-` and a lowercase hex counter in digit pairs, from 01, widening a pair at a time (ff, then 0100).'
         pattern: ^D-([0-9a-f]{2})+$
         type: string
       question:
@@ -116,8 +111,7 @@ $defs:
           type: string
         type: array
       ruling:
-        description: 'A decision-log ruling id: `U-` and a lowercase hex counter in digit pairs, from 01, widening a pair
-          at a time (ff, then 0100).'
+        description: 'A decision-log ruling id: `U-` and a lowercase hex counter in digit pairs, from 01, widening a pair at a time (ff, then 0100).'
         pattern: ^U-([0-9a-f]{2})+$
         type: string
       context:
@@ -162,8 +156,7 @@ $defs:
         x-format: instant
       supersedes:
         items:
-          description: 'A decision-log card id: `D-` and a lowercase hex counter in digit pairs, from 01, widening a pair
-            at a time (ff, then 0100).'
+          description: 'A decision-log card id: `D-` and a lowercase hex counter in digit pairs, from 01, widening a pair at a time (ff, then 0100).'
           pattern: ^D-([0-9a-f]{2})+$
           type: string
         type: array
@@ -197,8 +190,7 @@ $defs:
         minLength: 1
         type: string
       replaced_by:
-        description: 'A decision-log card id: `D-` and a lowercase hex counter in digit pairs, from 01, widening a pair at
-          a time (ff, then 0100).'
+        description: 'A decision-log card id: `D-` and a lowercase hex counter in digit pairs, from 01, widening a pair at a time (ff, then 0100).'
         pattern: ^D-([0-9a-f]{2})+$
         type: string
       at:

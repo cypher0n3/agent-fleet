@@ -186,10 +186,9 @@ $defs:
     type: object
   Fire:
     additionalProperties: false
-    description: 'The channels allowed in each window for urgent and FYI alerts only; a channel left out of a window''s list
-      is
-
-      blocked in it. The default for `quiet_hours` lists none, so urgent and FYI notes are held there.'
+    description: |-
+      The channels allowed in each window for urgent and FYI alerts only; a channel left out of a window's list is
+      blocked in it. The default for `quiet_hours` lists none, so urgent and FYI notes are held there.
     properties:
       work_hours:
         items:
@@ -274,9 +273,9 @@ $defs:
     type: object
   Notify:
     additionalProperties: false
-    description: '`fire` governs urgent and FYI alerts. `emergency` lists the channels an emergency fires on in every window,
-
-      bypassing `fire`; absent means both, and an empty list turns emergency notifications off.'
+    description: |-
+      `fire` governs urgent and FYI alerts. `emergency` lists the channels an emergency fires on in every window,
+      bypassing `fire`; absent means both, and an empty list turns emergency notifications off.
     properties:
       fire:
         $ref: '#/$defs/Fire'
