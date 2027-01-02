@@ -375,10 +375,17 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-PI-003: Outside an agent's folder, the plugin SHALL NOT run kickoff.
 - R-PI-004: When kickoff fails or takes longer than 120 seconds, the plugin SHALL show the agent the exit code, the output, and the command.
 - R-PI-005: When none of the suite's skills is installed, the plugin SHALL link its package's copies into the user's skills folder, provided that the package holds their tools.
-- R-PI-006: The plugin SHALL NOT change a suite skill that exists or link beside one.
+- R-PI-006: The plugin SHALL NOT change a suite skill that exists or link beside one, except that R-PI-013 lets it add missing skills beside its own links.
 - R-PI-007: When only some of the suite's skills are installed, the plugin SHALL name the missing ones.
 - R-PI-008: The plugin SHALL leave alone a skills folder that another installer keeps.
 - R-PI-009: In an agent's folder, the plugin SHALL run the installed kickoff once after every compaction.
 - R-PI-010: In an agent's folder, the plugin SHALL give the agent the output of each kickoff run.
 - R-PI-011: When kickoff fails or takes longer than 120 seconds, the plugin SHALL warn the user.
 - R-PI-012: When the plugin links the suite's skills, it SHALL tell the user.
+- R-PI-013: When every suite skill that exists in the user's skills folder is a link into the plugin's own package, the plugin SHALL link the missing ones and SHALL NOT change any existing entry.
+- R-PI-014: When another process creates a link at the same path at the same moment and with the same target, the plugin SHALL count it as success.
+- R-PI-015: In an agent's folder, the plugin SHALL run the installed kickoff whenever the current branch of the session has no kickoff after its latest compaction, including after a return to an earlier point of the session.
+- R-PI-016: The plugin SHALL NOT repeat kickoff when the session is reloaded.
+- R-PI-017: When a compaction happens in the middle of an agent's run, the plugin SHALL give the agent the kickoff output with its next request.
+- R-PI-018: When the agent has already finished when kickoff is due after a compaction, the plugin SHALL hold the output for the next prompt and SHALL NOT start an extra turn.
+- R-PI-019: In a session that is not saved, the plugin SHALL NOT run kickoff.
