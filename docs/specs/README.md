@@ -18,3 +18,4 @@ Skill migration belongs to `agent-fleet-migrate`, and skills sync belongs to dot
 - [Fleet Budget and Backends](fleet-budget.md): pools, records, the watch, backends, and seat allocation.
 - [Fleet Roles](fleet-roles.md): roles, lifetimes, identities, the armada, channels, and the envoy.
 - [Meta Repositories](meta-repos.md): the meta repository pattern, the pin, worktrees, and checks.
+- [Pi Plugin](pi-plugin.md): the package files, the agent folder test, the kickoff run and its delivery, and the skills link.
