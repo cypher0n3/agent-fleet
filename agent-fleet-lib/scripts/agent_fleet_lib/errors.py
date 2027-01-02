@@ -177,6 +177,14 @@ def remedy(label: str, command: list[str] | None = None, ids: dict[str, str] | N
     return _copy_remedy(item)
 
 
+def _restore(cls: type, state: dict, args: tuple) -> Exception:
+    """Return an error of ``cls`` with ``state`` and ``args``, without running its constructor."""
+    error = cls.__new__(cls)
+    error.__dict__.update(state)
+    error.args = args
+    return error
+
+
 class FleetError(Exception):
     """A command failure that carries its error record and the exit status of its code."""
 
@@ -203,6 +211,10 @@ class FleetError(Exception):
                 not isinstance(item, str) or not item for item in candidates)):
             raise ValueError("candidates is a list of non-empty strings")
         self.candidates = None if candidates is None else list(candidates)
+
+    def __reduce__(self) -> tuple:
+        """Return the copy and pickle recipe; the constructor takes a code that ``args`` does not hold."""
+        return _restore, (type(self), dict(self.__dict__), self.args)
 
     @property
     def reason(self) -> str:

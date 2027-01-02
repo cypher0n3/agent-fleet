@@ -34,9 +34,9 @@ def read_header(path: Path, expected_kind: str) -> int:
     raises: FleetError, ValueError
     """
     text = _read(path)
-    block = _front_block(text)
-    if block is not None:
-        return _classify_yaml(block, path, expected_kind)
+    parts = front_parts(text)
+    if parts is not None:
+        return _classify_yaml(parts[0], path, expected_kind)
     if _first_content(text).startswith("{"):
         return _classify_ndjson(text, path, expected_kind)
     return _classify_yaml(text, path, expected_kind)
@@ -51,8 +51,26 @@ def mapping_text(text: str) -> str:
     pre: isinstance(text, str)
     post: isinstance(__return__, str)
     """
-    block = _front_block(text)
-    return text if block is None else block
+    parts = front_parts(text)
+    return text if parts is None else parts[0]
+
+
+def front_parts(text: str) -> tuple[str, str] | None:
+    """Return the front-matter block and the body after its closing marker line, or None without a block.
+
+    The body is every character after the closing marker line, unchanged.
+
+    pre: isinstance(text, str)
+    post: __return__ is None or (isinstance(__return__[0], str) and isinstance(__return__[1], str))
+    """
+    lines = text.removeprefix("\ufeff").splitlines(keepends=True)
+    start = _content_index(lines)
+    if start is None or _MARKER.fullmatch(lines[start].strip()) is None:
+        return None
+    for end in range(start + 1, len(lines)):
+        if _MARKER.fullmatch(lines[end].strip()):
+            return "".join(lines[start + 1:end]), "".join(lines[end + 1:])
+    return None
 
 
 def json_records(text: str) -> tuple[list[dict], bool]:
@@ -103,18 +121,6 @@ def _first_content(text: str) -> str:
     lines = text.removeprefix("\ufeff").splitlines()
     index = _content_index(lines)
     return "" if index is None else lines[index].strip()
-
-
-def _front_block(text: str) -> str | None:
-    """Return the text between front-matter markers, or None when the file is not front matter."""
-    lines = text.removeprefix("\ufeff").splitlines()
-    start = _content_index(lines)
-    if start is None or _MARKER.fullmatch(lines[start].strip()) is None:
-        return None
-    for end in range(start + 1, len(lines)):
-        if _MARKER.fullmatch(lines[end].strip()):
-            return "\n".join(lines[start + 1:end]) + "\n"
-    return None
 
 
 def _classify_yaml(text: str, path: Path, expected_kind: str) -> int:
@@ -225,19 +231,16 @@ def _lacks_role(entry: object) -> bool:
 
 
 def schema_failure(document: dict, kind: str) -> SchemaValidationError | None:
-    """Return the schema error for ``document``, or None when the document is not rejected.
+    """Return the schema error for ``document``, or None when the document fits the schema of ``kind``.
 
-    A generated schema the YAML subset cannot read is not a rejection. The header checks still apply.
+    A schema that cannot be read is ``file_unreadable`` naming the schema path, never a pass.
 
     pre: isinstance(document, dict) and isinstance(kind, str)
     post: __return__ is None or isinstance(__return__, SchemaValidationError)
-    raises: ValueError, OSError
+    raises: FleetError, ValueError
     """
-    schema = load_schema(kind)
-    if schema is None:
-        return None
     try:
-        validate(document, schema)
+        validate(document, load_schema(kind))
     except SchemaValidationError as error:
         return error
     return None

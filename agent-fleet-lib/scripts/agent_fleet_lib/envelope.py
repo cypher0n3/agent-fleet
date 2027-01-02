@@ -2,24 +2,24 @@
 
 Satisfies R-LIB-010, R-LIB-011, and R-LIB-041 (docs/specs/agent-fleet-lib.md, File Envelope, and
 Tool-Maintained File Repair, old-format refusal). Old files are refused by ``file_check.read_header`` and are
-never repaired, locked, or copied. A write that fails its schema changes nothing.
+never repaired, locked, or copied. A write that fails its schema changes nothing. YAML is written by
+``yaml_subset`` with the tool header; a message is Markdown with YAML front matter and carries no header.
+Writes are not atomic here: ``fileio.write_text_atomic`` is unit L06's (Locked Writes).
 """
 
 from __future__ import annotations
 
 import json
-import math
 from collections.abc import Callable
 from pathlib import Path
 
-from . import yaml_scalars as scalars
-from .errors import FleetError
-from .file_check import json_records, mapping_text, read_header, schema_failure
-from .file_kinds import index, version
-from .yaml_subset import load as load_yaml
+from .errors import BY_CODE, FleetError
+from .file_check import front_parts, json_records, mapping_text, read_header, schema_failure
+from .file_kinds import FRONT_MATTER, index, version
+from .yaml_header import Tool
+from .yaml_subset import dump, dump_file, load as load_yaml
 
 _OWN = frozenset({"agent-fleet-policy", "agent-fleet-monitor-state"})
-_BAD_KEY = "&*!%@`|>[{,]}#'\" \t"
 
 
 def load(path: Path, kind: str) -> dict:
@@ -29,9 +29,7 @@ def load(path: Path, kind: str) -> dict:
     post: isinstance(__return__, dict) and list(__return__)[:2] == ["schema", "kind"]
     raises: FleetError, ValueError
     """
-    read_header(path, kind)
-    document = load_yaml(mapping_text(path.read_text(encoding="utf-8")))
-    return dict(document)
+    return _load_with_body(path, kind)[0]
 
 
 def load_records(path: Path, kind: str) -> list[dict]:
@@ -46,16 +44,27 @@ def load_records(path: Path, kind: str) -> list[dict]:
     return [dict(item) for item in records]
 
 
-def save(path: Path, kind: str, body: dict) -> None:
+def save(path: Path, kind: str, body: dict, tool: Tool | None = None, *, text: str = "") -> None:
     """Write ``body`` with schema and kind first. A schema failure leaves the file untouched.
 
+    A YAML kind takes the ``tool`` that names the header comment. A front-matter kind (a message) takes no tool
+    and writes ``text`` after the closing marker. Either mismatch, or ``text`` on a YAML kind, is a ValueError.
+
     pre: isinstance(path, Path) and isinstance(kind, str) and isinstance(body, dict)
+    pre: isinstance(text, str) and (kind in FRONT_MATTER) == (tool is None) and (kind in FRONT_MATTER or text == "")
     post: __return__ is None
-    raises: FleetError, ValueError
+    raises: FleetError, ValueError, OSError
     """
-    document = _with_header(kind, body)
+    if (kind in FRONT_MATTER) != (tool is None):
+        raise ValueError("a YAML kind takes a tool and a front-matter kind takes none")
+    if text and kind not in FRONT_MATTER:
+        raise ValueError("only a front-matter kind has body text")
+    document = _document(kind, body)
     _require_schema(document, kind, path)
-    path.write_text(_dump(document), encoding="utf-8")
+    if tool is None:
+        _write_text(path, front_text(document, text))
+    else:
+        dump_file(document, path, tool)
 
 
 def save_records(path: Path, kind: str, records: list[dict]) -> None:
@@ -63,27 +72,36 @@ def save_records(path: Path, kind: str, records: list[dict]) -> None:
 
     pre: isinstance(path, Path) and isinstance(kind, str) and isinstance(records, list)
     post: __return__ is None
-    raises: FleetError, ValueError
+    raises: FleetError, ValueError, OSError
     """
-    lines = []
-    for record in records:
-        document = _with_header(kind, record)
-        _require_schema(document, kind, path)
-        lines.append(json.dumps(document, ensure_ascii=False))
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    lines = [_record_line(kind, record, path) for record in records]
+    _write_text(path, "\n".join(lines) + "\n")
 
 
-def update(path: Path, kind: str, change: Callable[[dict], None]) -> dict:
+def update(path: Path, kind: str, change: Callable[[dict], None], tool: Tool | None = None) -> dict:
     """Load ``path``, apply ``change``, and write it back. A failed check leaves the file as it was.
 
+    A message keeps the body text that follows its front matter.
+
     pre: isinstance(path, Path) and isinstance(kind, str) and callable(change)
+    pre: (kind in FRONT_MATTER) == (tool is None)
     post: isinstance(__return__, dict)
-    raises: FleetError, ValueError
+    raises: FleetError, ValueError, OSError
     """
-    document = load(path, kind)
+    document, text = _load_with_body(path, kind)
     change(document)
-    save(path, kind, document)
+    save(path, kind, document, tool, text=text)
     return document
+
+
+def front_text(document: dict, text: str) -> str:
+    """Return the file text of a front-matter file: the mapping between markers, then ``text`` unchanged.
+
+    pre: isinstance(document, dict) and isinstance(text, str)
+    post: __return__.startswith("---\n") and __return__.endswith("---\n" + text)
+    raises: ValueError
+    """
+    return f"---\n{dump(document)}---\n{text}"
 
 
 def read_files(files: list[tuple[Path, str]], *, monitor: bool = False) -> dict:
@@ -95,38 +113,85 @@ def read_files(files: list[tuple[Path, str]], *, monitor: bool = False) -> dict:
     pre: isinstance(files, list) and isinstance(monitor, bool)
     post: set(__return__) == {"read", "errors", "conditions", "code"} and isinstance(__return__["code"], int)
     """
+    return read_report(files, [_refusal(path, kind) for path, kind in files], monitor)
+
+
+def read_report(files: list[tuple[Path, str]], refusals: list[dict | None], monitor: bool) -> dict:
+    """Return the report for files and the error record, or None, that reading each one gave.
+
+    pre: isinstance(files, list) and isinstance(refusals, list) and len(files) == len(refusals)
+    pre: isinstance(monitor, bool) and all(isinstance(item, tuple) and len(item) == 2 for item in files)
+    pre: all(isinstance(path, Path) and isinstance(kind, str) for path, kind in files)
+    pre: all(item is None or (isinstance(item, dict) and item.get("code") in BY_CODE) for item in refusals)
+    post: set(__return__) == {"read", "errors", "conditions", "code"} and isinstance(__return__["code"], int)
+    """
     report: dict = {"read": [], "errors": [], "conditions": [], "code": 0, "fatal": False, "other": 0}
-    for path, kind in files:
+    for (path, kind), error in zip(files, refusals):
         report["read"].append(path.name)
-        try:
-            read_header(path, kind)
-        except FleetError as error:
-            report["errors"].append(error.record())
+        if error is not None:
+            report["errors"].append(error)
             _collect(report, error, kind, monitor, path)
     report["code"] = 11 if report["fatal"] else report["other"]
     return {key: report[key] for key in ("read", "errors", "conditions", "code")}
 
 
-def _collect(report: dict, error: FleetError, kind: str, monitor: bool, path: Path) -> None:
+def _refusal(path: Path, kind: str) -> dict | None:
+    """Return the error record from reading ``path`` as ``kind``, or None when the header is current."""
+    try:
+        read_header(path, kind)
+    except FleetError as error:
+        return error.record()
+    return None
+
+
+def _collect(report: dict, error: dict, kind: str, monitor: bool, path: Path) -> None:
     """Record one refusal. A monitor's old file, other than its policy or state, is a degraded condition."""
-    if error.code == "old_format" and monitor and kind not in _OWN:
+    code = error["code"]
+    if code == "old_format" and monitor and kind not in _OWN:
         report["conditions"].append({"code": "old_format_file", "subject": str(path)})
         return
-    if error.code == "old_format":
+    if code == "old_format":
         report["fatal"] = True
         return
     if not report["other"]:
-        report["other"] = error.exit_code
+        report["other"] = BY_CODE[code]["exit"]
 
 
-def _with_header(kind: str, body: dict) -> dict:
+def _write_text(path: Path, text: str) -> None:
+    """Write ``text`` to ``path`` as it is. A folder is refused, as ``yaml_subset.dump_file`` refuses one."""
+    if path.is_dir():
+        raise IsADirectoryError(f"{path} is a folder, not a file")
+    path.write_text(text, encoding="utf-8", newline="")
+
+
+def _load_with_body(path: Path, kind: str) -> tuple[dict, str]:
+    """Return the mapping of ``path`` and, for a front-matter kind, the body text after its closing marker."""
+    read_header(path, kind)
+    raw = path.read_text(encoding="utf-8")
+    parts = front_parts(raw) if kind in FRONT_MATTER else None
+    return dict(load_yaml(mapping_text(raw))), "" if parts is None else parts[1]
+
+
+def _document(kind: str, body: dict) -> dict:
     """Return ``body`` with this kind's schema version and kind as the first two fields. None values are absent."""
     document: dict = {"schema": version(kind), "kind": kind}
-    for key, value in body.items():
-        if key in document or value is None:
-            continue
-        document[key] = value
+    for key, value in _present(body).items():
+        if key not in document:
+            document[key] = value
     return document
+
+
+def _present(mapping: dict) -> dict:
+    """Return ``mapping`` without the keys that hold None, at every mapping depth."""
+    return {key: _present(value) if isinstance(value, dict) else value
+            for key, value in mapping.items() if value is not None}
+
+
+def _record_line(kind: str, record: dict, path: Path) -> str:
+    """Return one checked NDJSON line for ``record``."""
+    document = _document(kind, record)
+    _require_schema(document, kind, path)
+    return json.dumps(document, ensure_ascii=False)
 
 
 def _require_schema(document: dict, kind: str, path: Path) -> None:
@@ -143,88 +208,3 @@ def _schema_path(kind: str) -> str:
     """Return the repository-relative schema path published for ``kind``."""
     found = [str(row["path"]) for row in index() if row["kind"] == kind]
     return found[0]
-
-
-def _dump(document: dict) -> str:
-    """Return block YAML for ``document``, ending in a newline."""
-    return _mapping(document, 0) + "\n"
-
-
-def _mapping(mapping: dict, indent: int) -> str:
-    """Return a block mapping. Nested collections go on the following lines."""
-    lines = []
-    pad = " " * indent
-    for key, value in mapping.items():
-        if not isinstance(key, str):
-            raise ValueError("a key is a string")
-        block = _nested(value, indent + 2)
-        head = f"{pad}{_key(key)}:"
-        lines.append(f"{head} {_inline(value)}" if block is None else head)
-        if block is not None:
-            lines.append(block)
-    return "\n".join(lines)
-
-
-def _nested(value: object, indent: int) -> str | None:
-    """Return the block text of a non-empty collection, or None when the value is one inline scalar."""
-    if isinstance(value, dict):
-        kept = {key: item for key, item in value.items() if item is not None}
-        return _mapping(kept, indent) if kept else None
-    if isinstance(value, list) and value:
-        return _sequence(value, indent)
-    return None
-
-
-def _sequence(values: list, indent: int) -> str:
-    """Return a block sequence. A mapping item starts on the dash line."""
-    lines = []
-    pad = " " * indent
-    for item in values:
-        block = _nested(item, indent + 2)
-        if block is None:
-            lines.append(f"{pad}- {_inline(item)}")
-            continue
-        if not isinstance(item, dict):
-            raise ValueError("a sequence directly inside a sequence item is not supported")
-        first, separator, rest = block.partition("\n")
-        lines.append(f"{pad}- {first.lstrip()}")
-        if separator:
-            lines.append(rest)
-    return "\n".join(lines)
-
-
-def _key(key: str) -> str:
-    """Return ``key`` as a plain key when the reader would load it as that string, else quoted."""
-    if _plain_key(key):
-        return key
-    return json.dumps(key, ensure_ascii=False)
-
-
-def _plain_key(key: str) -> bool:
-    """Return whether ``key`` can be written unquoted and read back as the same string."""
-    if not key or key[0] in _BAD_KEY or key[0] in "0123456789-+" or ": " in key or key.endswith(":"):
-        return False
-    if " #" in key:
-        return False
-    return scalars.resolve(key) == key
-
-
-def _inline(value: object) -> str:
-    """Return one scalar, or an empty flow collection, as the reader accepts it."""
-    if value is None:
-        return "null"
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if isinstance(value, int):
-        return str(value)
-    if isinstance(value, float):
-        if not math.isfinite(value):
-            raise ValueError("a stored number must be finite")
-        return json.dumps(value)
-    if isinstance(value, str):
-        return json.dumps(value, ensure_ascii=False)
-    if isinstance(value, dict):
-        return "{}"
-    if isinstance(value, list):
-        return "[]"
-    raise ValueError(f"cannot write a {type(value).__name__}")
