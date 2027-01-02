@@ -476,16 +476,19 @@ A `backend_status` entry holds `status` (required), `reserved_for`, `away_until`
 
 - `available`: a fleet with an allocation and room may start seats on it.
 - `reserved`: only the fleet in `reserved_for` may use it; a missing `reserved_for` fails the schema.
-- `away`: no fleet may use it until `away_until`, which is required; waits for that time.
-- `suspect`: no fleet may use it; waits for a passed check or an operator.
+- `away`: no fleet may use it until `away_until`, which is required.
+  Waits: that time passes.
+- `suspect`: no fleet may use it.
+  Waits: a passed check or an operator.
 - `available`, `reserved`, or `away` to `reserved` on `operator_reserves`: set `reserved_for`.
 - `available` or `reserved` to `away` on `operator_reports_away`: set `away_until`.
 - `away` to `away` on `reported_away_again`: replace `away_until`.
 - `away` to `available` on `away_until_passed`: clear `away_until`.
-- Any of the first three to `suspect` on `marked_suspect`: set `suspect_since`.
+- `available`, `reserved`, or `away` to `suspect` on `marked_suspect`: set `suspect_since`.
 - `suspect` to `available` on `health_check_passed`: reset `consecutive_failures` to 0.
 - `suspect` to `suspect` on `health_check_failed`: add 1 to `consecutive_failures`.
 - `reserved` or `away` to `available` on `operator_releases`.
+
 Setters: `available` by the quartermaster or the monitor on a passed check; `reserved` by the quartermaster only; `away` by the quartermaster or by the monitor on a detected usage cap with a known reset time; `suspect` by the monitor on repeated errors or by a captain flagging what its seats see.
 Any other setter is refused with `status_not_allowed`.
 A reader treats an `away` entry past its return time as `available` through one function, and the first command that holds the `seats.yaml` lock writes the transition.
