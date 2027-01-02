@@ -584,9 +584,9 @@ These 14 units run at the same time: H07, H08, H09, H14, D04, D07, W04, T04, T07
   - Red: `tests/herdr/test_pending.py::test_claim_older_than_60_seconds_becomes_interrupted_during_send`.
   - Gate: the standard gate on `tests/herdr/test_pending.py`; Reuse: r2:H/pending.py; r2:tests/herdr/test_pending.py.
 - [ ] **D04 Answer and Revise** (after: D03)
-  - Satisfies: R-DL-012, R-DL-008; Spec: decision-log: Card Status (answer --revise); Commands (answer).
-  - Create: `DLG/answering.py` (`revisions` list); step module `tests/decision_log/steps/d04.py`.
-  - Red: `tests/decision_log/test_answering.py::test_revise_keeps_replaced_values_in_revisions_and_status_and_ruling_id`.
+  - Satisfies: R-DL-012, R-DL-008; Spec: decision-log: Card Status (answer --revise, answer --append); Commands (answer).
+  - Create: `DLG/answering.py` (`revisions` list; `--append`, the list-shaped `evidence`, and the read of a one-mapping `evidence` as a one-entry list); step module `tests/decision_log/steps/d04.py`.
+  - Red: `tests/decision_log/test_answering.py::test_revise_keeps_replaced_values_in_revisions_and_status_and_ruling_id` and `::test_append_adds_note_text_and_an_evidence_entry_and_keeps_the_ruling_id`.
   - Gate: the standard gate on `tests/decision_log/test_answering.py`; Reuse: shipped:decision-log/scripts/decision_log_lib/answers.py and store.py (`revisions` already present); r2:D/answering.py; r2:tests/decision_log/test_answering.py.
 - [ ] **D07 Check and Overdue** (after: D03, L02)
   - Satisfies: R-DL-007; Spec: decision-log: Card Status (check).

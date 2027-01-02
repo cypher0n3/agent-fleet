@@ -96,7 +96,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-DL-010: The decision log SHALL record a standing operator ruling directly as a `ruling` card with its statement, optional scope, verbatim operator quote, and optional tags, given a ruling id from the ruling counter (`U-` and a lowercase hex counter in digit pairs, cited `<log-id>:U-<hex>`, Q-HEX-FORM, Q-ID-PREFIXES) and changed only by supersession, and SHALL show answered-card rulings and direct rulings together.
 - R-DL-009: The decision log SHALL be the sole record of operator provenance, and no work product SHALL cite it.
 - R-DL-011: A card MAY name the card it came out of (`follows`), and a card with a non-empty `blocks` list of typed item or scope references SHALL be blocking.
-- R-DL-012: The decision log SHALL let `answer --revise` correct a recorded answer's quote, time, or option letter for the same decision, keeping the replaced values in the card's `revisions`, and SHALL change a decision only by supersession (Q-REVISE).
+- R-DL-012: The decision log SHALL let `answer --revise` correct a recorded answer's quote, time, or option letter for the same decision, keeping the replaced values in the card's `revisions`, SHALL let `answer ID --append TEXT` add the operator's follow-on message to a recorded answer's note and to its evidence, which is a list with one entry per operator message, in one revision that keeps the ruling id and the replaced answer, and SHALL change a decision only by supersession (Q-REVISE).
 
 ## Work Log Requirements
 
