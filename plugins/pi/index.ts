@@ -1,5 +1,6 @@
 /** Runs the fleet kickoff at the start of a session and after every compaction. */
 import { statSync } from "node:fs";
+import { constants } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -9,6 +10,7 @@ const PACKAGE_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const MESSAGE = "fleet-kickoff";
 const TIME_LIMIT_MS = 120_000;
 const MAX_CHARACTERS = 40_000;
+const MAX_OUTPUT_BYTES = 10_000_000;
 
 const isFolder = (path: string): boolean => statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
 
@@ -34,19 +36,18 @@ interface Kickoff {
   display: boolean;
 }
 
-/**
- * - `starting`: this session has had no kickoff yet, so the next prompt brings one.
- * - `settled`: the current branch tells whether one is due.
- * - a kickoff: requests show this one to the agent, and it is not saved yet.
- */
-type State = "starting" | "settled" | Kickoff;
-
-/** A new session starts, a request shows a kickoff, and everything else settles: a prompt, a reload, and the end of a turn. */
-type Change = "session" | "prompt" | "reload" | "turn" | Kickoff;
-const next = (change: Change): State => (typeof change === "object" ? change : change === "session" ? "starting" : "settled");
+/** The name of the signal that ended a program, from the exit code that pi makes of it. */
+const signalOf = (code: number): string | undefined => Object.entries(constants.signals).find(([, number]) => number === code - 128)?.[0];
 
 export default function fleetPlugin(pi: ExtensionAPI, timeLimitMs = TIME_LIMIT_MS): void {
-  let state: State = next("session");
+  /**
+   * - `starting`: this session has had no kickoff yet, so the next prompt brings one.
+   * - `settled`: the current branch tells whether one is due.
+   * - a kickoff: requests show this one to the agent, and it is not saved yet.
+   *
+   * A new session starts. Each prompt, each completed turn, and a reload settle. Only a request can show a kickoff.
+   */
+  let state: "starting" | "settled" | Kickoff = "starting";
 
   /** True when the current branch holds a compaction with no kickoff after it, or no kickoff at all. */
   const isDue = (ctx: ExtensionContext): boolean => {
@@ -60,15 +61,18 @@ export default function fleetPlugin(pi: ExtensionAPI, timeLimitMs = TIME_LIMIT_M
 
   const kickoff = async (ctx: ExtensionContext, why: string): Promise<Kickoff> => {
     const script = kickoffIn(userSkillsRoot());
-    const { code, stdout, stderr, killed } = await pi.exec("python3", [script], { cwd: ctx.cwd, timeout: timeLimitMs, signal: ctx.signal });
+    const options = { cwd: ctx.cwd, timeout: timeLimitMs, signal: ctx.signal, maxBuffer: MAX_OUTPUT_BYTES };
+    const { code, stdout, stderr, killed, truncated } = await pi.exec("python3", [script], options);
     const canceled = killed && ctx.signal?.aborted;
     // Kickoff exits 1 when one section failed, and still prints the others.
     const works = !killed && (code === 0 || code === 1) && stdout.trim() !== "";
     const output = (works ? [stdout, stderr] : [stderr, stdout]).map((text) => text.trim()).filter(Boolean).join("\n\n");
     const shown =
       output.length > MAX_CHARACTERS ? `${output.slice(0, MAX_CHARACTERS)}\n[Cut off here. Run ${script} to see the rest.]` : output;
-    const limit = `stopped with SIGTERM at the limit of ${timeLimitMs / 1_000} s`;
-    const ending = canceled ? "stopped with SIGTERM when the user canceled" : killed ? limit : `exit code ${code}`;
+    const signal = signalOf(code);
+    const limit = truncated ? `at the limit of ${MAX_OUTPUT_BYTES / 1_000_000} MB of output` : `at the limit of ${timeLimitMs / 1_000} s`;
+    const stopped = `stopped ${signal ? `with ${signal}` : "(killed)"} ${canceled ? "when the user canceled" : limit}`;
+    const ending = killed ? stopped : `exit code ${code}`;
     if (!works && !canceled) ctx.ui.notify(`The fleet kickoff failed: ${ending}.`, "warning");
     const heading = works
       ? `FLEET KICKOFF, run automatically ${why}. Do not run it again now. Read the instruction files that it lists, then go on.`
@@ -90,32 +94,31 @@ export default function fleetPlugin(pi: ExtensionAPI, timeLimitMs = TIME_LIMIT_M
   });
 
   pi.on("session_start", (event) => {
-    state = next(event.reason === "reload" ? "reload" : "session");
+    state = event.reason === "reload" ? "settled" : "starting";
   });
 
   pi.on("before_agent_start", async (_event, ctx) => {
     if (!applies(ctx)) return;
     const starts = state === "starting";
     // A kickoff that a failed request left may be old by now, or belong to another branch.
-    state = next("prompt");
+    state = "settled";
     if (!starts && !isDue(ctx)) return;
     return { message: await kickoff(ctx, starts ? "at the start of this session" : "after a compaction or a change of branch") };
   });
 
   // Pi can compact right before a request. A queued message would come late or start a turn of its own,
-  // so the kickoff goes into the request itself.
+  // so the kickoff goes into the request itself. A canceled request is not saved, and the next prompt starts afresh.
   pi.on("context", async (event, ctx) => {
     if (!applies(ctx) || !isDue(ctx)) return;
     const shown = typeof state === "object" ? state : await kickoff(ctx, "after a compaction");
-    if (ctx.signal?.aborted) return;
-    state = next(shown);
+    state = shown;
     return { messages: [...event.messages, { role: "custom" as const, ...shown, timestamp: Date.now() }] };
   });
 
   pi.on("turn_end", async (event, ctx) => {
     if (event.outcome !== "completed" || !applies(ctx)) return;
     const shown = state;
-    state = next("turn");
+    state = "settled";
     // An extension compacts in the middle of a run by proposing it here. What a request showed came before that.
     if (event.entries.some((entry) => entry.type === "compaction"))
       return { entries: [...event.entries, { type: "custom_message" as const, ...(await kickoff(ctx, "after a compaction")) }] };

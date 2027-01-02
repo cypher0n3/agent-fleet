@@ -371,10 +371,49 @@ test("when the user cancels a kickoff at the end of a turn, the agent gets what 
   await session.abort();
   await run;
   assert.equal(kickoffs().length, 2);
-  assert.match(kickoffs()[1] ?? "", /^FLEET KICKOFF FAILED[^\n]*SIGTERM when the user canceled\)[^\n]*kickoff\.py\n\nFIRST PART$/);
+  assert.match(kickoffs()[1] ?? "", /^FLEET KICKOFF FAILED[^\n]*SIGTERM when the user canceled\)\. Run it yourself[^\n]*kickoff\.py\n\nFIRST PART$/);
   assert.deepEqual(notices.filter((notice) => notice.includes("kickoff failed")), []);
+  rmSync(at("work/agents/builder/SLEEPS"));
+  await session.prompt("go on");
+  assert.equal(kickoffs().length, 2);
+  assert.ok(!existsSync(at("work/agents/builder/SLEEPS")));
   assert.deepEqual(errors, []);
   session.dispose();
+});
+
+test("when the user cancels a kickoff inside a request, nothing is saved, and the next prompt runs it", async () => {
+  write(KICKOFF, `import os\nif os.path.exists("RUNS"):\n  ${sleeps}\n${counting()}`);
+  const replies = [long(), long(), long(), ...shorts()];
+  const { session, errors, notices, kickoffs } = await start(at("work/agents/builder"), replies, { before: [ownSummary], piCompacts: true });
+  const run = session.prompt("go");
+  while (!existsSync(at("work/agents/builder/SLEEPS"))) await new Promise((resolve) => setTimeout(resolve, 20));
+  await session.abort();
+  await run;
+  assert.equal(kickoffs().length, 1);
+  assert.deepEqual(notices.filter((notice) => notice.includes("kickoff failed")), []);
+  write(KICKOFF, counting());
+  await session.prompt("go on");
+  assert.equal(kickoffs().length, 2);
+  assert.match(kickoffs()[1] ?? "", /^FLEET KICKOFF, run automatically after a compaction[\s\S]*run 2/);
+  assert.deepEqual(errors, []);
+  session.dispose();
+});
+
+test("a stopped kickoff names the signal and the limit that stopped it", async () => {
+  const stubborn = `import signal; signal.signal(signal.SIGTERM, signal.SIG_IGN); ${sleeps}`;
+  const graceful = `import signal, sys; signal.signal(signal.SIGTERM, lambda *_: sys.exit(5)); ${sleeps}`;
+  const cases: [string, RegExp, number][] = [
+    [`print("y" * 11_000_000)`, /\(stopped [^)]* at the limit of 10 MB of output\)/, 20_000],
+    [stubborn, /\(stopped with SIGKILL at the limit of 1 s\)/, 1_000],
+    [graceful, /\(stopped \(killed\) at the limit of 1 s\)/, 1_000],
+  ];
+  for (const [script, expected, timeLimitMs] of cases) {
+    write(KICKOFF, script);
+    const { session, kickoffs } = await start(at("work/agents/builder"), [say("one")], { timeLimitMs });
+    await session.prompt("go");
+    assert.match(kickoffs()[0]?.split("\n")[0] ?? "", expected);
+    session.dispose();
+  }
 });
 
 const skills = () => at("home/.agents/skills");
