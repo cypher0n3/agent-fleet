@@ -72,10 +72,11 @@ export default function fleetPlugin(pi: ExtensionAPI): void {
   });
 
   pi.on("before_agent_start", async (_event, ctx) => {
-    if (!applies(ctx) || (!starting && !isDue(ctx))) return;
-    const message = held ?? (await kickoff(ctx, starting ? "at the start of this session" : "after a compaction or a change of branch"));
-    starting = false;
+    // One that a failed request left may be old by now, or belong to another branch.
     held = undefined;
+    if (!applies(ctx) || (!starting && !isDue(ctx))) return;
+    const message = await kickoff(ctx, starting ? "at the start of this session" : "after a compaction or a change of branch");
+    starting = false;
     return { message };
   });
 
@@ -92,12 +93,14 @@ export default function fleetPlugin(pi: ExtensionAPI): void {
     if (event.outcome !== "completed" || !applies(ctx)) return;
     const shown = held;
     held = undefined;
+    const compacts = event.entries.some((entry) => entry.type === "compaction");
     if (shown) {
-      const message = { ...shown, content: `You have already seen this output, in your last step.\n\n${shown.content}` };
+      // A second compaction removes the step in which the agent saw it.
+      const message = compacts ? shown : { ...shown, content: `You have already seen this output, in your last step.\n\n${shown.content}` };
       return { entries: [...event.entries, { type: "custom_message" as const, ...message }] };
     }
     // An extension compacts in the middle of a run by proposing it here.
-    if (!event.entries.some((entry) => entry.type === "compaction")) return;
+    if (!compacts) return;
     const message = await kickoff(ctx, "after a compaction");
     return ctx.signal?.aborted ? undefined : { entries: [...event.entries, { type: "custom_message" as const, ...message }] };
   });

@@ -246,6 +246,23 @@ test("an overflow that pi recovers from, and an abort right after its compaction
   }
 });
 
+test("a kickoff that a failed request held is not saved on another branch", async () => {
+  write(KICKOFF, counting());
+  const failed = fauxAssistantMessage("", { stopReason: "error", errorMessage: "the connection was lost" });
+  const replies = [say("one"), long(), long(), long(), failed, ...shorts()];
+  const { session, seen } = await start(at("work/agents/builder"), replies, { before: [ownSummary], piCompacts: true });
+  await session.prompt("first");
+  await session.prompt("second");
+  const branch = session.sessionManager.getBranch();
+  assert.equal(branch.filter((entry) => entry.type === "compaction").length, 1);
+  const second = branch.filter((entry) => entry.type === "message" && entry.message.role === "user")[1];
+  await session.navigateTree(second?.id ?? "");
+  await session.prompt("second, again");
+  await session.prompt("third");
+  assert.deepEqual(seen, seen.map(() => 1));
+  session.dispose();
+});
+
 test("a branch without the kickoff gets one, and a reload does not repeat it", async () => {
   write(KICKOFF, counting());
   const { session, kickoffs } = await start(at("work/agents/builder"), [say("one"), say("two"), say("three")]);
