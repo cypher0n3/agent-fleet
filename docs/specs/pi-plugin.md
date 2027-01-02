@@ -20,7 +20,8 @@ Traces To: R-PI-002, R-PI-003, R-PI-009, R-PI-028
 
 - An agent's folder is `agents/<name>/`, `agents/+<lane>/<name>/`, or any folder below either, where the `agents/` folder holds `_data/`.
   An `agents/` folder with no `_data/`, and a lane folder `agents/+<lane>/` itself, are not an agent's folder.
-- A folder whose name starts with `_` or `.` is not an agent's folder.
+- No path segment below `agents/` that starts with `_` or `.`, at any depth, belongs to an agent's folder, so `agents/b/.git` is not one.
+  A lane inside a lane (`agents/+l/+m/...`) is not one either.
 - The test is on the session's working folder.
   Outside an agent's folder the plugin runs no kickoff and gives the agent nothing.
 - The plugin knows one agent-root name, `agents`.
@@ -40,10 +41,11 @@ Traces To: R-PI-002, R-PI-004, R-PI-009, R-PI-011, R-PI-015, R-PI-016, R-PI-019,
   Esc stops a run that a compaction proposed at the end of a turn started; it cannot stop a run that starts before a prompt, which ends only at the limit.
 - Exit codes 0 and 1 both count as output, because kickoff exits 1 when a section failed and still prints its document ([Kickoff](agent-fleet.md#kickoff)).
 - Output over 40,000 characters is cut at that length, and the cut is marked in the text.
-- Each compaction gets its own run, even when two compactions land at one boundary.
+- One run serves each compaction boundary: all compactions saved at one boundary share one run.
 - A run fails when the exit code is neither 0 nor 1, when the exit code is 0 or 1 and the standard output is empty (a command that fails to start appears that way), when the command cannot start, or when it passes the limit.
   A run stopped by the time limit, or by Esc, reports the signal in place of an exit code.
   On a failure the message to the agent holds the exit code or the signal (or the reason no code exists), the output so far, and the command, and the plugin warns the user in the session.
+  A run the user stops with Esc gives the agent that same report but does not warn the user; a stop by the time limit still warns.
 
 ## Delivery
 

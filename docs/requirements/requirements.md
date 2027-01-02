@@ -378,9 +378,9 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-PI-006: The plugin SHALL NOT change a suite skill that exists or link beside one, except that R-PI-013 lets it add missing skills beside its own links.
 - R-PI-007: When only some of the suite's skills are installed, the plugin SHALL name the missing ones.
 - R-PI-008: The plugin SHALL leave alone a skills folder that another installer keeps.
-- R-PI-009: In an agent's folder, the plugin SHALL run the installed kickoff once after every compaction.
+- R-PI-009: In an agent's folder, the plugin SHALL run the installed kickoff once for each compaction boundary.
 - R-PI-010: In an agent's folder, the plugin SHALL give the agent the output of each kickoff run.
-- R-PI-011: When kickoff fails or takes longer than 120 seconds, the plugin SHALL warn the user.
+- R-PI-011: When kickoff fails or takes longer than 120 seconds, the plugin SHALL warn the user, except when the user stopped the run with Esc.
 - R-PI-012: When the plugin links the suite's skills, it SHALL tell the user.
 - R-PI-013: When no other installer keeps the user's skills folder, the package holds the suite's tools, and every suite skill that exists in the folder is a link to the package's copy of that skill, the plugin SHALL link the missing ones.
 - R-PI-014: When a link cannot be created because another process made the same link first, the plugin SHALL count it as success.
@@ -393,8 +393,8 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-PI-021: When a link fails partway, the plugin SHALL remove only the links it made in that run that still resolve to its package's copy of the skill.
 - R-PI-022: When the request that carried a mid-run kickoff output fails, the plugin SHALL run kickoff again at the next prompt.
 - R-PI-023: A kickoff that runs before a prompt SHALL stop at 120 seconds and SHALL NOT be stoppable with Esc.
-- R-PI-024: The plugin SHALL give each compaction its own kickoff run, even when two compactions land at one boundary.
+- R-PI-024: The plugin SHALL run kickoff once for each compaction boundary, so that all compactions saved at one boundary share one run.
 - R-PI-025: When kickoff exits 0 or 1 with empty output, the plugin SHALL treat the run as a failure.
 - R-PI-026: When a link fails partway, the plugin SHALL tolerate a link it made that is already gone and SHALL continue removing the others past a failed removal.
 - R-PI-027: When a link fails partway, the plugin SHALL report the skill whose link failed first.
-- R-PI-028: A folder below `agents/` whose name starts with `_` or `.` SHALL NOT be an agent's folder.
+- R-PI-028: A folder with a path segment below `agents/` that starts with `_` or `.`, at any depth, or that lies inside a lane within a lane, SHALL NOT be an agent's folder.
