@@ -33,8 +33,7 @@ $defs:
     description: 'One work log entry: its id, key, type, title, body, and agent.'
     properties:
       id:
-        description: 'A work-log entry id, restarting each day: `W-` and a lowercase hex counter in digit pairs, from 01,
-          widening a pair at a time (ff, then 0100).'
+        description: 'A work-log entry id, restarting each day: `W-` and a lowercase hex counter in digit pairs, from 01, widening a pair at a time (ff, then 0100).'
         pattern: ^W-([0-9a-f]{2})+$
         type: string
       key:

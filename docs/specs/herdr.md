@@ -147,13 +147,48 @@ Every attempt ends in one outcome; the report holds `outcome`, `reason`, `retrya
 A refusal from bad input is `retryable: true` with a remedy even when `stop` is true.
 
 - `attempt`: the checks are about to run.
-- `sent`, `queued`: final successes (`queued` means the wait ran out and the deliverer has it).
-- `refused_retryable`, `refused_permanent`, `target_missing`, `target_invalid`, `message_dead`, `usage_error`, `not_in_herdr`, `herdr_error`, `invalid_input`, `uncertain`, `unconfirmed`: final.
-  `unconfirmed` means a prompt was open when the post-send check ran ([Post-Send Check](#post-send-check)); a consumer never resends it, never marks a wake or task delivered, and treats it separately from `uncertain` (a retry of `uncertain` may be safe; this one never is).
+- `sent`: final success.
+  Final.
+- `queued`: final success; the wait ran out and the deliverer has it.
+  Final.
+- `refused_retryable`: a check refused, and a corrected or later call can succeed; the reasons are listed below.
+  Final.
+- `refused_permanent`: a check refused, and the same call never can succeed; the reasons are listed below.
+  Final.
+- `target_missing`: no agent was found for the target; the reasons are listed below.
+  Final.
+- `target_invalid`: the target cannot be used; the reasons are listed below.
+  Final.
+- `message_dead`: the saved message died; the reasons are listed below.
+  Final.
+- `usage_error`: the command line or header was wrong; the reasons are listed below.
+  Final.
+- `not_in_herdr`: the caller is outside herdr; the reasons are listed below.
+  Final.
+- `herdr_error`: a herdr command failed; the reasons are listed below.
+  Final.
+- `invalid_input`: the typed line or input was invalid; the reasons are listed below.
+  Final.
+- `unconfirmed`: a prompt was open when the post-send check ran ([Post-Send Check](#post-send-check)); a consumer never resends it, never marks a wake or task delivered, and treats it separately from `uncertain` (a retry of `uncertain` may be safe; this one never is).
   `stop` is true for that message.
-  `uncertain` means the send may have been typed and delivery cannot be known (a timeout record or any result not classifiable as delivered or not delivered); the monitor stores the wake as `ambiguous` and a retry reuses the wake id.
-- `attempt` goes to each of these on its own event (`claim_send_mark_sent`, `wait_ran_out_with_handoff`, `check_refused_retryable`, `check_refused_permanent`, `no_agent_found`, `target_cannot_be_used`, `saved_message_died`, `bad_usage`, `not_in_herdr`, `herdr_command_failed`, `bad_input`, `send_failed_after_typing_began`, `prompt_open_after_send`).
-  `refused_retryable` is the result under `--no-handoff` (Q-WAIT-ZERO).
+  Final.
+- `uncertain`: the send may have been typed and delivery cannot be known (a timeout record or any result not classifiable as delivered or not delivered); the monitor stores the wake as `ambiguous` and a retry reuses the wake id.
+  Final.
+- `attempt` to `sent` on `claim_send_mark_sent`.
+- `attempt` to `queued` on `wait_ran_out_with_handoff`.
+- `attempt` to `refused_retryable` on `check_refused_retryable`.
+- `attempt` to `refused_permanent` on `check_refused_permanent`.
+- `attempt` to `target_missing` on `no_agent_found`.
+- `attempt` to `target_invalid` on `target_cannot_be_used`.
+- `attempt` to `message_dead` on `saved_message_died`.
+- `attempt` to `usage_error` on `bad_usage`.
+- `attempt` to `not_in_herdr` on `not_in_herdr`.
+- `attempt` to `herdr_error` on `herdr_command_failed`.
+- `attempt` to `invalid_input` on `bad_input`.
+- `attempt` to `uncertain` on `send_failed_after_typing_began`.
+- `attempt` to `unconfirmed` on `prompt_open_after_send`.
+
+`refused_retryable` is the result under `--no-handoff` (Q-WAIT-ZERO).
 
 Refusal reasons, outcome, and stop:
 
@@ -174,8 +209,19 @@ Exit by reason of the shared table: a retryable refusal is 10; `blocked`, not re
 
 Traces To: R-SEND-015, R-SEND-016, R-SEND-017
 
-Machine: `pending.SAVED_MESSAGE`; states: `waiting` (waits for the deliverer or next prompt, expiry, or drop), `claimed` (waits: a claim older than 60 seconds becomes `interrupted_during_send`), and the final states `sent`, `dead_unsent`, `dead_possibly_delivered`, `dropped`.
+Machine: `pending.SAVED_MESSAGE`.
 
+- `waiting`: the message is saved.
+  Waits: the deliverer or next prompt, expiry, or drop.
+- `claimed`: a claim is held; a claim older than 60 seconds is a `stale_claim`, which ends the message `dead_possibly_delivered` with the dead reason `interrupted_during_send`.
+- `sent`: the message was delivered.
+  Final.
+- `dead_unsent`: the message was not sent.
+  Final.
+- `dead_possibly_delivered`: the message may have been delivered.
+  Final.
+- `dropped`: the message was dropped.
+  Final.
 - `absent` to `waiting` on `save`.
 - `waiting` to `claimed` on `claim`: record `claimed_at`.
 - `claimed` to `sent` on `send_ok`.
