@@ -83,14 +83,11 @@ $defs:
     type: object
   Paths:
     additionalProperties: false
-    description: 'Repoints a standard path; a value is absolute, starts `~/`, or is relative to the work root, and `inboxes`
-      is a
-
+    description: |-
+      Repoints a standard path; a value is absolute, starts `~/`, or is relative to the work root, and `inboxes` is a
       template relative to the work root with the placeholders `{Name}`, `{name}`, and `{root}`. `agents` is the
-
-      fleet''s agents folder, default `agents`, relative to the work root and never absolute or escaping it; the
-
-      placeholder `{root}` stands for it.'
+      fleet's agents folder, default `agents`, relative to the work root and never absolute or escaping it; the
+      placeholder `{root}` stands for it.
     properties:
       agents:
         minLength: 1
