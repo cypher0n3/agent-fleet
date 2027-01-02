@@ -86,7 +86,7 @@
     ]
   },
   "xorc": {
-    "steer": "enter",
+    "steer": "none_verified",
     "frame": {
       "rule_chars": "─",
       "left": "─",
@@ -96,6 +96,10 @@
     },
     "idle": [
       "^>\\s*$"
+    ],
+    "unsafe_submit": [
+      "^\\s*Pending send \\(FIFO\\)",
+      "^\\s*Adjustment queued #\\d+"
     ]
   }
 }
