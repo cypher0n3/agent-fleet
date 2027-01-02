@@ -842,7 +842,7 @@ These 13 units run at the same time: H12, D08, T10, A07, A16, M05, B08, B09, K05
   - Gate: the standard gate on `tests/agent_fleet/test_notional_gate.py`; Reuse: r2:F/notional_gate.py, notional_gate_live.py; r2:tests/agent_fleet/test_notional_gate.py, test_notional_gate_live.py.
 - [ ] **K05 Backend Status and Suspect Check** (after: K02, K04, M04)
   - Satisfies: R-BND-011, R-BND-013; Spec: fleet-budget: Backend Status; Suspect Backend Check.
-  - Create: `AFS/backend_targets.py`, status in the seats file; step module `tests/agent_fleet/steps/k05.py`.
+  - Create: `AFS/backend_targets.py`, status in the seats file; `AFS/backends.py` (the `backends.BACKEND` machine, registered in the published tables); step module `tests/agent_fleet/steps/k05.py`.
   - Red: `tests/agent_fleet/test_backend_seats.py::test_suspect_backend_recheck_does_not_disturb_a_working_seat`.
   - Gate: the standard gate on `tests/agent_fleet/test_backend_seats.py`; Reuse: r2:F/backend_targets.py; r2:tests/agent_fleet/test_backend_live_board.py.
 - [ ] **R02 Relays, Fleet Identity, and Channels** (after: R01, H03, M10, A06)
