@@ -19,8 +19,8 @@ The daemon holds `$XDG_STATE_HOME/agent-fleet/<fleet>/daemon.lock` without waiti
 - `set` takes one or more KEY VALUE pairs, applies them to one copy, validates once, and writes once (an odd count is a usage error); `set KEY --file PATH` (synonym `--from-file` for `--file`) takes one key and multi-line values.
 - `unset` takes dotted keys (a setting, a section, or an indexed list item such as `captains.1`), removes them in the order given from one copy, validates once, and writes once, all or nothing; a key the policy does not hold changes nothing and succeeds; it refuses, writing nothing, a required key, a key under `budget.grants`, an operator-only budget key from inside a herdr pane, and any removal whose result is invalid.
 - `prompt [KEY]` is read-only and prints each `prompt.*` key with its `key` and its `text` (empty when unset); an unknown key lists the valid ones.
-- Setting a field at the next free index of a list adds an item (a captain is seeded from its `work_area`, with the first unused name of `captain`, `captain2`, and so on and the first unused `worker_workspace_id` of `w1`, `w2`, and so on; an item of any other list, such as `schedule.duties`, starts empty, so one `set` gives all its required fields).
-  Captain names and worker workspace ids are unique.
+- Setting a field at the next free index of a list adds an item (a captain is seeded from its `work_area`, with the first unused name of `captain`, `captain2`, and so on and the first unused worker workspace id of `w1`, `w2`, and so on, written as a list of one; an item of any other list, such as `schedule.duties`, starts empty, so one `set` gives all its required fields).
+  Captain names are unique, and a worker workspace belongs to one captain ([Captain Workspaces](#captain-workspaces)).
 - A removed setting reads as its schema default.
 
 Both tools derive the fleet from `FLEET_MONITOR_FLEET` and take no fleet switch; everything the daemon owns is instanced by fleet, so several fleets share a host, each watching one herdr server.
@@ -34,7 +34,7 @@ The daemon and the tools it runs write history as structured lines to the system
 
 ## Policy Format
 
-Traces To: R-MON-002, R-MON-023, R-MON-027, R-MON-030, R-MON-031, R-MON-032, R-MON-037, R-MON-038, R-MON-045, R-MON-046
+Traces To: R-MON-002, R-MON-023, R-MON-027, R-MON-030, R-MON-031, R-MON-032, R-MON-037, R-MON-038, R-MON-045, R-MON-046, R-MON-048
 
 `policy.yaml` has kind `agent-fleet-policy`.
 The format is defined once by its model in `contracts/`, generated to the schema `policy-schema.yaml` that the policy tool seeds beside the policy ([File Envelope](agent-fleet-lib.md#file-envelope)); the lists below state that model in the field-list notation of the same section.
@@ -60,8 +60,8 @@ Every other top-level key is optional.
   An admiral that acts as a captain is listed here like any captain.
   - `name` (name, required).
   - `work_area` (path, required): the captain's project work root.
-  - `workspace_id` (string, optional) and `workspace_label` (string, optional): the herdr workspace of the captain, by id or by label (compared ignoring case and resolved to an id each tick); a user may change the label but not the id, or the reverse.
-  - `worker_workspace_id` (string, optional) and `worker_workspace_label` (string, optional): the herdr workspace of its workers, matched the same way.
+  - `workspace_id` (string, optional) and `workspace_label` (list of string, optional): the herdr workspace of the captain, by id or by labels (compared ignoring case and resolved to ids each tick); a user may change the labels but not the id, or the reverse.
+  - `worker_workspace_id` (list of string, optional) and `worker_workspace_label` (list of string, optional): the herdr workspaces of its workers, matched the same way; a single string under any of the three list keys is a list of one ([Captain Workspaces](#captain-workspaces)).
   - `admiral` (name, optional): the admiral that directs this captain.
 - `admiral` (record, optional): `name` (name, required) and `urgent_push` (argv, optional; as the global command, and this one wins over it for a problem escalated to the admiral).
 - `quartermaster` (record, optional): `urgent_push` (argv, optional; the push command for a problem escalated to the quartermaster, which wins over the global command); the agents themselves are named in `quartermasters`.
@@ -167,6 +167,51 @@ These removed keys make a policy an old format, refused with a remedy naming `ag
 - `watchdog_startup_grace_seconds`
 - a `budget` under `admiral` or `quartermaster`
 
+## Captain Workspaces
+
+Traces To: R-MON-048, R-MON-049, R-MON-050, R-MON-051, R-MON-052, R-MON-053, R-FLEET-012
+
+One captain can run, and lead workers, across several herdr workspaces.
+The keys `workspace_label`, `worker_workspace_id`, and `worker_workspace_label` of a `captains[]` entry each hold a list of unique strings:
+
+- `workspace_label`: the labels of the workspaces where the captain runs, used instead of `workspace_id` when set.
+- `worker_workspace_id`: the ids of the workspaces where its workers run.
+- `worker_workspace_label`: the labels of more workspaces where its workers run.
+
+The captain's own `workspace_id` stays one id.
+A single string under any of the three keys is a list of one: the policy reader turns it into a one-item list in its in-memory view, with no error, and a read never rewrites the file.
+`fleet_monitor_policy.py set` takes a comma-separated value for a list key, for example `set captains.0.worker_workspace_label alpha,beta`, and writes the list; a value repeated within one key is refused.
+
+The daemon resolves every label on each tick through `herdr workspace list`, ignoring case, with the shared label resolver of [Fleet Workspaces](fleet-config.md#fleet-workspaces), so a label follows its workspace to a new id after a herdr restart.
+A captain's worker workspaces are every `worker_workspace_id` plus every workspace a `worker_workspace_label` resolves to.
+This one set is what captain lookup, the hang watch, the seat watch, and every view below use.
+A worker workspace belongs to one captain.
+
+Conflicts are errors for the captains they name, not for the policy:
+
+- An id, or a label compared ignoring case, that two captains list as worker workspaces gives each named captain an `error` decision in that tick's log line with reason code `worker_workspace_claimed` (the workspace as `subject`, every captain named in the detail `captains`).
+  Those captains run no no-idle and no missing-captain check that tick, and neither watches the workspace.
+  The daemon, the other captains, and the seat watch keep running, and the seat watch notes the workspace, skips it, and keeps its lease.
+- A captain name found in two of the captain's resolved workspaces is an `error` decision for that captain with reason code `captain_name_duplicate` (the name as `subject`, both workspaces in the detail `workspaces`); the daemon never guesses, and only that captain's tick stops.
+
+A list that cannot be read, or a label that no herdr workspace carries, never fails the policy or the tick:
+
+- A label that no herdr workspace carries is skipped with the warning `workspace_label_missing` for a `workspace_label` or `worker_workspace_label_missing` for a `worker_workspace_label` (the label as `subject`), and the other workspaces of the list keep working; no workspace is guessed from unrelated live agents.
+- A list that cannot be read gives the warning `workspace_list_unreadable`.
+  While it is unreadable, or a conflict holds, the captain's count of working workers is unknown, so its no-idle check is skipped with that warning and no hang is raised for the missing workers.
+
+Each consumer reads the set this way:
+
+- Captain lookup ([Captain Lookup and Seat Names](#captain-lookup-and-seat-names)) searches every resolved captain workspace, and a captain found in none is missing, with `captain_missing` naming every listed workspace in the detail `workspaces`.
+- The hang watch assigns a seat to the captain whose worker workspaces hold the seat's workspace ([Hang Watch](#hang-watch)), and the seat watch does the same: it rereads its map on every listing, and when the map changes it reconciles, watching every live seat that its new captain does not yet list.
+  A worker label that resolves to nothing is noted once and skipped, and the notes reach the captain's wake warnings.
+- A pending-message sweep ends when the captain's name is listed in any resolved captain workspace; a label that does not resolve only adds its warning.
+- Detected agents are registered from every resolved captain and worker workspace ([Fleet Workspaces](fleet-config.md#fleet-workspaces)), and a warning never blocks the workspaces that resolve.
+- The backend capacity and usage views, the seat-start chooser, the budget watch's audience, the note sender's worker check, and the fleet rename's running-agent check ([Fleet Rename](agent-fleet.md#fleet-rename)) count the workers the daemon watches, label-only worker workspaces included.
+  Each reads `herdr workspace list` once per call and resolves labels through the same resolver; a list that cannot be read, or a label herdr does not list, is noted, and a view never counts fewer workers silently.
+  With an unreadable list, the seat-start chooser refuses a backend that has an allocation for the fleet, and otherwise counts only the fleet's own seats and says so; a chooser with no warning channel refuses too, and the notional gate passes its standard error as that channel.
+  A label herdr does not list only adds a note, with or without a warning channel.
+
 ## Hot Reload
 
 Traces To: R-MON-002, R-MON-027
@@ -177,12 +222,12 @@ A reload that changes a captain's `work_area` or `name` resets that captain's st
 
 ## Hang Watch
 
-Traces To: R-MON-003, R-MON-004, R-MON-029
+Traces To: R-MON-003, R-MON-004, R-MON-029, R-MON-049
 
 The hang watch is part of the daemon.
 There is no watch list: it watches every seat that has an agent entry for the fleet, in any workspace, whose role is not a fleet role ([The Role List](fleet-roles.md#the-role-list)), plus any seat that holds an `in_progress` board claim for the fleet.
 A seat in a fleet's folder with no agent entry gets a `seat_unlisted` warning in the captain's next wake; an outside helper is covered by giving it an agent entry.
-A seat belongs to the captain whose `worker_workspace_id` is its workspace, else the fleet's only captain.
+A seat belongs to the captain whose worker workspaces hold its workspace ([Captain Workspaces](#captain-workspaces)), else the fleet's only captain.
 It tracks agents by name, keyed with the pane id: when a name vanishes but a tracked pane persists under a new name the state carries over; when both are gone it is dropped.
 When a tracked pane is still in herdr's pane listing but the agent list shows no agent for it (detection lost), the pane-id fallback keeps the saved agent while the pane's foreground process group is not its shell (`herdr pane process-info`; unreadable keeps the fallback); an agent shown outside the captain's scope is not a fallback and is dropped.
 A seat that herdr no longer lists is counted in its seat record's `watch.misses` and is gone after `hang_watch.miss_ticks` consecutive listings; a seat that is gone is simply no longer watched.
@@ -269,7 +314,8 @@ A clean not-delivered result drops the saved pointer message and leaves the file
 The mail tool's move logs `wake_read` (`wake_id`, `reason` `read`).
 A wake file has no `state` field and is never rewritten.
 Wake file states are the folder (unread at the top, `read/` otherwise); the record's wake id is the file stem.
-On any non-zero exit whose report has `kept: true` the daemon runs `herdr_send.py pending drop <message_id>`; at startup and before each wake it sweeps `pending drop --target <captain> --from fleet-monitor@<fleet>` (the sender filter) (a saved `fleet-monitor` message is stale because the daemon re-decides each tick); a sweep refused because the captain is missing stays pending until herdr lists the captain again in the workspace resolved by captain lookup.
+On any non-zero exit whose report has `kept: true` the daemon runs `herdr_send.py pending drop <message_id>`; at startup and before each wake it sweeps `pending drop --target <captain> --from fleet-monitor@<fleet>` (the sender filter) (a saved `fleet-monitor` message is stale because the daemon re-decides each tick); a sweep refused because the captain is missing stays pending until herdr lists the captain again in a workspace resolved by captain lookup.
+A workspace list that cannot be read, or a label herdr does not list, also leaves the sweep pending.
 Outcome handling by send report (`outcome`, `reason`, `retryable`, `stop`, `kept`; never wording):
 
 - `sent`: start the cooldown.
@@ -285,12 +331,13 @@ Outcome handling by send report (`outcome`, `reason`, `retryable`, `stop`, `kept
 Failure classes: skip (log, no cooldown, retry); backoff (herdr unreachable: skip ticks, retry from the wake delay (`wake_delay_minutes`) doubling to 3600 seconds, send and sweep nothing, log each skip; on return reset the backoff, rerun the startup sweep, and re-establish stall baselines; systemd does not restart); config-fatal (log and exit 16, `RestartPreventExitStatus=11 16`; other unexpected exits restart).
 A `herdr` call over 30 seconds is killed with its processes and counts as herdr unreachable; a `herdr_send.py` or decision-log call over 120 seconds is killed and logged as a timeout skip; these limits are fixed.
 SIGTERM or SIGINT only requests a stop: the send under way finishes, no further captain is woken, the sleep is cut short, a `stopping` skip (`detail.why` the signal) and the state are saved, and the daemon exits 0 (143 for SIGTERM).
-Each tick writes one structured line to the system log with `at`, `captain`, `decision` (`wake`, `skip`, `error`), `result`, and for a skip or error `reason` (`code`, `subject`, `detail` with keys from `state`, `cause`, `why`, `path`, `exit_code`, `send_outcome`, `workspace`) and `remedy` (`code` from `rename_pane`, `restart_agent`, `update_captain_name`, `trust_agent`, `fix_policy`, and `command` argv).
+Each tick writes one structured line to the system log with `at`, `captain`, `decision` (`wake`, `skip`, `error`), `result`, and for a skip or error `reason` (`code`, `subject`, `detail` with keys from `state`, `cause`, `why`, `path`, `exit_code`, `send_outcome`, `workspace`, and the lists `workspaces` and `captains`) and `remedy` (`code` from `rename_pane`, `restart_agent`, `update_captain_name`, `trust_agent`, `fix_policy`, and `command` argv).
 A remedy's display text is made from its code and never stored.
 The line also holds these.
 
 - `reasons` (`code`, `subject`).
-- `warnings` (only `code` is required, with `subject`, `count`, `limit`, `age_seconds`, `message` optional; `degraded` carries an active degraded condition with the component as `subject` and the condition as `message`; codes include `seat_unlisted`, `seat_ended_early`, `tail_unreadable`, `hang_batched`, `compacting_unverified`, `heartbeat_stale`, `pool_low`, `seat_name_unrestored`, `malformed_tags`, `duty_missed`, `degraded`, `workspace_conflict`, `undispatched_work`).
+- `warnings` (only `code` is required, with `subject`, `count`, `limit`, `age_seconds`, `message` optional; `degraded` carries an active degraded condition with the component as `subject` and the condition as `message`).
+  The warning codes include `seat_unlisted`, `seat_ended_early`, `tail_unreadable`, `hang_batched`, `compacting_unverified`, `heartbeat_stale`, `pool_low`, `seat_name_unrestored`, `malformed_tags`, `duty_missed`, `degraded`, `workspace_conflict`, `workspace_label_missing`, `worker_workspace_label_missing`, `workspace_list_unreadable`, `undispatched_work`.
 - `alarm` (`code` `under_dispatch`, `message`).
 - `delivery_form`.
 - `wake_file`.
@@ -298,6 +345,7 @@ The line also holds these.
 - `held` (such as `work-pending: fleet full`).
 
 The skip codes are `captain_not_wakeable`, `input_not_empty`, `input_unverified`, `compacting`, `board_unreadable`, `no_reason`, `role_missing`, `cooldown`, `captain_missing`, `captain_missing_backoff`, `send_missing_backoff`, `send_refused`, `send_ambiguous`, `herdr_unreachable`, `no_idle_miss_written`, `no_idle_operator_notified`, `no_idle_admiral_pinged`, `no_idle_cleared`, and `stopping`; readers match on `code`, never wording.
+The error codes are `worker_workspace_claimed` and `captain_name_duplicate`.
 A tick ends in exactly one result: `captain_missing`, `captain_missing_backoff`, `send_backoff`, `board_unreadable`, `skipped`, `delivered`, `not_delivered`, or `error`.
 The captain's wake record in the state holds `state`, `backoff` (`lookup`, `send` each with `delay_seconds`, `until`), `pacing` (`last_wake_at`), `hold.reasons`, and `dispatch` (`last_work_pending_at`, `running_at_last_work_pending`; both absent until a work-pending wake is delivered, so never woken is told apart from last wake not work-pending by the time field); backoff doubling is capped by one wake delay, one hour, and the outcome window.
 Restart: the daemon loads `state.yaml` and drops agents herdr no longer lists; cooldown and cadence clocks are timestamps and survive restarts.
@@ -434,9 +482,10 @@ A `missing_captain` or `hung_pane` condition waits for a successful lookup or a 
 
 ## Captain Lookup and Seat Names
 
-Traces To: R-MON-015, R-MON-016
+Traces To: R-MON-015, R-MON-016, R-MON-050
 
-Lookup order, stopping at the first step that finds the seat: (1) the herdr agent name equal to `captains[].name` in the captain's workspace, matched by `workspace_id` or by `workspace_label` (resolved to an id each tick): when one finds no workspace the other is used, and when they name two different workspaces the daemon warns each tick (`workspace_conflict`) naming both.
+Lookup order, stopping at the first step that finds the seat: (1) the herdr agent name equal to `captains[].name` in the captain's workspaces, matched by `workspace_id` or by the `workspace_label` list (each label resolved to an id each tick, and every resolved workspace searched): when one finds no workspace the other is used, and when they name two different workspaces the daemon warns each tick (`workspace_conflict`) naming both.
+A captain name found in two of the workspaces is an error for that captain ([Captain Workspaces](#captain-workspaces)).
 (2) the remembered anchor in `seat_anchor` (matching `pane_id`, `terminal_id`, `harness`, and `cwd` with an equal `server_instance`, which is `<pid>:<start time>` of the socket listener that `herdr status --json` names; a differing `session` on a matching anchor is the same pane with a new session, recorded with a `captain-session-changed` warning).
 (3) the fallback over the tab label (`herdr tab list` joined by `tab_id`), the `terminal_title_stripped` matched whole, and for pi the session-name segment of `<app title> - <session name> - <cwd basename>`; (4) missing.
 Fallbacks exclude seats whose role is a fleet role; the title strip removes every control character, then leading characters from the Braille patterns block (U+2800 to U+28FF), the quadrant circles (U+25D0 to U+25D3), the dingbat asterisks and stars (U+2722 to U+273D), and the middle dot (U+00B7), with the whitespace between them; matching is case-insensitive.
@@ -461,7 +510,7 @@ A policy with no captains is valid only when it is budget-only.
 
 ## Quartermaster
 
-Traces To: R-MON-018, R-MON-019, R-MON-020
+Traces To: R-MON-018, R-MON-019, R-MON-020, R-MON-047
 
 The quartermaster duties cover shared resources for fleets on one host (threads, local lanes, cloud budget shares, heavy-run locks, model hosts) and shared infrastructure (seat watching, the shared repository update relay); the admiral performs them unless a quartermaster is configured; priorities and resource moves stay in separate records.
 No cross-host messaging ships.
@@ -473,6 +522,8 @@ Routine duties run as daemon features ([Features](#features)) and the quartermas
 - admiral status notes at three fixed times in `schedule.duties` with the fleet-wide `quiet_hours` (only problems then; per-project progress first, then decisions waiting, checking recorded rulings before re-asking).
 Events: a seat opens or closes (seat-watch updates the hang watch and the quartermaster logs it); a captain reports a landing (log it and release the unit's resources); a captain needs the heavy-run lane (the captain calls the lock tool, holding an expiring lease; the quartermaster arbitrates the queue and may override); a captain asks for another shared resource (grant or queue).
 A shared repository update (verify no local-only commits and a clean tree, pull with rebase, install, stop and ask when unsure); a model host change (ask captains to pause seats, change with a backup, test, resume, align the context limit in every client config); the quartermaster may restart services and tune configuration with a backup, while network, access, sudo, reboot, and power changes are operator-only.
+Seat model and effort: the quartermaster changes a running seat's model or effort with the harness definition's `model_command` or `effort_command` ([Harness Definitions](fleet-config.md#harness-definitions)), the placeholder filled with the wanted value.
+The command goes through safe send as one slash command on its own, one command per send ([Sender and Header](herdr.md#sender-and-header)), and only between turns, when the seat is not working; the quartermaster then reads the pane to confirm that the new model or effort took effect.
 A denial or approver's refusal is routed to the operator and never performed for the peer.
 Interfaces: a captain reports a seat opened, closed, or renamed (herdr name and pane), a landing (unit, target branch, commits, gate result), hygiene recounts; events are short plain text and anything parsed or kept is YAML; every quartermaster message names `name@fleet`, separate role when known, and pane, says it is another agent and not the operator, never answers another agent's blocked dialog, and is never approval (silence is not receipt; check herdr state before re-asking).
 The admiral reaches the operator through the decision log for anything the operator must rule on (lettered options with a recommendation, one decision per question, as a decision card) or the terminal, and through `admiral.urgent_push` only for a real emergency; alerts go as [Notifications](#liveness) lists.
@@ -489,7 +540,7 @@ Tools (each a script in `agent-fleet/scripts/`):
 
 - `seat_watch.py [--lease-minutes N]` (one implicit command; N at least 1, default 30): subscribes to herdr's seat events (`pane.created`, `pane.closed`, `pane.exited`, `pane.agent_detected`, `workspace.closed`) through the herdr skill's event-stream client; a closed pane, exited pane, closed workspace, or released agent is gone with that reason; a seat only the listing lost is gone after `hang_watch.miss_ticks` listings.
   The daemon's `seat_watch` feature runs it for the daemon's whole life, and a hand run lasts one lease; it reconciles at start and every 60 seconds, polls every 10 seconds, and retries to a 300 second ceiling (fixed).
-  It keeps the last known seats while herdr is unreachable, and maps a new seat to a captain by its worker workspace (a captain with none gets it only when it is the fleet's one captain).
+  It keeps the last known seats while herdr is unreachable, and maps a new seat to a captain by its worker workspaces, and reconciles when that map changes ([Captain Workspaces](#captain-workspaces)) (a captain with none gets it only when it is the fleet's one captain).
   It holds `$XDG_STATE_HOME/agent-fleet/<fleet>/seat-watch.lock` without waiting: when held it writes nothing and exits `lock_held` 12 with an error saying another seat-watch already watches the fleet.
   It exits 0 after a lease, 2 for a bad fleet name, and 16 for a bad policy.
   It emits `seat_new` (`agent`, `pane`) and `seat_gone` (adds `reason` `closed`, `exited`, `released`, `pane_vanished`, `missing`) plus an `error` event (`message`) for a failed edit or log write; service lines use component `seat-watch` and the closed events `seat_new`, `seat_gone`, `lease_start`, `lease_end`, `stream_up`, `stream_down`, `herdr_down`, `herdr_up`, `lock_held`, and `error`.
@@ -677,7 +728,7 @@ Its key is `note:<fleet>:<sender>:<stamp>`, with the sender's name having runs o
 A seat whose name is a captain's in the policy is that captain, and one listed in `quartermasters` or named by `admiral.name` is that role (an admiral holding the quartermaster duties keeps its admiral role in the note record).
 Only the fleet's captain, quartermaster, or admiral may send.
 The sender is the live seat whose pane is `HERDR_PANE_ID`, names compared ignoring case.
-Any other seat is a worker whose captain is the one whose worker workspace is its workspace, else the fleet's only captain, and a worker may send only while the `missing_captain` or `hung_pane` condition shows its captain missing or hung.
+Any other seat is a worker whose captain is the one whose worker workspaces hold its workspace, else the fleet's only captain, and a worker may send only while the `missing_captain` or `hung_pane` condition shows its captain missing or hung.
 Anyone else, no pane, or an unreadable herdr is refused as a usage error and nothing is logged.
 `urgent` is critical urgency, at most one per sender per 900 seconds; `fyi` is normal urgency, at most one per fleet per hour; both limits are constants, and an emergency has no rate limit ([Alert Levels](#alert-levels)); a note over its limit is still logged but not shown, and the next shown note adds `+N more since HH:MM; see the system log`; limits count only shown notes from the stored `notes` record (`last_shown`, `held`, `recent` of the last 24 hours), never the system log.
 A note's order time is its `at` on this host's clock (the key stamp is never read as a time), and a held note counts from its `at` time in `held`, so one held in the same tick as a shown note is still counted on the next shown note.

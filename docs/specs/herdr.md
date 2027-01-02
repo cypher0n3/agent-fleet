@@ -101,7 +101,7 @@ The pending commands never require the caller to be inside herdr; the caller che
 
 ## Sender and Header
 
-Traces To: R-SEND-010, R-SEND-011, R-SEND-012, R-SEND-018
+Traces To: R-SEND-010, R-SEND-011, R-SEND-012, R-SEND-018, R-SEND-024
 
 - The header is `[agent <name>@<fleet> (<role>)@<pane>, not operator]`, with `, reply wanted` before the bracket under `--reply`.
   The sender name and fleet are derived ([Derived Values](agent-fleet-lib.md#derived-values)); the tool has no switch for either.
@@ -113,6 +113,7 @@ Traces To: R-SEND-010, R-SEND-011, R-SEND-012, R-SEND-018
 - A later message line that starts like the header would pass for a second header, so the message is delivered in the same call through the inbox route, whose file keeps the text verbatim, with a `normalized` note naming `header_lookalike`; it is refused `header_lookalike` (usage error, exit 2, naming the offending line number and telling the sender to reword the message or send one line) only when the inbox route cannot be used and the lookalike line cannot be folded away by the one-line rule.
 - `--no-header` takes exactly one slash command line (one trailing newline removed) starting `/`, a letter, then letters, digits, `_`, `:`, `.`, or `-`; any other input is sent with the standard header instead, with a `normalized` note.
   The arguments arrive unlabelled, so skill instructions tell the sender to keep instructions out of them.
+  A slash command is sent on its own: one command per send, alone in its message, so two commands are two sends and a second line is never appended to the first.
 - A caller pane with no name from any source fails `caller_unnamed` (exit 2) naming `AGENT_FLEET_AGENT` to set, with a second remedy `command: [herdr, agent, rename, <pane id>, <name>]` (the name left to the caller).
 - `--goal` (the text is a goal line, `<goal command> <task text>`, built by the caller) implies `--no-header`, keeps the text's line breaks, and sends it whole: the one-slash-line rule of `--no-header`, its `normalized` fallback to the standard header, the one-line folding, the 2000-character inbox hand-over, and the split into parts do not apply.
   A `--goal` send is exempt from this route.
@@ -120,6 +121,20 @@ Traces To: R-SEND-010, R-SEND-011, R-SEND-012, R-SEND-018
 - A prompt over 2000 characters (measured on its delivery path after folding) is delivered in the same call: it is written as an inbox message through the agent-fleet mail module (`require_skill("agent-fleet")`) to the recipient's verified home (never a folder derived from the sender's workspace) with no subject, and `REPORT: <path>` is sent instead; a repeat within 60 seconds with the same content, sender, and recipient reuses the earlier file and saved message (a digest keeps the check).
   When the recipient's home cannot be verified or the mail skill is missing, the message is instead split at line or word breaks into ordered parts of at most 2000 characters each, labelled `(part N of M)`, sent in order to the same target through the saved-message queue with a `split_message` note naming the count and why the inbox route was not used; a dry run reports the would-be path or the part count.
   Nothing is sent when the target itself cannot be resolved.
+
+## Target Lookup
+
+Traces To: R-SEND-018, R-SEND-025, R-SEND-027
+
+The tool finds a target by herdr agent name among the live agents of every workspace of the herdr server, and `name@fleet` restricts the lookup to the workspaces of that fleet ([Sender and Header](#sender-and-header)).
+A pane id is never looked up by name or by a fleet's workspaces, and an address to another fleet uses that fleet's label alone.
+
+A bare target that names a lane is refused as a lane address ([Peers in lanes](agent-fleet.md#layout-and-skill)) before any herdr call and before any workspace lookup.
+
+For a fleet whose configuration sets `workspaces` ([Fleet Workspaces](fleet-config.md#fleet-workspaces)), the tool resolves the labels once through `herdr workspace list` and looks the name up among the live agents of every listed workspace.
+A send relies on herdr keeping live agent names unique across the herdr session and makes no duplicate-name check of its own; several matches for a name are `ambiguous_target`.
+
+A fleet whose configuration sets no `workspaces` keeps the other target rules only.
 
 ## Send Outcomes
 

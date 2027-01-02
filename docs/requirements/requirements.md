@@ -78,6 +78,10 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-SEND-021: The `herdr` skill and `herdr_send.py` SHALL name an agent program only by herdr's `kind` (`--kind`), with the `agent-fleet` skill the one place that maps a harness to its kind (Q-HERDR-DRIFT).
 - R-SEND-022: `herdr_send.py` SHALL print one JSON line by default, as herdr does, and YAML when asked with `--yaml` (Q-HERDR-DRIFT).
 - R-SEND-023: A send SHALL put the text and Enter in one step on every tier, SHALL re-read the pane state once after it, and when a prompt is then open SHALL report `unconfirmed` instead of `sent`, SHALL NOT resend, answer the prompt, or send another key, and SHALL say the text may have been entered there (Q-SAFE-SEND, Q-POST-SEND-CHECK).
+- R-SEND-024: A slash command SHALL be sent on its own, one command per send.
+- R-SEND-025: A send SHALL find its target by agent name across every herdr workspace the fleet lists, and SHALL rely on herdr keeping live agent names unique, with no duplicate-name check of its own.
+- R-SEND-026: Retired; the number is not reused.
+- R-SEND-027: A send to a bare lane name SHALL be refused before any herdr call.
 
 ## Decision Log Requirements
 
@@ -132,6 +136,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-TASK-021: A task SHALL be assignable to a lane as well as to an agent, and any peer of the lane SHALL be able to claim it (Q-DISPATCH-STOPGAP).
 - R-TASK-022: Task ids SHALL be generated as `T-` and a lowercase hex counter in digit pairs, starting at `01`, widening a pair at a time, never reused, and drawn for tasks and subtasks from one counter per file; subtask ids SHALL be flat and stable, and `list` and `show` SHALL print each task's computed path (Q-HEX-FORM, Q-ID-PREFIXES, Q-SUBTASK-IDS).
 - R-TASK-023: An agent SHALL set a task's `directed_by` (the source of the user's words: verbatim text, where, when) only when it can quote the user (Q-OWNER-DIRECTED).
+- R-TASK-024: A task id given with `add --id` or `update --new-id` SHALL hold at most five words, a longer one SHALL be cut after its fifth word and the cut SHALL be reported as a note, and the cut SHALL NOT be an error.
 
 ## Agent Fleet Requirements
 
@@ -146,6 +151,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-FLEET-009: Each failure class SHALL map to one mechanism, and the known limits SHALL be documented.
 - R-FLEET-010: A fleet search SHALL print one YAML document.
 - R-FLEET-011: Kickoff SHALL print its sections in one fixed order.
+- R-FLEET-012: The fleet rename's running-agent check SHALL count the fleet's listed workspaces and every worker workspace of its captains, and SHALL refuse, changing nothing, when the workspace list cannot be read or two captains claim one workspace.
 - R-MAIL-001: One tool SHALL send, list, read, drain, and delete inbox messages.
 - R-MAIL-002: Agent names SHALL ignore case, only agents SHALL have inboxes, and missing inbox paths of an existing agent home SHALL be created.
 - R-MAIL-003: Messages SHALL say who and when, reading SHALL NOT destroy, and there SHALL be one sending path.
@@ -194,6 +200,11 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-CFG-030: The agents folder SHALL be set by `paths.agents`, and the configuration SHALL hold no top-level `root` key (Q-MONITOR-MISC).
 - R-CFG-031: Each harness definition SHALL name the kind herdr knows the harness by (`herdr_kind`, default the harness name) (Q-HERDR-DRIFT).
 - R-CFG-032: A harness definition MAY hold a `goal` record with the `command` placed before a task sent as a goal and the plugin it `requires`, and a `probe` command that lists installed plugins (Q-GOAL-DISPATCH, Q-GOAL-PROBE).
+- R-CFG-033: A harness definition MAY hold `model_command` and `effort_command`, slash-command templates that change a running seat's model and effort, and each SHALL start with `/` and contain its placeholder (`{model}` or `{effort}`).
+- R-CFG-034: A fleet's configuration SHALL accept an optional `workspaces` key of one herdr workspace label or a nonempty list of labels, and a fleet that sets none SHALL use the one workspace labeled with its name.
+- R-CFG-035: Setup and the agent check SHALL find a seat by name across every listed workspace and SHALL register detected agents from every listed workspace.
+- R-CFG-036: A label of an explicit `workspaces` list that no herdr workspace carries SHALL be skipped with a note while the labels that resolve still register, and the default label SHALL stay silent.
+- R-CFG-037: Setup and the agent check SHALL refuse with a usage error (exit 2) that names the workspaces, and write nothing, when a detected name is found in two listed workspaces, ephemeral names included.
 
 ## Monitor Requirements
 
@@ -244,6 +255,14 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-MON-044: Emergencies SHALL have no rate limit, and each emergency episode SHALL fire once when it starts and once when it clears (Q-EMERGENCY-RATE).
 - R-MON-045: When no `urgent_push` is set, setup SHALL offer the recommended push setups of the skill's reference and help the user test one, and a push command in the policy SHALL contain no token, webhook URL, or password (Q-PUSH-SETUPS, Q-PUSH-SETUP-LIST).
 - R-MON-046: The daemon SHALL set `FLEET_ALERT_LEVEL` to `emergency` or `urgent` in the environment of the single `urgent_push` command, so the command can map the level to the service's priority (Q-PUSH-LEVEL).
+- R-MON-047: The quartermaster SHALL change a running seat's model or effort with the harness definition's `model_command` or `effort_command`, sent as one slash command, between turns, and SHALL read the pane to confirm that it took effect.
+- R-MON-048: A captain's `workspace_label`, `worker_workspace_id`, and `worker_workspace_label` SHALL each take a list, and a single value SHALL still load as a list of one.
+- R-MON-049: A captain's worker workspaces SHALL be every listed id plus every listed label that resolves, and captain lookup, hang watch, seat watch, and the backend, budget, note-sender, and fleet rename views SHALL all use that one set.
+- R-MON-050: A duplicate captain name, or a worker workspace claimed by two captains, SHALL be an error for the captains it names only, and the daemon, the other captains, and seat watch SHALL keep running.
+  A conflicted captain SHALL skip its no-idle and missing-captain checks.
+- R-MON-051: A `workspace_label` or `worker_workspace_label` that no herdr workspace carries SHALL be skipped with a note, and the captain's other workspaces SHALL keep working.
+- R-MON-052: A workspace list that cannot be read SHALL degrade with a note or refuse, and no view SHALL count fewer workers silently; a seat-start chooser with no warning channel SHALL refuse.
+- R-MON-053: Seat watch SHALL reconcile its seats when its workspace map changes.
 
 ## Dispatch Requirements
 
@@ -285,6 +304,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-BUD-023: A percent pool SHALL warn the quartermaster with an urgent note once per window when it reaches 99 percent or its high projection reaches 100 before the reset, and again at 100 percent, and nothing SHALL stop work automatically.
 - R-BUD-024: Budget alerts SHALL have these levels: `breach` an emergency; `near_full`, `full`, and `reset_overdue` urgent; every other alert, `reset_available` included, FYI; `reset_used` SHALL be an internal marker plus a system-log line (Q-BUDGET-KINDS).
 - R-BUD-025: A budget breach SHALL be usage past the allowed budget for the window, past 100 percent of a percent pool's window beyond authorized overage or past an amount pool's cap, and SHALL NOT be usage past the pace line (Q-FIRE-DEFAULTS).
+- R-BUD-026: The budget watch SHALL print each distinct audience note once across ticks.
 - R-BND-001: One host-wide registry SHALL list local and cloud backends with notes.
 - R-BND-002: Lane limits SHALL carry a ruling, and an agent allocation SHALL be enforced at seat start.
 - R-BND-003: The backend of an agent SHALL come from its entry, and local versus cloud SHALL be decided in one function.

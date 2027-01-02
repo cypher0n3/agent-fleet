@@ -231,7 +231,7 @@ An amount pool with no active `target` or `cap` has none of the day line, mark, 
 
 ## The Watch
 
-Traces To: R-BUD-014, R-BUD-015, R-BUD-016, R-BUD-017, R-BUD-022, R-BUD-023, R-BUD-024, R-BUD-025
+Traces To: R-BUD-014, R-BUD-015, R-BUD-016, R-BUD-017, R-BUD-022, R-BUD-023, R-BUD-024, R-BUD-025, R-BUD-026, R-MON-049, R-MON-052
 
 `fleet-budget watch` is a oneshot that the daemon's `budget_watch` feature runs on the budget watch interval (default five minutes) whenever the policy declares pools ([Features](fleet-monitor.md#features)).
 It takes `budget-watch.lock` without waiting; if held, it gives a `skipped_locked` note and exits 0.
@@ -274,6 +274,8 @@ An alert needing a current reading is skipped for a pool with none, and the run 
   A pool with no effective target logs no `window_end`.
 
 A pool whose meter is stale or unknown sends one budget alert to the quartermaster on the first such run of each local day and on the first run that recovers; a daily marker in the watch state keeps each to one.
+The seats and captains an alert reaches are found through each captain's worker workspaces, label-only ones included ([Captain Workspaces](fleet-monitor.md#captain-workspaces)).
+The notes that reading the audience gives (a workspace label herdr does not list, a workspace list that cannot be read) are reported as `warnings` records, each distinct note once across ticks: the watch state keeps the notes of the last tick ([Watch State](#watch-state)), a note already kept is not reported again, and a tick with no notes clears them.
 Each alert goes through the daemon's sender to seats and through the note sender to the quartermaster, under the fire rules ([Liveness](fleet-monitor.md#liveness)); there is no delivery book.
 A marker is set only when no send was blocked, so a blocked alert is sent again on the next tick until it is sent or the local day ends.
 A change of outcome logs one `delivery` (`recipient`, `outcome`, and `pool` and `alert` for a budget alert, `topic` for a native channel; `missing` names a recipient herdr no longer knows); `outcome` is one of `delivered`, `blocked`, `missing`, `refused`, `unknown`, or an error code, for budget and native sends alike; the markers keep only today and yesterday.
@@ -286,9 +288,9 @@ The watch state file is defined in [Watch State](#watch-state), and the records 
 
 ## Watch State
 
-Traces To: R-BUD-014, R-BUD-016, R-BUD-017
+Traces To: R-BUD-014, R-BUD-016, R-BUD-017, R-BUD-026
 
-`budget-watch.yaml` (kind `agent-fleet-budget-watch`) holds `schema`, `kind`, and `pools` (map of pool name to pool state, required, empty before the first run).
+`budget-watch.yaml` (kind `agent-fleet-budget-watch`) holds `schema`, `kind`, `pools` (map of pool name to pool state, required, empty before the first run), and `notes` (list of string, optional: the audience notes of the last tick; absent when that tick had none).
 A pool state is a closed record whose keys are all optional; an absent key is unset.
 
 - `last_run` (instant): when the watch last ran for the pool, read or failed; a pool whose `last_run` is older than two budget-watch intervals is `stale` with reason `watch_not_running` (Q-UNWATCHED-POOL).
@@ -377,7 +379,7 @@ The backend an agent runs on is recorded in `seats.yaml` while it is live; it is
 
 ## Allocation at Seat Start
 
-Traces To: R-BND-004, R-BND-005
+Traces To: R-BND-004, R-BND-005, R-MON-049, R-MON-052
 
 A dispatch is never refused for a limit: `fleet-dispatch` queues it ([Dispatch and Queue](fleet-monitor.md#dispatch-and-queue)), and wakes only inform.
 `agent launch` and `relaunch` and the notional gate's local check enforce allocation.
@@ -388,6 +390,7 @@ A dispatch is never refused for a limit: `fleet-dispatch` queues it ([Dispatch a
   A relaunch onto the backend the agent already uses counts it as there.
 - The operator outside herdr may pass `--over-allocation`; the tool logs `over_allocation` (`fleet`, `agent`, `backend`).
 - If the registry or the live listing cannot be read, a checked start is refused naming what failed and the `--over-allocation` remedy, and `seats.yaml` is unchanged.
+- The fleet's live agents are counted in its workspaces and its captains' worker workspaces, and a workspace list that cannot be read is handled as [Captain Workspaces](fleet-monitor.md#captain-workspaces) says.
 - An agent started by other means is still counted, from its entry's single backend, else its harness's one cloud entry, else as `unassigned`, so the wake's `OVER LIMIT` mark shows it.
 
 `seats.yaml` (kind `agent-fleet-seats`, host-wide, in the quartermaster's state folder, one lock) holds `seats` and the `backend_status` map; every read with a live listing prunes dead seat rows.
@@ -396,13 +399,13 @@ A row matches a seat by both name and pane; read-only `usage` only skips dead ro
 
 ## Seats With No Entry
 
-Traces To: R-BND-006
+Traces To: R-BND-006, R-MON-049
 
 A live seat that no configured fleet names, as a reserved name, an agents-map entry, or the agent of a non-temporary `seats.yaml` row, has no entry.
 `seat_owner.place`, through `seats.placement`, decides its fleet; the daemon wake, `usage`, and the start check all call it.
 
 - A seat row with `temp: true` belongs to the recorded fleet; every other fleet's scope drops it.
-- Any other seat in a fleet's captain scope (worker workspaces, watched names, watched panes) stays in it.
+- Any other seat in a fleet's captain scope (worker workspaces, label-only ones included, watched names, watched panes) stays in it.
 - Otherwise it belongs to the only configured fleet, or the single fleet that names the other agents in its workspace or holds them in scope, else it is unattributed: no fleet counts it, and wakes and `usage` list it by name.
 - A workspace-placed seat takes the fleet that names the other agents in its workspace or holds them in scope, counted only when exactly one fleet results.
 - If any fleet's policy, hang watch, agents map, or `seats.yaml` cannot be read, no seat is placed: out-of-scope seats are uncounted, a warning is given in wakes, `usage`, and launch and relaunch stderr, and the start check goes on without placement.
@@ -413,10 +416,10 @@ A seat with no entry uses the one cloud entry listing its harness (else `unassig
 
 ## Counting and Wake Section
 
-Traces To: R-BND-007, R-BND-008, R-MON-028
+Traces To: R-BND-007, R-BND-008, R-MON-028, R-MON-049, R-MON-052
 
 One `working` agent is one thread; idle uses none.
-The working-agent count is the seats plus their running and waiting subagents, read read-only from the harness's own subagent records ([Generated Commands and harness Definitions](fleet-config.md#generated-commands-and-harness-definitions)) for every seat in the captain's scope; a harness with no reader, or a record that cannot be read, gives `unknown`, never 0.
+The working-agent count is the seats plus their running and waiting subagents, read read-only from the harness's own subagent records ([Generated Commands and harness Definitions](fleet-config.md#generated-commands-and-harness-definitions)) for every seat in the captain's scope (its worker workspaces, label-only ones included, as [Captain Workspaces](fleet-monitor.md#captain-workspaces) says); a harness with no reader, or a record that cannot be read, gives `unknown`, never 0.
 Running subagents count for the gate, the alarm, the outcome check, lane use, and refusing a seat start at the lane limit; waiting ones count for the gate, the alarm, and the outcome check only, and stop counting after `subagents.waiting_seconds`; wakes show the split.
 A local backend's load is shown beside the count; Ollama's reading is `load unknown (<n> models loaded)`.
 An unreadable value is `unknown`, never 0.

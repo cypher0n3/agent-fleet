@@ -132,7 +132,7 @@ Output is one YAML mapping (`problems`, `fleets`, `sources`, `patterns`, `hits`,
 
 ## Fleet Rename
 
-Traces To: R-FLEET-008
+Traces To: R-FLEET-008, R-FLEET-012
 
 `fleet_agents.py fleet rename OLD NEW [--dry-run]` renames a stopped fleet on this host, building the whole plan and running every check before changing anything.
 Steps in order (a place already under the new name is skipped): rename `$XDG_STATE_HOME/agent-fleet/OLD/` to `NEW/` (state, locks, and backups unchanged); rename the `fleets.yaml` key (the entry's `folder` stays, and the fleet folder is neither moved nor renamed).
@@ -143,7 +143,8 @@ Change a `fleet` key equal to `OLD` and each `relays` key `NAME@OLD` in the `fle
 Decision logs, work logs, tasks, and messages keep old addresses as history; the budget watch file keeps its keys (an alert may repeat once on the rename day).
 Checks (a dry run too): both names pass the fleet name rule and differ; the old name has a `fleets.yaml` entry or a state folder; no place already uses the new name (the plan for renaming `NEW` is empty); no place exists under both names; no unfinished rename record for either name; the daemon's instance lock is free (held until the rename ends).
 The rename refuses, changing nothing, when herdr cannot be read (a running agent cannot be ruled out) or when a file it must read is invalid, before the first change.
-No systemd unit of the fleet is active and no launchd job loaded (read-only queries; the error names each with its stop command; with an unreadable scheduler only the locks decide and the output says the units were not checked); herdr lists no live agent of the fleet (in its map or running in one of its workspaces, a shared name counting for the fleet whose workspace it runs in).
+No systemd unit of the fleet is active and no launchd job loaded (read-only queries; the error names each with its stop command; with an unreadable scheduler only the locks decide and the output says the units were not checked); herdr lists no live agent of the fleet (in its map or running in one of its listed workspaces or the worker workspaces of its captains, a shared name counting for the fleet whose workspace it runs in).
+The check reads `herdr workspace list` once and resolves labels like the daemon ([Captain Workspaces](fleet-monitor.md#captain-workspaces)); it refuses, changing nothing, when that list cannot be read or when two captains claim one worker workspace, and a label herdr does not list only adds a note.
 `.fleet-rename.yaml` in the configuration folder is written before the first step and removed after the last; one fleet rename runs at a time (locked); every step finds what is left by reading files, so a second run changes nothing; while the record exists only its two names are accepted (`fleet rename OLD NEW` finishes it, `fleet rename NEW OLD` undoes it by renaming what carries the new name back, skipping the old-name and new-name-unused checks).
 `config_paths.config_dir` reads the record, giving a note with both commands on a lookup and refusing with them on an operational or mutating request (including a daemon start); a failed step stops with `result: partial` (`done`, `remaining`, `finish`, `undo`) and exit 1, and a failure before any step removes the record and says nothing changed.
 Each finished step is logged to the system log (`step`, `old`, `new`) with a last line whose `step` is `complete`.
@@ -165,7 +166,7 @@ The rename output holds these fields.
 
 ## Setup Check
 
-Traces To: R-SETUP-001, R-SETUP-002, R-SETUP-003, R-SETUP-004, R-SETUP-005, R-SETUP-006, R-SETUP-007, R-MON-045
+Traces To: R-SETUP-001, R-SETUP-002, R-SETUP-003, R-SETUP-004, R-SETUP-005, R-SETUP-006, R-SETUP-007, R-MON-045, R-CFG-035
 
 `fleet_setup_check.py [--config PATH] [--dry-run] [--all|--full]` reports local fleet setup and the safe fixes it made, in one setup session; it uses the shared reader, check report, and `cli_tolerance`, runs every check after a failure, and `--dry-run` creates nothing (each safe fix is a `would_create` note).
 A `fleets.yaml` with one entry needs no fleet name; with several, the fleet comes from `FLEET_MONITOR_FLEET`, and with none the check exits 2 naming it.
@@ -180,7 +181,7 @@ A role step lists the fleet roles and the shipped work-role templates and carrie
 Areas in order:
 
 1. `herdr`: installed and `herdr agent list` answers within 30 seconds; detected agents are listed as `info` items identified as ephemeral or unconfigured persistent, with pane, workspace, fleet, and the step `entry add NAME --role ROLE --purpose TEXT --harness HARNESS`, never written to the map and writing no seat record (Q-REG); with no configuration file there is no registration and no resolved workspace, and an absent or unreadable policy adds no captain workspace.
-   Seat scope is the resolved registration workspace plus each policy captain's worker workspace (id or label) whose `work_area` is the work root (with none, every seat is listed with `fleet unresolved` and a `missing` item `fleet-workspace` asks which workspace is this fleet, acted on by labeling it with the fleet name; with some, other workspaces add one `info` item `other-workspaces`).
+   Seat scope is the [resolved registration workspaces](fleet-config.md#fleet-workspaces) plus the worker workspaces of each policy captain whose `work_area` is the work root ([Captain Workspaces](fleet-monitor.md#captain-workspaces); ids and resolved labels) (with none, every seat is listed with `fleet unresolved` and a `missing` item `fleet-workspace` asks which workspace is this fleet, acted on by labeling it with the fleet name; with some, other workspaces add one `info` item `other-workspaces`).
 2. `agent-clis`: each agent's harness command (the harness's `command`, else its name) is on the path, and the plugin named by the harness's `goal.requires`, when it has one, is installed, found by the definition's `goal.probe` (a missing plugin is `missing` with its name and a step to install it; with no probe the item is `unverified`, never a failure).
 3. `names`: a captain and, if wanted, an envoy, found by `role` (an admiral acts as captain with an item saying so; neither is `missing`); one item per policy captain compares its name with the map as in Policy Captains below; every other agent needs a `role` (a name outside the fleet roles is a work role); `relays` is `missing` while the key is absent.
 4. `config`: which of `fleets.yaml`, the fleet's `fleet-config.yaml`, and its `policy.yaml` exist and which configuration is used; `wrong` when the file sits in the work root itself or under `agent_files/` (nothing reads it there), fails its schema, names another fleet than its `fleets.yaml` key, or an agent name or `lane` is unsafe (such entries are left out of other areas).
