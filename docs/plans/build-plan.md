@@ -226,10 +226,10 @@ These 22 units run at the same time: F01, F02, F03, F04, F05, F06, F07, F08, F09
   - Red: `just check-traceability --features --ids "R-META-001..017"` fails and lists each of those ids as having no scenario.
   - Gate: `just check-traceability --features --ids "R-META-001..017"` passes, each scenario carries its `@R-...` tag, is independent, and asserts an observable effect; Reuse: new; read `r2:tests/**` for scenario wording only.
 - [ ] **F22 Pi Plugin Features** (after: G03)
-  - Satisfies: R-PI-001 to R-PI-008; Spec: pi-plugin: all sections.
+  - Satisfies: R-PI-001 to R-PI-012; Spec: pi-plugin: all sections.
   - Create: `tests/features/pi_plugin/pi_plugin.feature`.
-  - Red: `just check-traceability --features --ids "R-PI-001..008"` fails and lists each of those ids as having no scenario.
-  - Gate: `just check-traceability --features --ids "R-PI-001..008"` passes, each scenario carries its `@R-...` tag, is independent, and asserts an observable effect; Reuse: new.
+  - Red: `just check-traceability --features --ids "R-PI-001..012"` fails and lists each of those ids as having no scenario.
+  - Gate: `just check-traceability --features --ids "R-PI-001..012"` passes, each scenario carries its `@R-...` tag, is independent, and asserts an observable effect; Reuse: new.
 
 Hold point: start wave 4 units only when every wave 3 unit they follow has passed its gate and review.
 
@@ -270,7 +270,7 @@ These 3 units run at the same time: G06, A17, P01.
   - Red: `tests/agent_fleet/test_skill_text.py::test_every_failure_class_maps_to_one_mechanism`.
   - Gate: the standard gate on `tests/agent_fleet/test_skill_text.py`; Reuse: new.
 - [ ] **P01 Pi Plugin Package and Extension** (after: F22, G07)
-  - Satisfies: R-PI-001 to R-PI-008; Spec: pi-plugin: all sections.
+  - Satisfies: R-PI-001 to R-PI-012; Spec: pi-plugin: all sections.
   - Create: `package.json` (the one extension `plugins/pi/index.ts`, no skills, no runtime dependencies), `plugins/pi/index.ts`, and the `check-pi-plugin` recipe (an npm type check and the plugin tests) that `just ci` runs.
   - Red: `just check-pi-plugin` fails because the plugin and its tests are missing.
   - Gate: `just check-pi-plugin` passes; Reuse: new.
