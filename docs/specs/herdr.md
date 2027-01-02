@@ -124,21 +124,15 @@ Traces To: R-SEND-010, R-SEND-011, R-SEND-012, R-SEND-018, R-SEND-024
 
 ## Target Lookup
 
-Traces To: R-SEND-018, R-SEND-025, R-SEND-026, R-SEND-027
+Traces To: R-SEND-018, R-SEND-025, R-SEND-027
 
 The tool finds a target by herdr agent name among the live agents of every workspace of the herdr server, and `name@fleet` restricts the lookup to the workspaces of that fleet ([Sender and Header](#sender-and-header)).
 A pane id is never looked up by name or by a fleet's workspaces, and an address to another fleet uses that fleet's label alone.
 
 A bare target that names a lane is refused as a lane address ([Peers in lanes](agent-fleet.md#layout-and-skill)) before any herdr call and before any workspace lookup.
 
-For a fleet whose configuration sets `workspaces` ([Fleet Workspaces](fleet-config.md#fleet-workspaces)), the tool resolves the labels once through `herdr workspace list`, and takes these steps in order, before any other step, the shortcut for a seat in its configured home included:
-
-1. Every live seat that carries the target name, ignoring case, in a listed workspace is collected.
-   Two or more are refused as `usage_error` with reason `duplicate_seat` (exit 2), naming the workspaces and telling the sender to rename one.
-   The refusal holds for the bare name and for `name@fleet` alike, for ephemeral names, and for two seats in one listed workspace.
-2. A bare name with exactly one match in the listed workspaces and namesakes in unlisted ones, whatever their letter case, goes to the listed seat.
-   One `passed_over` note per namesake names it, with `from` the seat passed over and `to` the seat chosen, each as `<name> in <workspace>`.
-3. With no match in the listed workspaces, the other target rules hold, including `ambiguous_target` for several matches.
+For a fleet whose configuration sets `workspaces` ([Fleet Workspaces](fleet-config.md#fleet-workspaces)), the tool resolves the labels once through `herdr workspace list` and looks the name up among the live agents of every listed workspace.
+A send relies on herdr keeping live agent names unique across the herdr session and makes no duplicate-name check of its own; several matches for a name are `ambiguous_target`.
 
 A fleet whose configuration sets no `workspaces` keeps the other target rules only.
 
@@ -171,7 +165,7 @@ Refusal reasons, outcome, and stop:
 - `uncertain`: `send_failed_after_typing` (a retry may duplicate the message).
 - `unconfirmed`: `unconfirmed_blocked` (a prompt opened after the send; the text may have been entered there).
 - `not_in_herdr`, stop; `herdr_error`, retry can succeed; `invalid_input`, stop: `invalid_input`, `missing_header_part`, `unreadable_file`.
-- `usage_error`, stop: `reserved_sender`, `no_header_not_slash_command`, `duplicate_seat`, and `header_lookalike` (retryable).
+- `usage_error`, stop: `reserved_sender`, `no_header_not_slash_command`, and `header_lookalike` (retryable).
 
 Other commands report a `result` from `ready`, `dry_run`, `listed`, `dropped`, `done`.
 Exit by reason of the shared table: a retryable refusal is 10; `blocked`, not ready, and an unknown agent status are 14; a wrong command line is 2; a caller outside herdr, a missing target, an invalid typed line, a failed herdr command, and an uncertain delivery are 1; `unconfirmed` is 14, as `blocked`; a missing sibling skill is 13; a held lock on the same message is 12; `queued` is 0.

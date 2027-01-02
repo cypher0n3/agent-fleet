@@ -497,9 +497,9 @@ These 14 units run at the same time: H05, H06, D03, W03, T03, T06, A03, A05, M02
   - Red: `tests/herdr/test_steer.py::test_second_enter_only_when_confirmed_and_queued_followup_refuses`.
   - Gate: the standard gate on `tests/herdr/test_steer.py`; Reuse: r2:H/steer.py; r2:tests/herdr/test_steer.py.
 - [ ] **H06 Send Outcomes and Output** (after: H04, L01, L16)
-  - Satisfies: R-SEND-013, R-SEND-014, R-SEND-022, R-SEND-026; Spec: herdr: Send Outcomes (the `duplicate_seat` reason in the closed reason list).
+  - Satisfies: R-SEND-013, R-SEND-014, R-SEND-022; Spec: herdr: Send Outcomes.
   - Create: `HRD/outcomes.py` (`SEND_OUTCOME`), one JSON line by default and `--yaml` on request; step module `tests/herdr/steps/h06.py`.
-  - Red: `tests/herdr/test_outcomes.py::test_dead_message_is_not_a_target_error_and_says_whether_delivery_was_attempted` and `tests/herdr/test_outcomes.py::test_duplicate_seat_is_a_usage_error_reason_with_exit_2`.
+  - Red: `tests/herdr/test_outcomes.py::test_dead_message_is_not_a_target_error_and_says_whether_delivery_was_attempted`.
   - Gate: the standard gate on `tests/herdr/test_outcomes.py`; Reuse: r2:H/outcomes.py; r2:tests/herdr/test_outcomes.py.
 - [ ] **D03 Card Status Machine and Lifecycle** (after: D02, L16)
   - Satisfies: R-DL-006, R-DL-008; Spec: decision-log: Card Status; Commands (close, set-status).
@@ -635,9 +635,9 @@ These 14 units run at the same time: H07, H08, H09, H14, D04, D07, W04, T04, T07
   - Red: `tests/agent_fleet/test_grants.py::test_expired_and_revoked_are_final_and_granted_starts_on_first_use`.
   - Gate: the standard gate on `tests/agent_fleet/test_grants.py`; Reuse: r2:F/grant_state.py.
 - [ ] **H14 Target Lookup Across Workspaces** (after: H03, H06, A01)
-  - Satisfies: R-SEND-025, R-SEND-026, R-SEND-027; Spec: herdr: Target Lookup; fleet-config: Fleet Workspaces.
-  - Create: `HRD/workspaces.py` (the listed workspaces from `LIB/fleet_config.py`, the duplicate refusal, the listed-seat preference with its `passed_over` notes), the lane-address check placed first in `HRD/targets.py`, and the note code `passed_over` appended to the closed list (the reason `duplicate_seat` is H06's); step module `tests/herdr/steps/h14.py`.
-  - Red: `tests/herdr/test_workspaces.py::test_a_name_on_seats_in_two_listed_workspaces_is_a_usage_error_before_the_home_shortcut`.
+  - Satisfies: R-SEND-025, R-SEND-027; Spec: herdr: Target Lookup; fleet-config: Fleet Workspaces.
+  - Create: `HRD/workspaces.py` (the listed workspaces from `LIB/fleet_config.py`) and the lane-address check placed first in `HRD/targets.py`; step module `tests/herdr/steps/h14.py`.
+  - Red: `tests/herdr/test_workspaces.py::test_a_name_is_found_among_the_seats_of_every_listed_workspace`.
   - Gate: the standard gate on `tests/herdr/test_workspaces.py`; Reuse: new; r2:H/targets.py for the lookup shape.
 
 Hold point: start wave 13 units only when every wave 12 unit they follow has passed its gate and review.
@@ -1213,7 +1213,6 @@ Each line names the feature unit that writes the scenarios, then the build units
 - R-SEND-023: F07; H07
 - R-SEND-024: F08; H03
 - R-SEND-025: F08; H14
-- R-SEND-026: F08; H06, H14
 - R-SEND-027: F08; H14
 
 ### Decision Log Coverage

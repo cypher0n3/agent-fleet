@@ -152,8 +152,8 @@ When standard error is a terminal, a failed command also prints `Error: <message
 A tool writes no banner, colour, or progress.
 
 Notes record every value the tool defaulted, normalized, folded, repaired, or created: `code`, `switch` or `file`, `from`, `to`, and for repairs `step`.
-Note codes: `defaulted`, `normalized`, `folded_breaks`, `repaired`, `would_repair`, `saved_original`, `created`, `would_create`, `dropped`, `ignored`, `skipped_locked`, `no_captains`, `claim_skipped_no_fleet`, `split_message`, `clean_fallback`, `unknown_key_stripped`, `source_ignored` (an invalid setting fell back to its default), `output_not_saved` (long output could not be saved and was printed whole), `field_conflict`, `returned_existing`, `zone_differs`, `passed_over`, `workspace_not_found`.
-`passed_over` marks a send that went to the one listed seat of a name and passed over its namesakes in unlisted workspaces, and `workspace_not_found` a listed herdr workspace label that no workspace carries.
+Note codes: `defaulted`, `normalized`, `folded_breaks`, `repaired`, `would_repair`, `saved_original`, `created`, `would_create`, `dropped`, `ignored`, `skipped_locked`, `no_captains`, `claim_skipped_no_fleet`, `split_message`, `clean_fallback`, `unknown_key_stripped`, `source_ignored` (an invalid setting fell back to its default), `output_not_saved` (long output could not be saved and was printed whole), `field_conflict`, `returned_existing`, `zone_differs`, `workspace_not_found`.
+`workspace_not_found` marks a listed herdr workspace label that no workspace carries.
 `zone_differs` marks a write from a host whose time zone differs from the work log's.
 Notes ride in the document; nothing goes to standard error.
 

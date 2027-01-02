@@ -79,8 +79,8 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-SEND-022: `herdr_send.py` SHALL print one JSON line by default, as herdr does, and YAML when asked with `--yaml` (Q-HERDR-DRIFT).
 - R-SEND-023: A send SHALL put the text and Enter in one step on every tier, SHALL re-read the pane state once after it, and when a prompt is then open SHALL report `unconfirmed` instead of `sent`, SHALL NOT resend, answer the prompt, or send another key, and SHALL say the text may have been entered there (Q-SAFE-SEND, Q-POST-SEND-CHECK).
 - R-SEND-024: A slash command SHALL be sent on its own, one command per send.
-- R-SEND-025: A send SHALL find its target by agent name across every herdr workspace the fleet lists, and a bare name with one match in the listed workspaces and namesakes in unlisted ones SHALL go to the listed seat and name each seat passed over, whatever its letter case.
-- R-SEND-026: A send SHALL refuse with a usage error (exit 2) that names the workspaces when two or more listed seats carry the target name, for every spelling of the target, before any shortcut, ephemeral names and two seats in one workspace included.
+- R-SEND-025: A send SHALL find its target by agent name across every herdr workspace the fleet lists, and SHALL rely on herdr keeping live agent names unique, with no duplicate-name check of its own.
+- R-SEND-026: Retired; the number is not reused.
 - R-SEND-027: A send to a bare lane name SHALL be refused before any herdr call.
 
 ## Decision Log Requirements
