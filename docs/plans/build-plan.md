@@ -141,10 +141,10 @@ These 21 units run at the same time: F01, F02, F03, F04, F05, F06, F07, F08, F09
   - Red: `just check-traceability --features --ids "R-LIB-030..036"` fails and lists each of those ids as having no scenario.
   - Gate: `just check-traceability --features --ids "R-LIB-030..036"` passes, each scenario carries its `@R-...` tag, is independent, and asserts an observable effect; Reuse: new; read `r2:tests/**` for scenario wording only.
 - [ ] **F05 Library Repair, YAML, and Lock Features** (after: G03)
-  - Satisfies: R-LIB-040, R-LIB-041, R-LIB-050, R-LIB-051, R-LIB-052, R-LIB-053; Spec: lib: Tool-Maintained File Repair; YAML Lite and Schema Lite; Locked Writes.
+  - Satisfies: R-LIB-040, R-LIB-041, R-LIB-050, R-LIB-051, R-LIB-052, R-LIB-053, R-LIB-054; Spec: lib: Tool-Maintained File Repair; YAML Lite and Schema Lite; Tool Header; Locked Writes.
   - Create: `tests/features/lib/repair_yaml_locks.feature`.
-  - Red: `just check-traceability --features --ids "R-LIB-040..041 R-LIB-050..053"` fails and lists each of those ids as having no scenario.
-  - Gate: `just check-traceability --features --ids "R-LIB-040..041 R-LIB-050..053"` passes, each scenario carries its `@R-...` tag, is independent, and asserts an observable effect; Reuse: new; read `r2:tests/**` for scenario wording only.
+  - Red: `just check-traceability --features --ids "R-LIB-040..041 R-LIB-050..054"` fails and lists each of those ids as having no scenario.
+  - Gate: `just check-traceability --features --ids "R-LIB-040..041 R-LIB-050..054"` passes, each scenario carries its `@R-...` tag, is independent, and asserts an observable effect; Reuse: new; read `r2:tests/**` for scenario wording only.
 - [ ] **F06 Library State, Live Configuration, and Derived Value Features** (after: G03)
   - Satisfies: R-LIB-060, R-LIB-061, R-LIB-062, R-LIB-063, R-LIB-064, R-LIB-065, R-LIB-066, R-LIB-067; Spec: lib: State Machines; Live Configuration; Derived Values; One Call per Action.
   - Create: `tests/features/lib/state_and_derived.feature`.
@@ -309,10 +309,10 @@ Hold point: start wave 7 units only when every wave 6 unit they follow has passe
 These 7 units run at the same time: L04, L09, L10, L12, L16, L18, H01.
 
 - [ ] **L04 YAML Writer and Round Trip** (after: L03)
-  - Satisfies: R-LIB-050; Spec: lib: YAML Lite and Schema Lite (Round trip).
-  - Create: `LIB/yaml_subset.py` (`dump`, `CommentedMap`, `CommentedSeq`, comment and key-order preservation); step module `tests/lib/steps/l04.py`.
-  - Red: `tests/lib/test_yaml_subset.py::test_unchanged_document_dumps_byte_identical`.
-  - Gate: the standard gate on `tests/lib/test_yaml_subset.py`; Reuse: r2:L/yaml_subset.py; r2:tests/test_yaml_subset.py.
+  - Satisfies: R-LIB-050, R-LIB-054; Spec: lib: YAML Lite and Schema Lite (Round trip); Tool Header.
+  - Create: `LIB/yaml_subset.py` (`dump`, `CommentedMap`, `CommentedSeq`, comment and key-order preservation); `LIB/yaml_header.py` (`Tool`, `stamp`, the one place that builds the header comment) and `dump_file` in `LIB/yaml_subset.py`, which takes the `Tool` and writes through `stamp`; `tests/lib/test_yaml_header.py`; step module `tests/lib/steps/l04.py`.
+  - Red: `tests/lib/test_yaml_subset.py::test_unchanged_document_dumps_byte_identical` and `tests/lib/test_yaml_header.py::test_stamp_adds_the_comment_once_and_keeps_the_rest`.
+  - Gate: the standard gate on `tests/lib/test_yaml_subset.py` and `tests/lib/test_yaml_header.py`, which cover a new file, a file that lacks the comment, a repeat write that adds no second copy, a comment naming another tool, CRLF, and preserved content; Reuse: r2:L/yaml_subset.py; r2:tests/test_yaml_subset.py; the dotagents `skills/_lib/yaml_lite/header.py` and `.ci_scripts/test_yaml_tool_header.py` (read only, for wording).
 - [ ] **L09 File Envelope and Old-Format Refusal** (after: F01, F02, L03, L05, L07)
   - Satisfies: R-LIB-010, R-LIB-011, R-LIB-041; Spec: lib: File Envelope; Tool-Maintained File Repair (old-format refusal).
   - Create: `LIB/file_kinds.py`, `LIB/file_check.py` (`read_header`), `LIB/envelope.py`; the index `agent-fleet-lib/assets/schemas.yaml` and the generated schemas already exist and are only read; step module `tests/lib/steps/l09.py`.
@@ -352,7 +352,7 @@ These 7 units run at the same time: L06, L08, L11, L13, L22, H02, L23.
 
 - [ ] **L06 Locks and Atomic Writes** (after: F05, L04)
   - Satisfies: R-LIB-053; Spec: lib: Locked Writes.
-  - Create: `LIB/locked_file.py` (`locked`, lock states), `LIB/fileio.py` (`write_text_atomic`), last-good copy in `dump_checked`; step module `tests/lib/steps/l06.py`.
+  - Create: `LIB/locked_file.py` (`locked`, lock states), `LIB/fileio.py` (`write_text_atomic`), last-good copy in `dump_checked`, which takes the `Tool` and writes through `yaml_header.stamp`, so the copy carries the comment; step module `tests/lib/steps/l06.py`.
   - Red: `tests/lib/test_locked_file.py::test_second_writer_times_out_with_lock_timeout_and_changes_nothing`.
   - Gate: the standard gate on `tests/lib/test_locked_file.py`; Reuse: r2:L/locked_file.py, fileio.py (no r2 lock tests: new).
 - [ ] **L08 Emit and Long Output** (after: F03, L04, L07)
@@ -1174,6 +1174,7 @@ Each line names the feature unit that writes the scenarios, then the build units
 - R-LIB-051: F05; L05
 - R-LIB-052: F05; L03
 - R-LIB-053: F05; L06
+- R-LIB-054: F05; L04, L06
 - R-LIB-060: F06; L16
 - R-LIB-061: F06; L22
 - R-LIB-062: F06; B10
