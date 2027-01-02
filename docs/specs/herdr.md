@@ -75,7 +75,7 @@ A failed re-read cannot show a prompt, so the outcome stays `sent` and the repor
 
 Traces To: R-SEND-028, R-SEND-029, R-SEND-030, R-SEND-031
 
-Tier 2 delivers the text in two steps and a check: the text goes in through `herdr pane send-text` with no Enter, the tool reads the input box, and only a passing read-back is followed by Enter.
+Tier 2 delivers the text in two steps and a check: the text goes in through `herdr pane send-text` (literal text, no Enter), the tool reads the input box, and only a passing read-back is followed by Enter, which it sends through `herdr pane send-keys`.
 A send only starts on an empty box (the [checks](#checks)), so the box holds nothing but the text sent.
 
 - A kind whose profile sets `delivery` to `paste` (xorc) receives the text as a bracketed paste: the bytes `ESC[200~` (start mark), the text, and `ESC[201~` (end mark), sent as real escape bytes.
@@ -87,12 +87,17 @@ A send only starts on an empty box (the [checks](#checks)), so the box holds not
   Every end mark inside the text is removed, so the text cannot close its own paste early, and the report carries a `normalized` note `paste_end_mark_removed` with the count.
   The inbox route keeps its file verbatim ([Sender and Header](#sender-and-header)).
 - Enter submits the whole paste, and line breaks inside a paste never submit.
-- The read-back reads the screen through the profile, takes each box row without its prompt marker, and compares with all whitespace removed, so a wrapped line compares equal.
+- The read-back reads the screen, up to 3 times about 200 ms apart, and declares a mismatch only when the last read still differs; a read that passes ends the reads.
+  Each read uses the comparison below:
+- The comparison reads the screen through the profile, takes each box row without its prompt marker, and compares with all whitespace removed, so a wrapped line compares equal.
   A typed send passes when the box content equals the text sent.
   A paste passes when the box shows fewer rows than the profile's `box_rows` and equals the text, or shows `box_rows` rows and ends the text: xorc shows only the last five rows of a long paste, so the visible rows are compared with the last lines of the text.
+- The read-back also checks the box's sign, the marker that starts its first row: `!` or `!!`, as sent, for a shell send (the line will run as a command), and `>` for every other send.
+  A shell send is pasted like any xorc text, and a pasted leading `!` or `!!` runs on Enter exactly like a typed one, on the host, outside the sandbox, with no approval; `!!` also keeps the output as an attachment for the next message.
+  A sign that differs from the one expected is a `readback_mismatch`, and Enter is not pressed.
 - A failed read-back ends the attempt as `not_sent` ([Send Outcomes](#send-outcomes)) and Enter is not pressed: reason `readback_mismatch` when the box differs from the text (empty, partial, or changed, which includes a paste dropped while a dialog shows), and `readback_failed` when the box cannot be read.
-  The tool then sends the kind's `clear_key` through herdr's key command and reads the box again; the report carries `box_cleared` true only when that read shows an empty box.
-  A kind with no `clear_key` is left as it is with `box_cleared: false` and a remedy to read the pane.
+  The tool then sends the kind's `clear_key` through `herdr pane send-keys` and reads the box again; the report carries `box_cleared` true only when that read shows an empty box.
+  A kind with no `clear_key` never gets Enter on a mismatch: the box is left as it is, and the report is `not_sent` with `box_cleared: false` and a remedy telling the operator to clear that pane's box.
   The clear is safe because the send started on an empty box.
 - A dialog shown before the paste is already refused by the `dialog` shapes, which for xorc match `[WAIT]` at the end of the status row.
 - A later send finds any leftover text through the empty-box check and refuses `typed_text`.
@@ -168,6 +173,7 @@ Traces To: R-SEND-010, R-SEND-011, R-SEND-012, R-SEND-018, R-SEND-024, R-SEND-03
   The arguments arrive unlabelled, so skill instructions tell the sender to keep instructions out of them.
   `--no-header` also takes exactly one line (one trailing newline removed) that starts with a shell prefix of the target's kind ([Profile Fields for Sending](#profile-fields-for-sending)) and holds text after it; a kind with no shell prefix never accepts such a line, which is then sent with the standard header with a `normalized` note.
   `--shell TEXT` sends one shell command: it accepts one line, adds the kind's shortest shell prefix (`!` for xorc) when the text starts with none of them, and is refused `shell_not_supported` for a kind with no prefix and `shell_not_one_line` for more than one line.
+  A shell send needs an empty box and puts the prefix as the very first character of the text.
   A shell send carries no header and is sent whole like a slash command, and its report carries a note `host_shell_command` saying the text runs as a shell command on the host, outside the agent's sandbox.
   A slash command or a shell command is sent on its own: one command per send, alone in its message, so two commands are two sends, and a slash and a shell command are two sends and a second line is never appended to the first.
 - The header leads every message that carries one, so a normal send never starts with `/` or a shell prefix.
