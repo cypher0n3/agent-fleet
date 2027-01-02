@@ -41,6 +41,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-LIB-051: A schema subset validator SHALL check every fleet schema.
 - R-LIB-052: The YAML code SHALL be the only YAML code in the suite.
 - R-LIB-053: Every write to a shared file SHALL take the shared lock and replace the file atomically, and readers SHALL NOT wait.
+- R-LIB-054: Every YAML file that a tool writes SHALL start with a comment that tells AI agents not to edit the file directly and names the skill and script to use instead, a tool that writes a file without the comment SHALL add it once and keep everything else in the file, and a YAML file that no tool writes SHALL NOT receive it.
 - R-LIB-060: Every state machine SHALL have closed state and transition sets, one owning module, one stored state field, named refusals, and a published table that matches the code.
 - R-LIB-061: A watched seat SHALL have one normalized state (`working`, `ready`, `blocked`, `unknown`) with the cause kept.
 - R-LIB-062: A grant SHALL have one stored status (`granted`, `started`, `expired`, `revoked`).

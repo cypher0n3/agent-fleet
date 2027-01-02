@@ -35,8 +35,7 @@ properties:
     const: agent-fleet-saved-message
     type: string
   id:
-    description: 'A saved-message id: `M-` and a lowercase hex counter in digit pairs, from 01, widening a pair at a time
-      (ff, then 0100).'
+    description: 'A saved-message id: `M-` and a lowercase hex counter in digit pairs, from 01, widening a pair at a time (ff, then 0100).'
     pattern: ^M-([0-9a-f]{2})+$
     type: string
   state:
