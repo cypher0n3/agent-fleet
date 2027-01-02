@@ -80,21 +80,22 @@ A send only starts on an empty box (the [checks](#checks)), so the box holds not
 
 - A kind whose profile sets `delivery` to `paste` (xorc) receives the text as a bracketed paste: the bytes `ESC[200~` (start mark), the text, and `ESC[201~` (end mark), sent as real escape bytes.
   Every other kind types its text, folded to one line.
-- A `send-text` argument holds at most 131072 bytes (128 KB), marks included.
+- A `send-text` argument holds fewer than 131072 bytes (128 KB), marks included.
   Longer text goes in consecutive `send-text` calls inside one bracket pair: the start mark leads the first piece, the end mark follows the last, pieces are cut only between characters, and no key is sent between pieces.
   A headered prompt of at most 2000 characters is far below the limit; a `--goal` send, which has no length cap, may need pieces.
 - Before it is sent, a pasted text has CRLF and CR turned into LF and one final line break dropped, because xorc delivers CRLF as LF and drops a final line break.
-  Every end mark inside the text is removed, so the text cannot close its own paste early, and the report carries a `normalized` note `paste_end_mark_removed` with the count.
+  Every end mark inside the text is removed, and the removal repeats until no end mark is left, so a mark formed by the removal (a nested mark) goes too and the text cannot close its own paste early; the report carries a `normalized` note `paste_end_mark_removed` with the total count removed.
   The inbox route keeps its file verbatim ([Sender and Header](#sender-and-header)).
 - Enter submits the whole paste, and line breaks inside a paste never submit.
 - The read-back reads the screen, up to 3 times about 200 ms apart, and declares a mismatch only when the last read still differs; a read that passes ends the reads.
-  Each read uses the comparison below:
-- The comparison reads the screen through the profile, takes each box row without its prompt marker, and compares with all whitespace removed, so a wrapped line compares equal.
+  Each read goes through the profile, takes each box row without its prompt marker (a shell send keeps its sign, below), and compares with all whitespace removed, so a wrapped line compares equal.
   A typed send passes when the box content equals the text sent.
   A paste passes when the box shows fewer rows than the profile's `box_rows` and equals the text, or shows `box_rows` rows and ends the text: xorc shows only the last five rows of a long paste, so the visible rows are compared with the last lines of the text.
 - The read-back also checks the box's sign, the marker that starts its first row: `!` or `!!`, as sent, for a shell send (the line will run as a command), and `>` for every other send.
   A shell send is pasted like any xorc text, and a pasted leading `!` or `!!` runs on Enter exactly like a typed one, on the host, outside the sandbox, with no approval; `!!` also keeps the output as an attachment for the next message.
+  A shell send compares the box including its sign against the text sent with its prefix, so `!` or `!!` is part of the compared text and a `>` box fails.
   A sign that differs from the one expected is a `readback_mismatch`, and Enter is not pressed.
+  Tier 3 has no read-back, so it sends a shell line with no sign check.
 - A failed read-back ends the attempt as `not_sent` ([Send Outcomes](#send-outcomes)) and Enter is not pressed: reason `readback_mismatch` when the box differs from the text (empty, partial, or changed, which includes a paste dropped while a dialog shows), and `readback_failed` when the box cannot be read.
   The tool then sends the kind's `clear_key` through `herdr pane send-keys` and reads the box again; the report carries `box_cleared` true only when that read shows an empty box.
   A kind with no `clear_key` never gets Enter on a mismatch: the box is left as it is, and the report is `not_sent` with `box_cleared: false` and a remedy telling the operator to clear that pane's box.
@@ -169,7 +170,7 @@ Traces To: R-SEND-010, R-SEND-011, R-SEND-012, R-SEND-018, R-SEND-024, R-SEND-03
   The service's unit sets `AGENT_FLEET_AGENT` and `FLEET_MONITOR_FLEET`.
   `fleet-monitor` is accepted only outside a pane; `operator` and names beginning `operator` are refused for every sender; names compare ignoring case.
 - A later message line that starts like the header would pass for a second header, so the message is delivered in the same call through the inbox route, whose file keeps the text verbatim, with a `normalized` note naming `header_lookalike`; it is refused `header_lookalike` (usage error, exit 2, naming the offending line number and telling the sender to reword the message or send one line) only when the inbox route cannot be used and the lookalike line cannot be folded away by the one-line rule.
-- `--no-header` takes exactly one slash command line (one trailing newline removed) starting `/`, a letter, then letters, digits, `_`, `:`, `.`, or `-`; any other input is sent with the standard header instead, with a `normalized` note.
+- `--no-header` takes exactly one line (one trailing newline removed) of one of two forms: a slash command, which starts `/`, a letter, then letters, digits, `_`, `:`, `.`, or `-`, or a shell line (below); any other input is sent with the standard header instead, with a `normalized` note.
   The arguments arrive unlabelled, so skill instructions tell the sender to keep instructions out of them.
   `--no-header` also takes exactly one line (one trailing newline removed) that starts with a shell prefix of the target's kind ([Profile Fields for Sending](#profile-fields-for-sending)) and holds text after it; a kind with no shell prefix never accepts such a line, which is then sent with the standard header with a `normalized` note.
   `--shell TEXT` sends one shell command: it accepts one line, adds the kind's shortest shell prefix (`!` for xorc) when the text starts with none of them, and is refused `shell_not_supported` for a kind with no prefix and `shell_not_one_line` for more than one line.
@@ -181,6 +182,7 @@ Traces To: R-SEND-010, R-SEND-011, R-SEND-012, R-SEND-018, R-SEND-024, R-SEND-03
 - `--goal` (the text is a goal line, `<goal command> <task text>`, built by the caller) implies `--no-header`, keeps the text's line breaks, and sends it whole: the one-slash-line rule of `--no-header`, its `normalized` fallback to the standard header, the one-line folding, the 2000-character inbox hand-over, and the split into parts do not apply.
   A `--goal` send is exempt from this route.
   A goal send is never turned into a headered prompt (Q-GOAL-TEXT, Q-GOAL-LENGTH).
+  A goal text must start with a slash command, or it is refused `no_header_not_slash_command`; it never carries a shell command.
 - A prompt over 2000 characters (measured on its delivery path after folding) is delivered in the same call: it is written as an inbox message through the agent-fleet mail module (`require_skill("agent-fleet")`) to the recipient's verified home (never a folder derived from the sender's workspace) with no subject, and `REPORT: <path>` is sent instead; a repeat within 60 seconds with the same content, sender, and recipient reuses the earlier file and saved message (a digest keeps the check).
   When the recipient's home cannot be verified or the mail skill is missing, the message is instead split at line or word breaks into ordered parts of at most 2000 characters each, labelled `(part N of M)`, sent in order to the same target through the saved-message queue with a `split_message` note naming the count and why the inbox route was not used; a dry run reports the would-be path or the part count.
   Nothing is sent when the target itself cannot be resolved.
@@ -322,7 +324,4 @@ The send tools have no `--from-role`, `--role`, `--external-caller`, or sender s
 
 ## Related Designs
 
-Traces To: R-SEND-028
-
-A xorc draft (`docs/draft_specs/480_inter_session_messaging.md`, section 4.3, Q07) describes delivery without keystrokes: text marked as another agent's, a durable queue, and never an approval.
-Any future non-key delivery builds on it.
+xorc's own repository holds a draft design for delivery without keystrokes (inter-session messaging).

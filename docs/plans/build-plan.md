@@ -151,12 +151,12 @@ These 21 units run at the same time: F01, F02, F03, F04, F05, F06, F07, F08, F09
   - Red: `just check-traceability --features --ids "R-LIB-060..067"` fails and lists each of those ids as having no scenario.
   - Gate: `just check-traceability --features --ids "R-LIB-060..067"` passes, each scenario carries its `@R-...` tag, is independent, and asserts an observable effect; Reuse: new; read `r2:tests/**` for scenario wording only.
 - [ ] **F07 Safe Send Check, Tier, and Steering Features** (after: G03)
-  - Satisfies: R-SEND-001 to R-SEND-007, R-SEND-019, R-SEND-021, R-SEND-023, R-SEND-028 to R-SEND-031; Spec: herdr: Checks; Tiers; Post-Send Check; Read-Back and Paste; Steering.
+  - Satisfies: R-SEND-001 to R-SEND-007, R-SEND-019, R-SEND-021, R-SEND-023, R-SEND-028 to R-SEND-031; Spec: herdr: Checks; Tiers; Post-Send Check; Read-Back and Paste; Profile Fields for Sending; Steering.
   - Create: `tests/features/herdr/checks_tiers_steering.feature`.
   - Red: `just check-traceability --features --ids "R-SEND-001..007 R-SEND-019 R-SEND-021 R-SEND-023 R-SEND-028..031"` fails and lists each of those ids as having no scenario.
   - Gate: `just check-traceability --features --ids "R-SEND-001..007 R-SEND-019 R-SEND-021 R-SEND-023 R-SEND-028..031"` passes, each scenario carries its `@R-...` tag, is independent, and asserts an observable effect; Reuse: new; read `r2:tests/**` for scenario wording only.
 - [ ] **F08 Safe Send Queue, Header, and Outcome Features** (after: G03)
-  - Satisfies: R-SEND-008 to R-SEND-018, R-SEND-020, R-SEND-022, R-SEND-024 to R-SEND-027, R-SEND-032 to R-SEND-035; Spec: herdr: Retries and Saved Messages; Sender and Header; Send Outcomes; Saved Message; Tolerant Input; Target Lookup.
+  - Satisfies: R-SEND-008 to R-SEND-018, R-SEND-020, R-SEND-022, R-SEND-024 to R-SEND-027, R-SEND-032 to R-SEND-035; Spec: herdr: Retries and Saved Messages; Sender and Header; Profile Fields for Sending; Send Outcomes; Saved Message; Tolerant Input; Target Lookup.
   - Create: `tests/features/herdr/queue_header_outcomes.feature`.
   - Red: `just check-traceability --features --ids "R-SEND-008..018 R-SEND-020 R-SEND-022 R-SEND-024..027 R-SEND-032..035"` fails and lists each of those ids as having no scenario.
   - Gate: `just check-traceability --features --ids "R-SEND-008..018 R-SEND-020 R-SEND-022 R-SEND-024..027 R-SEND-032..035"` passes, each scenario carries its `@R-...` tag, is independent, and asserts an observable effect; Reuse: new; read `r2:tests/**` for scenario wording only.
@@ -415,7 +415,7 @@ These 9 units run at the same time: L20, L21, L15, L17, H03, D01, W01, T01, A01.
   - Gate: the standard gate on `tests/lib/test_live_config.py`; Reuse: partial: r2:F/daemon_policy.py (reload logic).
 - [ ] **H03 Targets, Senders, and Header** (after: F07, F08, L10, L11, G05)
   - Satisfies: R-SEND-010, R-SEND-011, R-SEND-018, R-SEND-021, R-SEND-024, R-SEND-032 to R-SEND-035; Spec: herdr: Sender and Header (one slash command per send; shell commands, `--shell`, the host-shell note); Profile Fields for Sending (`shell_prefixes`, `literal_escapes`); Tiers (--kind).
-  - Create: `HRD/target.py`, `HRD/targets.py`, `HRD/senders.py`, `HRD/message.py`; step module `tests/herdr/steps/h03.py`.
+  - Create: `HRD/target.py`, `HRD/targets.py`, `HRD/senders.py`, `HRD/message.py`; appended rows `shell_not_supported` and `shell_not_one_line` in `agent-fleet-lib/assets/error-codes.yaml` (owned by L07) with their `STATED` entries in `LIB/errors.py`; step module `tests/herdr/steps/h03.py`.
   - Red: `tests/herdr/test_senders.py::test_reserved_sender_name_is_refused_ignoring_case` and `tests/herdr/test_senders.py::test_a_slash_command_is_sent_alone_and_two_commands_are_two_sends`.
   - Gate: the standard gate on `tests/herdr/test_senders.py`; Reuse: r2:H/target.py, targets.py, senders.py, message.py; r2:tests/herdr/test_senders.py, test_target.py, test_targets.py, test_message.py.
 - [ ] **D01 Decision Log Store and Caller** (after: F09, L04, L06, L09, L11)
@@ -451,8 +451,8 @@ These 8 units run at the same time: L14, H04, D02, W02, T02, A02, M01, X01.
   - Red: `tests/lib/test_command_input.py::test_batch_stops_at_first_failure_and_skips_the_rest`.
   - Gate: the standard gate on `tests/lib/test_command_input.py`; Reuse: r2:F/cli_run.py; r2:L/tolerant_cli.py.
 - [ ] **H04 Send Tiers** (after: H02, H03)
-  - Satisfies: R-SEND-005, R-SEND-028 to R-SEND-031; Spec: herdr: Tiers; Read-Back and Paste; Profile Fields for Sending (`delivery`, `box_rows`, `clear_key`).
-  - Create: `HRD/sending.py`, `HRD/context.py`, `HRD/runner.py`, `HRD/readback.py` (read-back compare, clear key, `not_sent`), `HRD/paste.py` (bracketed paste, 128 KB pieces, end-mark removal); the profile fields in `herdr/assets/tui-profiles.json`; step module `tests/herdr/steps/h04.py`.
+  - Satisfies: R-SEND-005, R-SEND-023, R-SEND-028 to R-SEND-031; Spec: herdr: Tiers; Post-Send Check; Read-Back and Paste; Profile Fields for Sending (`delivery`, `box_rows`, `clear_key`).
+  - Create: `HRD/sending.py`, `HRD/context.py`, `HRD/runner.py`, `HRD/readback.py` (read-back compare, clear key, `not_sent`), `HRD/paste.py` (bracketed paste, pieces under 128 KB, end-mark removal repeated until none is left); appended rows `readback_failed` and `readback_mismatch` in `agent-fleet-lib/assets/error-codes.yaml` (owned by L07) with their `STATED` entries in `LIB/errors.py`; the profile fields in `herdr/assets/tui-profiles.json`; step module `tests/herdr/steps/h04.py`.
   - Red: `tests/herdr/test_sending.py::test_tier_two_runs_only_after_a_tier_one_profile_refusal`, `tests/herdr/test_readback.py::test_incomplete_readback_presses_no_enter_clears_the_box_and_reports_not_sent`, and `tests/herdr/test_paste.py::test_long_text_goes_in_pieces_inside_one_bracket_pair`.
   - Gate: the standard gate on `tests/herdr/test_sending.py`; Reuse: r2:H/sending.py, context.py, runner.py; r2:tests/herdr/test_sending.py, test_runner_context.py.
 - [ ] **D02 Card Model and Add** (after: D01, L10)
