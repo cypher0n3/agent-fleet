@@ -386,7 +386,8 @@ class Machine:
         if not isinstance(rule_row, tuple) or len(rule_row) != 4:
             raise MachineDefinitionError(f"{self.name}: a rule is sources, targets, event, and guarded")
         sources, targets, event, guarded = rule_row
-        if not isinstance(sources, tuple) or not isinstance(targets, tuple):
+        if not isinstance(sources, tuple) or not isinstance(targets, tuple) or not (
+                all(isinstance(name, str) for name in sources) and all(isinstance(name, str) for name in targets)):
             raise MachineDefinitionError(f"{self.name}: a rule lists sources and targets")
         if not isinstance(event, str) or not event or not isinstance(guarded, bool):
             raise MachineDefinitionError(f"{self.name}: a rule names an event")
