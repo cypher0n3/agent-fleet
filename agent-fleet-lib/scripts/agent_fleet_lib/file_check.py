@@ -63,13 +63,27 @@ def front_parts(text: str) -> tuple[str, str] | None:
     pre: isinstance(text, str)
     post: __return__ is None or (isinstance(__return__[0], str) and isinstance(__return__[1], str))
     """
-    lines = text.removeprefix("\ufeff").splitlines(keepends=True)
+    layout = front_layout(text)
+    return None if layout is None else (layout[1], layout[3])
+
+
+def front_layout(text: str) -> tuple[str, str, str, str] | None:
+    """Return the opening (a BOM, leading comments, the marker line), the block, the closing marker line, and the body.
+
+    The four parts joined give ``text`` again. None when the text has no complete front-matter block.
+
+    pre: isinstance(text, str)
+    post: __return__ is None or "".join(__return__) == text
+    """
+    bom = "\ufeff" if text.startswith("\ufeff") else ""
+    lines = text.removeprefix(bom).splitlines(keepends=True)
     start = _content_index(lines)
     if start is None or _MARKER.fullmatch(lines[start].strip()) is None:
         return None
     for end in range(start + 1, len(lines)):
         if _MARKER.fullmatch(lines[end].strip()):
-            return "".join(lines[start + 1:end]), "".join(lines[end + 1:])
+            return (bom + "".join(lines[:start + 1]), "".join(lines[start + 1:end]), lines[end],
+                    "".join(lines[end + 1:]))
     return None
 
 

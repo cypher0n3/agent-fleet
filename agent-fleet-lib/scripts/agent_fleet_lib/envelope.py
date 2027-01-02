@@ -14,7 +14,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from .errors import BY_CODE, FleetError
-from .file_check import front_parts, json_records, mapping_text, read_header, schema_failure
+from .file_check import front_layout, json_records, mapping_text, read_header, schema_failure
 from .file_kinds import FRONT_MATTER, index, version
 from .yaml_header import Tool
 from .yaml_subset import dump, dump_file, load as load_yaml
@@ -29,7 +29,8 @@ def load(path: Path, kind: str) -> dict:
     post: isinstance(__return__, dict) and list(__return__)[:2] == ["schema", "kind"]
     raises: FleetError, ValueError
     """
-    return _load_with_body(path, kind)[0]
+    read_header(path, kind)
+    return dict(load_yaml(mapping_text(path.read_text(encoding="utf-8"))))
 
 
 def load_records(path: Path, kind: str) -> list[dict]:
@@ -62,7 +63,7 @@ def save(path: Path, kind: str, body: dict, tool: Tool | None = None, *, text: s
     document = _document(kind, body)
     _require_schema(document, kind, path)
     if tool is None:
-        _write_text(path, front_text(document, text))
+        _write_text(path, front_text(dump(document), text))
     else:
         dump_file(document, path, tool)
 
@@ -81,27 +82,39 @@ def save_records(path: Path, kind: str, records: list[dict]) -> None:
 def update(path: Path, kind: str, change: Callable[[dict], None], tool: Tool | None = None) -> dict:
     """Load ``path``, apply ``change``, and write it back. A failed check leaves the file as it was.
 
-    A message keeps the body text that follows its front matter.
+    Only the fields ``change`` sets are rewritten: comments, marker text, line ends, a BOM, and the body text of a
+    message stay as they were. ``change`` may not alter ``schema`` or ``kind``.
 
     pre: isinstance(path, Path) and isinstance(kind, str) and callable(change)
     pre: (kind in FRONT_MATTER) == (tool is None)
     post: isinstance(__return__, dict)
     raises: FleetError, ValueError, OSError
     """
-    document, text = _load_with_body(path, kind)
+    read_header(path, kind)
+    raw = path.read_bytes().decode("utf-8")
+    layout = front_layout(raw) if kind in FRONT_MATTER else None
+    document = load_yaml(raw if layout is None else layout[1])
     change(document)
-    save(path, kind, document, tool, text=text)
+    _prune(document)
+    if list(document)[:2] != ["schema", "kind"] or (document["schema"], document["kind"]) != (version(kind), kind):
+        raise ValueError("a change may not alter schema or kind")
+    _require_schema(document, kind, path)
+    if tool is not None:
+        dump_file(document, path, tool)
+    elif layout is None:
+        _write_text(path, front_text(dump(document), ""))
+    else:
+        _write_text(path, layout[0] + dump(document) + layout[2] + layout[3])
     return document
 
 
-def front_text(document: dict, text: str) -> str:
-    """Return the file text of a front-matter file: the mapping between markers, then ``text`` unchanged.
+def front_text(yaml_text: str, text: str) -> str:
+    r"""Return the file text of a front-matter file: the YAML between markers, then ``text`` unchanged.
 
-    pre: isinstance(document, dict) and isinstance(text, str)
-    post: __return__.startswith("---\n") and __return__.endswith("---\n" + text)
-    raises: ValueError
+    pre: isinstance(yaml_text, str) and isinstance(text, str)
+    post: __return__ == "---\n" + yaml_text + "---\n" + text
     """
-    return f"---\n{dump(document)}---\n{text}"
+    return f"---\n{yaml_text}---\n{text}"
 
 
 def read_files(files: list[tuple[Path, str]], *, monitor: bool = False) -> dict:
@@ -164,14 +177,6 @@ def _write_text(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8", newline="")
 
 
-def _load_with_body(path: Path, kind: str) -> tuple[dict, str]:
-    """Return the mapping of ``path`` and, for a front-matter kind, the body text after its closing marker."""
-    read_header(path, kind)
-    raw = path.read_text(encoding="utf-8")
-    parts = front_parts(raw) if kind in FRONT_MATTER else None
-    return dict(load_yaml(mapping_text(raw))), "" if parts is None else parts[1]
-
-
 def _document(kind: str, body: dict) -> dict:
     """Return ``body`` with this kind's schema version and kind as the first two fields. None values are absent."""
     document: dict = {"schema": version(kind), "kind": kind}
@@ -179,6 +184,15 @@ def _document(kind: str, body: dict) -> dict:
         if key not in document:
             document[key] = value
     return document
+
+
+def _prune(mapping: dict) -> None:
+    """Remove, in place, the keys that hold None at every mapping depth."""
+    for key in [key for key, value in mapping.items() if value is None]:
+        del mapping[key]
+    for value in mapping.values():
+        if isinstance(value, dict):
+            _prune(value)
 
 
 def _present(mapping: dict) -> dict:
