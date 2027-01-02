@@ -84,5 +84,18 @@
       "^\\s*▾ Queued [1-9]\\d*\\s*$",
       "^\\s*Enter:send now(?:\\s+│|\\s*$)"
     ]
+  },
+  "xorc": {
+    "steer": "enter",
+    "frame": {
+      "rule_chars": "─",
+      "left": "─",
+      "right": "─",
+      "min_run": 20,
+      "indent": 0
+    },
+    "idle": [
+      "^>\\s*$"
+    ]
   }
 }
