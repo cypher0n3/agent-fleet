@@ -93,15 +93,13 @@ export default function fleetPlugin(pi: ExtensionAPI): void {
     if (event.outcome !== "completed" || !applies(ctx)) return;
     const shown = held;
     held = undefined;
-    const compacts = event.entries.some((entry) => entry.type === "compaction");
-    if (shown) {
-      // A second compaction removes the step in which the agent saw it.
-      const message = compacts ? shown : { ...shown, content: `You have already seen this output, in your last step.\n\n${shown.content}` };
-      return { entries: [...event.entries, { type: "custom_message" as const, ...message }] };
+    // An extension compacts in the middle of a run by proposing it here. What a request held came before that.
+    if (event.entries.some((entry) => entry.type === "compaction")) {
+      const message = await kickoff(ctx, "after a compaction");
+      return ctx.signal?.aborted ? undefined : { entries: [...event.entries, { type: "custom_message" as const, ...message }] };
     }
-    // An extension compacts in the middle of a run by proposing it here.
-    if (!compacts) return;
-    const message = await kickoff(ctx, "after a compaction");
-    return ctx.signal?.aborted ? undefined : { entries: [...event.entries, { type: "custom_message" as const, ...message }] };
+    if (!shown) return;
+    const content = `You have already seen this output, in your last step.\n\n${shown.content}`;
+    return { entries: [...event.entries, { type: "custom_message" as const, ...shown, content }] };
   });
 }

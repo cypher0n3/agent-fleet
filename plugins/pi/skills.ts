@@ -1,5 +1,5 @@
 /** Puts the fleet skills where their own text expects them, when the user has none of them. */
-import { existsSync, lstatSync, mkdirSync, readlinkSync, symlinkSync, unlinkSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, realpathSync, symlinkSync, unlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -15,8 +15,24 @@ export interface Installed {
 }
 
 const isThere = (path: string): boolean => lstatSync(path, { throwIfNoEntry: false }) !== undefined;
-const isLinkTo = (path: string, target: string): boolean =>
-  (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() ?? false) && readlinkSync(path) === target;
+/** True when `path` is a link that leads to the same folder as `target`, by whatever way. */
+const isLinkTo = (path: string, target: string): boolean => {
+  try {
+    return lstatSync(path).isSymbolicLink() && realpathSync(path) === realpathSync(target);
+  } catch {
+    return false; // Nothing there, or a link that leads nowhere.
+  }
+};
+
+/** Removes a link that this start made, unless something else has taken its place. False when it is still there. */
+function takeBack({ path, target }: { path: string; target: string }): boolean {
+  try {
+    if (isLinkTo(path, target)) unlinkSync(path);
+  } catch {
+    // The check below tells whether it is gone, for example because another pi was faster.
+  }
+  return !isLinkTo(path, target);
+}
 
 /** Links the skills, and never touches or completes a set from elsewhere, because two versions do not fit together. */
 export function installSkills(packageRoot: string): Installed {
@@ -34,16 +50,18 @@ export function installSkills(packageRoot: string): Installed {
   if (!existsSync(kickoffIn(packageRoot)))
     return { linked: [], problem: `The agent fleet skills are not installed in ${root}, and this package does not hold their tools yet.` };
   mkdirSync(root, { recursive: true });
-  const made: string[] = [];
-  for (const { name, path, target } of missing) {
+  const made: typeof missing = [];
+  for (const link of missing) {
+    const { name, path, target } = link;
     try {
       symlinkSync(target, path, "dir");
-      made.push(path);
+      made.push(link);
     } catch (error) {
       // Another pi that starts at the same moment makes the same links.
       if (isLinkTo(path, target)) continue;
-      for (const link of made) unlinkSync(link);
-      return { linked: [], problem: `The agent fleet skill ${name} could not be linked, so none was: ${String(error)}` };
+      const left = made.filter((earlier) => !takeBack(earlier)).map((earlier) => earlier.name);
+      const rest = left.length > 0 ? ` These links could not be taken back: ${left.join(", ")}.` : "";
+      return { linked: [], problem: `The agent fleet skill ${name} could not be linked: ${String(error)}.${rest}` };
     }
   }
   return { linked: missing.map(({ path }) => path) };

@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import fs, { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { afterEach, beforeEach, test } from "node:test";
+import { dirname, join, relative } from "node:path";
+import { afterEach, beforeEach, test, type TestContext } from "node:test";
 import { type AssistantMessage, fauxAssistantMessage, fauxProvider, fauxToolCall } from "@earendil-works/pi-ai";
 import {
   createAgentSession,
@@ -263,6 +263,26 @@ test("a kickoff that a failed request held is not saved on another branch", asyn
   session.dispose();
 });
 
+test("a second compaction in the turn that held a kickoff brings a fresh one", async () => {
+  write(KICKOFF, counting());
+  const compactAt = (turn: number) => (pi: ExtensionAPI) => {
+    let turns = 0;
+    pi.on("turn_end", (event) => {
+      if (++turns !== turn) return undefined;
+      return { entries: [...event.entries, { type: "compaction" as const, summary: "SUMMARY", firstKeptEntryId: null, details: {} }] };
+    });
+  };
+  const replies = [callTool(), callTool(), callTool(), callTool(), say("done")];
+  // The one loaded later compacts behind the plugin's back, so the next request holds a kickoff.
+  const { session, seen, kickoffs } = await start(at("work/agents/builder"), replies, { before: [compactAt(3)], after: [compactAt(2)] });
+  await session.prompt("go");
+  assert.equal(session.sessionManager.getBranch().filter((entry) => entry.type === "compaction").length, 2);
+  assert.deepEqual(seen, [1, 1, 1, 1, 1]);
+  assert.match(kickoffs().at(-1) ?? "", /^FLEET KICKOFF[\s\S]*run 3/);
+  assert.equal(kickoffs().length, 2);
+  session.dispose();
+});
+
 test("a branch without the kickoff gets one, and a reload does not repeat it", async () => {
   write(KICKOFF, counting());
   const { session, kickoffs } = await start(at("work/agents/builder"), [say("one"), say("two"), say("three")]);
@@ -345,6 +365,17 @@ test("links that a stopped start left are completed, and other ones are not", ()
   assert.deepEqual(readdirSync(skills()).toSorted(), SKILLS.toSorted());
 });
 
+test("a link counts as the package's own by where it leads, not by how it is written", () => {
+  const source = packageWith(true);
+  mkdirSync(skills(), { recursive: true });
+  symlinkSync(relative(skills(), join(source, "herdr")), join(skills(), "herdr"));
+  symlinkSync(source, at("other-way"));
+  const { linked, problem } = installSkills(at("other-way"));
+  assert.equal(problem, undefined);
+  assert.equal(linked.length, SKILLS.length - 1);
+  assert.deepEqual(installSkills(source), { linked: [] });
+});
+
 test("nothing is linked beside skills that are there, and the missing ones are named", () => {
   mkdirSync(skills(), { recursive: true });
   symlinkSync(at("nowhere"), join(skills(), "herdr"));
@@ -366,21 +397,48 @@ test("a folder that another installer keeps gets no links, and the missing skill
   }
 });
 
-test("when one link fails, those made before it are taken back", (context) => {
-  // A real disk does not fail on demand at the third link.
+/** Runs the linking with one link that fails. A real disk does not fail on demand. */
+function failAt(context: TestContext, failing: number, meanwhile = () => {}, unlink = fs.unlinkSync) {
+  const source = packageWith(true);
   const link = fs.symlinkSync;
   let calls = 0;
   context.mock.method(fs, "symlinkSync", (...args: Parameters<typeof link>) => {
-    if (++calls === 3) throw new Error("disk full");
-    link(...args);
+    if (++calls !== failing) return link(...args);
+    meanwhile();
+    throw new Error("disk full");
   });
+  context.mock.method(fs, "unlinkSync", unlink);
   syncBuiltinESMExports();
-  const { linked, problem } = installSkills(packageWith(true));
+  const installed = installSkills(source);
   context.mock.restoreAll();
   syncBuiltinESMExports();
-  assert.deepEqual(linked, []);
-  assert.match(problem ?? "", /decision-log could not be linked[\s\S]*disk full/);
+  assert.deepEqual(installed.linked, []);
+  return installed.problem ?? "";
+}
+
+test("when one link fails, those made before it are taken back", (context) => {
+  assert.match(failAt(context, 3), /decision-log could not be linked: Error: disk full\.$/);
   assert.deepEqual(readdirSync(skills()), []);
+});
+
+test("taking links back spares what someone else put there, and bears one that is gone", (context) => {
+  const problem = failAt(context, 4, () => {
+    rmSync(join(skills(), "agent-fleet"));
+    rmSync(join(skills(), "agent-fleet-lib"));
+    mkdirSync(join(skills(), "agent-fleet-lib"));
+  });
+  assert.match(problem, /herdr could not be linked: Error: disk full\.$/);
+  assert.deepEqual(readdirSync(skills()), ["agent-fleet-lib"]);
+});
+
+test("a link that cannot be taken back is named, and the others still go", (context) => {
+  const unlink = fs.unlinkSync;
+  const problem = failAt(context, 4, undefined, (path) => {
+    if (String(path).endsWith("agent-fleet")) throw new Error("not permitted");
+    unlink(path);
+  });
+  assert.match(problem, /herdr could not be linked[\s\S]*not be taken back: agent-fleet\.$/);
+  assert.deepEqual(readdirSync(skills()), ["agent-fleet"]);
 });
 
 test("a package without the tools links nothing and says so", () => {
