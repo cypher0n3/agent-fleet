@@ -66,7 +66,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-SEND-008: A failed send SHALL never be resent, and a repeated identical prompt within the window SHALL NOT be saved or sent twice.
 - R-SEND-009: A refused send SHALL be saved and delivered in the background, oldest first.
 - R-SEND-010: A sender SHALL be a name from a closed set of forms, with reserved names (`fleet-monitor`, `operator*`) refused.
-- R-SEND-011: Every message SHALL carry the standard header unless it is one slash command.
+- R-SEND-011: Every message SHALL carry the standard header unless it is one slash command or one shell command.
 - R-SEND-012: A long message SHALL be delivered in the same call, as a file in the inbox of the recipient's verified home (never one derived from the sender's workspace) with a pointer, or as ordered parts to the same target.
 - R-SEND-013: Every send SHALL end in one outcome with one meaning per exit code and a closed set of reasons, and the report SHALL say what to do.
 - R-SEND-014: A dead message SHALL NOT be a target error and SHALL say whether delivery was attempted.
@@ -78,11 +78,19 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-SEND-020: A repeated frame or chrome refusal on an idle pane SHALL raise a `profile_drift` warning after `send.profile_drift_seconds`, SHALL notify the captain or operator before the message expires, and SHALL be cleared by a later successful send.
 - R-SEND-021: The `herdr` skill and `herdr_send.py` SHALL name an agent program only by herdr's `kind` (`--kind`), with the `agent-fleet` skill the one place that maps a harness to its kind (Q-HERDR-DRIFT).
 - R-SEND-022: `herdr_send.py` SHALL print one JSON line by default, as herdr does, and YAML when asked with `--yaml` (Q-HERDR-DRIFT).
-- R-SEND-023: A send SHALL put the text and Enter in one step on every tier, SHALL re-read the pane state once after it, and when a prompt is then open SHALL report `unconfirmed` instead of `sent`, SHALL NOT resend, answer the prompt, or send another key, and SHALL say the text may have been entered there (Q-SAFE-SEND, Q-POST-SEND-CHECK).
+- R-SEND-023: A send through herdr's own prompt command or the raw fallback SHALL put the text and Enter in one step, and every send SHALL re-read the pane state once after Enter, and when a prompt is then open SHALL report `unconfirmed` instead of `sent`, SHALL NOT resend, answer the prompt, or send another key, and SHALL say the text may have been entered there (Q-SAFE-SEND, Q-POST-SEND-CHECK).
 - R-SEND-024: A slash command SHALL be sent on its own, one command per send.
 - R-SEND-025: A send SHALL find its target by agent name across every herdr workspace the fleet lists, and SHALL rely on herdr keeping live agent names unique, with no duplicate-name check of its own.
 - R-SEND-026: Retired; the number is not reused.
 - R-SEND-027: A send to a bare lane name SHALL be refused before any herdr call.
+- R-SEND-028: A send that types or pastes the text itself SHALL read the input box back before pressing Enter and SHALL NOT press Enter when the box does not hold the text sent.
+- R-SEND-029: When the read-back is incomplete, a send SHALL clear the box with the kind's clear key when the kind has one and SHALL report `not_sent` naming the cause.
+- R-SEND-030: A kind that takes a paste SHALL receive the text as one bracketed paste submitted by one Enter, and line breaks inside the paste SHALL NOT submit.
+- R-SEND-031: A send SHALL NOT let the text close its own bracketed paste early.
+- R-SEND-032: `--no-header` SHALL also accept exactly one line that starts with the shell prefix of the target's kind.
+- R-SEND-033: `--shell TEXT` SHALL send one shell command and SHALL add the kind's shell prefix when the text has none.
+- R-SEND-034: A shell send SHALL report that it is a host shell command that runs outside the agent's sandbox.
+- R-SEND-035: A message with the standard header SHALL NOT start with a slash or a shell prefix.
 
 ## Decision Log Requirements
 

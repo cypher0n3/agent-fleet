@@ -370,6 +370,14 @@ codes:
     message: 'The text cannot be sent raw without risk.'
     exit: 10
     retryable: true
+  - code: readback_failed
+    message: 'The input box could not be read back before Enter, so nothing was submitted.'
+    exit: 10
+    retryable: true
+  - code: readback_mismatch
+    message: 'The input box did not hold the text sent, so Enter was not pressed.'
+    exit: 10
+    retryable: true
   - code: ready_timeout
     message: 'The agent was not ready before the wait ran out.'
     exit: 14
@@ -430,6 +438,14 @@ codes:
     message: 'A sibling skill is missing.'
     exit: 13
     retryable: false
+  - code: shell_not_one_line
+    message: 'A shell command must be one line.'
+    exit: 2
+    retryable: true
+  - code: shell_not_supported
+    message: 'This kind has no shell prefix, so it takes no shell command.'
+    exit: 2
+    retryable: true
   - code: state_changed
     message: 'The pane state changed before the text was sent.'
     exit: 10
