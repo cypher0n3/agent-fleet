@@ -213,8 +213,7 @@ Machine: `pending.SAVED_MESSAGE`.
 
 - `waiting`: the message is saved.
   Waits: the deliverer or next prompt, expiry, or drop.
-- `claimed`: a claim is held.
-  Waits: a claim older than 60 seconds becomes `interrupted_during_send`.
+- `claimed`: a claim is held; a claim older than 60 seconds is a `stale_claim`, which ends the message `dead_possibly_delivered` with the dead reason `interrupted_during_send`.
 - `sent`: the message was delivered.
   Final.
 - `dead_unsent`: the message was not sent.
