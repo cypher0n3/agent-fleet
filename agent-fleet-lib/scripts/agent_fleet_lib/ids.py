@@ -197,6 +197,25 @@ def typed_reference(ref_type: object, ref_id: object, tracker: object = None, ur
     return record
 
 
+_MAX_DEPTH = 64
+
+
+def _has_text_keys(value: object) -> bool:
+    """Return whether every mapping inside `value` has only text keys, nested at most `_MAX_DEPTH` deep."""
+    pending = [(value, 0)]
+    while pending:
+        item, depth = pending.pop()
+        if isinstance(item, (dict, list, tuple)) and depth > _MAX_DEPTH:
+            return False
+        if isinstance(item, dict):
+            if any(not isinstance(key, str) for key in item):
+                return False
+            pending.extend((child, depth + 1) for child in item.values())
+        elif isinstance(item, (list, tuple)):
+            pending.extend((child, depth + 1) for child in item)
+    return True
+
+
 def ndjson(records: object) -> str:
     """Return one JSON object per line. An empty list is an empty file.
 
@@ -206,9 +225,12 @@ def ndjson(records: object) -> str:
     """
     if not isinstance(records, list) or any(not isinstance(item, dict) for item in records):
         raise ValueError("ndjson is a list of records")
-    if not records:
-        return ""
-    return "".join(json.dumps(item, ensure_ascii=False) + "\n" for item in records)
+    if not _has_text_keys(records):
+        raise ValueError("ndjson holds only JSON values with text keys, nested at most 64 deep")
+    try:
+        return "".join(json.dumps(item, ensure_ascii=False, allow_nan=False) + "\n" for item in records)
+    except (TypeError, ValueError) as error:
+        raise ValueError(f"ndjson holds only JSON values: {error}") from error
 
 
 def category(value: object) -> dict:
