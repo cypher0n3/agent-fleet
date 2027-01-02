@@ -62,7 +62,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-SEND-004: Each profile SHALL be pinned by a captured fixture, and the pasted-rule gap SHALL be documented.
 - R-SEND-005: A send SHALL try three tiers in order, each only after the one before refused for a profile or detection reason.
 - R-SEND-006: A working target SHALL be steered through its kind profile, and every send SHALL report how it steered.
-- R-SEND-007: A second Enter SHALL be pressed only when confirmed, and a queued follow-up SHALL refuse the send.
+- R-SEND-007: A second Enter SHALL be pressed only when confirmed, and a queued follow-up, or a dialog that a kind's profile names, SHALL refuse the send.
 - R-SEND-008: A failed send SHALL never be resent, and a repeated identical prompt within the window SHALL NOT be saved or sent twice.
 - R-SEND-009: A refused send SHALL be saved and delivered in the background, oldest first.
 - R-SEND-010: A sender SHALL be a name from a closed set of forms, with reserved names (`fleet-monitor`, `operator*`) refused.

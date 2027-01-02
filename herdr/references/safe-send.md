@@ -67,6 +67,13 @@ Grok steering is unverified: never send a second Enter, because its send-now act
 When an operator wants next-step steering, recommend `[ui].follow_up_behavior = "steer"` in Grok's user config, as its [configuration reference](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/26-config-reference.md) documents; never edit configuration while sending.
 Both wrapper tiers fold Grok line breaks.
 
+### Xorc
+
+Use `--kind xorc` for every Xorc send; `herdr agent prompt` refuses Xorc.
+A send is refused as `unsafe_submit` (exit 10) while an approval dialog shows, which the profile reads as `[WAIT]` at the end of the status row; retry once the dialog closes, and never answer it without the user's approval.
+The same refusal covers queued adjustments (`Pending send`, `Adjustment queued`).
+A box row that starts with `!` is typed shell text, and only a bare `>` is empty.
+
 ## Retries and Saved Messages
 
 Retries back off from `--interval` (2 s), doubling to 30 s with jitter, for `--wait` seconds: 10 for `prompt` and 0 for `check`; `--wait 0` is one attempt.

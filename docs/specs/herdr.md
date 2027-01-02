@@ -32,6 +32,8 @@ It sends only after reading the box as empty, except through the last-resort tie
   A kind without a framed box finds the last prompt row by the profile's pattern, and refuses `no_prompt_row` when there is none.
 - An unknown line below an empty prompt row is refused: `typed_text` when it directly follows the prompt row, `unrecognized_chrome` after a blank line or known chrome.
 - A framed-box kind that shows queued follow-ups or a send-now footer is refused `unsafe_submit` on every tier, even with an empty prompt row; the tool never presses send-now, clears queued input, or changes the agent's configuration; the caller waits for the agent to drain them.
+- A kind whose profile names a dialog sign is refused `unsafe_submit` on every tier while the dialog shows, with a remedy to retry once it closes.
+  The sign is matched on the status row in the last rows of the screen, so a dialog drawn higher up the screen, with a ready status row at the bottom, does not refuse; the tool answers no dialog.
 
 ## Tiers
 
