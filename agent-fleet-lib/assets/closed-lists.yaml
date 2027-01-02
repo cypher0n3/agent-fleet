@@ -71,6 +71,7 @@ note_codes:
   - field_conflict
   - returned_existing
   - zone_differs
+  - workspace_not_found
 
 # The repair steps of a note (lib: Tolerant Input).
 repair_steps:
