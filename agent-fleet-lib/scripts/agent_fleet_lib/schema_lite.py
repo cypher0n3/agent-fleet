@@ -243,8 +243,6 @@ def _one_of_problems(schema: dict, value: object, path: str, root: dict, depth: 
         raise SchemaError(f"{path}: oneOf must be a list of schemas")
     matched = 0
     for option in options:
-        if not isinstance(option, dict):
-            raise SchemaError(f"{path}: oneOf must be a list of schemas")
         if not _problems(option, value, path, root, depth + 1):
             matched += 1
     if matched == 1:
@@ -345,8 +343,6 @@ def _array_problems(schema: dict, value: object, path: str, root: dict, depth: i
     found: list[dict] = []
     if "items" in schema:
         items = schema["items"]
-        if not isinstance(items, dict):
-            raise SchemaError(f"{path}: items must be a schema")
         for index, item in enumerate(value):
             found.extend(_problems(items, item, f"{path}[{index}]", root, depth + 1))
     if schema.get("uniqueItems") and _has_duplicate(value, path):

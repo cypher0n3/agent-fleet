@@ -238,19 +238,16 @@ def add_arguments(parser: argparse.ArgumentParser, names: tuple[str, ...] = ("--
     parser.add_argument("-U", "--multiline", action="store_true", help="Let a match span lines")
 
 
-def _takes(args: object, extra: object, switch: object) -> bool:
-    """Return whether from_args can read these: a parsed namespace with every switch, a tuple, and a name."""
-    return (isinstance(args, argparse.Namespace) and isinstance(extra, tuple) and isinstance(switch, str)
-            and bool(switch) and all(hasattr(args, name) for name in DESTS))
-
-
 def from_args(args: argparse.Namespace, extra: tuple[str, ...] = (), switch: str = "--search") -> Matcher | None:
     """Return the matcher the parsed switches ask for, or None when no pattern was given.
 
     ``extra`` holds patterns the tool took another way, such as a positional one, and those come first.
     ``switch`` is the switch name the notes give for the patterns.
 
-    pre: _takes(args, extra, switch)
+    pre: isinstance(args, argparse.Namespace)
+    pre: isinstance(extra, tuple)
+    pre: isinstance(switch, str) and switch != ""
+    pre: all(hasattr(args, name) for name in DESTS)
     post: __return__ is None or isinstance(__return__, Matcher)
     raises: FleetError
     """
