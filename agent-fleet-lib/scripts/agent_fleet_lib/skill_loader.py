@@ -31,7 +31,10 @@ def _caller_file(tool_file: str | Path | None) -> Path:
 def _roots(tool_file: Path) -> list[Path]:
     """Return the skills roots for `tool_file`, unresolved first, with no repeat."""
     found: list[Path] = []
-    for root in (tool_file.absolute().parents[2], tool_file.resolve().parents[2]):
+    paths = (tool_file.absolute(), tool_file.resolve())
+    if any(len(path.parents) < 3 for path in paths):
+        raise ValueError("a tool file sits at <skills root>/<skill>/scripts/<tool>")
+    for root in (path.parents[2] for path in paths):
         if root not in found:
             found.append(root)
     return found
