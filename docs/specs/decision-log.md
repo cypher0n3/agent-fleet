@@ -88,10 +88,16 @@ Machine: `states.CARD`; `status` is the only thing that says open or resolved.
   Waits: the owner answers, or the card is withdrawn, superseded, or duplicate.
 - `deferred`: put off until `revisit_at`.
   Waits: `revisit_at` passes, after which it is reported due.
-- `answered`, `withdrawn`, `superseded`, `duplicate`: final.
+- `answered`: the owner answered.
+  Final.
+- `withdrawn`, `superseded`, `duplicate`: the card is closed with that status.
+  Final.
+- `open` to `interim`, `deferred`, `answered`, `withdrawn`, `superseded`, or `duplicate` on `status_set`.
+- `interim` to `answered`, `withdrawn`, `superseded`, or `duplicate` on `status_set`.
+- `deferred` to `open`, `answered`, `withdrawn`, or `superseded` on `status_set`.
+- `answered` to `superseded` on `superseded`.
 
-Transitions on `status_set`: `open` to any other state except itself; `interim` to `answered`, `withdrawn`, `superseded`, or `duplicate`; `deferred` to `open`, `answered`, `withdrawn`, or `superseded`.
-`answered` to `superseded` on `superseded` only (below); a `ruling` card is created `answered` and has this one transition and no other.
+The `answered` to `superseded` transition is the only one out of `answered` (below); a `ruling` card is created `answered` and has this one transition and no other.
 `answered` is final with no exit: no command reopens or clears it, and the `--owner-reopens` switch does not exist (OQ-13).
 `answer ID --revise` fixes a mistake in the record of the same decision (a wrong quote, time, or option letter) and nothing else (Q-REVISE): in one locked write it appends the replaced `answer` values, with `at` and `recorded_by`, to the card's `revisions` list, sets the corrected `answer`, and keeps the status and ruling id; `show` prints the revisions.
 To change the decision, `add --supersedes ID ...` (one or more card ids) opens a new card: in one locked write the new card records `supersedes` (a list of card ids), each old card moves to `superseded` with `closed.replaced_by` naming the new card and a history entry, and each keeps its answer, evidence, and ruling id.

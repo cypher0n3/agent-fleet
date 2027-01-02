@@ -100,13 +100,22 @@ Machine: `models.TASK`; `status` is required and matched ignoring case.
   Waits: an operator or the captain changes its status.
 - `in_review`: awaits review.
   Waits: the verdict moves it to `done` or back to `in_progress`.
-- `done`: final.
-- `cancelled`: final; needs `reason`.
-- `superseded`: final; needs `replaced_by`.
-- `duplicate`: final; needs `replaced_by`.
+- `done`: the work is complete.
+  Final.
+- `cancelled`: needs `reason`.
+  Final.
+- `superseded`: needs `replaced_by`.
+  Final.
+- `duplicate`: needs `replaced_by`.
+  Final.
 
-Transitions on `status_set`: `pending` to `in_progress`, `blocked`, `done`, `cancelled`, `superseded`, `duplicate`; `in_progress` to `in_review`, `done`, `blocked`, `pending`, `cancelled`, `superseded`, `duplicate`; `blocked` to `pending`, `in_progress`, `cancelled`, `superseded`, `duplicate`; `in_review` to `done`, `in_progress`.
-`done`, `cancelled`, `superseded`, `duplicate` to `pending` on `reopen` only, with `--reopen` and a history entry marked `reopen: true`; a reopen clears `reason` and `replaced_by`.
+- `pending` to `in_progress`, `blocked`, `done`, `cancelled`, `superseded`, or `duplicate` on `status_set`.
+- `in_progress` to `in_review`, `done`, `blocked`, `pending`, `cancelled`, `superseded`, or `duplicate` on `status_set`.
+- `blocked` to `pending`, `in_progress`, `cancelled`, `superseded`, or `duplicate` on `status_set`.
+- `in_review` to `done` or `in_progress` on `status_set`.
+- `done`, `cancelled`, `superseded`, or `duplicate` to `pending` on `reopen`: needs `--reopen`, appends a history entry marked `reopen: true`, and clears `reason` and `replaced_by`.
+
+`reopen` is the only exit from `done`, `cancelled`, `superseded`, and `duplicate`.
 `blocked` to `done` is refused; review is optional.
 A disallowed change is `transition_not_allowed`, nothing written.
 `--blocked-reason` alone sets `blocked`.
@@ -140,7 +149,12 @@ Fleet todos share one board (default `agents/_data/todos.yaml`).
 Every peer sees lane-assigned tasks at kickoff, and a peer may claim a lane-assigned task; an individually assigned task is visible only to its agent; standalone task listing and human assignment keep their existing behavior.
 A fleet `start` (and `update --status in_progress`), under the lock: loads the task; confirms the caller (from the shared resolver, [Derived Values](agent-fleet-lib.md#derived-values)) is the named agent or a peer of the lane; refuses an `in_progress` task claimed by another peer, naming the claimant and writing nothing; sets `in_progress` with its history entry in one write; allows the same claimant to start again (including after compaction), changing nothing so the claim keeps its time.
 
-- `unclaimed` to `claimed` on `start`; `claimed` to `claimed` on `same_claimant_starts_again`; `claimed` to `unclaimed` on `status_leaves_in_progress` (every change out of `in_progress` ends it in the same write).
+- `unclaimed`: no claim is held.
+- `claimed`: the last history entry is held by its `actor` since its `at`.
+  Waits: the task leaves `in_progress`.
+- `unclaimed` to `claimed` on `start`.
+- `claimed` to `claimed` on `same_claimant_starts_again`: nothing changes, so the claim keeps its time.
+- `claimed` to `unclaimed` on `status_leaves_in_progress`: every change out of `in_progress` ends the claim in the same write.
 - Only the claimant itself or the claimant's captain moves a claimed task out of `in_progress` (any status, which releases the claim); a claimant with no captain, such as a fleet's top captain, releases its own claim; anyone else is refused, naming who may release it, and nothing is written.
 - The captain releases a dead peer's claim by setting the task `pending`; peers never take claims by pane state.
 - `fleet-dispatch` ([Dispatch and Queue](fleet-monitor.md#dispatch-and-queue)) starts a task for its target in the same write and under the same checks: the history entry's actor is the target seat (for a lane, the idle peer chosen) and `assignee` is the seat or the lane.

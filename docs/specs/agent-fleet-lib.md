@@ -511,7 +511,15 @@ A stored value outside `states` fails `state_unknown_value` (`subject`, `value`,
 
 Seat state (`seat_state.SEAT_STATE`).
 `seat_state.normalize(herdr_row, harness, overrides)` is the only reader of a herdr status.
-States: `working`, `ready`, `blocked` (with `blocked_cause`), `unknown` (with `unknown_cause`); every pair of states is allowed on `read` and none is final or waits; the cause exists exactly in those two states.
+Machine: `seat_state.SEAT_STATE`.
+
+- `working`: the seat is working.
+- `ready`: the seat is ready.
+- `blocked`: the seat is blocked, with `blocked_cause`.
+- `unknown`: the state cannot be told, with `unknown_cause`.
+- `*` to `*` on `read`: every pair of states is allowed.
+
+No state is final or waits; the cause exists exactly in `blocked` and `unknown`.
 Mapping, in order:
 
 1. Herdr `working` is `working`.
@@ -528,6 +536,16 @@ The caller supplies `pane_process`, `screen`, and `in_progress_tasks` in `overri
 A captain wake is skipped unless the captain is `ready` or `working`; a no-idle check treats `blocked` and `unknown` as hung; backend load counts only `working` seats and counts capacity unknown when any seat is `unknown`; a send is refused to a `blocked` or `unknown` target.
 
 Grants (`grants.GRANT`).
-States `granted`, `started`, `expired` (final), `revoked` (final).
-Transitions: `granted` to `started` on `first_use`; `granted` or `started` to `expired` on `window_end`; `granted` or `started` to `revoked` on `operator_removes`.
+Machine: `grants.GRANT`.
+
+- `granted`: the grant exists and is unused.
+- `started`: the grant has been used.
+- `expired`: the grant's window ended.
+  Final.
+- `revoked`: the operator removed the grant.
+  Final.
+- `granted` to `started` on `first_use`.
+- `granted` or `started` to `expired` on `window_end`.
+- `granted` or `started` to `revoked` on `operator_removes`.
+
 Each grant's live status lives only in the monitor state file's `grants` map (OQ-17c); its amount, expiry, and scope are the budget record; the policy holds only who may grant what.
