@@ -11,15 +11,16 @@ The kickoff it runs is specified in [Agent Fleet](agent-fleet.md#kickoff), and t
 Traces To: R-PI-001
 
 - `package.json` at the repository root names `plugins/pi/index.ts` as the only extension and lists no skills, so pi never loads the skills twice.
-- The plugin is that one file, with no runtime dependencies of its own, so `pi install` from this repository needs nothing beyond the repository.
+- The plugin is `plugins/pi/index.ts`, the only extension `package.json` names, plus helper modules beside it under `plugins/pi/`, with no runtime dependencies of its own, so `pi install` from this repository needs nothing beyond the repository.
 - The skills reach the agent through the skills folder ([Skills Link](#skills-link)), not through the package.
 
 ## Agent Folder
 
-Traces To: R-PI-002, R-PI-003, R-PI-009
+Traces To: R-PI-002, R-PI-003, R-PI-009, R-PI-028
 
 - An agent's folder is `agents/<name>/`, `agents/+<lane>/<name>/`, or any folder below either, where the `agents/` folder holds `_data/`.
   An `agents/` folder with no `_data/`, and a lane folder `agents/+<lane>/` itself, are not an agent's folder.
+- A folder whose name starts with `_` or `.` is not an agent's folder.
 - The test is on the session's working folder.
   Outside an agent's folder the plugin runs no kickoff and gives the agent nothing.
 - The plugin knows one agent-root name, `agents`.
@@ -27,7 +28,7 @@ Traces To: R-PI-002, R-PI-003, R-PI-009
 
 ## Kickoff Run
 
-Traces To: R-PI-002, R-PI-004, R-PI-009, R-PI-011, R-PI-015, R-PI-016, R-PI-019
+Traces To: R-PI-002, R-PI-004, R-PI-009, R-PI-011, R-PI-015, R-PI-016, R-PI-019, R-PI-023, R-PI-024, R-PI-025
 
 - The command is `python3 <skills folder>/agent-fleet/scripts/kickoff.py`, with the skills folder as [Skills Link](#skills-link) defines it, run in the session's working folder.
 - Kickoff is due in an agent's folder at a session's start, and whenever the current branch of the session has no kickoff after its latest compaction, or, when the branch holds no compaction, none since the session's start.
@@ -38,21 +39,29 @@ Traces To: R-PI-002, R-PI-004, R-PI-009, R-PI-011, R-PI-015, R-PI-016, R-PI-019
 - The run has a limit of 120 seconds.
 - Exit codes 0 and 1 both count as output, because kickoff exits 1 when a section failed and still prints its document ([Kickoff](agent-fleet.md#kickoff)).
 - Output over 40,000 characters is cut at that length, and the cut is marked in the text.
-- A run fails when the exit code is neither 0 nor 1, when the command cannot start, or when it passes the limit.
-  On a failure the message to the agent holds the exit code (or the reason no code exists), the output so far, and the command, and the plugin warns the user in the session.
+- Each compaction gets its own run, even when two compactions land at one boundary.
+- A run fails when the exit code is neither 0 nor 1, when the exit code is 0 or 1 and the standard output is empty (a command that fails to start appears that way), when the command cannot start, or when it passes the limit.
+  A run stopped by the time limit, or by Esc, reports the signal in place of an exit code.
+  On a failure the message to the agent holds the exit code or the signal (or the reason no code exists), the output so far, and the command, and the plugin warns the user in the session.
 
 ## Delivery
 
-Traces To: R-PI-010, R-PI-017, R-PI-018, R-PI-020
+Traces To: R-PI-010, R-PI-017, R-PI-018, R-PI-020, R-PI-022, R-PI-023
 
 - The output goes into the session as one saved message.
 - At a session start the message goes in before the run starts.
-- When kickoff is due after a compaction in the middle of the agent's run, the message goes with the agent's next request.
-- When kickoff is due after a compaction and the agent has already finished, the message waits for the next prompt, and no extra turn starts.
+- When kickoff is due after a compaction in the middle of the agent's run, the plugin adds kickoff's output to the next request itself and saves it in the session when that turn ends.
+  It never queues a message, so no extra turn starts.
+  If that request fails, the next prompt runs kickoff again.
+- When kickoff is due after a compaction and the agent has already finished, the next prompt runs a fresh kickoff.
+  Nothing is held.
+- A compaction proposed at the end of a turn runs kickoff in that step and saves its output at once.
+  The run is bounded by the 120 second limit, and Esc stops it.
+- A kickoff that runs before a prompt cannot be stopped with Esc and stops at 120 seconds.
 
 ## Skills Link
 
-Traces To: R-PI-005, R-PI-006, R-PI-007, R-PI-008, R-PI-012, R-PI-013, R-PI-014, R-PI-021
+Traces To: R-PI-005, R-PI-006, R-PI-007, R-PI-008, R-PI-012, R-PI-013, R-PI-014, R-PI-021, R-PI-026, R-PI-027
 
 - The skills folder is `~/.agents/skills`.
   When it is absent, the plugin creates it before linking.
@@ -68,6 +77,8 @@ Traces To: R-PI-005, R-PI-006, R-PI-007, R-PI-008, R-PI-012, R-PI-013, R-PI-014,
 - When some of the six are present and any of them is not the plugin's own link, the plugin links nothing and tells the user which are missing.
 - When a link cannot be created because the path now exists, and the entry there is a link to the same target, another process made it first and the plugin counts it as success.
   An entry there with another target is a failure.
-- When a link fails partway, the plugin removes only the links it made in that run, never one that another process made first, then reports the failure to the user and names the skill that failed.
+- When a link fails partway, the plugin removes only the links it made in that run that still resolve to this package's copy of the skill, never one that another process made first or one that now points elsewhere.
+  A link that is already gone is tolerated, and a failed removal does not stop the removal of the others.
+  The plugin then reports the failure to the user and names the skill whose link failed first.
 - The links satisfy the library's lookup, because all six skills share one skills root ([Repository and Loading](agent-fleet-lib.md#repository-and-loading)).
 - The kickoff run uses the skills folder whether the skills were linked by the plugin or installed another way.

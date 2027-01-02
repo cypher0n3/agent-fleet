@@ -373,3 +373,10 @@ Each line names the feature unit that writes the scenarios, then the build units
 - R-PI-019: F22; P01
 - R-PI-020: F22; P01
 - R-PI-021: F22; P01
+- R-PI-022: F22; P01
+- R-PI-023: F22; P01
+- R-PI-024: F22; P01
+- R-PI-025: F22; P01
+- R-PI-026: F22; P01
+- R-PI-027: F22; P01
+- R-PI-028: F22; P01
