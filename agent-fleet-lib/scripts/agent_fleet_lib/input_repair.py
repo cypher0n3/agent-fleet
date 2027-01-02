@@ -7,9 +7,9 @@ an alias, a default, a derived value, or an oversized message, and refuse a real
 
 The steps, each a note ``step``, are ``case_fold``, ``separator_fold`` (underscore equals hyphen), ``alias``,
 ``strip_wrapper``, ``key_synonym`` (the canonical key wins), ``default``, ``derived``, ``key_order``,
-``strip_null``, ``strip_unknown``, and ``close_match``. The alias step reads the versioned dictionary the caller
-passes; that dictionary's home is ``assets/aliases.yaml``. A refusal is retryable and carries ``reason``,
-``steps_tried``, and ``candidates``.
+``strip_null``, ``strip_unknown``, and ``close_match``, which only a field marked ``fuzzy`` takes. The alias
+step reads the versioned dictionary the caller passes; that dictionary's home is ``assets/aliases.yaml``.
+A refusal is retryable and carries ``reason``, ``steps_tried``, and ``candidates``.
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ VALUE_STEPS = ("case_fold", "separator_fold", "alias", "strip_wrapper", "close_m
 KEY_STEPS = ("case_fold", "separator_fold", "strip_wrapper", "key_synonym")
 _ID_BODY = re.compile(r"^([A-Za-z]+)-([0-9A-Fa-f]+)$")
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
-_BREAK_RUN = re.compile(r"[ \t]*[\n\r\v\f][ \t\n\r\v\f]*")
+_BREAK_RUN = re.compile(r"[ \t]*[\n\r\v\f\u2028\u2029][ \t\n\r\v\f\u2028\u2029]*")
 _SPACE_RUN = re.compile(r" +")
 
 
@@ -113,14 +113,18 @@ class CloseMatch:
 
 @dataclass(frozen=True)
 class Field:
-    """One argument: its closed list, its alias domain, and its default or derived source."""
+    """One argument: its closed list, its alias domain, and its default or derived source.
+
+    Close match is opt-in: only a field marked ``fuzzy`` takes it. An unmarked field takes the exact, case,
+    separator, alias, and wrapper steps, so a forgotten mark never rewrites a value.
+    """
 
     name: str
     allowed: tuple[str, ...] | None = None
     alias_domain: str | None = None
     default: object = MISSING
     required: bool = False
-    exact: bool = False
+    fuzzy: bool = False
     derived: str | None = None
 
 
@@ -253,14 +257,19 @@ def _one_edit(left: str, right: str) -> bool:
     return left[low] == right[low + 1] and left[low + 1] == right[low]
 
 
+def _repaired(switch: str | None, old: str, new: str) -> dict:
+    """Return the one ``repaired`` note of a close match."""
+    return note("repaired", switch=switch, old=old, new=new, step="close_match")
+
+
 def close_match(value: str, choices: list[str], *, destructive: bool = False,
                 switch: str | None = None) -> CloseMatch:
     """Return the one choice a single edit away, or the candidates and no applied value.
 
     Case is folded first. The value is applied only when it has at least five characters, the field is not
-    destructive, and exactly one choice is one edit away. Two choices one edit away are a refusal. Ids, delete
-    and remove targets, agent and fleet names, and ``force`` are destructive: the caller marks them and the
-    value is never applied.
+    destructive, and exactly one choice is one edit away (a repeated choice counts once). Two choices one edit
+    away are a refusal. Ids, delete and remove targets, agent and fleet names, and ``force`` are destructive:
+    ``repair`` treats every field not marked ``fuzzy`` so, and the value is never applied.
 
     pre: isinstance(value, str) and isinstance(choices, list)
     pre: switch is None or isinstance(switch, str)
@@ -268,11 +277,10 @@ def close_match(value: str, choices: list[str], *, destructive: bool = False,
     post: (not destructive) or __return__.applied is False
     post: __return__.applied is False or __return__.value in choices
     """
-    near = [choice for choice in choices if _one_edit(value.casefold(), choice.casefold())]
+    near = [choice for choice in dict.fromkeys(choices) if _one_edit(value.casefold(), choice.casefold())]
     if not destructive and len(value) >= MIN_CLOSE_LENGTH and len(near) == 1:
         chosen = near[0]
-        return CloseMatch(True, chosen, (chosen,), note(
-            "repaired", switch=switch, old=value, new=chosen, step="close_match"))
+        return CloseMatch(True, chosen, (chosen,), _repaired(switch, value, chosen))
     shown = tuple(near) if near else tuple(listed_candidates(value, choices))
     return CloseMatch(False, None, shown, None, ambiguous=len(near) > 1)
 
@@ -286,12 +294,12 @@ def _resolve_member(value: str, choices: list[str], aliases: dict[str, str], wha
     """Return the member and the step that matches ``value``, or None. Raise Ambiguous when a step matches two."""
     by_case = [choice for choice in choices if choice.casefold() == value.casefold()]
     if len(by_case) > 1:
-        raise Ambiguous(what, by_case)
+        raise Ambiguous(what, sorted(by_case))
     if len(by_case) == 1:
         return by_case[0], "case_fold"
     by_separator = [choice for choice in choices if fold(choice) == fold(value)]
     if len(by_separator) > 1:
-        raise Ambiguous(what, by_separator)
+        raise Ambiguous(what, sorted(by_separator))
     if len(by_separator) == 1:
         return by_separator[0], "separator_fold"
     target = aliases.get(fold(value))
@@ -338,9 +346,9 @@ def _apply_close(value: str, probe: str, choices: list[str], what: str, destruct
     decided = close_match(probe, choices, destructive=destructive, switch=what)
     if decided.applied:
         chosen = str(decided.value)
-        return chosen, note("repaired", switch=what, old=value, new=chosen, step="close_match")
+        return chosen, _repaired(what, value, chosen)
     if decided.ambiguous:
-        raise Ambiguous(what, list(decided.candidates))
+        raise Ambiguous(what, sorted(decided.candidates))
     raise _refuse_value(what, list(decided.candidates))
 
 
@@ -414,7 +422,7 @@ def free_text(switch: str, text: str, *, from_stream: bool = False) -> tuple[str
 
 def _blocked_char(char: str) -> bool:
     """Return whether ``char`` is non-printable and is not a space, tab, or line break."""
-    if char in " \t\n\r\v\f":
+    if char in " \t\n\r\v\f\u2028\u2029":
         return False
     return unicodedata.category(char).startswith("C")
 
@@ -435,8 +443,8 @@ def _fold_runs(text: str) -> str:
 def fold_breaks(switch: str, text: str) -> tuple[str, tuple[dict, ...]]:
     """Return event text on one line, or a usage error when it is empty or not printable.
 
-    Each run of line breaks, with the spaces and tabs beside it, becomes `` / ``. A run at either end is
-    dropped. One ``folded_breaks`` note is returned when the text changes.
+    Each run of line breaks (including U+2028 and U+2029), with the spaces and tabs beside it, becomes
+    `` / ``. A run at either end is dropped. One ``folded_breaks`` note is returned when the text changes.
 
     pre: isinstance(switch, str) and switch != "" and isinstance(text, str)
     post: isinstance(__return__[0], str) and isinstance(__return__[1], tuple)
@@ -458,7 +466,8 @@ def one_line(text: str) -> str:
     pre: isinstance(text, str)
     post: isinstance(__return__, str)
     """
-    chars = [" " if unicodedata.category(char).startswith("C") else char for char in text]
+    chars = [" " if unicodedata.category(char).startswith("C") or char in "\u2028\u2029" else char
+             for char in text]
     return _SPACE_RUN.sub(" ", "".join(chars)).strip()
 
 
@@ -498,7 +507,8 @@ def read_backdate(text: str, *, now: datetime | None = None) -> time_forms.Parse
     stripped = text.strip()
     if _DATE.fullmatch(stripped):
         parsed = read_timestamp(f"{stripped}T00:00:00Z")
-        parsed = time_forms.Parsed(parsed.instant, {"code": "defaulted", "from": text, "to": parsed.instant})
+        parsed = time_forms.Parsed(
+            parsed.instant, note("defaulted", old=text, new=parsed.instant, step="default"))
     else:
         parsed = read_timestamp(text)
     if datetime.fromisoformat(parsed.instant) > _current(now):
@@ -587,24 +597,29 @@ def _key_target(spec: CommandSpec, key: str) -> tuple[str | None, dict | None]:
     return None, None
 
 
-def _place(result: dict, given: dict[str, str], target: str, key: str, value: object, notes: list[dict]) -> None:
-    """Store one value. The canonical key wins; two synonyms with different values are a contradiction."""
-    if target not in result:
-        result[target] = value
-        given[target] = key
-        return
-    if key == target:
-        notes.append(note("dropped", switch=given[target], step="key_synonym"))
-        result[target] = value
-        given[target] = key
-        return
-    if given[target] == target or result[target] == value:
-        notes.append(note("dropped", switch=key, step="key_synonym"))
-        return
-    raise UsageError("The values contradict each other.", subject=target)
+def _place(result: dict, given: dict[str, tuple[str, dict | None]], target: str, key: str,
+           key_note: dict | None, value: object, notes: list[dict]) -> None:
+    """Store one value and its key note. The canonical key wins; two synonyms with different values contradict.
+
+    A dropped key leaves only its ``dropped`` note, never its key repair note.
+    """
+    if target in result:
+        held_key, held_note = given[target]
+        if key != target and held_key != target and result[target] != value:
+            raise UsageError("The values contradict each other.", subject=target)
+        if key != target:
+            notes.append(note("dropped", switch=key, step="key_synonym"))
+            return
+        notes.append(note("dropped", switch=held_key, step="key_synonym"))
+        notes.remove(held_note)
+    result[target] = value
+    given[target] = (key, key_note)
+    if key_note is not None:
+        notes.append(key_note)
 
 
-def _take_keys(spec: CommandSpec, arguments: dict, notes: list[dict], result: dict, given: dict[str, str]) -> None:
+def _take_keys(spec: CommandSpec, arguments: dict, notes: list[dict], result: dict,
+               given: dict[str, tuple[str, dict | None]]) -> None:
     """Resolve every given key. A command that changes something refuses an unknown key before any repair."""
     if spec.changes:
         for key in arguments:
@@ -619,9 +634,7 @@ def _take_keys(spec: CommandSpec, arguments: dict, notes: list[dict], result: di
         if value is None:
             notes.append(note("dropped", switch=text, step="strip_null"))
             continue
-        if key_note is not None:
-            notes.append(key_note)
-        _place(result, given, target, text, value, notes)
+        _place(result, given, target, text, key_note, value, notes)
 
 
 def _repair_value(item: Field, value: object, values: dict, notes: list[dict]) -> object:
@@ -629,7 +642,7 @@ def _repair_value(item: Field, value: object, values: dict, notes: list[dict]) -
     if not isinstance(value, str):
         raise _refuse_value(item.name, list(item.allowed or ()))
     domain = values.get(item.alias_domain, {}) if item.alias_domain else {}
-    chosen, repaired = correct_choice(value, list(item.allowed or ()), item.name, domain, destructive=item.exact)
+    chosen, repaired = correct_choice(value, list(item.allowed or ()), item.name, domain, destructive=not item.fuzzy)
     if repaired is not None:
         notes.append(repaired)
     return chosen
@@ -659,11 +672,18 @@ def _fill(spec: CommandSpec, values: dict, sources: dict, notes: list[dict], res
             _fill_missing(item, sources, notes, result)
 
 
-def _order(spec: CommandSpec, result: dict) -> tuple[dict, bool]:
-    """Return the arguments in field order, and whether that order differs from the order they were given."""
+def _order(spec: CommandSpec, result: dict, given: list[str]) -> tuple[dict, bool]:
+    """Return the arguments in field order, and whether that order differs from the order the caller gave."""
     names = [item.name for item in spec.fields]
     canonical = [name for name in names if name in result]
-    return {name: result[name] for name in canonical}, list(result) != canonical
+    return {name: result[name] for name in canonical}, given != [name for name in canonical if name in given]
+
+
+def _ambiguous(error: Ambiguous, steps: tuple[str, ...]) -> InputError:
+    """Return the refusal for a step that matched two choices."""
+    return InputError(
+        "usage", "The value matches more than one choice.",
+        subject=error.what, candidates=list(error.names), steps=steps)
 
 
 def repair(spec: CommandSpec, arguments: dict, dictionary: dict | None = None,
@@ -684,21 +704,23 @@ def repair(spec: CommandSpec, arguments: dict, dictionary: dict | None = None,
     if dictionary is None:
         checked: dict = {"version": 1, "values": {}}
     elif any(not isinstance(key, str) for key in dictionary):
-        raise ValueError("the alias dictionary needs an integer version")
+        raise ValueError("the alias dictionary keys must be strings")
     else:
         checked = check_dictionary(dictionary)
     provided = {} if sources is None else sources
     notes: list[dict] = []
     result: dict = {}
-    given: dict[str, str] = {}
+    given: dict[str, tuple[str, dict | None]] = {}
     try:
         _take_keys(spec, dict(arguments), notes, result, given)
+    except Ambiguous as error:
+        raise _ambiguous(error, KEY_STEPS) from error
+    given_order = list(result)
+    try:
         _fill(spec, checked["values"], provided, notes, result)
     except Ambiguous as error:
-        raise FleetError(
-            "usage", "The value matches more than one choice.",
-            subject=error.what, candidates=list(error.names)) from error
-    ordered, moved = _order(spec, result)
+        raise _ambiguous(error, VALUE_STEPS) from error
+    ordered, moved = _order(spec, result, given_order)
     if moved:
         notes.append(note("normalized", step="key_order"))
     return Repaired(ordered, tuple(notes))
