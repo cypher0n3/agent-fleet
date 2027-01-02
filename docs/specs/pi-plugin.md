@@ -37,6 +37,7 @@ Traces To: R-PI-002, R-PI-004, R-PI-009, R-PI-011, R-PI-015, R-PI-016, R-PI-019,
 - A reload of the session does not make kickoff due again.
 - A session that is not saved (`pi --no-session`) never has kickoff due, and gets no kickoff.
 - The run has a limit of 120 seconds.
+  Esc stops a run that a compaction proposed at the end of a turn started; it cannot stop a run that starts before a prompt, which ends only at the limit.
 - Exit codes 0 and 1 both count as output, because kickoff exits 1 when a section failed and still prints its document ([Kickoff](agent-fleet.md#kickoff)).
 - Output over 40,000 characters is cut at that length, and the cut is marked in the text.
 - Each compaction gets its own run, even when two compactions land at one boundary.
@@ -56,8 +57,7 @@ Traces To: R-PI-010, R-PI-017, R-PI-018, R-PI-020, R-PI-022, R-PI-023
 - When kickoff is due after a compaction and the agent has already finished, the next prompt runs a fresh kickoff.
   Nothing is held.
 - A compaction proposed at the end of a turn runs kickoff in that step and saves its output at once.
-  The run is bounded by the 120 second limit, and Esc stops it.
-- A kickoff that runs before a prompt cannot be stopped with Esc and stops at 120 seconds.
+  The limit and Esc follow [Kickoff Run](#kickoff-run).
 
 ## Skills Link
 

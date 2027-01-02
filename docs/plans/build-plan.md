@@ -271,7 +271,7 @@ These 3 units run at the same time: G06, A17, P01.
   - Gate: the standard gate on `tests/agent_fleet/test_skill_text.py`; Reuse: new.
 - [ ] **P01 Pi Plugin Package and Extension** (after: F22, G07)
   - Satisfies: R-PI-001 to R-PI-028; Spec: pi-plugin: all sections.
-  - Create: `package.json` (the one extension `plugins/pi/index.ts`, no skills, no runtime dependencies), `plugins/pi/index.ts`, and the `check-pi-plugin` recipe (an npm type check and the plugin tests) that `just ci` runs.
+  - Create: `package.json` (the one extension `plugins/pi/index.ts`, no skills, no runtime dependencies), `plugins/pi/index.ts` with its helper modules under `plugins/pi/`, the plugin tests that the gate runs, and the `check-pi-plugin` recipe (an npm type check and those tests) that `just ci` runs.
   - Red: `just check-pi-plugin` fails because the plugin and its tests are missing.
   - Gate: `just check-pi-plugin` passes; Reuse: new.
 
