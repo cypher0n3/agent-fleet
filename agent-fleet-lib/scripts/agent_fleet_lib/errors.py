@@ -199,7 +199,8 @@ class FleetError(Exception):
         text = BY_CODE[code]["message"] if message is None else message
         if not one_sentence(text):
             raise ValueError(f"message must be one sentence: {text!r}")
-        super().__init__(text)
+        # Named, not `super()`: CrossHair binds a zero-argument `super()` call here to a subclass constructor.
+        Exception.__init__(self, text)
         self.code = code
         self.message = text
         if subject is not None and (not isinstance(subject, str) or not subject):
@@ -233,8 +234,10 @@ class FleetError(Exception):
     def exit_code(self) -> int:
         """Return the exit status of this error's code.
 
+        A refusal that carries its own status overrides this; the table tie holds for every other error.
+
         pre: self.code in BY_CODE
-        post: __return__ == BY_CODE[self.code]["exit"]
+        post: type(self).exit_code is not FleetError.exit_code or __return__ == BY_CODE[self.code]["exit"]
         """
         return BY_CODE[self.code]["exit"]
 
@@ -242,8 +245,10 @@ class FleetError(Exception):
     def retryable(self) -> bool:
         """Return whether a corrected or later call can succeed.
 
+        A refusal that carries its own status overrides this; the table tie holds for every other error.
+
         pre: self.code in BY_CODE
-        post: __return__ == BY_CODE[self.code]["retryable"]
+        post: type(self).retryable is not FleetError.retryable or __return__ == BY_CODE[self.code]["retryable"]
         """
         return BY_CODE[self.code]["retryable"]
 
