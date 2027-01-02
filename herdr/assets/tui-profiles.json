@@ -100,6 +100,9 @@
     "unsafe_submit": [
       "^\\s*Pending send \\(FIFO\\)",
       "^\\s*Adjustment queued #\\d+"
+    ],
+    "dialog": [
+      "^\\S{1,2}\\|\\s*session:.*\\|\\s*\\[WAIT\\]\\s*$"
     ]
   }
 }

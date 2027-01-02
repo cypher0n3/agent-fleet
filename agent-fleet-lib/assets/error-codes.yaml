@@ -523,7 +523,7 @@ codes:
     exit: 10
     retryable: true
   - code: unsafe_submit
-    message: 'The pane shows queued follow-ups or a send-now footer.'
+    message: 'The pane shows queued follow-ups, a send-now footer, or a dialog sign; retry once it clears.'
     exit: 10
     retryable: true
   - code: unsupported_file
