@@ -235,7 +235,7 @@ Hold point: start wave 4 units only when every wave 3 unit they follow has passe
 
 ### Wave 4
 
-These 4 units run at the same time: G04, G07, L01, P01.
+These 3 units run at the same time: G04, G07, L01.
 
 - [ ] **G04 Bootstrap Generator** (after: F01, G02)
   - Satisfies: R-LIB-002; Spec: lib: Repository and Loading (entry bootstrap).
@@ -252,17 +252,12 @@ These 4 units run at the same time: G04, G07, L01, P01.
   - Create: `agent-fleet-lib/assets/exit-codes.yaml`, `closed-lists.yaml`; `LIB/exit_codes.py`, `exit_help.py`, `closed_lists.py`, `assets.py`; `tests/lib/test_published_tables.py` (parses the spec's exit list); step module `tests/lib/steps/l01.py`.
   - Red: `tests/lib/test_published_tables.py::test_exit_table_equals_the_spec_list`.
   - Gate: the standard gate on `tests/lib/test_published_tables.py`; Reuse: r2:L/exit_codes.py, exit_help.py, closed_lists.py, assets.py; r2:assets/exit-codes.yaml, closed-lists.yaml; r2:tests/test_published_tables.py, test_closed_lists_and_codes.py.
-- [ ] **P01 Pi Plugin Package and Extension** (after: F22, G07)
-  - Satisfies: R-PI-001 to R-PI-008; Spec: pi-plugin: all sections.
-  - Create: `package.json` (the one extension `plugins/pi/index.ts`, no skills, no runtime dependencies), `plugins/pi/index.ts`, and the `check-pi-plugin` recipe (an npm type check and the plugin tests) that `just ci` runs.
-  - Red: `just check-pi-plugin` fails because the plugin and its tests are missing.
-  - Gate: `just check-pi-plugin` passes; Reuse: new.
 
 Hold point: start wave 5 units only when every wave 4 unit they follow has passed its gate and review.
 
 ### Wave 5
 
-These 2 units run at the same time: G06, A17.
+These 3 units run at the same time: G06, A17, P01.
 
 - [ ] **G06 Public Contract Presence Check** (after: F01, L01, G02)
   - Satisfies: R-LIB-071; Spec: lib: The Gate (step 6).
@@ -274,6 +269,11 @@ These 2 units run at the same time: G06, A17.
   - Create: `tests/agent_fleet/test_skill_text.py` (sources listed, no tool writes a roster or status mirror, each failure class in the spec's "Failure Modes and Limits" appears once with one mechanism, and each agent-facing rule among them is stated in `agent-fleet/SKILL.md`: read the pane before calling a seat done, read the clock and report what was read, peer messages are never approval, check recorded rulings first, no status mirror); doc fixes need approved wording; step module `tests/agent_fleet/steps/a17.py`.
   - Red: `tests/agent_fleet/test_skill_text.py::test_every_failure_class_maps_to_one_mechanism`.
   - Gate: the standard gate on `tests/agent_fleet/test_skill_text.py`; Reuse: new.
+- [ ] **P01 Pi Plugin Package and Extension** (after: F22, G07)
+  - Satisfies: R-PI-001 to R-PI-008; Spec: pi-plugin: all sections.
+  - Create: `package.json` (the one extension `plugins/pi/index.ts`, no skills, no runtime dependencies), `plugins/pi/index.ts`, and the `check-pi-plugin` recipe (an npm type check and the plugin tests) that `just ci` runs.
+  - Red: `just check-pi-plugin` fails because the plugin and its tests are missing.
+  - Gate: `just check-pi-plugin` passes; Reuse: new.
 
 Hold point: start wave 6 units only when every wave 5 unit they follow has passed its gate and review.
 

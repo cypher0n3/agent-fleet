@@ -3,7 +3,7 @@
 ## Overview
 
 This file states what the agent fleet suite must do.
-The suite is the skills `agent-fleet`, `herdr`, `decision-log`, `work-log`, and `task-management`, and the shared skill `agent-fleet-lib`, and the pi plugin.
+The suite is the skills `agent-fleet`, `herdr`, `decision-log`, `work-log`, and `task-management`, the shared skill `agent-fleet-lib`, and the pi plugin.
 The [specifications](../specs/README.md) say how.
 Each requirement is one list item with one `SHALL` or `SHALL NOT` statement, and each is traced from a section of a specification.
 Ruling ids in parentheses (for example `OQ-12` or `Q-REG`) are the owner's rulings that the text carries.
@@ -371,10 +371,14 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 ## Pi Plugin Requirements
 
 - R-PI-001: The suite SHALL hold a pi plugin that installs with `pi install` from this repository and has no runtime dependencies of its own.
-- R-PI-002: In an agent's folder, the plugin SHALL run the installed kickoff at the start of each session and once after every compaction, and SHALL give the agent its output.
+- R-PI-002: In an agent's folder, the plugin SHALL run the installed kickoff at the start of each session.
 - R-PI-003: Outside an agent's folder, the plugin SHALL NOT run kickoff.
-- R-PI-004: When kickoff fails or takes longer than 120 seconds, the plugin SHALL show the agent the exit code, the output, and the command, and SHALL warn the user.
-- R-PI-005: When none of the suite's skills is installed, the plugin SHALL link its package's copies into the user's skills folder, provided that the package holds their tools, and SHALL tell the user.
+- R-PI-004: When kickoff fails or takes longer than 120 seconds, the plugin SHALL show the agent the exit code, the output, and the command.
+- R-PI-005: When none of the suite's skills is installed, the plugin SHALL link its package's copies into the user's skills folder, provided that the package holds their tools.
 - R-PI-006: The plugin SHALL NOT change a suite skill that exists or link beside one.
 - R-PI-007: When only some of the suite's skills are installed, the plugin SHALL name the missing ones.
 - R-PI-008: The plugin SHALL leave alone a skills folder that another installer keeps.
+- R-PI-009: In an agent's folder, the plugin SHALL run the installed kickoff once after every compaction.
+- R-PI-010: In an agent's folder, the plugin SHALL give the agent the output of each kickoff run.
+- R-PI-011: When kickoff fails or takes longer than 120 seconds, the plugin SHALL warn the user.
+- R-PI-012: When the plugin links the suite's skills, it SHALL tell the user.
