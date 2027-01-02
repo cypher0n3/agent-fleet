@@ -16,6 +16,8 @@ STEER_METHODS = ("enter", "enter_then_enter", "setting", "none_verified")
 FOOTER_PIECES = ("status", "model", "wrap", "shortcuts")
 # U+2500 and U+2501, the box-drawing rules a kind with no profile falls back to.
 FALLBACK_CHARS = "─━"
+# A dialog sign is read only in the last rows, where a kind draws its status row.
+DIALOG_ROWS = 3
 
 
 @dataclass(frozen=True)
@@ -56,6 +58,7 @@ class Screen:
     footer: dict[str, re.Pattern[str]]
     idle: tuple[re.Pattern[str], ...]
     unsafe_submit: tuple[re.Pattern[str], ...]
+    dialog: tuple[re.Pattern[str], ...] = ()
     reflow_tail: str | None = None
 
 
@@ -177,11 +180,33 @@ def _build(name: str, raw: object) -> Profile:
     screen = Screen(
         frame=frame, prompt=prompt, footer=_footer(name, raw), idle=idle,
         unsafe_submit=_patterns(name, raw.get("unsafe_submit"), "unsafe shapes"),
+        dialog=_patterns(name, raw.get("dialog"), "dialog shapes"),
         reflow_tail=_optional_text(name, raw, "reflow_tail"))
     return Profile(
         name=name, steer=steer, multi_line=_flag(name, raw, "multi_line"),
         faint_is_suggestion=_flag(name, raw, "faint_is_suggestion"),
         signal=_optional_text(name, raw, "signal"), screen=screen)
+
+
+def unsafe_shown(screen: Screen, lines: list[str]) -> bool:
+    """Return whether any line of the whole screen matches an unsafe-submit shape.
+
+    pre: isinstance(screen, Screen)
+    pre: isinstance(lines, list) and all(isinstance(line, str) for line in lines)
+    post: isinstance(__return__, bool)
+    """
+    return any(shape.match(line) for line in lines for shape in screen.unsafe_submit)
+
+
+def dialog_shown(screen: Screen, lines: list[str]) -> bool:
+    """Return whether a dialog shape matches one of the last DIALOG_ROWS non-blank lines.
+
+    pre: isinstance(screen, Screen)
+    pre: isinstance(lines, list) and all(isinstance(line, str) for line in lines)
+    post: isinstance(__return__, bool)
+    """
+    tail = [line for line in lines if line.strip()][-DIALOG_ROWS:]
+    return any(shape.match(line) for line in tail for shape in screen.dialog)
 
 
 def load_profiles(path: Path = PROFILES_PATH) -> dict[str, Profile]:

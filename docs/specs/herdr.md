@@ -32,8 +32,10 @@ It sends only after reading the box as empty, except through the last-resort tie
   A kind without a framed box finds the last prompt row by the profile's pattern, and refuses `no_prompt_row` when there is none.
 - An unknown line below an empty prompt row is refused: `typed_text` when it directly follows the prompt row, `unrecognized_chrome` after a blank line or known chrome.
 - A framed-box kind that shows queued follow-ups or a send-now footer is refused `unsafe_submit` on every tier, even with an empty prompt row; the tool never presses send-now, clears queued input, or changes the agent's configuration; the caller waits for the agent to drain them.
-- A kind whose profile names a dialog sign is refused `unsafe_submit` on every tier while the dialog shows, with a remedy to retry once it closes.
-  The sign is matched on the status row in the last rows of the screen, so a dialog drawn higher up the screen, with a ready status row at the bottom, does not refuse; the tool answers no dialog.
+- A profile holds two lists of refusal shapes, each with its own scope.
+  `unsafe_submit` shapes are matched against every line of the screen; a match refuses `unsafe_submit` on every tier.
+  `dialog` shapes are matched only against the last 3 non-blank lines, where a kind draws its status row; a match refuses `unsafe_submit` on every tier while the dialog shows, with a remedy to retry once it closes.
+  A dialog drawn higher up the screen, even with its own status row, does not refuse while a ready status row shows in the last rows; the tool never sends a keypress to a dialog.
 
 ## Tiers
 
@@ -194,7 +196,8 @@ A refusal from bad input is `retryable: true` with a remedy even when `stop` is 
 
 Refusal reasons, outcome, and stop:
 
-- `refused_retryable`, retry can succeed: `typed_text`, `unrecognized_chrome`, `no_input_frame`, `no_prompt_row`, `state_changed`, `unsafe_submit`, `raw_unsafe`, `claimed_elsewhere`, `recheck`, `blocked` (once the dialog closes), `not_ready`, `working` (only with `--disable-working`), `not_interactive_ready`, `unknown_state`, `missing_field`.
+- `refused_retryable`, retry can succeed: `typed_text`, `unrecognized_chrome`, `no_input_frame`, `no_prompt_row`, `state_changed`, `unsafe_submit`, `raw_unsafe`, `claimed_elsewhere`, `recheck`, `blocked` (once the dialog closes; herdr's own state reports it), `not_ready`, `working` (only with `--disable-working`), `not_interactive_ready`, `unknown_state`, `missing_field`.
+  A dialog is `blocked` when herdr's state says so, and `unsafe_submit` when herdr does not and a profile's `dialog` shape shows it on the screen.
   An `unknown_state` that is a case or separator variant or alias is mapped with a note; a `missing_field` that can be derived is filled with a note (OQ-05); one that cannot is refused retryable.
 - `refused_permanent`, stop: `no_profile` (until a profile or `--kind` is given).
 - `target_missing`: `target_missing`, `no_agents_found` (retry later).
