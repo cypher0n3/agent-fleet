@@ -124,9 +124,14 @@ class CommentedMap(_Rooted, dict):
 
         pre: len(default) <= 1
         post: key not in self
+        raises: KeyError
         """
-        value = super().pop(key, *default)
-        self.entries.pop(key, None)
+        if key not in self:
+            if default:
+                return default[0]
+            raise KeyError(key)
+        value = self[key]
+        del self[key]
         return value
 
     def popitem(self) -> tuple[str, object]:
@@ -187,7 +192,7 @@ def dump(data: object) -> str:
     canonical form. The line end is the one `load` remembered, or LF for a value built in code.
 
     pre: isinstance(data, (dict, list, tuple))
-    post: isinstance(__return__, str) and __return__.endswith("\\n")
+    post: isinstance(__return__, str) and __return__[-1:] == chr(10)
     raises: YamlLiteError
     """
     if not isinstance(data, (dict, list, tuple)):
@@ -200,10 +205,13 @@ def dump(data: object) -> str:
 def dump_file(data: object, path: str | Path, tool: yaml_header.Tool) -> None:
     """Write `data` to `path`, adding the tool comment when the text does not already start with one.
 
-    pre: isinstance(path, (str, Path)) and isinstance(tool, yaml_header.Tool)
+    pre: isinstance(data, (dict, list, tuple)) and isinstance(path, (str, Path))
+    pre: isinstance(tool, yaml_header.Tool) and chr(0) not in str(path)
     post: __return__ is None and Path(path).is_file()
-    raises: YamlLiteError
+    raises: YamlLiteError, OSError
     """
+    if Path(path).is_dir():
+        raise YamlLiteError(f"{path} is a folder, not a file", 0)
     Path(path).write_text(yaml_header.stamp(dump(data), tool), encoding="utf-8", newline="")
 
 
