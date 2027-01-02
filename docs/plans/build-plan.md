@@ -353,6 +353,7 @@ These 7 units run at the same time: L06, L08, L11, L13, L22, H02, L23.
 - [ ] **L06 Locks and Atomic Writes** (after: F05, L04)
   - Satisfies: R-LIB-053; Spec: lib: Locked Writes.
   - Create: `LIB/locked_file.py` (`locked`, lock states), `LIB/fileio.py` (`write_text_atomic`), last-good copy in `dump_checked`, which takes the `Tool` and writes through `yaml_header.stamp`, so the copy carries the comment; step module `tests/lib/steps/l06.py`.
+  - Carry-over from L09: `envelope.save` (front-matter kinds), `envelope.update` (its front-matter and YAML writes), and `envelope.save_records` write with `write_text` or `dump_file`; switch each to `write_text_atomic`.
   - Red: `tests/lib/test_locked_file.py::test_second_writer_times_out_with_lock_timeout_and_changes_nothing`.
   - Gate: the standard gate on `tests/lib/test_locked_file.py`; Reuse: r2:L/locked_file.py, fileio.py (no r2 lock tests: new).
 - [ ] **L08 Emit and Long Output** (after: F03, L04, L07)
