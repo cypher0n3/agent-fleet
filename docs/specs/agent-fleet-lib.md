@@ -449,7 +449,7 @@ The comment is a header comment, so it sits before `---` and before the envelope
 
 The files and the tool each names:
 
-- `agent-fleet-todo` (the board): `todos.py` of `task-management`.
+- `agent-fleet-todo` (the board) and `agent-fleet-todo-settings` (the user file that `todos.py config --user` writes): `todos.py` of `task-management`.
 - `agent-fleet-decision-log`: `decision_log.py` of `decision-log`.
 - `agent-fleet-work-log-root`, `agent-fleet-work-log-day`: `work_log.py` of `work-log`.
 - `timezone-codes.yaml`: `refresh_timezone_codes.py` of `work-log`.
@@ -460,7 +460,7 @@ The files and the tool each names:
 - `agent-fleet-budget-watch`, `agent-fleet-budget-records`, `agent-fleet-pace`: `fleet_budget.py` of `agent-fleet`.
 - the `--result` file of the repository hygiene check: `repo_hygiene.py` of `agent-fleet`.
 
-No comment goes on a file that no tool writes: the harness definitions, the user's `todos-config.yaml` and `cli.yaml`, `closed-lists.yaml`, the example files, and the schemas that `just gen-schemas` generates; or on a file that is not YAML: an inbox message (Markdown with YAML front matter) and the saved-message queue (NDJSON).
+No comment goes on a file that no tool writes: the harness definitions, `cli.yaml`, `closed-lists.yaml`, the example files, and the schemas that `just gen-schemas` generates; or on a file that is not YAML: an inbox message (Markdown with YAML front matter) and the saved-message queue (NDJSON); the event history is system log lines, never a file ([Fleet Monitor](fleet-monitor.md)), so it carries none.
 
 ## Locked Writes
 
