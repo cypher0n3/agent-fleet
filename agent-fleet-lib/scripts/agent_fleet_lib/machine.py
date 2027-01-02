@@ -502,6 +502,8 @@ class Machine:
             return None
         guarded = sorted(
             (item for item in matches if item.guarded and item.event == guard), key=lambda item: item.event)
+        if guarded and event is not None and event != guarded[0].event:
+            raise self._event_refused(current, requested, [guarded[0].event], subject)
         if guarded:
             return guarded[0]
         return None
