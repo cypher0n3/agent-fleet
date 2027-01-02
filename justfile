@@ -4,7 +4,7 @@ set positional-arguments
 root_dir := justfile_directory()
 
 # The one gate: every check the repository requires.
-ci: lint-md scan-private check-contracts test
+ci: lint-md scan-private check-contracts check-pi-plugin test
     @:
 
 # Link the shared custom markdownlint rules as .markdownlint-rules, from DOCS_AS_CODE_TOOLS or a local clone.
@@ -128,6 +128,15 @@ check-contracts: check-public-contracts check-crosshair
 # Write each file kind's JSON Schema from its Pydantic model in contracts/.
 gen-schemas:
     uv run --no-project --with pyyaml --with pydantic python3 scripts/gen_schemas.py
+
+# Type-check and test the pi plugin, offline, against pi's real session code and a stand-in model.
+check-pi-plugin:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{ root_dir }}"
+    [ -d node_modules ] && [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --no-audit --no-fund
+    npm run --silent typecheck
+    npm run --silent test
 
 # Run the test suite's own gate from the tests/ submodule, which a plain clone does not fetch.
 test:
