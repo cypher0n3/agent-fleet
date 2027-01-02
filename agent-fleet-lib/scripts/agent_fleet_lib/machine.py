@@ -6,6 +6,10 @@ changes it implies and reports each as a note, and contradictory values are a us
 
 Each owning module builds one Machine and is the only writer of its state field, through `transition`. The gate
 compares a machine registered in `PUBLISHED` with the `Machine:` item of the same name in the specifications.
+The owning module registers its machine with `register(table, PUBLISHED)`; building a machine registers nothing.
+
+This module folds the case of a stored or a requested state and nothing more. A close match or an alias is
+repaired by the input-repair step (L12) before a value reaches `transition`.
 """
 
 from __future__ import annotations
@@ -48,7 +52,8 @@ class MachineError(FleetError):
         """
         self.exit_status = exit_status
         self.details = {key: list(value) if isinstance(value, list) else value for key, value in details.items()}
-        # The parent takes different arguments, so name it. super() would bind those arguments here.
+        # `super().__init__` makes check-crosshair fail with a TypeError ("missing a required argument: 'subject'")
+        # in every method that can raise this error, so the parent is named.
         FleetError.__init__(self, code, subject=subject)
 
     @property
@@ -101,6 +106,24 @@ class Effect:
     source: str | None = None
     target: str | None = None
     event: str | None = None
+
+
+def register(table: "Machine", registry: dict[str, "Machine"]) -> "Machine":
+    """Add `table` to `registry` under its name; the owning module passes `PUBLISHED`.
+
+    The gate compares each registered machine with its `Machine:` item. Registering the same machine twice is
+    harmless; a different machine under a taken name is refused. The registry is a parameter so that no call
+    writes module state the caller did not name.
+
+    pre: isinstance(table, Machine)
+    post: registry[table.name] is table
+    raises: MachineDefinitionError
+    """
+    held = registry.get(table.name)
+    if held is not None and held is not table:
+        raise MachineDefinitionError(f"{table.name}: already registered by another machine")
+    registry[table.name] = table
+    return table
 
 
 def is_count_or_time(name: str) -> bool:
@@ -251,53 +274,53 @@ class Machine:
             10 if targets else 1)
 
     def check(self, current: str, requested: str, subject: str | None = None,
-              guard: str | None = None) -> Transition:
+              guard: str | None = None, event: str | None = None) -> Transition:
         """Return the transition from `current` to `requested`.
 
-        A guarded transition is taken only when `guard` names its event. This does not write.
+        When several events join the two states, `event` names the one to take. A guarded transition is taken
+        only when `guard` names its event. This does not write.
 
         pre: isinstance(requested, str)
-        post: __return__.source in self.states and __return__.target == requested
+        post: __return__.source in self.states and __return__.target in self.states
         raises: MachineError
         """
         canonical = self._canonical(current)
         if canonical is None:
             raise self._unknown(current, subject)
-        found = self._take(canonical, requested, guard)
+        wanted = self._folded(requested)
+        found = self._take(canonical, wanted, guard, event, subject)
         if found is None:
-            raise self._refused(canonical, requested, subject)
+            raise self._refused(canonical, wanted, subject)
         return found
 
     def transition(self, item: dict, requested: str, *, field: str = "state", subject: str | None = None,
-                   guard: str | None = None, assigns: dict | None = None) -> list:
+                   guard: str | None = None, event: str | None = None, assigns: dict | None = None) -> list:
         """Move `item[field]` to `requested` and apply the field changes that move implies.
 
-        Each implied change is a normalized note with step `derived`. A refusal writes nothing, except that a
-        stored spelling that differs only by case is folded before a transition refusal. A request that sets a
-        field the target does not take writes nothing and is a usage error.
+        When several events join the current and requested states, `event` names the one to take. Each
+        implied change is a normalized note with step `derived`. A refusal writes nothing. A request that sets
+        a field the move does not set, or one that no effect of this machine sets, writes nothing and is a
+        usage error.
 
         pre: isinstance(item, dict) and isinstance(requested, str) and isinstance(field, str) and field != ""
-        post: isinstance(__return__, list)
+        post: item[field] == self._canonical(requested)
         raises: MachineError, UsageError
         """
         raw = item.get(field)
         canonical = self._canonical(raw)
         if canonical is None:
             raise self._unknown(raw, subject)
-        taken = self._take(canonical, requested, guard)
-        event = None if taken is None else taken.event
+        wanted = self._folded(requested)
+        taken = self._take(canonical, wanted, guard, event, subject)
         given = self._assign_map(assigns, subject)
-        bad = self._contradiction(canonical, requested, event, given)
+        if taken is None:
+            raise self._refused(canonical, wanted, subject)
+        bad = self._contradiction(canonical, wanted, taken.event, given)
         if bad is not None:
             raise UsageError(subject=subject or bad)
-        if taken is None:
-            # Case is repaired before the refusal; the refused move itself writes nothing.
-            if raw != canonical:
-                item[field] = canonical
-            raise self._refused(canonical, requested, subject)
         updated = dict(item)
-        notes = self._apply(updated, canonical, requested, taken.event, given)
-        updated[field] = requested
+        notes = self._apply(updated, canonical, wanted, taken.event, given)
+        updated[field] = wanted
         item.clear()
         item.update(updated)
         return notes
@@ -417,6 +440,11 @@ class Machine:
             return matches[0]
         return None
 
+    def _folded(self, requested: str) -> str:
+        """Return the requested state in the table's spelling, or the value as given when it is no state."""
+        canonical = self._canonical(requested)
+        return requested if canonical is None else canonical
+
     def _unknown(self, value: object, subject: str | None) -> MachineError:
         return MachineError(
             "state_unknown_value", subject or self.name,
@@ -429,6 +457,14 @@ class Machine:
             "transition_refused", subject or self.name,
             {"current": current, "requested": requested, "allowed": list(self.allowed(current))},
             exit_status)
+
+    def _event_refused(self, current: str, requested: str, events: list[str],
+                       subject: str | None) -> MachineError:
+        """Refuse a move whose event is missing or wrong, naming the events that would be taken."""
+        return MachineError(
+            "transition_refused", subject or self.name,
+            {"current": current, "requested": requested, "allowed": list(self.allowed(current)),
+             "events": events}, 10)
 
     def _later_call_can_clear(self, current: str, requested: str) -> bool:
         if requested not in self.states:
@@ -447,10 +483,20 @@ class Machine:
             pending.extend(item.target for item in self.transitions if item.source == state)
         return False
 
-    def _take(self, current: str, requested: str, guard: str | None) -> Transition | None:
+    def _take(self, current: str, requested: str, guard: str | None, event: str | None,
+              subject: str | None) -> Transition | None:
         matches = [item for item in self.transitions if item.source == current and item.target == requested]
         ordinary = sorted((item for item in matches if not item.guarded), key=lambda item: item.event)
-        if ordinary:
+        events = sorted({item.event for item in ordinary})
+        if event is not None:
+            named = [item for item in ordinary if item.event == event]
+            if named:
+                return named[0]
+            if ordinary:
+                raise self._event_refused(current, requested, events, subject)
+        elif len(events) > 1:
+            raise self._event_refused(current, requested, events, subject)
+        elif ordinary:
             return ordinary[0]
         if guard is None:
             return None
@@ -468,16 +514,11 @@ class Machine:
         return assigns
 
     def _contradiction(self, source: str, target: str, event: str | None, assigns: dict) -> str | None:
-        if not assigns:
-            return None
-        matching = [effect for effect in self.effects if _matches(effect, source, target, event)]
-        settable = {field for effect in matching for field in effect.sets}
-        clearing = {field for effect in matching for field in effect.clear}
-        owned = {field for effect in self.effects for field in effect.sets}
+        """Return the first assigned field this move does not set: a contradiction or a field no effect sets."""
+        settable = {field for effect in self.effects if _matches(effect, source, target, event)
+                    for field in effect.sets}
         for field in sorted(assigns):
-            if field in clearing and field not in settable:
-                return field
-            if field not in settable and field in owned:
+            if field not in settable:
                 return field
         return None
 
@@ -491,8 +532,6 @@ class Machine:
                 continue
             notes.append(note("normalized", switch=field, old=item.pop(field), step="derived"))
         for field in sorted(assigns):
-            if field not in settable:
-                continue
             notes.extend(self._assign_field(item, field, assigns[field]))
         return notes
 
