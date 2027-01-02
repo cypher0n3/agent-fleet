@@ -37,12 +37,12 @@ Traces To: R-PI-002, R-PI-004, R-PI-009, R-PI-011, R-PI-015, R-PI-016, R-PI-019,
   On one branch, one compaction gives one run: once the branch holds a kickoff after its latest compaction, it is not due again, whichever branch the session moves to and back from.
 - A reload of the session does not make kickoff due again.
 - A session that is not saved (`pi --no-session`) never has kickoff due, and gets no kickoff.
-- The run has a limit of 120 seconds.
+- The run has a limit of 120 seconds and of 10 MB of output; a run that passes either is stopped.
   Esc stops a run that a compaction proposed at the end of a turn started; it cannot stop a run that starts before a prompt, which ends only at the limit.
 - Exit codes 0 and 1 both count as output, because kickoff exits 1 when a section failed and still prints its document ([Kickoff](agent-fleet.md#kickoff)).
 - Output over 40,000 characters is cut at that length, and the cut is marked in the text.
 - One run serves each compaction boundary: all compactions saved at one boundary share one run.
-- A run fails when the exit code is neither 0 nor 1, when the exit code is 0 or 1 and the standard output is empty (a command that fails to start appears that way), when the command cannot start, or when it passes the limit.
+- A run fails when the exit code is neither 0 nor 1, when the exit code is 0 or 1 and the standard output is empty (a command that fails to start appears that way), when the command cannot start, or when it passes a limit.
   A run stopped by the time limit, or by Esc, reports the signal in place of an exit code.
   On a failure the message to the agent holds the exit code or the signal (or the reason no code exists), the output so far, and the command, and the plugin warns the user in the session.
   A run the user stops with Esc gives the agent that same report but does not warn the user; a stop by the time limit still warns.
