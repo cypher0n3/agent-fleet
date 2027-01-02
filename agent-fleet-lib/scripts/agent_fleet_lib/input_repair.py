@@ -262,27 +262,28 @@ def _repaired(switch: str | None, old: str, new: str) -> dict:
     return note("repaired", switch=switch, old=old, new=new, step="close_match")
 
 
-def close_match(value: str, choices: list[str], *, destructive: bool = False,
+def close_match(value: str, choices: list[str], *, fuzzy: bool = False,
                 switch: str | None = None) -> CloseMatch:
     """Return the one choice a single edit away, or the candidates and no applied value.
 
-    Case is folded first. The value is applied only when it has at least five characters, the field is not
-    destructive, and exactly one choice is one edit away (a repeated choice counts once). Two choices one edit
-    away are a refusal. Ids, delete and remove targets, agent and fleet names, and ``force`` are destructive:
-    ``repair`` treats every field not marked ``fuzzy`` so, and the value is never applied.
+    Case is folded first. The value is applied only when it has at least five characters, ``fuzzy`` is set,
+    and exactly one choice is one edit away (a repeated choice counts once). Two choices one edit away are a
+    refusal. Without ``fuzzy`` nothing is applied and the candidates are listed.
+    Ids, delete and remove targets, agent and fleet names, and ``force`` are never fuzzy: ``repair`` sets
+    ``fuzzy`` only for a field marked so.
 
     pre: isinstance(value, str) and isinstance(choices, list)
     pre: switch is None or isinstance(switch, str)
     post: __return__.applied is False or len(value) >= MIN_CLOSE_LENGTH
-    post: (not destructive) or __return__.applied is False
+    post: fuzzy or __return__.applied is False
     post: __return__.applied is False or __return__.value in choices
     """
     near = [choice for choice in dict.fromkeys(choices) if _one_edit(value.casefold(), choice.casefold())]
-    if not destructive and len(value) >= MIN_CLOSE_LENGTH and len(near) == 1:
+    if fuzzy and len(value) >= MIN_CLOSE_LENGTH and len(near) == 1:
         chosen = near[0]
         return CloseMatch(True, chosen, (chosen,), _repaired(switch, value, chosen))
     shown = tuple(near) if near else tuple(listed_candidates(value, choices))
-    return CloseMatch(False, None, shown, None, ambiguous=len(near) > 1)
+    return CloseMatch(False, None, shown, None, ambiguous=fuzzy and len(near) > 1)
 
 
 def _changed(switch: str, old: str, new: str, step: str) -> dict:
@@ -316,10 +317,11 @@ def _refuse_value(what: str, candidates: list[str]) -> InputError:
 
 
 def correct_choice(value: str, choices: list[str], what: str, aliases: dict[str, str] | None = None, *,
-                   destructive: bool = False) -> tuple[str, dict | None]:
+                   fuzzy: bool = False) -> tuple[str, dict | None]:
     """Return the resolved choice and the note of the one step that resolved it.
 
-    The order is exact, case, separator, alias, strip wrapper, then close match. Two choices from one step
+    The order is exact, case, separator, alias, strip wrapper, then close match, which needs ``fuzzy``.
+    Two choices from one step
     raise ``ValueError`` ``ambiguous <what>`` naming them.
 
     pre: isinstance(value, str) and isinstance(choices, list) and isinstance(what, str)
@@ -338,12 +340,12 @@ def correct_choice(value: str, choices: list[str], what: str, aliases: dict[str,
         wrapped = _resolve_member(stripped, choices, table, what) if stripped not in choices else (stripped, "")
         if wrapped is not None:
             return wrapped[0], _changed(what, value, wrapped[0], "strip_wrapper")
-    return _apply_close(value, stripped, choices, what, destructive)
+    return _apply_close(value, stripped, choices, what, fuzzy)
 
 
-def _apply_close(value: str, probe: str, choices: list[str], what: str, destructive: bool) -> tuple[str, dict]:
+def _apply_close(value: str, probe: str, choices: list[str], what: str, fuzzy: bool) -> tuple[str, dict]:
     """Return the close match of ``probe``, noted from the caller's original ``value``, or refuse it."""
-    decided = close_match(probe, choices, destructive=destructive, switch=what)
+    decided = close_match(probe, choices, fuzzy=fuzzy, switch=what)
     if decided.applied:
         chosen = str(decided.value)
         return chosen, _repaired(what, value, chosen)
@@ -642,7 +644,7 @@ def _repair_value(item: Field, value: object, values: dict, notes: list[dict]) -
     if not isinstance(value, str):
         raise _refuse_value(item.name, list(item.allowed or ()))
     domain = values.get(item.alias_domain, {}) if item.alias_domain else {}
-    chosen, repaired = correct_choice(value, list(item.allowed or ()), item.name, domain, destructive=not item.fuzzy)
+    chosen, repaired = correct_choice(value, list(item.allowed or ()), item.name, domain, fuzzy=item.fuzzy)
     if repaired is not None:
         notes.append(repaired)
     return chosen
