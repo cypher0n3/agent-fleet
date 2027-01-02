@@ -48,9 +48,10 @@ interface Options {
   /** Pi's own compaction, with a window that fills after a few turns. */
   piCompacts?: boolean;
   unsaved?: boolean;
+  timeLimitMs?: number;
 }
 
-async function start(cwd: string, replies: AssistantMessage[], { before = [], after = [], piCompacts = false, unsaved = false }: Options = {}) {
+async function start(cwd: string, replies: AssistantMessage[], { before = [], after = [], piCompacts = false, unsaved = false, timeLimitMs }: Options = {}) {
   /** For each request, whether it was pi's summary, and how many kickoffs the model saw. */
   const seen: (number | "summary")[] = [];
   const faux = fauxProvider({ models: [{ id: "stand-in", contextWindow: piCompacts ? 20_000 : 100_000, maxTokens: 1_000 }] });
@@ -69,7 +70,7 @@ async function start(cwd: string, replies: AssistantMessage[], { before = [], af
     cwd,
     agentDir: at("pi"),
     settingsManager,
-    extensionFactories: [provider, ...before, fleetPlugin, ...after],
+    extensionFactories: [provider, ...before, (pi) => fleetPlugin(pi, timeLimitMs), ...after],
   });
   await resourceLoader.reload();
   const { session } = await createAgentSession({
@@ -318,6 +319,7 @@ test("outside an agent folder nothing runs", async () => {
 test("which folders belong to an agent", () => {
   const inside = ["work/agents/builder", "work/agents/builder/deep/er", "work/agents/+lane/builder"];
   const outside = ["work", "work/src", "work/agents", "work/agents/_data", "work/agents/+lane", "home/agents/someone", "work/agents-old/x"];
+  outside.push("work/agents/_shared", "work/agents/.cache", "work/agents/+lane/_tmp", "work/agents/b/.git", "work/agents/b/c/_d", "work/agents/+l/+m/n");
   for (const folder of inside) assert.equal(inAgentFolder(at(folder)), true, folder);
   for (const folder of outside) assert.equal(inAgentFolder(at(folder)), false, folder);
 });
@@ -340,6 +342,39 @@ test("the agent sees what kickoff said when a part or all of it failed", async (
     assert.deepEqual(errors, []);
     session.dispose();
   }
+});
+
+test("the output that the agent gets is cut at 40,000 characters", async () => {
+  write(KICKOFF, `print("y" * 90_000)`);
+  const { session, kickoffs } = await start(at("work/agents/builder"), [say("one")]);
+  await session.prompt("go");
+  assert.equal(kickoffs()[0]?.match(/y{100,}/)?.[0].length, 40_000);
+  session.dispose();
+});
+
+const sleeps = `import time; print("FIRST PART", flush=True); open("SLEEPS", "w").close(); time.sleep(20)`;
+
+test("a kickoff at its time limit is stopped, and the agent hears of the limit", async () => {
+  write(KICKOFF, sleeps);
+  const { session, notices, kickoffs } = await start(at("work/agents/builder"), [say("one")], { timeLimitMs: 1_000 });
+  await session.prompt("go");
+  assert.match(kickoffs()[0] ?? "", /^FLEET KICKOFF FAILED[^\n]*SIGTERM at the limit of 1 s\)[^\n]*kickoff\.py\n\nFIRST PART$/);
+  assert.equal(notices.filter((notice) => /kickoff failed: stopped .* limit of 1 s/.test(notice)).length, 1);
+  session.dispose();
+});
+
+test("when the user cancels a kickoff at the end of a turn, the agent gets what there was, and the user no warning", async () => {
+  write(KICKOFF, `import os\nif os.path.exists("RUNS"):\n  ${sleeps}\n${counting()}`);
+  const { session, errors, notices, kickoffs } = await start(at("work/agents/builder"), [callTool(), callTool(), ...shorts()], { before: [compactor] });
+  const run = session.prompt("go");
+  while (!existsSync(at("work/agents/builder/SLEEPS"))) await new Promise((resolve) => setTimeout(resolve, 20));
+  await session.abort();
+  await run;
+  assert.equal(kickoffs().length, 2);
+  assert.match(kickoffs()[1] ?? "", /^FLEET KICKOFF FAILED[^\n]*SIGTERM when the user canceled\)[^\n]*kickoff\.py\n\nFIRST PART$/);
+  assert.deepEqual(notices.filter((notice) => notice.includes("kickoff failed")), []);
+  assert.deepEqual(errors, []);
+  session.dispose();
 });
 
 const skills = () => at("home/.agents/skills");
@@ -425,10 +460,11 @@ test("taking links back spares what someone else put there, and bears one that i
   const problem = failAt(context, 4, () => {
     rmSync(join(skills(), "agent-fleet"));
     rmSync(join(skills(), "agent-fleet-lib"));
-    mkdirSync(join(skills(), "agent-fleet-lib"));
+    symlinkSync(at("work"), join(skills(), "agent-fleet-lib"));
   });
   assert.match(problem, /herdr could not be linked: Error: disk full\.$/);
   assert.deepEqual(readdirSync(skills()), ["agent-fleet-lib"]);
+  assert.equal(readlinkSync(join(skills(), "agent-fleet-lib")), at("work"));
 });
 
 test("a link that cannot be taken back is named, and the others still go", (context) => {
