@@ -3,6 +3,7 @@ $schema: https://json-schema.org/draft/2020-12/schema
 $defs:
   CurrentFile:
     additionalProperties: false
+    description: Where a harness records its current model and effort in a file.
     properties:
       file:
         minLength: 1
@@ -21,6 +22,7 @@ $defs:
     type: object
   CurrentScreen:
     additionalProperties: false
+    description: How a harness shows its current model and effort on screen.
     properties:
       screen:
         minLength: 1
@@ -31,9 +33,9 @@ $defs:
     type: object
   Goal:
     additionalProperties: false
-    description: 'How a task is sent as a goal. `command` goes before the task text; `requires` names the plugin that provides
-
-      it, which the setup check confirms is installed by running `probe`, an argv that lists plugins.'
+    description: |-
+      How a task is sent as a goal. `command` goes before the task text; `requires` names the plugin that provides
+      it, which the setup check confirms is installed by running `probe`, an argv that lists plugins.
     properties:
       command:
         minLength: 1
@@ -52,9 +54,9 @@ $defs:
     type: object
   Harness:
     additionalProperties: false
-    description: 'One harness definition. `current.effort` carries the one thinking or effort level. `herdr_kind` is the name
-
-      herdr knows the harness by, the value of `--kind` for herdr and `herdr_send.py`; absent means the harness name.'
+    description: |-
+      One harness definition. `current.effort` carries the one thinking or effort level. `herdr_kind` is the name
+      herdr knows the harness by, the value of `--kind` for herdr and `herdr_send.py`; absent means the harness name.
     properties:
       herdr_kind:
         minLength: 1
@@ -128,6 +130,7 @@ $defs:
     type: object
   Launch:
     additionalProperties: false
+    description: 'How a harness starts an agent: the command, its environment, and its final arguments.'
     properties:
       command:
         items:
@@ -150,6 +153,7 @@ $defs:
     type: object
   SessionFiles:
     additionalProperties: false
+    description: Where a harness keeps its session transcripts, running state, and memory.
     properties:
       transcripts:
         minLength: 1
@@ -167,6 +171,7 @@ $defs:
     type: object
   SettingArgs:
     additionalProperties: false
+    description: The command-line options that set a harness's model, effort, and backend.
     properties:
       model:
         items:
@@ -187,6 +192,7 @@ $defs:
     type: object
   Trust:
     additionalProperties: false
+    description: One step that clears a harness's startup trust prompt.
     properties:
       step:
         enum:

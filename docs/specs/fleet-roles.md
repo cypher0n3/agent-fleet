@@ -13,7 +13,7 @@ The agent-fleet skill refers to another skill's role vocabulary only when that s
 Traces To: R-ROLE-001
 
 - Agent: an individual worker.
-- Fleet: agents working toward shared objectives, one per herdr workspace by default.
+- Fleet: agents working toward shared objectives, one per herdr workspace by default, or in several workspaces that the `workspaces` key lists ([Fleet Workspaces](fleet-config.md#fleet-workspaces)).
 - Captain: an optional coordinator for one fleet.
 - Quartermaster: an optional seat that takes from the admiral the shared-resource duties across fleets: backend capacity, budget pacing, thread limits, the heavy-run lock, model hosts, reallocating inter-fleet shares, repository hygiene counts, seat watching, and the shared repository update relay (each a feature of the one `fleet-monitor` service whose results it reads).
 - Admiral: the standing role giving strategic direction (priorities, objectives, competing-priority resolution, resource policy, progress monitoring across fleets, operator-facing status, task forces); it also holds the quartermaster duties unless a separate quartermaster is configured, keeping priority and resource records separate.
@@ -48,7 +48,7 @@ A specialization (such as Go for a reviewer) is not a role and has no field; the
 
 ## Name, Harness, and Lifetime
 
-Traces To: R-ROLE-004, R-ROLE-005, R-ROLE-006
+Traces To: R-ROLE-004, R-ROLE-005, R-ROLE-006, R-MON-049
 
 - The name is the `agents` map key: the agent's home, inbox, herdr name, and message sender.
   The role is the `role` field and is never a key or part of the identity; no tool derives one from the other, and the setup only suggests a name.
@@ -61,7 +61,7 @@ Traces To: R-ROLE-004, R-ROLE-005, R-ROLE-006
 - Ephemeral: one agent in one tab, a herdr pane started by the owning captain for one or two units, with no agents-map entry, home, inbox, or todos; any record of it (a `seats.yaml` row with `temp: true`, its seat's backend) lives only as long as its seat.
   The repository's `AGENTS.md` applies through its worktree; the brief carries harness, model, role, worktree, brief path, and result path.
   The default name is `<harness>-<unit>` lowercase (a short suffix for a second seat, such as `grok-<unit>rev`); the captain may choose another; the tool checks only for collisions with map keys and reserved names.
-  Its owner captain is the one whose worker workspace (id or label) matches the seat's workspace (a one-captain fleet needs no derivation), and its fleet comes from that workspace.
+  Its owner captain is the one whose worker workspaces (ids and resolved labels, [Captain Workspaces](fleet-monitor.md#captain-workspaces)) hold the seat's workspace (a one-captain fleet needs no derivation), and its fleet comes from that workspace.
   The brief names a result file; the seat's last line is `RESULT WRITTEN <path> <verdict>` (free text, read by the captain as a person); the captain reads the result file, never the pane, because an idle pane is not finished; a seat is finished only when the result file exists and its last line is written.
   The daemon watches every live agent in the fleet's workspaces, so an ephemeral seat is watched by default and no watch list is kept.
   The captain counts each ephemeral seat in its budget lines and starts a fresh seat on the same brief instead of compacting.
@@ -131,10 +131,10 @@ The envoy gives the user one clean thread for direction, free of agent chatter.
 It has an `agents` entry with `role: envoy`, a `purpose`, a `harness`, and no `captain`; its default name is `Envoy` (setup asks).
 Duties: post todos on the board with `todos.py` and tell the captain; record cards and answers with the decision log (`recorded_by.agent` is the envoy); find items needing the owner (open cards, findings from captains and reviewers); grill the owner on each with `grill-me`, one question at a time with lettered options and a recommendation, recording the owner's own words as the evidence.
 It owns no shared resource and no cross-fleet priority, does not apply an answer (it tells the captain), and needs no admiral or quartermaster.
-The daemon's hang and wake tracking treat an envoy like any other seat, and no wake rule makes a captain dispatch to it.
+The daemon does not hang-watch an envoy, as it does no fleet-role seat ([Hang Watch](fleet-monitor.md#hang-watch)), and no wake rule makes a captain dispatch to it (Q-ENVOY-WATCH).
 The dispatch rule is prose in the captain's and envoy's `AGENTS.md`, never enforced: a captain dispatches to an envoy only when the owner said to, or to answer a request in which the envoy said it wants a response.
 Other agents (captain, quartermaster, admiral included) message the envoy only for an item for the owner's review, an escalation, a card the owner must answer (cited), or an answer to its request; never routine status.
 An envoy that asks another agent for information says in the message that it wants a response; the rule holds on every channel and no tool refuses a message.
 The envoy pulls status itself from the board, decision log, work log, and `herdr agent list`.
 In a meta fleet the envoy is a meta agent by default and may commit what its `AGENTS.md` allows; the shipped file does not allow pin commits and the captain makes them; no meta work is dispatched to it unless the user approves.
-The setup `envoy` step is asked for every fleet: why (agents' chatter fills the user's thread), A yes (recommended for most), B no; yes adds the entry without a `captain`, creates its home and inbox, and adds the dispatch rule to the captain's `AGENTS.md`; no changes nothing.
+The setup `envoy` step is asked for every fleet: why (agents' chatter fills the user's thread), A yes (recommended for most), B no; yes adds the entry without a `captain`, creates its home and inbox, and adds the dispatch rule to the captain's `AGENTS.md`; no records `setup.envoy: declined` in the fleet configuration, and the check stops asking (Q-ENVOY-DECLINE).

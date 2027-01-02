@@ -18,6 +18,8 @@ from .todo import Ref
 
 
 class Append(Record):
+    """A later addition to an entry: its time, author, type, and text."""
+
     at: Instant
     by: Text
     type: Literal["result", "landed", "note"] | None = None
@@ -25,6 +27,8 @@ class Append(Record):
 
 
 class Entry(Record):
+    """One work log entry: its id, key, type, title, body, and agent."""
+
     id: EntryId
     key: Text | None = None
     type: Literal["done", "progress", "finding", "handoff", "note"]
@@ -41,6 +45,8 @@ class Entry(Record):
 
 
 class Meta(Record):
+    """The day file's creation and update times and last entry counter."""
+
     created: Instant
     updated: Instant
     last_entry: HexId = Field(json_schema_extra={"x-id-counter": True},

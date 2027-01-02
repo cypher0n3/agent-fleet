@@ -3,7 +3,7 @@
 ## Overview
 
 This file states what the agent fleet suite must do.
-The suite is the skills `agent-fleet`, `herdr`, `decision-log`, `work-log`, and `task-management`, and the shared skill `agent-fleet-lib`.
+The suite is the skills `agent-fleet`, `herdr`, `decision-log`, `work-log`, and `task-management`, the shared skill `agent-fleet-lib`, and the pi plugin.
 The [specifications](../specs/README.md) say how.
 Each requirement is one list item with one `SHALL` or `SHALL NOT` statement, and each is traced from a section of a specification.
 Ruling ids in parentheses (for example `OQ-12` or `Q-REG`) are the owner's rulings that the text carries.
@@ -41,6 +41,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-LIB-051: A schema subset validator SHALL check every fleet schema.
 - R-LIB-052: The YAML code SHALL be the only YAML code in the suite.
 - R-LIB-053: Every write to a shared file SHALL take the shared lock and replace the file atomically, and readers SHALL NOT wait.
+- R-LIB-054: Every YAML file that a tool writes SHALL start with a comment that tells AI agents not to edit the file directly and names the skill and script to use instead, a tool that writes a file without the comment SHALL add it once and keep everything else in the file, and a YAML file that no tool writes SHALL NOT receive it.
 - R-LIB-060: Every state machine SHALL have closed state and transition sets, one owning module, one stored state field, named refusals, and a published table that matches the code.
 - R-LIB-061: A watched seat SHALL have one normalized state (`working`, `ready`, `blocked`, `unknown`) with the cause kept.
 - R-LIB-062: A grant SHALL have one stored status (`granted`, `started`, `expired`, `revoked`).
@@ -61,11 +62,11 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-SEND-004: Each profile SHALL be pinned by a captured fixture, and the pasted-rule gap SHALL be documented.
 - R-SEND-005: A send SHALL try three tiers in order, each only after the one before refused for a profile or detection reason.
 - R-SEND-006: A working target SHALL be steered through its kind profile, and every send SHALL report how it steered.
-- R-SEND-007: A second Enter SHALL be pressed only when confirmed, and a queued follow-up SHALL refuse the send.
+- R-SEND-007: A second Enter SHALL be pressed only when confirmed, and a queued follow-up, or a dialog that a kind's profile names, SHALL refuse the send.
 - R-SEND-008: A failed send SHALL never be resent, and a repeated identical prompt within the window SHALL NOT be saved or sent twice.
 - R-SEND-009: A refused send SHALL be saved and delivered in the background, oldest first.
 - R-SEND-010: A sender SHALL be a name from a closed set of forms, with reserved names (`fleet-monitor`, `operator*`) refused.
-- R-SEND-011: Every message SHALL carry the standard header unless it is one slash command.
+- R-SEND-011: Every message SHALL carry the standard header unless it is one slash command or one shell command.
 - R-SEND-012: A long message SHALL be delivered in the same call, as a file in the inbox of the recipient's verified home (never one derived from the sender's workspace) with a pointer, or as ordered parts to the same target.
 - R-SEND-013: Every send SHALL end in one outcome with one meaning per exit code and a closed set of reasons, and the report SHALL say what to do.
 - R-SEND-014: A dead message SHALL NOT be a target error and SHALL say whether delivery was attempted.
@@ -77,7 +78,19 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-SEND-020: A repeated frame or chrome refusal on an idle pane SHALL raise a `profile_drift` warning after `send.profile_drift_seconds`, SHALL notify the captain or operator before the message expires, and SHALL be cleared by a later successful send.
 - R-SEND-021: The `herdr` skill and `herdr_send.py` SHALL name an agent program only by herdr's `kind` (`--kind`), with the `agent-fleet` skill the one place that maps a harness to its kind (Q-HERDR-DRIFT).
 - R-SEND-022: `herdr_send.py` SHALL print one JSON line by default, as herdr does, and YAML when asked with `--yaml` (Q-HERDR-DRIFT).
-- R-SEND-023: A send SHALL put the text and Enter in one step on every tier, SHALL re-read the pane state once after it, and when a prompt is then open SHALL report `unconfirmed` instead of `sent`, SHALL NOT resend, answer the prompt, or send another key, and SHALL say the text may have been entered there (Q-SAFE-SEND, Q-POST-SEND-CHECK).
+- R-SEND-023: A send through herdr's own prompt command or the raw fallback SHALL put the text and Enter in one step, and every send SHALL re-read the pane state once after Enter, and when a prompt is then open SHALL report `unconfirmed` instead of `sent`, SHALL NOT resend, answer the prompt, or send another key, and SHALL say the text may have been entered there (Q-SAFE-SEND, Q-POST-SEND-CHECK).
+- R-SEND-024: A slash command SHALL be sent on its own, one command per send.
+- R-SEND-025: A send SHALL find its target by agent name across every herdr workspace the fleet lists, and SHALL rely on herdr keeping live agent names unique, with no duplicate-name check of its own.
+- R-SEND-026: Retired; the number is not reused.
+- R-SEND-027: A send to a bare lane name SHALL be refused before any herdr call.
+- R-SEND-028: A send that types or pastes the text itself SHALL read the input box back before pressing Enter and SHALL NOT press Enter when the box does not hold the text sent.
+- R-SEND-029: When the read-back is incomplete, a send SHALL clear the box with the kind's clear key when the kind has one and SHALL report `not_sent` naming the cause.
+- R-SEND-030: A kind that takes a paste SHALL receive the text as one bracketed paste submitted by one Enter, and line breaks inside the paste SHALL NOT submit.
+- R-SEND-031: A send SHALL NOT let the text close its own bracketed paste early.
+- R-SEND-032: `--no-header` SHALL also accept exactly one line that starts with the shell prefix of the target's kind.
+- R-SEND-033: `--shell TEXT` SHALL send one shell command and SHALL add the kind's shell prefix when the text has none.
+- R-SEND-034: A shell send SHALL report that it is a host shell command that runs outside the agent's sandbox.
+- R-SEND-035: A message with the standard header SHALL NOT start with a slash or a shell prefix.
 
 ## Decision Log Requirements
 
@@ -132,6 +145,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-TASK-021: A task SHALL be assignable to a lane as well as to an agent, and any peer of the lane SHALL be able to claim it (Q-DISPATCH-STOPGAP).
 - R-TASK-022: Task ids SHALL be generated as `T-` and a lowercase hex counter in digit pairs, starting at `01`, widening a pair at a time, never reused, and drawn for tasks and subtasks from one counter per file; subtask ids SHALL be flat and stable, and `list` and `show` SHALL print each task's computed path (Q-HEX-FORM, Q-ID-PREFIXES, Q-SUBTASK-IDS).
 - R-TASK-023: An agent SHALL set a task's `directed_by` (the source of the user's words: verbatim text, where, when) only when it can quote the user (Q-OWNER-DIRECTED).
+- R-TASK-024: A task id given with `add --id` or `update --new-id` SHALL hold at most five words, a longer one SHALL be cut after its fifth word and the cut SHALL be reported as a note, and the cut SHALL NOT be an error.
 
 ## Agent Fleet Requirements
 
@@ -146,6 +160,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-FLEET-009: Each failure class SHALL map to one mechanism, and the known limits SHALL be documented.
 - R-FLEET-010: A fleet search SHALL print one YAML document.
 - R-FLEET-011: Kickoff SHALL print its sections in one fixed order.
+- R-FLEET-012: The fleet rename's running-agent check SHALL count the fleet's listed workspaces and every worker workspace of its captains, and SHALL refuse, changing nothing, when the workspace list cannot be read or two captains claim one workspace.
 - R-MAIL-001: One tool SHALL send, list, read, drain, and delete inbox messages.
 - R-MAIL-002: Agent names SHALL ignore case, only agents SHALL have inboxes, and missing inbox paths of an existing agent home SHALL be created.
 - R-MAIL-003: Messages SHALL say who and when, reading SHALL NOT destroy, and there SHALL be one sending path.
@@ -194,6 +209,11 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-CFG-030: The agents folder SHALL be set by `paths.agents`, and the configuration SHALL hold no top-level `root` key (Q-MONITOR-MISC).
 - R-CFG-031: Each harness definition SHALL name the kind herdr knows the harness by (`herdr_kind`, default the harness name) (Q-HERDR-DRIFT).
 - R-CFG-032: A harness definition MAY hold a `goal` record with the `command` placed before a task sent as a goal and the plugin it `requires`, and a `probe` command that lists installed plugins (Q-GOAL-DISPATCH, Q-GOAL-PROBE).
+- R-CFG-033: A harness definition MAY hold `model_command` and `effort_command`, slash-command templates that change a running seat's model and effort, and each SHALL start with `/` and contain its placeholder (`{model}` or `{effort}`).
+- R-CFG-034: A fleet's configuration SHALL accept an optional `workspaces` key of one herdr workspace label or a nonempty list of labels, and a fleet that sets none SHALL use the one workspace labeled with its name.
+- R-CFG-035: Setup and the agent check SHALL find a seat by name across every listed workspace and SHALL register detected agents from every listed workspace.
+- R-CFG-036: A label of an explicit `workspaces` list that no herdr workspace carries SHALL be skipped with a note while the labels that resolve still register, and the default label SHALL stay silent.
+- R-CFG-037: Setup and the agent check SHALL refuse with a usage error (exit 2) that names the workspaces, and write nothing, when a detected name is found in two listed workspaces, ephemeral names included.
 
 ## Monitor Requirements
 
@@ -244,6 +264,14 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-MON-044: Emergencies SHALL have no rate limit, and each emergency episode SHALL fire once when it starts and once when it clears (Q-EMERGENCY-RATE).
 - R-MON-045: When no `urgent_push` is set, setup SHALL offer the recommended push setups of the skill's reference and help the user test one, and a push command in the policy SHALL contain no token, webhook URL, or password (Q-PUSH-SETUPS, Q-PUSH-SETUP-LIST).
 - R-MON-046: The daemon SHALL set `FLEET_ALERT_LEVEL` to `emergency` or `urgent` in the environment of the single `urgent_push` command, so the command can map the level to the service's priority (Q-PUSH-LEVEL).
+- R-MON-047: The quartermaster SHALL change a running seat's model or effort with the harness definition's `model_command` or `effort_command`, sent as one slash command, between turns, and SHALL read the pane to confirm that it took effect.
+- R-MON-048: A captain's `workspace_label`, `worker_workspace_id`, and `worker_workspace_label` SHALL each take a list, and a single value SHALL still load as a list of one.
+- R-MON-049: A captain's worker workspaces SHALL be every listed id plus every listed label that resolves, and captain lookup, hang watch, seat watch, and the backend, budget, note-sender, and fleet rename views SHALL all use that one set.
+- R-MON-050: A duplicate captain name, or a worker workspace claimed by two captains, SHALL be an error for the captains it names only, and the daemon, the other captains, and seat watch SHALL keep running.
+  A conflicted captain SHALL skip its no-idle and missing-captain checks.
+- R-MON-051: A `workspace_label` or `worker_workspace_label` that no herdr workspace carries SHALL be skipped with a note, and the captain's other workspaces SHALL keep working.
+- R-MON-052: A workspace list that cannot be read SHALL degrade with a note or refuse, and no view SHALL count fewer workers silently; a seat-start chooser with no warning channel SHALL refuse.
+- R-MON-053: Seat watch SHALL reconcile its seats when its workspace map changes.
 
 ## Dispatch Requirements
 
@@ -285,6 +313,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-BUD-023: A percent pool SHALL warn the quartermaster with an urgent note once per window when it reaches 99 percent or its high projection reaches 100 before the reset, and again at 100 percent, and nothing SHALL stop work automatically.
 - R-BUD-024: Budget alerts SHALL have these levels: `breach` an emergency; `near_full`, `full`, and `reset_overdue` urgent; every other alert, `reset_available` included, FYI; `reset_used` SHALL be an internal marker plus a system-log line (Q-BUDGET-KINDS).
 - R-BUD-025: A budget breach SHALL be usage past the allowed budget for the window, past 100 percent of a percent pool's window beyond authorized overage or past an amount pool's cap, and SHALL NOT be usage past the pace line (Q-FIRE-DEFAULTS).
+- R-BUD-026: The budget watch SHALL print each distinct audience note once across ticks.
 - R-BND-001: One host-wide registry SHALL list local and cloud backends with notes.
 - R-BND-002: Lane limits SHALL carry a ruling, and an agent allocation SHALL be enforced at seat start.
 - R-BND-003: The backend of an agent SHALL come from its entry, and local versus cloud SHALL be decided in one function.
@@ -294,7 +323,7 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-BND-007: Readings SHALL be honest, with unknown values never shown as zero.
 - R-BND-008: Dispatch wakes SHALL carry a backend section, with limits first and full fleets holding low-work wakes.
 - R-BND-009: One tool SHALL manage the registry and show a cross-fleet capacity view.
-- R-BND-010: Only an agent of the policy's `quartermasters` list (else the admiral, else the captain) or the operator SHALL change the registry, and resource authority SHALL stay on one host.
+- R-BND-010: Only an agent of the policy's `quartermasters` list (else the admiral, else the captain) or the operator SHALL change the registry, except that any captain MAY flag a backend `suspect` (Q-REGISTRY-GUARD), and resource authority SHALL stay on one host.
 - R-BND-011: A suspect backend SHALL be rechecked without disturbing a working seat.
 - R-BND-012: Load and health checks SHALL read a host's status or metrics endpoint and SHALL NOT read its journal or service logs.
 - R-BND-013: Backend status SHALL be state kept in the host-wide seats file, never in the registry configuration.
@@ -338,3 +367,37 @@ Skill migration (including moving a fleet folder from an old path) belongs to `a
 - R-META-015: A meta check SHALL report each missing need.
 - R-META-016: Missing inboxes SHALL be created by the meta check.
 - R-META-017: A tracked fleet file SHALL be configuration only, and the per-user file SHALL win.
+
+## Pi Plugin Requirements
+
+- R-PI-001: The suite SHALL hold a pi plugin that installs with `pi install` from this repository and has no runtime dependencies of its own.
+- R-PI-002: In an agent's folder, the plugin SHALL run the installed kickoff at the start of each session.
+- R-PI-003: Outside an agent's folder, the plugin SHALL NOT run kickoff.
+- R-PI-004: When kickoff fails or takes longer than 120 seconds, the plugin SHALL show the agent the exit code (or the signal of a stopped run), the output, and the command.
+- R-PI-005: When none of the suite's skills is installed, the plugin SHALL link its package's copies into the user's skills folder, provided that the package holds their tools.
+- R-PI-006: The plugin SHALL NOT change a suite skill that exists or link beside one, except that R-PI-013 lets it add missing skills beside its own links.
+- R-PI-007: When only some of the suite's skills are installed, the plugin SHALL name the missing ones.
+- R-PI-008: The plugin SHALL leave alone a skills folder that another installer keeps.
+- R-PI-009: In an agent's folder, the plugin SHALL run the installed kickoff once for each compaction boundary.
+- R-PI-010: In an agent's folder, the plugin SHALL give the agent the output of each kickoff run.
+- R-PI-011: When kickoff fails or takes longer than 120 seconds, the plugin SHALL warn the user, except when the user stopped the run with Esc.
+- R-PI-012: When the plugin links the suite's skills, it SHALL tell the user.
+- R-PI-013: When no other installer keeps the user's skills folder, the package holds the suite's tools, and every suite skill that exists in the folder is a link to the package's copy of that skill, the plugin SHALL link the missing ones.
+- R-PI-014: When a link cannot be created because another process made the same link first, the plugin SHALL count it as success.
+- R-PI-015: In an agent's folder, the plugin SHALL run the installed kickoff whenever the current branch of the session has no kickoff after its latest compaction, including after a return to an earlier point of the session.
+- R-PI-016: The plugin SHALL NOT repeat kickoff when the session is reloaded.
+- R-PI-017: When a compaction happens in the middle of an agent's run, the plugin SHALL add the kickoff output to the agent's next request itself, save it in the session when that turn ends, and queue no message, so that no extra turn starts.
+- R-PI-018: When the agent has already finished when kickoff is due after a compaction, the plugin SHALL run a fresh kickoff at the next prompt and hold nothing.
+- R-PI-019: In a session that is not saved, the plugin SHALL NOT run kickoff.
+- R-PI-020: When a compaction is proposed at the end of a turn, the plugin SHALL run kickoff in that step and save its output at once, within the 120 second limit and stoppable with Esc.
+- R-PI-021: When a link fails partway, the plugin SHALL remove only the links it made in that run that still resolve to its package's copy of the skill.
+- R-PI-022: When the request that carried a mid-run kickoff output fails, the plugin SHALL run kickoff again at the next prompt.
+- R-PI-023: A kickoff that runs before a prompt SHALL stop at 120 seconds and SHALL NOT be stoppable with Esc.
+- R-PI-024: The plugin SHALL run kickoff once for each compaction boundary, so that all compactions saved at one boundary share one run.
+- R-PI-025: When kickoff exits 0 or 1 with empty output, the plugin SHALL treat the run as a failure.
+- R-PI-026: When a link fails partway, the plugin SHALL tolerate a link it made that is already gone and SHALL continue removing the others past a failed removal.
+- R-PI-027: When a link fails partway, the plugin SHALL report the skill whose link failed first.
+- R-PI-028: A folder with a path segment below `agents/` that starts with `_` or `.`, at any depth, or that lies inside a lane within a lane, SHALL NOT be an agent's folder.
+- R-PI-029: When the user stops with Esc a kickoff run that a compaction at the end of a turn started, the plugin SHALL count the stop report as the kickoff for that compaction, with report text that tells the agent to run the kickoff command itself.
+- R-PI-030: When the user stops with Esc a kickoff run for a request after a mid-run compaction, the plugin SHALL end that request, save nothing, and run kickoff afresh at the next prompt.
+- R-PI-031: When a kickoff run is stopped for a reason other than the time limit or Esc, the plugin SHALL report that cause with the signal, or "stopped (killed)" when the cause is unknown.

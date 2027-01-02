@@ -1,0 +1,138 @@
+# Closed lists shared by every tool of the suite, published in docs/specs/agent-fleet-lib.md.
+# Read by agent_fleet_lib.closed_lists. A tool never adds a value at run time; a value is added here, in one place.
+# The published-table test compares each list with its specification. A unit adds its own lists at the end.
+
+# One kind per tool-maintained file type, each prefixed `agent-fleet-` (lib: File Envelope).
+kinds:
+  - agent-fleet-config
+  - agent-fleet-policy
+  - agent-fleet-monitor-state
+  - agent-fleet-message
+  - agent-fleet-backend-registry
+  - agent-fleet-budget-watch
+  - agent-fleet-budget-records
+  - agent-fleet-seats
+  - agent-fleet-pace
+  - agent-fleet-fleets
+  - agent-fleet-harnesses
+  - agent-fleet-fleet-rename
+  - agent-fleet-todo
+  - agent-fleet-todo-settings
+  - agent-fleet-decision-log
+  - agent-fleet-work-log-root
+  - agent-fleet-work-log-day
+  - agent-fleet-saved-message
+
+# Sender names no agent may take; every name that begins `operator` is reserved too.
+reserved_names:
+  - operator
+  - fleet-monitor
+
+# The built-in agent types, which have no definition file.
+agent_types:
+  - captain
+  - admiral
+  - watcher
+  - human
+  - lane
+
+# The `result.outcome` values (lib: Output).
+outcomes:
+  - created
+  - updated
+  - removed
+  - unchanged
+  - refused
+  - would_create
+  - would_update
+  - would_remove
+  - would_repair
+
+# The codes of a note (lib: Output).
+note_codes:
+  - defaulted
+  - normalized
+  - folded_breaks
+  - repaired
+  - would_repair
+  - saved_original
+  - created
+  - would_create
+  - dropped
+  - ignored
+  - skipped_locked
+  - no_captains
+  - claim_skipped_no_fleet
+  - split_message
+  - clean_fallback
+  - unknown_key_stripped
+  - source_ignored
+  - output_not_saved
+  - field_conflict
+  - returned_existing
+  - zone_differs
+  - workspace_not_found
+
+# The repair steps of a note (lib: Tolerant Input).
+repair_steps:
+  - case_fold
+  - separator_fold
+  - alias
+  - strip_wrapper
+  - key_synonym
+  - default
+  - derived
+  - key_order
+  - strip_null
+  - strip_unknown
+  - close_match
+  - escape_open_paren
+  - escape_close_paren
+  - escape_open_bracket
+  - escape_backslash
+  - escape_quantifier
+
+# The built-in types of a typed reference (lib: Output).
+ref_types:
+  - initiative
+  - epic
+  - feature
+  - story
+  - task
+  - subtask
+  - bug
+  - spike
+  - issue
+  - pr
+  - milestone
+  - release
+  - sprint
+  - requirement
+  - spec
+  - project
+  - component
+  - module
+  - area
+  - system
+  - document
+  - section
+  - book
+  - part
+  - chapter
+  - scene
+  - character
+  - plot-thread
+  - location
+  - level
+  - quest
+  - mechanic
+  - asset
+  - encounter
+  - build
+  - other
+
+# The error codes of a usage meter command (lib: File Envelope).
+meter_error_codes:
+  - command_failed
+  - command_timeout
+  - invalid_output

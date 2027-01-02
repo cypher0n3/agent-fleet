@@ -24,12 +24,12 @@ A fleet's folder is the path its `fleets.yaml` entry names, the `{root}` folder 
 It holds every authored, reviewed file of the fleet, all tracked: `fleet-config.yaml`, `policy.yaml` and `policy-schema.yaml` (next to the fleet configuration), the shared and per-agent `AGENTS.md` files and homes, and `_data/` (the board, the decision log, and the work log).
 The preference is that a meta repository tracks the folder; not tracking it is the user's choice.
 The folder holds no run-time state.
-Machine state, including the generated launchd plists (`launchd/`), stays under `${XDG_STATE_HOME:-~/.local/state}/agent-fleet/<fleet>/` and is never tracked; lock files and backup files of any fleet file also live there, outside every tracked location.
+Machine state, including the generated launchd plists (`launchd/`), stays under `${XDG_STATE_HOME:-~/.local/state}/agent-fleet/<fleet>/` and is never tracked; lock files and last good copies of fleet files live where [Locked Writes](agent-fleet-lib.md#locked-writes) puts them, outside every tracked location (Q-LOCK-PATH).
 The `fleet-monitor@<fleet>` unit template names no path in a fleet's folder (its instance name gives `FLEET_MONITOR_FLEET`), so moving the folder needs only a new `fleets.yaml` entry and no `systemctl` call.
 
 ## File Format
 
-Traces To: R-CFG-002, R-CFG-003, R-CFG-028, R-CFG-029, R-CFG-030, R-MON-033, R-MON-034, R-MON-035
+Traces To: R-CFG-002, R-CFG-003, R-CFG-028, R-CFG-029, R-CFG-030, R-CFG-034, R-MON-033, R-MON-034, R-MON-035
 
 The format is one Pydantic model in `contracts/`, generated to the schema `assets/fleet-config-schema.yaml` of the `agent-fleet` skill (see [File Envelope](agent-fleet-lib.md#file-envelope)); this section is the contract the model states, and every tool validates against the generated schema first.
 Types are string, integer, number, boolean, instant, date, list of X, and map of X to Y.
@@ -49,6 +49,7 @@ The top-level keys, in the order a tool writes them:
   `agents` is the fleet's agents folder, the `{root}` of every default here; its default is `agents`, and it is relative to the work root, never absolute or escaping it.
   A value other than `agents` and `inboxes` is absolute, starts `~/`, or is relative to the work root.
   This is the one place any standard path is repointed; no other file holds a path setting for these.
+- `workspaces`: a nonempty string, or a nonempty list of nonempty strings, optional; the herdr workspace labels of the fleet, under [Fleet Workspaces](#fleet-workspaces).
 - `agents`: map of agent name to agent entry, optional; absent means no entries.
 - `relays`: map, optional; each key `name@fleet` (two names, unique ignoring case) and each value the plain text scope that agent is authorized to relay; absent and `{}` differ (see [Trusted Relays](fleet-roles.md#trusted-relays)).
 - `meta`: map, optional; absent means a plain fleet.
@@ -78,7 +79,7 @@ The `meta` map (meaning in [Fleet and Configuration](meta-repos.md#fleet-and-con
 
 ## Harness Definitions
 
-Traces To: R-CFG-012, R-CFG-013, R-CFG-024, R-CFG-031, R-CFG-032
+Traces To: R-CFG-012, R-CFG-013, R-CFG-024, R-CFG-031, R-CFG-032, R-CFG-033
 
 The shipped file `agent-harnesses.yaml` (kind `agent-fleet-harnesses`, one top-level `harnesses` map of harness name to definition, validated by its generated schema) is the only home of harness definitions; the fleet configuration holds none, and an agent entry names its harness.
 A definition ships only once its live check passes, proven by a test fixture or CI.
@@ -92,6 +93,8 @@ A harness definition (meaning in [Generated Commands and Harness Definitions](#g
 - `setting_args`: map with `model`, `effort`, `backend`, each a list of string; a missing key means it cannot be set.
 - `ready`, `title`: string (a regex; a pattern with `{name}` and `*`).
 - `naming`: string, the command that names the session (such as `/name {name}`).
+- `model_command`: string, a slash-command template with `{model}` that changes a running seat's model; it starts with `/` and contains `{model}`.
+- `effort_command`: string, a slash-command template with `{effort}` that changes a running seat's effort; it starts with `/` and contains `{effort}`.
 - `quit`: string.
 - `quit_line`: string, a regex with group `id`.
 - `herdr_session_ids`: boolean; `false` distrusts herdr's session ids, absent trusts them.
@@ -184,9 +187,29 @@ Kickoff, `herdr_send.py`, `agent_mail.py`, wake writes, setup, and the meta chec
 `entry validate`, `agent check`, and kickoff's raw-herdr audit only report, running it as a dry run for every known agent.
 A report-only command notes a missing known-agent home with `would_create` and does not also report it as an error.
 
+## Fleet Workspaces
+
+Traces To: R-CFG-034, R-CFG-035, R-CFG-036, R-CFG-037, R-SEND-025
+
+A fleet's herdr workspaces are named by the optional top-level key `workspaces`: one label or a list of labels, each a nonempty herdr workspace label.
+A string is a list of one, labels compare ignoring case, and a label repeated in another case counts once.
+Without the key the list is the fleet's name, so a configuration that names one label or none keeps its meaning.
+
+One shared label resolver reads `herdr workspace list` and matches each label, ignoring case, to a workspace id; it returns the matched workspaces by id with the label each matched, and the labels that matched none.
+The daemon's captain and worker labels use the same resolver ([Captain Workspaces](fleet-monitor.md#captain-workspaces)).
+
+Setup, the agent check, and `herdr_send.py` resolve each label through it, then look a seat up by herdr agent name across all the resolved workspaces:
+
+- Setup and the agent check register detected agents from every resolved workspace ([Agents Map](#agents-map), detection) and list the unregistered seats of every one as the fleet's ([Setup Check](agent-fleet.md#setup-check), seat scope).
+- A label that no herdr workspace carries registers nothing, and the labels that resolve still register.
+  A label of an explicit `workspaces` list adds the `workspace_not_found` note (`from` the label); the default label, the fleet's name, stays silent; no fleet is inferred from unrelated live agents.
+- Setup and the agent check refuse a detected name found in two listed workspaces, ephemeral names included, as a usage error (exit 2) that names both workspaces, and write nothing.
+- `herdr_send.py` follows [Target Lookup](herdr.md#target-lookup).
+- The daemon keeps its own per-captain workspace settings, which [Captain Workspaces](fleet-monitor.md#captain-workspaces) defines.
+
 ## Agents Map
 
-Traces To: R-CFG-010, R-CFG-011
+Traces To: R-CFG-010, R-CFG-011, R-CFG-035, R-CFG-036, R-CFG-037
 
 The `agents` map records how each named agent is meant to run; herdr cannot report intent, so it is not a roster of live state (no panes, tabs, sessions, status, or tasks are stored); an absent key means no entries; a live agent with no entry counts as cloud.
 The entry keys and types are in [File Format](#file-format); any other key, including `home`, is an error.
@@ -198,10 +221,10 @@ Rules beyond the types:
 - `model`, `effort`: passed as written; absent leaves the runtime default; a setting the harness has no template for is an error naming harness and setting (a value is never dropped).
 - `backend`: a registry name or list of names (see [Fleet Budget and Backends](fleet-budget.md)); a cloud `backend` is passed only when the harness has a `backend` template.
 `{home}` in a launch template is the agent's home and starting directory, created with missing parents before a tab opens or `cd` is sent, and must be inside the configured agent root (any other path is an error naming it).
-Detection (in `fleet_monitor.py`, `fleet_setup_check.py`, and `agent check`; the raw-send audit does not read herdr): register only agents in the resolved fleet workspace (each captain's workspace and its workers' workspace, each matched by id or label as [Fleet Monitor](fleet-monitor.md) states).
-Setup and check resolve the selected fleet's workspace label ignoring case and ignoring the caller's `HERDR_WORKSPACE_ID`, which counts only when no fleet is selected, and kickoff compares the same way for its caller marker and captain-only sections.
-An unresolved workspace registers nothing, a fleet is never inferred from unrelated live agents, and `agent check` records detected agents only when a fleet is selected, taking the raw named herdr rows before it filters panes back at a shell (the filter stays for the live-difference report).
-The ephemeral pattern is a case-insensitive full match of the seat's herdr harness name, a hyphen, then `[a-z0-9][a-z0-9_-]*` (`codex-u12` for a `codex` seat; `coder-u12` is not; the unit token has no length limit and is checked before persistent names are validated); unnamed seats and other workspaces are ignored.
+Detection (in `fleet_monitor.py`, `fleet_setup_check.py`, and `agent check`; the raw-send audit does not read herdr): register only agents in the resolved fleet workspaces (each captain's workspaces and its worker workspaces, matched by id or label as [Captain Workspaces](fleet-monitor.md#captain-workspaces) states).
+Setup and check resolve each of the selected fleet's [workspace labels](#fleet-workspaces) ignoring case and ignoring the caller's `HERDR_WORKSPACE_ID`, which counts only when no fleet is selected and the fleet configuration sets no `workspaces`, and kickoff compares the same way for its caller marker and captain-only sections.
+An unresolved label registers nothing from it ([Fleet Workspaces](#fleet-workspaces)), a fleet is never inferred from unrelated live agents, and `agent check` records detected agents only when a fleet is selected, taking the raw named herdr rows before it filters panes back at a shell (the filter stays for the live-difference report).
+The ephemeral pattern is a case-insensitive full match of the seat's herdr harness name, a hyphen, then `[a-z0-9][a-z0-9_-]*` (`codex-u12` for a `codex` seat; `coder-u12` is not; the unit token has no length limit and is checked before persistent names are validated); unnamed seats and seats in unlisted workspaces are ignored.
 An unsafe persistent name, a missing herdr harness name, or detected names differing only in case are rejected before recording.
 A detected name matching an existing key keeps that entry unchanged.
 Any other detected name is handled as ephemeral and never written to the map (Q-REG): it is recorded as a `seats.yaml` row with `temp: true` (fleet, herdr spelling as the agent, pane, start time, under the lock, pruned when its seat is gone), the setup check lists it as an `info` ephemeral finding with the step `entry add NAME --role ROLE --purpose TEXT --harness HARNESS`, and a rerun finding the same fleet, agent, and pane returns it with a `returned_existing` note and writes nothing.
@@ -218,7 +241,7 @@ Changes: the operator edits the file directly or any captain or the operator use
 
 ## Generated Commands and Harness Definitions
 
-Traces To: R-CFG-012, R-CFG-013, R-CFG-024, R-CFG-031, R-CFG-032
+Traces To: R-CFG-012, R-CFG-013, R-CFG-024, R-CFG-031, R-CFG-032, R-CFG-033
 
 The tool generates every launch and relaunch command from the entry, the harness, and the live herdr listing; nobody writes or stores one, and `relaunch_command` is refused.
 Most harnesses use `herdr agent start <name> --pane <pane> --kind <herdr kind> -- <start_args> <session_args> <setting_args>` (name lowercase); `<herdr kind>` is the harness's `herdr_kind`, else the harness name.
@@ -226,7 +249,8 @@ A harness with a `launch` template (for one herdr refuses) runs `herdr pane run`
 Each argument is shell-quoted.
 Placeholders: `{session_uuid}`, `{model}`, `{effort}`, `{backend}`, `{home}`; any other is an error naming template and token.
 The harnesses are the shipped `agent-harnesses.yaml` ([Harness Definitions](#harness-definitions)); no code hardcodes a harness value, and the harness definition maps `model`, `effort`, and `backend` to arguments.
-The pi entry has the naming command `/name {name}` (it prints `Session name set: NAME` and titles the terminal `π - NAME - DIR`), the title pattern `π - {name} - *`, the exit command `/quit`, the session arguments `--session {session_uuid}`, and the `goal` record `command: /goal-direct`, `requires: npm:pi-goal-x`, and `probe: [pi, list]`.
+The pi entry has the naming command `/name {name}` (it prints `Session name set: NAME` and titles the terminal `π - NAME - DIR`), the title pattern `π - {name} - *`, the exit command `/quit`, the session arguments `--session {session_uuid}`, the `goal` record `command: /goal-direct`, `requires: npm:pi-goal-x`, and `probe: [pi, list]`, the `model_command` `/model {model}`, and the `effort_command` `/thinking {effort}`.
+The grok entry has the `model_command` `/model {model}` and the `effort_command` `/effort {effort}`.
 Meaning of the fields in [File Format](#file-format) that need more than their type:
 
 - `start_args` are fixed, first on every start and resume (a harness's own trust flag may go here); `session_args` resume, with `{session_uuid}`; `setting_args` map `model`, `effort`, `backend` to argument lists, and no entry means it cannot be set (grok has none).
@@ -238,6 +262,8 @@ Meaning of the fields in [File Format](#file-format) that need more than their t
 - `herdr_kind` is where the `agent-fleet` skill maps a harness to herdr's `kind`: the `herdr` skill and `herdr_send.py` speak only of kinds, and every call that passes a kind to herdr or to `herdr_send.py` takes this value.
 - `goal.command` is the text placed before the task when dispatch sends it as a goal (`/goal-direct` for pi), and `goal.requires` names the plugin that provides it (`npm:pi-goal-x` for pi); a harness with no `goal` record does not support goals.
   `goal.probe` is the command that lists installed plugins (`["pi", "list"]` for pi); the setup check runs it without a shell and passes `requires` when a trimmed output line equals it, optionally followed by `@<version>` (Q-GOAL-PROBE); with no `probe` the plugin is `unverified`, not a failure ([Setup Check](agent-fleet.md#setup-check)), and dispatch with `--goal` ([Dispatch](fleet-monitor.md#dispatch)) uses the record.
+- `model_command` and `effort_command` change a running seat's model or effort, not its launch command; the generated schema requires each to match its pattern, a leading `/` and then its placeholder (`^/.*\{model\}` and `^/.*\{effort\}`), so a value without either is a configuration error naming the harness and key.
+  The quartermaster fills the placeholder and sends the command as one slash command on its own ([Quartermaster](fleet-monitor.md#quartermaster)); a harness with no such command has no running change for that setting.
 - `herdr_session_ids` is `false` for a harness whose session ids herdr must not supply ([Seat Session](#seat-session)).
 
 Subagent records are read by the tool, not set by a harness field: for claude the tool reads `~/.claude/sessions/<pid>.json` and the session's `subagents/agent-<id>.jsonl` and `agent-<id>.meta.json`, read-only.

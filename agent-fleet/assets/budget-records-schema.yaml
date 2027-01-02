@@ -3,6 +3,7 @@ $schema: https://json-schema.org/draft/2020-12/schema
 $defs:
   BudgetRecord:
     additionalProperties: false
+    description: 'One budget record: a value of a type for a pool, with its scope, source, and end date.'
     properties:
       id:
         minLength: 1
@@ -68,6 +69,7 @@ $defs:
     type: object
   Scope:
     additionalProperties: false
+    description: 'What a budget record applies to: an agent, a model, an effort, or a fleet.'
     properties:
       agent:
         minLength: 1
@@ -87,6 +89,7 @@ $defs:
     type: object
   SetBy:
     additionalProperties: false
+    description: 'Who set a budget record: an address, a role, and a pane.'
     properties:
       address:
         minLength: 1
@@ -107,6 +110,7 @@ $defs:
     type: object
   Source:
     additionalProperties: false
+    description: The words and date that a budget record came from.
     properties:
       text:
         minLength: 1

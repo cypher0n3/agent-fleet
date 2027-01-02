@@ -3,6 +3,7 @@ $schema: https://json-schema.org/draft/2020-12/schema
 $defs:
   Refusal:
     additionalProperties: false
+    description: A refusal of a saved message, with its time, status, reason, and detail.
     properties:
       at:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
@@ -34,8 +35,7 @@ properties:
     const: agent-fleet-saved-message
     type: string
   id:
-    description: 'A saved-message id: `M-` and a lowercase hex counter in digit pairs, from 01, widening a pair at a time
-      (ff, then 0100).'
+    description: 'A saved-message id: `M-` and a lowercase hex counter in digit pairs, from 01, widening a pair at a time (ff, then 0100).'
     pattern: ^M-([0-9a-f]{2})+$
     type: string
   state:

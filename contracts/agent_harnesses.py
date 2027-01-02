@@ -18,34 +18,46 @@ Strings = list[Text]
 
 
 class Launch(Record):
+    """How a harness starts an agent: the command, its environment, and its final arguments."""
+
     command: Strings
     env: dict[str, Text] | None = None
     final_args: Strings | None = None
 
 
 class SettingArgs(Record):
+    """The command-line options that set a harness's model, effort, and backend."""
+
     model: Strings | None = None
     effort: Strings | None = None
     backend: Strings | None = None
 
 
 class CurrentFile(Record):
+    """Where a harness records its current model and effort in a file."""
+
     file: Text
     model: Text
     effort: Text
 
 
 class CurrentScreen(Record):
+    """How a harness shows its current model and effort on screen."""
+
     screen: Text
 
 
 class Trust(Record):
+    """One step that clears a harness's startup trust prompt."""
+
     step: Literal["none", "prompt_per_folder", "trusted_workspaces"]
     record: Text | None = None
     form: Literal["claude_json", "codex_toml", "grok_toml", "cursor_marker", "trusted_list"] | None = None
 
 
 class SessionFiles(Record):
+    """Where a harness keeps its session transcripts, running state, and memory."""
+
     transcripts: Text
     running: Text
     memory: Text | None = None

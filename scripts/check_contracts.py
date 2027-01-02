@@ -4,6 +4,7 @@ indexed, and accepts its example. Run through `just check-contracts`, which supp
 
 from __future__ import annotations
 
+import functools
 import sys
 from pathlib import Path
 
@@ -16,19 +17,20 @@ ROOT = Path(__file__).resolve().parents[1]
 INDEX = ROOT / "agent-fleet-lib" / "assets" / "schemas.yaml"
 
 
-class CoreLoader(yaml.SafeLoader):
-    """YAML 1.2 core schema reading, as yaml_lite does: dates and times stay strings."""
-
-
-CoreLoader.yaml_implicit_resolvers = {
-    first: [(tag, regexp) for tag, regexp in resolvers if tag != "tag:yaml.org,2002:timestamp"]
-    for first, resolvers in yaml.SafeLoader.yaml_implicit_resolvers.items()
-}
+@functools.cache
+def core_loader() -> type[yaml.SafeLoader]:
+    """Return a YAML loader for the 1.2 core schema, as yaml_lite reads it: dates and times stay strings."""
+    resolvers = {
+        first: [(tag, regexp) for tag, regexp in entries if tag != "tag:yaml.org,2002:timestamp"]
+        for first, entries in yaml.SafeLoader.yaml_implicit_resolvers.items()
+    }
+    return type("CoreLoader", (yaml.SafeLoader,), {"yaml_implicit_resolvers": resolvers})
 
 
 def load(path: Path) -> object:
     """Load one YAML file the way yaml_lite reads it."""
-    return yaml.load(path.read_text(encoding="utf-8"), Loader=CoreLoader)
+    return yaml.load(path.read_text(encoding="utf-8"), Loader=core_loader())
+
 
 # docs/specs/agent-fleet-lib.md, YAML Lite and Schema Lite: the keywords schema_lite supports.
 SUBSET = {

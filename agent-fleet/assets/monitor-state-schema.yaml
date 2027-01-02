@@ -3,6 +3,7 @@ $schema: https://json-schema.org/draft/2020-12/schema
 $defs:
   Backoff:
     additionalProperties: false
+    description: A retry delay and the time it lasts until.
     properties:
       delay_seconds:
         minimum: 1
@@ -19,6 +20,7 @@ $defs:
     type: object
   Burn:
     additionalProperties: false
+    description: The measured burn rate in points per hour for a model and effort.
     properties:
       model:
         minLength: 1
@@ -37,6 +39,7 @@ $defs:
     type: object
   BurnCheck:
     additionalProperties: false
+    description: The start and use of a burn-rate check.
     properties:
       started_at:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
@@ -52,6 +55,7 @@ $defs:
     type: object
   Captain:
     additionalProperties: false
+    description: 'The monitor''s state for one captain: its backoff, pacing, hold, dispatch, and duties.'
     properties:
       state:
         enum:
@@ -80,6 +84,7 @@ $defs:
     type: object
   CaptainBackoff:
     additionalProperties: false
+    description: The backoffs for looking up a captain and for sending to it.
     properties:
       lookup:
         $ref: '#/$defs/Backoff'
@@ -89,6 +94,7 @@ $defs:
     type: object
   Check:
     additionalProperties: false
+    description: 'One monitor check: its scope, subject, state, and the wakes it caused.'
     properties:
       scope:
         enum:
@@ -177,6 +183,7 @@ $defs:
     type: object
   Daemon:
     additionalProperties: false
+    description: The state of the monitor daemon, since when, and its backoff.
     properties:
       state:
         enum:
@@ -200,6 +207,7 @@ $defs:
     type: object
   Degraded:
     additionalProperties: false
+    description: A component that runs degraded, with its condition, subject, detail, and end condition.
     properties:
       component:
         enum:
@@ -248,6 +256,7 @@ $defs:
     type: object
   Dispatch:
     additionalProperties: false
+    description: When work was last pending and what was running then.
     properties:
       last_work_pending_at:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
@@ -264,6 +273,7 @@ $defs:
     type: object
   DutyWake:
     additionalProperties: false
+    description: When a duty last woke the captain.
     properties:
       last_wake_at:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
@@ -276,6 +286,7 @@ $defs:
     type: object
   FeatureStart:
     additionalProperties: false
+    description: When a monitor feature last started.
     properties:
       last_start_at:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
@@ -288,6 +299,7 @@ $defs:
     type: object
   Features:
     additionalProperties: false
+    description: The start times of each monitor feature.
     properties:
       budget_watch:
         $ref: '#/$defs/FeatureStart'
@@ -301,6 +313,7 @@ $defs:
     type: object
   Grant:
     additionalProperties: false
+    description: A grant's status, start, and baseline.
     properties:
       status:
         enum:
@@ -322,6 +335,7 @@ $defs:
     type: object
   Heartbeat:
     additionalProperties: false
+    description: The monitor's last heartbeat and when the next tick is due.
     properties:
       at:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
@@ -340,6 +354,7 @@ $defs:
     type: object
   HeldNote:
     additionalProperties: false
+    description: A note held back from the screen, with its key, cause, level, and sender.
     properties:
       key:
         minLength: 1
@@ -384,6 +399,7 @@ $defs:
     type: object
   Hold:
     additionalProperties: false
+    description: The reasons the captain's wakes are held.
     properties:
       reasons:
         items:
@@ -396,6 +412,7 @@ $defs:
     type: object
   Meta:
     additionalProperties: false
+    description: The monitor state file's creation and update times.
     properties:
       created:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
@@ -414,6 +431,7 @@ $defs:
     type: object
   Notes:
     additionalProperties: false
+    description: The last note shown and the notes held and recently shown.
     properties:
       last_shown:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
@@ -435,6 +453,7 @@ $defs:
     type: object
   NotionalSeat:
     additionalProperties: false
+    description: 'A seat counted in a pool''s notional use: its harness, model, effort, backend, and use.'
     properties:
       harness:
         minLength: 1
@@ -465,6 +484,7 @@ $defs:
     type: object
   OkReading:
     additionalProperties: false
+    description: 'A readable meter reading of a pool: its type, amount used, and window.'
     properties:
       read_at:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
@@ -526,6 +546,7 @@ $defs:
     type: object
   Pacing:
     additionalProperties: false
+    description: When the captain was last woken.
     properties:
       last_wake_at:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
@@ -538,6 +559,7 @@ $defs:
     type: object
   PoolNotional:
     additionalProperties: false
+    description: A pool's notional seats, burn check, and burn rates.
     properties:
       seats:
         additionalProperties:
@@ -556,6 +578,7 @@ $defs:
     type: object
   PoolReadings:
     additionalProperties: false
+    description: The latest readings of a pool, by kind.
     properties:
       latest:
         oneOf:
@@ -593,6 +616,7 @@ $defs:
     type: object
   Pressure:
     additionalProperties: false
+    description: 'The machine pressure state: its hold, since when, and calm samples.'
     properties:
       hold:
         enum:
@@ -628,10 +652,9 @@ $defs:
     type: object
   QueueItem:
     additionalProperties: false
-    description: 'One queued dispatch (docs/specs/fleet-monitor.md, Dispatch and Queue); the task''s priority is read from
-      the
-
-      board at each drain, never stored here.'
+    description: |-
+      One queued dispatch (docs/specs/fleet-monitor.md, Dispatch and Queue); the task's priority is read from the
+      board at each drain, never stored here.
     properties:
       target:
         minLength: 1
@@ -653,8 +676,7 @@ $defs:
         - sending
         type: string
       message_id:
-        description: 'A saved-message id: `M-` and a lowercase hex counter in digit pairs, from 01, widening a pair at a time
-          (ff, then 0100).'
+        description: 'A saved-message id: `M-` and a lowercase hex counter in digit pairs, from 01, widening a pair at a time (ff, then 0100).'
         pattern: ^M-([0-9a-f]{2})+$
         type: string
       unconfirmed:
@@ -668,6 +690,7 @@ $defs:
     type: object
   ReasonRef:
     additionalProperties: false
+    description: A reason code and its subject.
     properties:
       code:
         minLength: 1
@@ -681,6 +704,7 @@ $defs:
     type: object
   RecentNote:
     additionalProperties: false
+    description: A note shown recently, with its key, time, level, and sender.
     properties:
       key:
         minLength: 1
@@ -708,6 +732,7 @@ $defs:
     type: object
   RoutineDuties:
     additionalProperties: false
+    description: When routine duties were first seen and last woken.
     properties:
       first_seen_at:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
@@ -725,6 +750,7 @@ $defs:
     type: object
   Run:
     additionalProperties: false
+    description: 'One run of the monitor: its id, start, and whether it stopped cleanly.'
     properties:
       id:
         minLength: 1
@@ -744,6 +770,7 @@ $defs:
     type: object
   Seat:
     additionalProperties: false
+    description: 'The watched state of one seat: its state, cause, herdr status, and output hash.'
     properties:
       state:
         enum:
@@ -791,6 +818,7 @@ $defs:
     type: object
   SeatAnchor:
     additionalProperties: false
+    description: The herdr server, pane, terminal, harness, directory, and session that anchor a seat.
     properties:
       server_instance:
         minLength: 1
@@ -826,6 +854,7 @@ $defs:
     type: object
   SeatWatch:
     additionalProperties: false
+    description: How many times in a row a seat was missing.
     properties:
       misses:
         minimum: 0
@@ -836,6 +865,7 @@ $defs:
     type: object
   Session:
     additionalProperties: false
+    description: The state and id of a seat's session.
     properties:
       state:
         enum:
@@ -857,6 +887,7 @@ $defs:
     type: object
   Stuck:
     additionalProperties: false
+    description: 'A captain''s stuck-input state: its draft hash, tick count, and card key.'
     properties:
       state:
         enum:
@@ -879,6 +910,7 @@ $defs:
     type: object
   UnreadableReading:
     additionalProperties: false
+    description: A meter reading that could not be read, with its error.
     properties:
       read_at:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
@@ -905,6 +937,7 @@ $defs:
     type: object
   Wake:
     additionalProperties: false
+    description: 'One wake of an actor: its role, reasons, form, and first attempt.'
     properties:
       actor:
         minLength: 1

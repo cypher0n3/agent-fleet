@@ -3,6 +3,7 @@ $schema: https://json-schema.org/draft/2020-12/schema
 $defs:
   LastWindow:
     additionalProperties: false
+    description: 'The result of the last closed window: its use, its target, and how far it fell short.'
     properties:
       at:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
@@ -27,6 +28,7 @@ $defs:
     type: object
   Marker:
     additionalProperties: false
+    description: A record that an alert of one type was sent on one day.
     properties:
       type:
         enum:
@@ -67,7 +69,13 @@ $defs:
     type: object
   PoolState:
     additionalProperties: false
+    description: 'The watch state of one pool: its last sample, last window, health, and markers.'
     properties:
+      last_run:
+        description: ISO 8601, local offset, whole seconds; never Z, never a fraction.
+        pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$
+        type: string
+        x-format: instant
       last_sample:
         $ref: '#/$defs/Sample'
       last_window:
@@ -86,6 +94,7 @@ $defs:
     type: object
   Sample:
     additionalProperties: false
+    description: 'The last reading of a pool: the amount used, when it was read, and its window.'
     properties:
       used:
         minimum: 0
@@ -112,6 +121,7 @@ $defs:
     type: object
   SampleWindow:
     additionalProperties: false
+    description: The window of a sample, with whether it has started.
     properties:
       start:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.

@@ -3,7 +3,8 @@ docs/specs/fleet-budget.md, Pools in Policy).
 
 Rules that tie fields together are checked by the tool, not here:
 - A fleet policy requires `wake_delay_minutes`, `captains`, `gates`, `stall`, `prompting`, `evergreen`, and
-  `hang_watch`; a budget-only policy (a non-empty `quartermasters` list, no `captains`, no `admiral`) takes each from its
+  `hang_watch`; a budget-only policy (a non-empty `quartermasters` list, no `captains`, no `admiral`) takes each from \
+its
   default, so the schema leaves them optional. A default applies only when the key is absent.
 - argv is a list of non-empty strings with the executable first. A policy names an agent by its name only; the
   tools resolve every agent inbox from the layout.
@@ -45,6 +46,8 @@ class Window(Record):
 
 
 class Captain(Record):
+    """One captain's name, work area, and workspaces."""
+
     name: RefName
     work_area: AbsolutePath
     workspace_id: Text | None = None
@@ -55,50 +58,72 @@ class Captain(Record):
 
 
 class Admiral(Record):
+    """The admiral's name and urgent push setting."""
+
     name: RefName
     urgent_push: Argv | None = None
 
 
 class Quartermaster(Record):
+    """A quartermaster's urgent push setting."""
+
     urgent_push: Argv | None = None
 
 
 class Send(Record):
+    """The settings for sending to a seat."""
+
     profile_drift_seconds: int | None = Field(None, ge=1)
 
 
 class Subagents(Record):
+    """The settings for subagents that wait."""
+
     waiting_seconds: int | None = Field(None, ge=0)
 
 
 class Gates(Record):
+    """The gate that holds a wake until enough other agents are working."""
+
     min_other_agents_working: int | None = Field(None, ge=0)
 
 
 class Stall(Record):
+    """When a seat counts as stalled: its seconds, hash lines, and evidence lines."""
+
     seconds: int | None = Field(None, ge=60)
     hash_lines: int | None = Field(None, ge=1)
     evidence_lines: int | None = Field(None, ge=1)
 
 
 class HangWatch(Record):
+    """How many missed ticks make a seat count as hung."""
+
     miss_ticks: int | None = Field(None, ge=1)
 
 
 class Prompting(Record):
+    """The settings for prompting a seat: its cooldown and stuck-input ticks."""
+
     cooldown_seconds: int | None = Field(None, ge=0)
     stuck_input_ticks: int | None = Field(None, ge=1)
 
 
 class NoIdle(Record):
+    """The window in which an outcome must follow to avoid an idle report."""
+
     outcome_window_minutes: int | None = Field(None, ge=1)
 
 
 class Evergreen(Record):
+    """The least number of units that must be queued."""
+
     min_units: int | None = Field(None, ge=0)
 
 
 class Duty(Record):
+    """One scheduled duty: its name, time, result file, and maximum age."""
+
     name: RefName
     at: list[Clock]
     result_file: Text
@@ -106,38 +131,54 @@ class Duty(Record):
 
 
 class Schedule(Record):
+    """The scheduled duties."""
+
     duties: list[Duty] | None = None
 
 
 class Backups(Record):
+    """How many backups to keep."""
+
     keep: int | None = Field(None, ge=1)
 
 
 class BackendCheck(Record):
+    """How often a backend is checked and the limit on each check."""
+
     every_seconds: int | None = Field(None, ge=60)
     limit_seconds: int | None = Field(None, ge=1)
 
 
 class Meter(Record):
+    """The command that reads a pool's meter."""
+
     command: Argv
 
 
 class Member(Record):
+    """A pool member: a name pattern and a harness."""
+
     name_pattern: Text | None = None
     harness: Text | None = None
 
 
 class AllowedModel(Record):
+    """A model and the efforts it may run at."""
+
     model: Text
     efforts: list[Text] | None = None
 
 
 class CheapModel(Record):
+    """A model and effort counted as cheap."""
+
     model: Text
     effort: Text | None = None
 
 
 class Allowance(Record):
+    """The reserve and the cheap and allowed models of a pool."""
+
     reserve_percent: int | None = Field(None, ge=0, le=100)
     reserve_release_hours: int | None = Field(None, ge=0)
     cheap_models: list[CheapModel] | None = None
@@ -145,6 +186,8 @@ class Allowance(Record):
 
 
 class Pool(Record):
+    """One budget pool: its name, unit, meter, members, and sharing."""
+
     name: RefName
     unit: Literal["percent", "amount"] | None = None
     money: bool | None = None
@@ -158,6 +201,8 @@ class Pool(Record):
 
 
 class Budget(Record):
+    """The budget settings: check intervals, jump points, and alert and pace percents."""
+
     watch_minutes: int | None = Field(None, ge=1)
     check_in_minutes: int | None = Field(None, ge=1)
     jump_points: float | None = Field(None, ge=0)

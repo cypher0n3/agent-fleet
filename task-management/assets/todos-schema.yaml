@@ -3,9 +3,9 @@ $schema: https://json-schema.org/draft/2020-12/schema
 $defs:
   Assignee:
     additionalProperties: false
-    description: 'An identity record. A task goes to a human, an agent, or a lane (`type` `lane`, `name` the lane, no `harness`).
-
-      `requires_human_review` is valid for an agent assignee only (checked by the tool).'
+    description: |-
+      An identity record. A task goes to a human, an agent, or a lane (`type` `lane`, `name` the lane, no `harness`).
+      `requires_human_review` is valid for an agent assignee only (checked by the tool).
     properties:
       name:
         minLength: 1
@@ -85,6 +85,7 @@ $defs:
     type: object
   GateRequest:
     additionalProperties: false
+    description: One request to run a child's gate, and whether it passed.
     properties:
       child:
         minLength: 1
@@ -112,6 +113,7 @@ $defs:
     type: object
   GateRun:
     additionalProperties: false
+    description: 'One gate run of a child: its commit, command, exit status, and time.'
     properties:
       child:
         minLength: 1
@@ -139,6 +141,7 @@ $defs:
     type: object
   HistoryEntry:
     additionalProperties: false
+    description: One status change of a task, with its time and actor.
     properties:
       status:
         enum:
@@ -191,6 +194,7 @@ $defs:
     type: object
   Meta:
     additionalProperties: false
+    description: The todo file's title, dates, and last id counter.
     properties:
       title:
         minLength: 1
@@ -218,6 +222,7 @@ $defs:
     type: object
   Ref:
     additionalProperties: false
+    description: A reference to an item in a tracker.
     properties:
       type:
         pattern: ^[a-z][a-z0-9_-]{0,31}$
@@ -238,6 +243,7 @@ $defs:
     type: object
   Task:
     additionalProperties: false
+    description: 'One task: its id, title, description, priority, dependencies, and acceptance criteria.'
     properties:
       id:
         minLength: 1
@@ -328,6 +334,7 @@ $defs:
     type: object
   Tracker:
     additionalProperties: false
+    description: 'An issue tracker: its type and address.'
     properties:
       type:
         enum:

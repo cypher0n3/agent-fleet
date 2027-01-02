@@ -3,6 +3,7 @@ $schema: https://json-schema.org/draft/2020-12/schema
 $defs:
   Backend:
     additionalProperties: false
+    description: 'One backend entry: its name, type, lanes, endpoint, models, and load.'
     properties:
       name:
         pattern: ^[a-z][a-z0-9_-]{0,31}$
@@ -45,6 +46,7 @@ $defs:
     type: object
   LaneLimit:
     additionalProperties: false
+    description: A limit on how many agents may use the lanes of a backend at once.
     properties:
       holder:
         minLength: 1
@@ -66,6 +68,7 @@ $defs:
     type: object
   Load:
     additionalProperties: false
+    description: 'How a backend''s load is read: a type, a path, and a metric.'
     properties:
       type:
         enum:

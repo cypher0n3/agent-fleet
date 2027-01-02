@@ -41,13 +41,16 @@ Traces To: R-TASK-003, R-TASK-004
 
 ## IDs and Structure
 
-Traces To: R-TASK-005, R-TASK-006, R-TASK-022
+Traces To: R-TASK-005, R-TASK-006, R-TASK-022, R-TASK-024
 
 - A generated id is `T-` and the next value of the file-wide counter `meta.last_id`, stored in the same write: lowercase hex in digit pairs, starting at `01` and widening a pair at a time (after `ff` comes `0100`), never reused (`T-0f`, Q-ID-PREFIXES).
   A subtask draws from the same counter, so every id in the file is unique at any depth, and an id never changes when its task moves.
   The counter `meta.last_id` holds the bare hex digits and is written quoted, so YAML never reads it as a number.
   No id is made from a title.
-  `add --id ID` only imports an existing id: it skips generation and the retried-add match, an existing id is `task_exists`, an id in `T-` form above `meta.last_id` raises the counter to it in the same write, and any other non-empty text is kept as given.
+  `add --id ID` only imports an existing id: it skips generation and the retried-add match, an existing id is `task_exists`, an id in `T-` form above `meta.last_id` raises the counter to it in the same write, and any other non-empty text is kept as given, after the word cap below.
+- A caller-chosen id, the value of `add --id` or `update --new-id`, holds at most five words, a word being a run of letters and digits.
+  A longer id is cut at the end of its fifth word, keeping the text before that point as written, and the tool writes a `normalized` note (`switch` `id` or `new-id`, `from` the given id, `to` the cut id); the cut is a repair, never an error, and the cut id is then checked as any given id is (`task_exists`, the counter rule, and the rename rules below).
+  A `T-` form id has two words, so the cap never cuts one.
 - A task's path is its ancestors' ids and its own joined by `/` (`T-0f/T-14`, a top-level task is its id alone); `list` and `show` print it as `path`, computed on each read and never stored.
   Every command still names a task by its id alone.
   `add` without `--id` returns a task at the same parent (or the root) whose trimmed title is equal and whose status is neither `done` nor `cancelled` (a retried add: `id`, `created: false`, a `dropped` note, nothing written); `--at` matches only a task whose first history entry has that time.
@@ -97,13 +100,21 @@ Machine: `models.TASK`; `status` is required and matched ignoring case.
   Waits: an operator or the captain changes its status.
 - `in_review`: awaits review.
   Waits: the verdict moves it to `done` or back to `in_progress`.
-- `done`: final.
-- `cancelled`: final; needs `reason`.
-- `superseded`: final; needs `replaced_by`.
-- `duplicate`: final; needs `replaced_by`.
+- `done`: the work is complete.
+  Final.
+- `cancelled`: needs `reason`.
+  Final.
+- `superseded`: needs `replaced_by`.
+  Final.
+- `duplicate`: needs `replaced_by`.
+  Final.
+- `pending` to `in_progress`, `blocked`, `done`, `cancelled`, `superseded`, or `duplicate` on `status_set`.
+- `in_progress` to `in_review`, `done`, `blocked`, `pending`, `cancelled`, `superseded`, or `duplicate` on `status_set`.
+- `blocked` to `pending`, `in_progress`, `cancelled`, `superseded`, or `duplicate` on `status_set`.
+- `in_review` to `done` or `in_progress` on `status_set`.
+- `done`, `cancelled`, `superseded`, or `duplicate` to `pending` on `reopen`: needs `--reopen`, appends a history entry marked `reopen: true`, and clears `reason` and `replaced_by`.
 
-Transitions on `status_set`: `pending` to `in_progress`, `blocked`, `done`, `cancelled`, `superseded`, `duplicate`; `in_progress` to `in_review`, `done`, `blocked`, `pending`, `cancelled`, `superseded`, `duplicate`; `blocked` to `pending`, `in_progress`, `cancelled`, `superseded`, `duplicate`; `in_review` to `done`, `in_progress`.
-`done`, `cancelled`, `superseded`, `duplicate` to `pending` on `reopen` only, with `--reopen` and a history entry marked `reopen: true`; a reopen clears `reason` and `replaced_by`.
+`reopen` is the only exit from `done`, `cancelled`, `superseded`, and `duplicate`.
 `blocked` to `done` is refused; review is optional.
 A disallowed change is `transition_not_allowed`, nothing written.
 `--blocked-reason` alone sets `blocked`.
@@ -137,7 +148,11 @@ Fleet todos share one board (default `agents/_data/todos.yaml`).
 Every peer sees lane-assigned tasks at kickoff, and a peer may claim a lane-assigned task; an individually assigned task is visible only to its agent; standalone task listing and human assignment keep their existing behavior.
 A fleet `start` (and `update --status in_progress`), under the lock: loads the task; confirms the caller (from the shared resolver, [Derived Values](agent-fleet-lib.md#derived-values)) is the named agent or a peer of the lane; refuses an `in_progress` task claimed by another peer, naming the claimant and writing nothing; sets `in_progress` with its history entry in one write; allows the same claimant to start again (including after compaction), changing nothing so the claim keeps its time.
 
-- `unclaimed` to `claimed` on `start`; `claimed` to `claimed` on `same_claimant_starts_again`; `claimed` to `unclaimed` on `status_leaves_in_progress` (every change out of `in_progress` ends it in the same write).
+- `unclaimed`: no claim is held.
+- `claimed`: the last history entry is held by its `actor` since its `at`.
+- `unclaimed` to `claimed` on `start`.
+- `claimed` to `claimed` on `same_claimant_starts_again`: nothing changes, so the claim keeps its time.
+- `claimed` to `unclaimed` on `status_leaves_in_progress`: every change out of `in_progress` ends the claim in the same write.
 - Only the claimant itself or the claimant's captain moves a claimed task out of `in_progress` (any status, which releases the claim); a claimant with no captain, such as a fleet's top captain, releases its own claim; anyone else is refused, naming who may release it, and nothing is written.
 - The captain releases a dead peer's claim by setting the task `pending`; peers never take claims by pane state.
 - `fleet-dispatch` ([Dispatch and Queue](fleet-monitor.md#dispatch-and-queue)) starts a task for its target in the same write and under the same checks: the history entry's actor is the target seat (for a lane, the idle peer chosen) and `assignee` is the seat or the lane.

@@ -3,6 +3,7 @@ $schema: https://json-schema.org/draft/2020-12/schema
 $defs:
   Agent:
     additionalProperties: false
+    description: 'One agent of the fleet: its purpose, harness, role, lifetime, captain, and lane.'
     properties:
       purpose:
         maxLength: 300
@@ -61,6 +62,7 @@ $defs:
     type: object
   Meta:
     additionalProperties: false
+    description: 'The meta repository settings: its path, worktree layout, and gates.'
     properties:
       path:
         minLength: 1
@@ -81,14 +83,11 @@ $defs:
     type: object
   Paths:
     additionalProperties: false
-    description: 'Repoints a standard path; a value is absolute, starts `~/`, or is relative to the work root, and `inboxes`
-      is a
-
+    description: |-
+      Repoints a standard path; a value is absolute, starts `~/`, or is relative to the work root, and `inboxes` is a
       template relative to the work root with the placeholders `{Name}`, `{name}`, and `{root}`. `agents` is the
-
-      fleet''s agents folder, default `agents`, relative to the work root and never absolute or escaping it; the
-
-      placeholder `{root}` stands for it.'
+      fleet's agents folder, default `agents`, relative to the work root and never absolute or escaping it; the
+      placeholder `{root}` stands for it.
     properties:
       agents:
         minLength: 1
@@ -112,6 +111,7 @@ $defs:
     type: object
   Setup:
     additionalProperties: false
+    description: The setup choices for the envoy, the fleet monitor, and agent relaunch.
     properties:
       envoy:
         const: declined

@@ -15,7 +15,8 @@ not here:
   duty check.
 - `pressure.calm_since` is only on a Linux hold and `calm_samples` only on a macOS hold.
 - A wake's `file` is only for form `file`, and its `unconfirmed` only for state `ambiguous`.
-- A queue item's key is its task id; `message_id` and `unconfirmed` are only on a `sending` item, and `target` is a seat name or a
+- A queue item's key is its task id; `message_id` and `unconfirmed` are only on a `sending` item, and `target` is a \
+seat name or a
   lane written `+<lane>`.
 - An `ok` reading holds `type`, `used`, `start`, `resets`, `drift`, and `early_reset`, and `used` is a percent of
   the window (0 to 1000) for `used_percent`, else an amount; an `unreadable` reading holds `error`.
@@ -36,32 +37,44 @@ CheckState = Literal["no_check", "window_open", "reprompt_owed", "admiral_notifi
 
 
 class Meta(Record):
+    """The monitor state file's creation and update times."""
+
     created: Instant
     updated: Instant
 
 
 class Heartbeat(Record):
+    """The monitor's last heartbeat and when the next tick is due."""
+
     at: Instant
     next_tick_due: Instant
 
 
 class Daemon(Record):
+    """The state of the monitor daemon, since when, and its backoff."""
+
     state: Literal["starting", "running", "backing_off", "stopped"]
     since: Instant
     backoff_seconds: int | None = Field(None, ge=1)
 
 
 class Run(Record):
+    """One run of the monitor: its id, start, and whether it stopped cleanly."""
+
     id: Text
     started_at: Instant
     clean_stop: Literal[True] | None = None
 
 
 class FeatureStart(Record):
+    """When a monitor feature last started."""
+
     last_start_at: Instant
 
 
 class Features(Record):
+    """The start times of each monitor feature."""
+
     budget_watch: FeatureStart | None = None
     budget_check_in: FeatureStart | None = None
     hygiene: FeatureStart | None = None
@@ -69,16 +82,22 @@ class Features(Record):
 
 
 class Session(Record):
+    """The state and id of a seat's session."""
+
     state: Literal["known", "pending", "unknown"]
     id: Text | None = None
     since: Instant | None = None
 
 
 class SeatWatch(Record):
+    """How many times in a row a seat was missing."""
+
     misses: int = Field(ge=0)
 
 
 class Seat(Record):
+    """The watched state of one seat: its state, cause, herdr status, and output hash."""
+
     state: Literal["working", "ready", "blocked", "unknown"]
     blocked_cause: Literal["dialog", "screen_pattern", "idle_with_work"] | None = None
     unknown_cause: Literal["unclassified", "missing_field", "pane_without_agent"] | None = None
@@ -92,6 +111,8 @@ class Seat(Record):
 
 
 class SeatAnchor(Record):
+    """The herdr server, pane, terminal, harness, directory, and session that anchor a seat."""
+
     server_instance: Text
     pane_id: Text
     terminal_id: Text
@@ -102,38 +123,54 @@ class SeatAnchor(Record):
 
 
 class Backoff(Record):
+    """A retry delay and the time it lasts until."""
+
     delay_seconds: int = Field(ge=1)
     until: Instant
 
 
 class CaptainBackoff(Record):
+    """The backoffs for looking up a captain and for sending to it."""
+
     lookup: Backoff | None = None
     send: Backoff | None = None
 
 
 class Pacing(Record):
+    """When the captain was last woken."""
+
     last_wake_at: Instant
 
 
 class Hold(Record):
+    """The reasons the captain's wakes are held."""
+
     reasons: list[Text]
 
 
 class Dispatch(Record):
+    """When work was last pending and what was running then."""
+
     last_work_pending_at: Instant
     running_at_last_work_pending: int = Field(ge=0)
 
 
 class RoutineDuties(Record):
+    """When routine duties were first seen and last woken."""
+
     first_seen_at: Instant
     last_wake_at: Instant | None = None
 
 
 class DutyWake(Record):
+    """When a duty last woke the captain."""
+
     last_wake_at: Instant
 
 
 class Stuck(Record):
+    """A captain's stuck-input state: its draft hash, tick count, and card key."""
+
     state: Literal["clear", "counting", "card_open"]
     draft_hash: Text | None = None
     ticks: int | None = Field(None, ge=1)
@@ -141,6 +178,8 @@ class Stuck(Record):
 
 
 class Captain(Record):
+    """The monitor's state for one captain: its backoff, pacing, hold, dispatch, and duties."""
+
     state: Literal["found", "missing"]
     backoff: CaptainBackoff | None = None
     pacing: Pacing | None = None
@@ -152,6 +191,8 @@ class Captain(Record):
 
 
 class Degraded(Record):
+    """A component that runs degraded, with its condition, subject, detail, and end condition."""
+
     component: Literal["fleet-monitor", "seat-watch", "notifier", "send"]
     condition: Literal["herdr_unreachable", "old_format_file", "policy_invalid_reload", "heartbeat_stale",
                        "seat_watch_stream_dropped", "state_file_unwritable", "profile_drift", "notifier_missing",
@@ -165,6 +206,8 @@ class Degraded(Record):
 
 
 class Check(Record):
+    """One monitor check: its scope, subject, state, and the wakes it caused."""
+
     scope: Literal["captain", "duty", "admiral_duty"]
     subject: Text
     state: CheckState
@@ -183,11 +226,15 @@ class Check(Record):
 
 
 class ReasonRef(Record):
+    """A reason code and its subject."""
+
     code: Text
     subject: Text | None = None
 
 
 class Wake(Record):
+    """One wake of an actor: its role, reasons, form, and first attempt."""
+
     actor: Text
     role: Literal["captain", "quartermaster", "admiral"]
     reasons: list[ReasonRef]
@@ -200,6 +247,8 @@ class Wake(Record):
 
 
 class HeldNote(Record):
+    """A note held back from the screen, with its key, cause, level, and sender."""
+
     key: Text
     at: Instant
     cause: Literal["window", "rate_limit"]
@@ -211,6 +260,8 @@ class HeldNote(Record):
 
 
 class RecentNote(Record):
+    """A note shown recently, with its key, time, level, and sender."""
+
     key: Text
     at: Instant
     level: Level
@@ -218,12 +269,16 @@ class RecentNote(Record):
 
 
 class Notes(Record):
+    """The last note shown and the notes held and recently shown."""
+
     last_shown: Instant | None = None
     held: list[HeldNote]
     recent: list[RecentNote]
 
 
 class OkReading(Record):
+    """A readable meter reading of a pool: its type, amount used, and window."""
+
     read_at: Instant
     result: Literal["ok"]
     dry_run: Literal[True] | None = None
@@ -239,6 +294,8 @@ class OkReading(Record):
 
 
 class UnreadableReading(Record):
+    """A meter reading that could not be read, with its error."""
+
     read_at: Instant
     result: Literal["unreadable"]
     dry_run: Literal[True] | None = None
@@ -249,6 +306,8 @@ Reading = OkReading | UnreadableReading
 
 
 class PoolReadings(Record):
+    """The latest readings of a pool, by kind."""
+
     latest: Reading | None = None
     latest_ok: Reading | None = None
     latest_live: Reading | None = None
@@ -259,6 +318,8 @@ class PoolReadings(Record):
 
 
 class NotionalSeat(Record):
+    """A seat counted in a pool's notional use: its harness, model, effort, backend, and use."""
+
     harness: Text
     model: Text
     effort: Text
@@ -268,17 +329,23 @@ class NotionalSeat(Record):
 
 
 class BurnCheck(Record):
+    """The start and use of a burn-rate check."""
+
     started_at: Instant
     used: float
 
 
 class Burn(Record):
+    """The measured burn rate in points per hour for a model and effort."""
+
     model: Text
     effort: Text | None = None
     points_per_hour: list[float]
 
 
 class PoolNotional(Record):
+    """A pool's notional seats, burn check, and burn rates."""
+
     seats: dict[str, NotionalSeat]
     burn_check: BurnCheck | None = None
     burn: list[Burn]
@@ -298,6 +365,8 @@ class QueueItem(Record):
 
 
 class Pressure(Record):
+    """The machine pressure state: its hold, since when, and calm samples."""
+
     hold: Literal["none", "dispatch", "heavy"]
     since: Instant
     calm_since: Instant | None = None
@@ -307,6 +376,8 @@ class Pressure(Record):
 
 
 class Grant(Record):
+    """A grant's status, start, and baseline."""
+
     status: Literal["granted", "started", "expired", "revoked"]
     started_at: Instant | None = None
     baseline: float | None = None

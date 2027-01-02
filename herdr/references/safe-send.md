@@ -27,8 +27,9 @@ Every report's `tier` field says which tier passed, and `raw_fallback_reason` na
 
 1. `prompt TARGET`: the detected kind's profile, sent through `herdr agent prompt`, which delivers short multi-line text as one bracketed paste for claude, pi, and codex; other kinds and the raw tiers fold line breaks into ` / `, and a later line starting `[agent` or `[operator` is refused.
    In an agent fleet, content placement follows the agent-fleet skill's Safe-Send Integration.
-2. `prompt TARGET --kind KIND`: that kind's profile, sent through `herdr pane run`, which types the text and presses Enter; Xorc always uses this tier.
-3. `prompt TARGET --kind KIND --raw-fallback`: the caller opts in, and the wrapper sends through `herdr pane run` without proving the input box empty.
+2. `prompt TARGET --kind KIND`: that kind's profile, sent through `herdr pane send-text`, then a read-back of the input box (up to 3 reads about 200 ms apart), then Enter through `herdr pane send-keys`; Xorc always uses this tier and takes its text as one bracketed paste.
+   A read-back that does not match presses no Enter and reports `not_sent` (`readback_mismatch` or `readback_failed`, exit 10); the wrapper clears the box with the kind's clear key (Ctrl+U for Xorc), and for a kind with no clear key it reports `box_cleared: false`, so clear that pane's box yourself.
+3. `prompt TARGET --kind KIND --raw-fallback`: the caller opts in, and the wrapper sends through `herdr pane run`, which types the text and presses Enter in one step, without proving the input box empty or reading it back.
 
 Tier 3 applies only when the checks refuse with `no_profile`, `unrecognized_chrome`, or `target_missing` for a target given by exact pane ID; every other refusal, including `typed_text`, still refuses.
 Before a tier-3 send the wrapper still reads the agent state and the visible screen, and it refuses a `blocked`, `working`, `unknown`, or not-ready agent, typed text the profile can identify, and any busy or dialog sign such as `esc to interrupt`, `ctrl+c to stop`, queued messages, `(y/n)`, or a trust prompt.
@@ -40,10 +41,10 @@ In an agent fleet, the agent-fleet skill's Safe-Send Integration documents the l
 A message to a working target should steer the running turn, so the agent reads it at its next step rather than after the turn.
 Each profile in [`tui-profiles.json`](../assets/tui-profiles.json) names one `steer` method:
 
-- `enter`: the submitting Enter steers; nothing more is sent (pi, codex, xorc).
+- `enter`: the submitting Enter steers; nothing more is sent (pi, codex).
 - `enter_then_enter`: Enter queues the message, and a second Enter on the empty input box moves it into steering (cursor).
 - `setting`: the agent is configured to steer, so nothing more is sent; no profile uses it yet.
-- `none_verified`: no steering method is verified, so the message is sent as before and may queue behind the turn (claude, agy).
+- `none_verified`: no steering method is verified, so the message is sent as before and may queue behind the turn (claude, agy, xorc).
 
 Claude, agy, and the cursor second Enter still await live confirmation; a method other than `none_verified` needs a live test first.
 For `enter_then_enter`, the wrapper presses a second Enter only when the target was `working` at the check, the input box reads empty, and it can see the queued message without a `· steering` mark; otherwise it reports `sent_not_steered_ambiguous` or `sent_not_steered_check_failed`.
@@ -66,6 +67,16 @@ Welcome, idle, working, and narrow empty boxes are supported, including a top bo
 Grok steering is unverified: never send a second Enter, because its send-now action can cancel the turn.
 When an operator wants next-step steering, recommend `[ui].follow_up_behavior = "steer"` in Grok's user config, as its [configuration reference](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/26-config-reference.md) documents; never edit configuration while sending.
 Both wrapper tiers fold Grok line breaks.
+
+### Xorc
+
+Use `--kind xorc` for every Xorc send; `herdr agent prompt` refuses Xorc.
+A send is refused as `unsafe_submit` (exit 10) while an approval dialog shows, which the profile reads as `[WAIT]` at the end of the status row; retry once the dialog closes, and never answer it without the user's approval.
+The same refusal covers queued adjustments (`Pending send`, `Adjustment queued`).
+A box row that starts with `!` or `!!` is typed shell text, and only a bare `>` is empty.
+Text longer than 128 KB goes in pieces inside one paste; a paste closed early by an end-of-paste mark in the text is prevented by removing the mark, with a `normalized` note.
+`--no-header` also takes one line starting `!` or `!!`, and `--shell TEXT` adds the `!`; both run a shell command on the host, outside Xorc's sandbox, and the report says so.
+Only the header guards `/` and `!` in a normal send: a backslash before `/` or a leading space before `!` only escapes them for Xorc, and the wrapper never uses either.
 
 ## Retries and Saved Messages
 

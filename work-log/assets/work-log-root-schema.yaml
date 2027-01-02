@@ -3,6 +3,7 @@ $schema: https://json-schema.org/draft/2020-12/schema
 $defs:
   Meta:
     additionalProperties: false
+    description: The work log root's creation and update times.
     properties:
       created:
         description: ISO 8601, local offset, whole seconds; never Z, never a fraction.

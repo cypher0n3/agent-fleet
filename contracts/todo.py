@@ -8,7 +8,8 @@ entry while the task is `in_progress`. A subtask has exactly a task's shape, nes
 Generated ids are `T-` and a lowercase hex counter in digit pairs (`T-01`, ..., `T-ff`, `T-0100`), drawn from one
 file-wide counter, `meta.last_id` (the bare hex counter, written quoted, never reduced, subtasks included); an id
 imported with `--id` may be any non-empty text, and the tool checks that ids are unique and that an id in `T-` form is
-none above the counter. A task's path (`T-0f/T-14`) is computed for display and never stored. `directed_by` marks owner-directed work: the source of the user's words.
+none above the counter. A task's path (`T-0f/T-14`) is computed for display and never stored. `directed_by` marks \
+owner-directed work: the source of the user's words.
 """
 
 from __future__ import annotations
@@ -23,6 +24,8 @@ Status = Literal["pending", "in_progress", "blocked", "in_review", "done", "canc
 
 
 class Tracker(Record):
+    """An issue tracker: its type and address."""
+
     type: Literal["github", "gitlab", "jira", "other"]
     url: Text | None = None
 
@@ -35,6 +38,8 @@ class BoardConfig(Record):
 
 
 class Meta(Record):
+    """The todo file's title, dates, and last id counter."""
+
     title: Text | None = None
     created: Instant
     updated: Instant
@@ -51,6 +56,8 @@ class DirectedBy(Record):
 
 
 class Ref(Record):
+    """A reference to an item in a tracker."""
+
     type: RefName
     tracker: RefName | None = None
     id: Text
@@ -58,6 +65,8 @@ class Ref(Record):
 
 
 class HistoryEntry(Record):
+    """One status change of a task, with its time and actor."""
+
     status: Status
     at: Instant
     actor: Identity
@@ -72,6 +81,8 @@ class Assignee(Identity):
 
 
 class GateRun(Record):
+    """One gate run of a child: its commit, command, exit status, and time."""
+
     child: Text
     commit: Text
     command: Text
@@ -80,6 +91,8 @@ class GateRun(Record):
 
 
 class GateRequest(Record):
+    """One request to run a child's gate, and whether it passed."""
+
     child: Text
     commit: Text
     request: Text
@@ -88,6 +101,8 @@ class GateRequest(Record):
 
 
 class Task(Record):
+    """One task: its id, title, description, priority, dependencies, and acceptance criteria."""
+
     id: Text | None = None
     title: Text
     description: str | None = None

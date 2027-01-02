@@ -12,7 +12,7 @@ Each section starts with `Traces To:`, which cites requirement ids from the [req
 
 Traces To: R-LIB-001, R-LIB-002, R-LIB-003, R-LIB-004, R-LIB-068
 
-- The repository holds six skill folders at its top level, each with a `SKILL.md`, `scripts/`, `references/`, and `assets/`, plus `docs/` and `tests/`.
+- The repository holds six skill folders at its top level, each with a `SKILL.md`, `scripts/`, `references/`, and `assets/`, plus `plugins/`, `docs/`, and `tests/`; the pi plugin under `plugins/` is specified in [Pi Plugin](pi-plugin.md).
 - `tests/` is a git submodule holding the whole test suite in its own repository: `just ci` requires it and refuses to run without it, CI checks it out, and a plain clone, a pull, or the host skills collection's install neither fetches nor installs it.
   Skill, script, command, and switch names are fixed, because instructions and service units call them.
   There is no compiled part and no build step.
@@ -29,7 +29,7 @@ It does these steps in order.
 1. Derive the skills root from the tool's own path without resolving symbolic links, and look for `agent-fleet-lib/SKILL.md` there.
 2. If absent, derive the skills root from the path with links resolved and look again.
 3. If found, put `agent-fleet-lib/scripts` first on the module path.
-4. If still absent, print a YAML error the bootstrap writes itself and exit 13: `code: skill_missing`, a `message` that names `agent-fleet-lib` and says to install the agent-fleet skills with dotagents, `subject`, `retryable: false`; the record has no terminal `Error:` line.
+4. If still absent, print a YAML error the bootstrap writes itself and exit 13: `code: lib_missing`, a `message` that names `agent-fleet-lib` and says to install the agent-fleet skills with dotagents, `subject`, `retryable: false`; the record has no terminal `Error:` line.
 
 `skill_loader.require_skill(name)` applies the same two-root lookup to a sibling skill, puts its `scripts` on the module path, and returns it.
 The loader reports a missing sibling as the error `skill_missing` with exit 13, `subject` the skill, `remedy` to install the whole suite from the repository's git address, and `candidates` the roots searched.
@@ -53,7 +53,12 @@ It stops at the first failure of these checks, in order.
    Hosted checks read the same patterns from an Actions secret and run the full scan.
    A pattern is never printed (OQ-08).
 5. The published-table test: each state machine, the exit table, and each closed list in this documentation equal the code's table.
-6. The contract checks: each schema matches its model, stays in the schema subset, and accepts its example; and CrossHair finds no input that breaks a function contract.
+6. The contract checks: each schema matches its model, stays in the schema subset, and accepts its example; and CrossHair finds no input that breaks a function contract in a Python module under a skill's `scripts` folder that the change touches.
+   The touched modules are those that differ from the merge base with the target branch: the pull request's base in hosted checks, otherwise the branch's upstream or `origin/main`, counting uncommitted and untracked files.
+   When none differ, the check says so and passes.
+   When no merge base can be found, or the merge base is the checked-out commit and nothing differs in the working tree (a push to the target branch itself), it checks the whole library.
+   A failing git command or selector fails the check.
+   `check-crosshair-all` checks the whole library, and a scheduled nightly workflow (`crosshair-nightly.yml`) runs it without blocking any pull request.
    A public function of the library or a tool states its preconditions and postconditions as PEP 316 docstring contracts or leading `assert` statements, so the shipped code needs no extra package (Q-PROGRAM-CONTRACTS).
 7. The traceability check: every requirement id appears in a `Traces To:` line and is cited by a test.
 8. Unit and acceptance tests on Python 3.11 and the latest release, line and branch coverage over all skill code, failing below 100 percent.
@@ -73,6 +78,10 @@ Each format is defined once, as a Pydantic model in `contracts/` used only at de
 `just gen-schemas` generates from the models one schema per file kind, `assets/<name>-schema.yaml` of the owning skill, inside the schema subset below, and the index `assets/schemas.yaml` (kind, version, path); no schema is written by hand, and the gate fails when a committed schema differs from its model.
 The shipped tools and `agent-fleet-migrate` read the generated schemas with the standard library, and `file_kinds.schema_file(kind)` returns a path.
 Each load and each write is checked against the schema; a failing write changes nothing and returns `validation_failed` with the schema path.
+An update rewrites only the fields it sets: comments, line ends, and the order of the other fields stay, and a message also keeps its marker lines, a byte order mark, and its body.
+A YAML file loses a byte order mark on update, because the YAML reader repairs it ([Tool-Maintained File Repair](#tool-maintained-file-repair)).
+A message held as bare YAML, with no `---` markers, is written back as front matter with an empty body, its markers ending lines as the YAML does.
+A YAML kind is written with its tool and a message with none, and a call that mixes them is refused before any write.
 
 The file kinds, all prefixed `agent-fleet-`: `config`, `policy`, `monitor-state`, `message` (every inbox file), `backend-registry`, `budget-watch`, `budget-records`, `seats`, `pace`, `fleets`, `harnesses`, `fleet-rename`, `todo`, `todo-settings`, `decision-log`, `work-log-root`, `work-log-day`, `saved-message`.
 An inbox file is a wake when its `from` is `fleet-monitor@<fleet>`; every other inbox file is a plain message (OQ-11).
@@ -147,7 +156,8 @@ When standard error is a terminal, a failed command also prints `Error: <message
 A tool writes no banner, colour, or progress.
 
 Notes record every value the tool defaulted, normalized, folded, repaired, or created: `code`, `switch` or `file`, `from`, `to`, and for repairs `step`.
-Note codes: `defaulted`, `normalized`, `folded_breaks`, `repaired`, `would_repair`, `saved_original`, `created`, `would_create`, `dropped`, `ignored`, `skipped_locked`, `no_captains`, `claim_skipped_no_fleet`, `split_message`, `clean_fallback`, `unknown_key_stripped`, `source_ignored` (an invalid setting fell back to its default), `output_not_saved` (long output could not be saved and was printed whole), `field_conflict`, `returned_existing`, `zone_differs`.
+Note codes: `defaulted`, `normalized`, `folded_breaks`, `repaired`, `would_repair`, `saved_original`, `created`, `would_create`, `dropped`, `ignored`, `skipped_locked`, `no_captains`, `claim_skipped_no_fleet`, `split_message`, `clean_fallback`, `unknown_key_stripped`, `source_ignored` (an invalid setting fell back to its default), `output_not_saved` (long output could not be saved and was printed whole), `field_conflict`, `returned_existing`, `zone_differs`, `workspace_not_found`.
+`workspace_not_found` marks a listed herdr workspace label that no workspace carries.
 `zone_differs` marks a write from a host whose time zone differs from the work log's.
 Notes ride in the document; nothing goes to standard error.
 
@@ -182,8 +192,8 @@ Finer detail stays in the error record's `code`.
 - 2 `usage_error`: the command line is wrong, including `identity_invalid`; the error shows a corrected example.
 - 10 `refused_retryable`: a corrected or later call can clear it (a busy input box, `field_conflict`, `template_unconfirmed`).
 - 11 `old_format` (OQ-06, Q-EXIT: one small table coded by reason, shared by all tools): the remedy names `agent-fleet-migrate`.
-- 12 `lock_held`: another process holds the lock, or a second single-instance tool was refused.
-- 13 `missing_skill`.
+- 12 `lock_held` or `lock_timeout`: another process holds the lock (refused at once, or still held after the wait), or a second single-instance tool was refused (Q-LOCK-TIMEOUT).
+- 13 `missing_skill`: a required skill is absent; the error code is `lib_missing` for the shared library, found by the bootstrap, and `skill_missing` for a sibling skill, found by the loader (Q-EXIT13-NAME).
 - 14 `target_not_ready`: a blocked or trust dialog, no room, a pane that cannot move into its home.
 - 15 `budget_refused`.
 - 16 `integrity_failure`: a file, state, or policy only the operator can clear (`file_invalid`, `registry_unreadable`, `config_fatal`); a service manager must not restart it.
@@ -234,6 +244,7 @@ Traces To: R-LIB-030, R-LIB-031, R-LIB-032, R-LIB-033, R-LIB-034, R-LIB-036
 The golden rule: when intent is clear, fix the input and report each fix as a note; refuse only real ambiguity, and then with an error that names the candidates and a corrected example (OQ-05).
 Repair is deterministic and each step resolves to exactly one target.
 The steps (OQ-05a; a canonical key wins over a synonym), each a note `step`: `case_fold`, `separator_fold` (underscore equals hyphen), `alias` (the versioned alias dictionary `assets/aliases.yaml`), `strip_wrapper`, `key_synonym` (canonical key wins), `default` (a default the specification declares; a task with no status becomes `pending`), `derived`, `key_order`, `strip_null`, `strip_unknown`, `close_match`.
+The shared text search adds the pattern repairs `escape_open_paren`, `escape_close_paren`, `escape_open_bracket`, `escape_backslash`, and `escape_quantifier` ([fleet search](agent-fleet.md)).
 Forbidden: fuzzy matching other than `close_match`, invented values, guessed defaults for required fields, meaning-changing coercion, and splitting an ambiguous call.
 A refusal is retryable and carries `reason`, `steps_tried`, and `candidates`.
 
@@ -386,6 +397,7 @@ YAML subset.
 - One block mapping or sequence at column zero; an empty or comment-only document loads `None`; a root `{}` or `[]` loads empty.
   UTF-8 (a file that is not UTF-8 text makes `load` raise `YamlLiteError`); a BOM is dropped; CRLF is read as LF, remembered in `yaml_newline`, and written back as CRLF (a file mixing CRLF and LF is written with CRLF throughout, any other with LF); `dump` translates nothing.
 - Spaces only; keys plain or quoted, unique, never resolving to a non-string (spaces between a plain key and its colon are not part of the key and are kept on write, and a quoted key is followed directly by its colon); a key with no value is `null`; a sequence under a key may sit at the key's column or deeper; a sequence item is a scalar or a mapping starting on the `-` line; a sequence directly in a sequence is rejected; an optional `---` opens.
+  A comment may follow the opening `---`; a `---` or `...` anywhere else, or with text after it, is rejected as a second document.
 - Scalars follow the YAML 1.2 core schema (dates stay strings).
   A plain scalar may hold `:` not followed by a space; quoted scalars use the standard escapes; block scalars `|` and `>` take `-` or `+` chomping and no indentation indicator; a whitespace-only line in a block scalar holds at most the block indent, and one holding a tab, or any one before the first content line (the indentation is not yet known), is rejected; a whitespace-only line holding a tab outside a block scalar and a quoted scalar with text after its closing quote are rejected.
   A quoted scalar ends on its own line, and the unclosed-quote error points to block scalars for multi-line text.
@@ -395,6 +407,7 @@ YAML subset.
   `yaml_repairs` lists only the outermost repaired collection's line, and a trailing comment on it stays on that line when dumped.
 - Comments and blank lines belong to the entry on the next content line; trailing comments to their entry; those before the first and after the last content line are the header and footer.
 - Rejected: anchors, aliases, tags, directives, explicit keys, `@` and backtick, a second document, `...`, tabs in indentation, inconsistent indentation, a plain scalar continued on the next line, and a plain scalar containing `:` followed by space or ending in `:`.
+  Nesting deeper than 64 levels, in block collections and in flow collections each, is rejected with the line.
 
 Round trip.
 `load` returns `CommentedMap` and `CommentedSeq` (dict and list subclasses).
@@ -409,11 +422,49 @@ Schema subset.
 Supported: annotations (`$schema`, `$id`, `$comment`, `title`, `description`, `default`, `examples`, `format`) and the `x-` extension annotations below, `$defs` and `$ref` into the same schema, `type` (one or a list; a boolean is never a number), `enum`, `const`, `properties`, `required`, `additionalProperties`, `items`, `uniqueItems`, `minLength`, `maxLength`, `pattern` (`re.search`), `minimum`, `maximum`, `oneOf`.
 Other keywords raise `SchemaError` when reached; a subschema validation never reaches (under an unused `$defs` entry or a property the instance lacks) is not inspected.
 A float with no fraction counts as an integer for `type`, and `additionalProperties` is a boolean or a schema.
+A subschema is always a map: a boolean subschema (`true`, `false`) is not in the subset and raises `SchemaError`, as does a keyword value of the wrong type (a non-string `type` name, a non-integer `minLength`, an invalid `pattern`).
+Validation stops with a `SchemaError` that names the JSON path at 64 levels of nesting (document, `$ref`, and `oneOf` recursion), the same ceiling `yaml_lite` uses for YAML nesting.
 A string outside its `enum` goes through the value steps of input repair (punctuation, case, separator, and alias) before the file is refused, and a repaired file is written back at the next save.
 Conventions: a schema describes the whole file with `schema` and `kind` as required constants; `$ref: "closed-lists#/<list>"` stands for an enum of that list.
 Extension annotations (resolving the `x-id-counter` mark): every keyword starting `x-` is an annotation and never raises `SchemaError`.
 `validate` asserts only `x-format`, set to `instant` on every instant field and `address` on every address field, and ignores the rest; the tools read `x-id-counter` (a counter field that never decreases) and `x-restart-only` (a setting applied only at start, [Live Configuration](#live-configuration)).
+A string in an `instant` field that is not in the stored instant form of [File Envelope](#file-envelope) is reported as `bad_instant`, and one in an `address` field that is not an address as `bad_address`; a value of another type is left to `type`.
 The model emits each through Pydantic's `json_schema_extra`.
+
+## Tool Header
+
+Traces To: R-LIB-054
+
+Every YAML file a tool writes starts with this comment as its first line, where `<skill>` is the skill and `<script>` the script that an agent uses to change that file kind:
+
+```yaml
+# AI Agents: DO NOT edit this file directly unless explicitly directed. Use <skill> skill's <script>.
+```
+
+`yaml_header.Tool(skill, script)` names the pair, and `yaml_header.stamp(text, tool)` returns the text with the comment first.
+`yaml_subset.dump_file(data, path, tool)` and `dump_checked(data, path, tool)` take the `Tool` and write through `stamp`, so no writer builds the line itself and a writer cannot skip it; `dump`, which returns text for standard output, takes none.
+The comment is a header comment, so it sits before `---` and before the envelope keys `schema` and `kind`, which stay the first content of the file ([File Envelope](#file-envelope)), and a schema never sees it.
+
+- Text whose leading comments, before the first content line, already hold a line that starts `# AI Agents: DO NOT edit this file directly unless explicitly directed.` is left as it is, even when that line names another tool, so a file never holds two copies.
+- A file that lacks the comment gets it on the next write by any tool; every other comment, blank line, key, and value is kept, and the line end (LF or CRLF) is the file's own.
+- A read command never writes, so it never adds the comment ([Tool-Maintained File Repair](#tool-maintained-file-repair)); the last good copy of a checked write carries it too.
+- Standard output carries no comment; only files do.
+- The tool named is the one an agent uses to change the file, so the board carries `todos.py` whichever tool wrote it, including `fleet_meta.py`.
+
+The files and the tool each names:
+
+- `agent-fleet-todo` (the board) and `agent-fleet-todo-settings` (the user file that `todos.py config --user` writes): `todos.py` of `task-management`.
+- `agent-fleet-decision-log`: `decision_log.py` of `decision-log`.
+- `agent-fleet-work-log-root`, `agent-fleet-work-log-day`: `work_log.py` of `work-log`.
+- `timezone-codes.yaml`: `refresh_timezone_codes.py` of `work-log`.
+- `agent-fleet-config`, `agent-fleet-fleets`, `agent-fleet-fleet-rename`: `fleet_agents.py` of `agent-fleet`.
+- `agent-fleet-policy`: `fleet_monitor_policy.py` of `agent-fleet`.
+- `agent-fleet-monitor-state`: `fleet_monitor.py` of `agent-fleet`.
+- `agent-fleet-backend-registry`, `agent-fleet-seats`: `fleet_backends.py` of `agent-fleet`.
+- `agent-fleet-budget-watch`, `agent-fleet-budget-records`, `agent-fleet-pace`: `fleet_budget.py` of `agent-fleet`.
+- the `--result` file of the repository hygiene check: `repo_hygiene.py` of `agent-fleet`.
+
+No comment goes on a file that no tool writes: the harness definitions, `cli.yaml`, `closed-lists.yaml`, the example files, and the schemas that `just gen-schemas` generates; or on a file that is not YAML: an inbox message (Markdown with YAML front matter) and the saved-message queue (NDJSON); the event history is system log lines, never a file ([Fleet Monitor](fleet-monitor.md)), so it carries none.
 
 ## Locked Writes
 
@@ -462,9 +513,16 @@ The state is stored by its owner; no tool computes it by reading a log.
 A requested state outside the allowed set fails `transition_refused` (`subject`, `current`, `requested`, `allowed` sorted), exit 10 when a later call can clear it and otherwise 1, writing nothing.
 A stored value outside `states` fails `state_unknown_value` (`subject`, `value`, `allowed`) and the file is unchanged, after the repair steps (case, alias, near-miss; OQ-05); herdr's own status string is the one outside value read as `unknown`.
 
-Seat state (`seat_state.SEAT_STATE`).
+Machine: `seat_state.SEAT_STATE`.
+
+- `working`: herdr says `working`.
+- `ready`: herdr says `idle` or `done`.
+- `blocked`: herdr says `blocked`, or a `ready` seat is found blocked by its screen or by waiting work; it has `blocked_cause`.
+- `unknown`: herdr says `unknown`, gives no or another status, or lists no agent for the pane; it has `unknown_cause`.
+- `*` to `*` on `read`: every pair of states is allowed.
+
+No state is final or waits; the cause exists exactly in `blocked` and `unknown`.
 `seat_state.normalize(herdr_row, harness, overrides)` is the only reader of a herdr status.
-States: `working`, `ready`, `blocked` (with `blocked_cause`), `unknown` (with `unknown_cause`); every pair of states is allowed on `read` and none is final or waits; the cause exists exactly in those two states.
 Mapping, in order:
 
 1. Herdr `working` is `working`.
@@ -480,7 +538,16 @@ The caller supplies `pane_process`, `screen`, and `in_progress_tasks` in `overri
 `interactive_ready` (boolean, absent when unknown) stays a separate field.
 A captain wake is skipped unless the captain is `ready` or `working`; a no-idle check treats `blocked` and `unknown` as hung; backend load counts only `working` seats and counts capacity unknown when any seat is `unknown`; a send is refused to a `blocked` or `unknown` target.
 
-Grants (`grants.GRANT`).
-States `granted`, `started`, `expired` (final), `revoked` (final).
-Transitions: `granted` to `started` on `first_use`; `granted` or `started` to `expired` on `window_end`; `granted` or `started` to `revoked` on `operator_removes`.
+Machine: `grants.GRANT`.
+
+- `granted`: the grant exists and is unused.
+- `started`: the grant has been used.
+- `expired`: the grant's window ended.
+  Final.
+- `revoked`: the operator removed the grant.
+  Final.
+- `granted` to `started` on `first_use`.
+- `granted` or `started` to `expired` on `window_end`.
+- `granted` or `started` to `revoked` on `operator_removes`.
+
 Each grant's live status lives only in the monitor state file's `grants` map (OQ-17c); its amount, expiry, and scope are the budget record; the policy holds only who may grant what.

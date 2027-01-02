@@ -3,6 +3,7 @@ $schema: https://json-schema.org/draft/2020-12/schema
 $defs:
   BackendState:
     additionalProperties: false
+    description: 'The state of one backend: its status, reservation, and check history.'
     properties:
       status:
         enum:
@@ -46,6 +47,7 @@ $defs:
     type: object
   Seat:
     additionalProperties: false
+    description: 'One seat: its fleet, agent, pane, start time, and backend.'
     properties:
       fleet:
         minLength: 1

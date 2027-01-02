@@ -144,7 +144,7 @@ Each write logs `budget_add` (`id`, `type`, `pool`, `value`, `name`) or `budget_
 
 ## Windows and Readings
 
-Traces To: R-BUD-008, R-BUD-009, R-BUD-010, R-BUD-022
+Traces To: R-BUD-008, R-BUD-009, R-BUD-010, R-BUD-017, R-BUD-022
 
 The meter reader accepts `used_percent` from 0 to 1000, `used_amount`, or `balance_amount` (numbers at least 0), and an optional `step`; the reading `type` is the key printed and `used` its value, and the `meter` event carries it in `data.used`.
 A `balance_amount` reading keeps its type; the watch reports the amount spent as the pool's first balance of the window minus the current balance.
@@ -161,6 +161,7 @@ The `meter` event carries `free_resets` (integer), `applicable` (boolean), and `
 - `drift` is `moved` when `resets_at` moved with `start` unchanged and the reading does not show a reset used, else `none`.
 - A drift logs `window_drift` (`pool`, `drift`, `start`, `resets`) once per distinct drift and tells the quartermaster, and `reset_mismatch` stays set until a reading shows no drift; while it lasts the window in force is that of the `last_no_drift` reading until its `resets_at` passes, then (or with no such reading) the reported window; `check-in` prints it with the drift.
 A pool whose newest reading is unreadable, or whose last readable reading is older than 1800 seconds, shows `status: unknown` or `stale` with its last readable `used`, that reading's age, and the reason; the last readable reading is the newer of the monitor state's `latest_ok` and the watch's `last_sample`; it is never dropped, and its usage is never taken as zero.
+A pool whose watch last ran more than two budget-watch intervals ago also shows `status: stale`, with reason `watch_not_running` and its `last_run` (R-BUD-017, Q-UNWATCHED-POOL).
 The watch counts consecutive failed reads; at 3 failed reads it logs `meter_down` (`pool`, `reason`), tells the quartermaster, and marks the pool down once per outage, and failed reads before that, or while marked down, send nothing; the first good reading logs `meter_up` (`pool`), tells the quartermaster, and clears the mark; watch state written before failure counts existed is read as not down.
 A tick that fails before its alerts are sent saves the pool's state as it was at tick start.
 A `meter.command` change, the operator's included, logs `meter_command` (`pool`, `name`) with each argument shown as a single-line word.
@@ -230,7 +231,7 @@ An amount pool with no active `target` or `cap` has none of the day line, mark, 
 
 ## The Watch
 
-Traces To: R-BUD-014, R-BUD-015, R-BUD-016, R-BUD-017, R-BUD-022, R-BUD-023, R-BUD-024, R-BUD-025
+Traces To: R-BUD-014, R-BUD-015, R-BUD-016, R-BUD-017, R-BUD-022, R-BUD-023, R-BUD-024, R-BUD-025, R-BUD-026, R-MON-049, R-MON-052
 
 `fleet-budget watch` is a oneshot that the daemon's `budget_watch` feature runs on the budget watch interval (default five minutes) whenever the policy declares pools ([Features](fleet-monitor.md#features)).
 It takes `budget-watch.lock` without waiting; if held, it gives a `skipped_locked` note and exits 0.
@@ -273,6 +274,8 @@ An alert needing a current reading is skipped for a pool with none, and the run 
   A pool with no effective target logs no `window_end`.
 
 A pool whose meter is stale or unknown sends one budget alert to the quartermaster on the first such run of each local day and on the first run that recovers; a daily marker in the watch state keeps each to one.
+The seats and captains an alert reaches are found through each captain's worker workspaces, label-only ones included ([Captain Workspaces](fleet-monitor.md#captain-workspaces)).
+The notes that reading the audience gives (a workspace label herdr does not list, a workspace list that cannot be read) are reported as `warnings` records, each distinct note once across ticks: the watch state keeps the notes of the last tick ([Watch State](#watch-state)), a note already kept is not reported again, and a tick with no notes clears them.
 Each alert goes through the daemon's sender to seats and through the note sender to the quartermaster, under the fire rules ([Liveness](fleet-monitor.md#liveness)); there is no delivery book.
 A marker is set only when no send was blocked, so a blocked alert is sent again on the next tick until it is sent or the local day ends.
 A change of outcome logs one `delivery` (`recipient`, `outcome`, and `pool` and `alert` for a budget alert, `topic` for a native channel; `missing` names a recipient herdr no longer knows); `outcome` is one of `delivered`, `blocked`, `missing`, `refused`, `unknown`, or an error code, for budget and native sends alike; the markers keep only today and yesterday.
@@ -285,11 +288,12 @@ The watch state file is defined in [Watch State](#watch-state), and the records 
 
 ## Watch State
 
-Traces To: R-BUD-014, R-BUD-016, R-BUD-017
+Traces To: R-BUD-014, R-BUD-016, R-BUD-017, R-BUD-026
 
-`budget-watch.yaml` (kind `agent-fleet-budget-watch`) holds `schema`, `kind`, and `pools` (map of pool name to pool state, required, empty before the first run).
+`budget-watch.yaml` (kind `agent-fleet-budget-watch`) holds `schema`, `kind`, `pools` (map of pool name to pool state, required, empty before the first run), and `notes` (list of string, optional: the audience notes of the last tick; absent when that tick had none).
 A pool state is a closed record whose keys are all optional; an absent key is unset.
 
+- `last_run` (instant): when the watch last ran for the pool, read or failed; a pool whose `last_run` is older than two budget-watch intervals is `stale` with reason `watch_not_running` (Q-UNWATCHED-POOL).
 - `last_sample` (record): `used` (number, at least 0; the amount spent for an amount pool), `read_at` (instant), and `window` (record `state`, `pending-start` or `started`, with `start` and `resets_at`, instants), required; `target` (number; T), `day_target` (number; D), and `carried` (number, at least 0; the usage carried across an early reset under a target above 100), optional, kept for `window_end`, `day_end`, the jump baseline, and the lines.
 - `last_window` (record `at`, `used`, `target`, `short`): the same record the pace file shows.
 - `down` (boolean, only ever `true`): the meter is marked down; absent reads as not down, as does a state written before failure counts existed.
@@ -375,7 +379,7 @@ The backend an agent runs on is recorded in `seats.yaml` while it is live; it is
 
 ## Allocation at Seat Start
 
-Traces To: R-BND-004, R-BND-005
+Traces To: R-BND-004, R-BND-005, R-MON-049, R-MON-052
 
 A dispatch is never refused for a limit: `fleet-dispatch` queues it ([Dispatch and Queue](fleet-monitor.md#dispatch-and-queue)), and wakes only inform.
 `agent launch` and `relaunch` and the notional gate's local check enforce allocation.
@@ -386,6 +390,7 @@ A dispatch is never refused for a limit: `fleet-dispatch` queues it ([Dispatch a
   A relaunch onto the backend the agent already uses counts it as there.
 - The operator outside herdr may pass `--over-allocation`; the tool logs `over_allocation` (`fleet`, `agent`, `backend`).
 - If the registry or the live listing cannot be read, a checked start is refused naming what failed and the `--over-allocation` remedy, and `seats.yaml` is unchanged.
+- The fleet's live agents are counted in its workspaces and its captains' worker workspaces, and a workspace list that cannot be read is handled as [Captain Workspaces](fleet-monitor.md#captain-workspaces) says.
 - An agent started by other means is still counted, from its entry's single backend, else its harness's one cloud entry, else as `unassigned`, so the wake's `OVER LIMIT` mark shows it.
 
 `seats.yaml` (kind `agent-fleet-seats`, host-wide, in the quartermaster's state folder, one lock) holds `seats` and the `backend_status` map; every read with a live listing prunes dead seat rows.
@@ -394,13 +399,13 @@ A row matches a seat by both name and pane; read-only `usage` only skips dead ro
 
 ## Seats With No Entry
 
-Traces To: R-BND-006
+Traces To: R-BND-006, R-MON-049
 
 A live seat that no configured fleet names, as a reserved name, an agents-map entry, or the agent of a non-temporary `seats.yaml` row, has no entry.
 `seat_owner.place`, through `seats.placement`, decides its fleet; the daemon wake, `usage`, and the start check all call it.
 
 - A seat row with `temp: true` belongs to the recorded fleet; every other fleet's scope drops it.
-- Any other seat in a fleet's captain scope (worker workspaces, watched names, watched panes) stays in it.
+- Any other seat in a fleet's captain scope (worker workspaces, label-only ones included, watched names, watched panes) stays in it.
 - Otherwise it belongs to the only configured fleet, or the single fleet that names the other agents in its workspace or holds them in scope, else it is unattributed: no fleet counts it, and wakes and `usage` list it by name.
 - A workspace-placed seat takes the fleet that names the other agents in its workspace or holds them in scope, counted only when exactly one fleet results.
 - If any fleet's policy, hang watch, agents map, or `seats.yaml` cannot be read, no seat is placed: out-of-scope seats are uncounted, a warning is given in wakes, `usage`, and launch and relaunch stderr, and the start check goes on without placement.
@@ -411,10 +416,10 @@ A seat with no entry uses the one cloud entry listing its harness (else `unassig
 
 ## Counting and Wake Section
 
-Traces To: R-BND-007, R-BND-008, R-MON-028
+Traces To: R-BND-007, R-BND-008, R-MON-028, R-MON-049, R-MON-052
 
 One `working` agent is one thread; idle uses none.
-The working-agent count is the seats plus their running and waiting subagents, read read-only from the harness's own subagent records ([Generated Commands and harness Definitions](fleet-config.md#generated-commands-and-harness-definitions)) for every seat in the captain's scope; a harness with no reader, or a record that cannot be read, gives `unknown`, never 0.
+The working-agent count is the seats plus their running and waiting subagents, read read-only from the harness's own subagent records ([Generated Commands and harness Definitions](fleet-config.md#generated-commands-and-harness-definitions)) for every seat in the captain's scope (its worker workspaces, label-only ones included, as [Captain Workspaces](fleet-monitor.md#captain-workspaces) says); a harness with no reader, or a record that cannot be read, gives `unknown`, never 0.
 Running subagents count for the gate, the alarm, the outcome check, lane use, and refusing a seat start at the lane limit; waiting ones count for the gate, the alarm, and the outcome check only, and stop counting after `subagents.waiting_seconds`; wakes show the split.
 A local backend's load is shown beside the count; Ollama's reading is `load unknown (<n> models loaded)`.
 An unreadable value is `unknown`, never 0.
@@ -452,6 +457,7 @@ Read commands never refuse for that: differing paths are read per file with a `r
 `validate` checks the schema and every configured fleet's agent entries for unknown backend names; every command except `add`, `list`, `validate`, and `usage` refuses an unknown backend name and lists the known ones.
 Anyone may run the read commands (`list`, `show`, `validate`, `usage`); the caller guard applies only to commands that change the registry.
 Caller guard (`HERDR_PANE_ID` against live herdr state; unset or empty is the outside operator): outside herdr is the operator and allowed; otherwise the caller's pane must be one of the host's quartermaster holders (the agents in a fleet policy's `quartermasters` list, else the admiral, else the captain); any other caller is refused `backend registry changes belong to the quartermaster (<names>)`.
+A captain's `set STATUS suspect` passes the guard, and the setters below decide it (Q-REGISTRY-GUARD).
 With no holder, only the operator may change it.
 The quartermaster changes `status`, `notes`, and `lane_limits` within `lanes`; `add`, `remove`, and `set lanes` need `--ruling LOG:U-NN` unless the operator calls.
 `usage` is read-only, reads the registry, every fleet's policy and agent entries, every task board, and the live herdr listing, covers every configured fleet unless `--fleet` names one, and prints, per backend, `lanes`, `working`, `spare` (`max(0, lanes - working)`), load, and per fleet `limit` (omitted when unset), `allocation`, `live`, `working`, `spare`, `ready_tasks` (actionable unblocked `pending` tasks), plus `unassigned` and `unattributed` summaries.
@@ -470,16 +476,19 @@ A `backend_status` entry holds `status` (required), `reserved_for`, `away_until`
 
 - `available`: a fleet with an allocation and room may start seats on it.
 - `reserved`: only the fleet in `reserved_for` may use it; a missing `reserved_for` fails the schema.
-- `away`: no fleet may use it until `away_until`, which is required; waits for that time.
-- `suspect`: no fleet may use it; waits for a passed check or an operator.
+- `away`: no fleet may use it until `away_until`, which is required.
+  Waits: that time passes.
+- `suspect`: no fleet may use it.
+  Waits: a passed check or an operator.
 - `available`, `reserved`, or `away` to `reserved` on `operator_reserves`: set `reserved_for`.
 - `available` or `reserved` to `away` on `operator_reports_away`: set `away_until`.
 - `away` to `away` on `reported_away_again`: replace `away_until`.
 - `away` to `available` on `away_until_passed`: clear `away_until`.
-- Any of the first three to `suspect` on `marked_suspect`: set `suspect_since`.
+- `available`, `reserved`, or `away` to `suspect` on `marked_suspect`: set `suspect_since`.
 - `suspect` to `available` on `health_check_passed`: reset `consecutive_failures` to 0.
 - `suspect` to `suspect` on `health_check_failed`: add 1 to `consecutive_failures`.
 - `reserved` or `away` to `available` on `operator_releases`.
+
 Setters: `available` by the quartermaster or the monitor on a passed check; `reserved` by the quartermaster only; `away` by the quartermaster or by the monitor on a detected usage cap with a known reset time; `suspect` by the monitor on repeated errors or by a captain flagging what its seats see.
 Any other setter is refused with `status_not_allowed`.
 A reader treats an `away` entry past its return time as `available` through one function, and the first command that holds the `seats.yaml` lock writes the transition.

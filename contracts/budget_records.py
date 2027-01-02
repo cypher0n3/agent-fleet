@@ -23,6 +23,8 @@ Due = Annotated[str, Field(pattern=r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d
 
 
 class Scope(Record):
+    """What a budget record applies to: an agent, a model, an effort, or a fleet."""
+
     agent: Text | None = None
     model: list[Text] | None = None
     effort: Text | None = None
@@ -30,17 +32,23 @@ class Scope(Record):
 
 
 class Source(Record):
+    """The words and date that a budget record came from."""
+
     text: Text | None = None
     date: Date | None = None
 
 
 class SetBy(Record):
+    """Who set a budget record: an address, a role, and a pane."""
+
     address: Text
     role: Literal["quartermaster", "admiral", "operator"]
     pane: Text | None = None
 
 
 class BudgetRecord(Record):
+    """One budget record: a value of a type for a pool, with its scope, source, and end date."""
+
     id: Text
     pool: Text
     type: Literal["target", "ceiling", "day_target", "cap", "grant", "hold", "cost_hint", "warn", "reset_plan"]
