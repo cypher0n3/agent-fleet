@@ -11,11 +11,7 @@
       "indent": 0
     },
     "idle": [
-      "^\\s*>\\s*$",
-      "^\\s*❯\\s*$",
-      "^\\s*❯\\s+Try \"[^\"]+\"\\s*$",
-      "^\\s*Model:\\s+[a-z0-9-]+\\s*$",
-      "^\\s*Context:\\s+\\d+%\\s+\\|\\s+[\\d.]+k?/[\\d.]+k?\\s+tokens\\s*$"
+      "^\\s*❯\\s*$"
     ]
   },
   "codex": {
@@ -28,8 +24,7 @@
       "shortcuts": "^\\s*← for agents.*$"
     },
     "idle": [
-      "^\\s*›\\s+Ask Codex to do anything\\s*$",
-      "^\\s*›\\s*$"
+      "^\\s*›\\s+Ask Codex to do anything\\s*$"
     ]
   },
   "cursor": {
@@ -42,9 +37,7 @@
       "wrap": "^\\s*(\\d+% )?used(\\s+\\|\\s+\\S.*)?\\s*$"
     },
     "idle": [
-      "^\\s*→\\s+Add a follow-up(\\s{2,}ctrl\\+c to stop)?\\s*$",
-      "^\\s*→\\s+Plan, search, build anything\\s*$",
-      "^\\s*→\\s*$"
+      "^\\s*→\\s+Add a follow-up(\\s{2,}ctrl\\+c to stop)?\\s*$"
     ]
   },
   "agy": {
@@ -57,9 +50,7 @@
       "indent": 0
     },
     "idle": [
-      "^\\s*>\\s*$",
-      "^\\s*❯\\s*$",
-      "^\\s*>\\s+[\\w-]+ mode: [^()]+ \\(shift\\+tab to cycle\\)\\s*$"
+      "^\\s*>\\s*$"
     ]
   },
   "pi": {
